@@ -107,6 +107,9 @@ export default async function ControlCenterPage({
             <ButtonLink href="/admin/control-center/notifications" variant="outline">
               Notification wording
             </ButtonLink>
+            <ButtonLink href="/admin/control-center/reports" variant="outline">
+              Report templates
+            </ButtonLink>
             <ButtonLink href="/admin/control-center/presets" variant="gold">
               Presets
             </ButtonLink>

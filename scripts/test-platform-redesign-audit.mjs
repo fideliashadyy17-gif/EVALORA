@@ -1,5 +1,5 @@
 // Platform-wide route, table-accessibility, navigation, and bug-regression suite
-// covering all 196 Next.js App Router page.tsx routes across Super Admin (/admin),
+// covering all 198 Next.js App Router page.tsx routes across Super Admin (/admin),
 // Organization Workspace (/dashboard), Student & Candidate Assessment flows,
 // Multi-tenant Portals, Live Screens, and Public/Auth surfaces.
 
@@ -30,7 +30,7 @@ const otherPages = allPages.filter(
   (p) => !p.startsWith("src/app/admin/") && !p.startsWith("src/app/dashboard/"),
 );
 
-check("route inventory accounts for all 196 page.tsx routes (96 admin, 63 dashboard, 37 public/auth/student/portal)", () => {
+check("route inventory accounts for all 198 page.tsx routes (97 admin, 64 dashboard, 37 public/auth/student/portal)", () => {
   // 95 = 89 + the five Platform Control Center surfaces added for the centralized
   //      configuration architecture: /admin/control-center (global defaults),
   //      /admin/control-center/organizations (per-organization overrides list),
@@ -42,7 +42,7 @@ check("route inventory accounts for all 196 page.tsx routes (96 admin, 63 dashbo
   //      + /admin/control-center/notifications (the notification wording console:
   //        every event EVALORA generates, the copy in force for the platform or
   //        for one organization, a live preview and a test delivery).
-  assert.equal(adminPages.length, 96, `expected 96 admin pages, found ${adminPages.length}`);
+  assert.equal(adminPages.length, 97, `expected 97 admin pages, found ${adminPages.length}`);
   // 57 = 46 + /dashboard/monitoring + /dashboard/exams/links + /dashboard/exams/[id]/hints
   //      + /dashboard/exams/[id]/adjustments (controlled score adjustments)
   //      + /dashboard/score-adjustments (the single workspace Score Adjustment studio;
@@ -67,11 +67,11 @@ check("route inventory accounts for all 196 page.tsx routes (96 admin, 63 dashbo
   // 63 = 62 + /dashboard/teachers/assignments (the teaching-assignment admin
   //      surface: teacher → year → classes → subjects, homeroom and subject
   //      responsibilities held independently on one account).
-  assert.equal(dashboardPages.length, 63, `expected 63 dashboard pages, found ${dashboardPages.length}`);
+  assert.equal(dashboardPages.length, 64, `expected 64 dashboard pages, found ${dashboardPages.length}`);
   // 37 = 36 + /maintenance, the public holding page the middleware rewrites to
   //      while platform_behavior.maintenance_mode is on.
   assert.equal(otherPages.length, 37, `expected 37 public/student/portal pages, found ${otherPages.length}`);
-  assert.equal(allPages.length, 196);
+  assert.equal(allPages.length, 198);
 });
 
 check("the landing page advertises the census this suite just walked", () => {
@@ -196,4 +196,4 @@ check("Student & candidate entry surfaces expose <main> landmarks and cross-link
   assert.ok(!pricingSrc.includes("<table"), "pricing/page.tsx should use <DataTable>");
 });
 
-console.log(`✓ platform redesign & 195-route audit — ${passed} checks passed`);
+console.log(`✓ platform redesign & 198-route audit — ${passed} checks passed`);

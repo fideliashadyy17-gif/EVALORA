@@ -254,6 +254,7 @@ const INLINE_ALLOWLIST = {
   "src/lib/i18n/index.ts": "interface-language runtime: month and weekday names for the shell, not stored data",
   "src/lib/config/validate.ts": "timezone capability probe, not presentation",
   "src/lib/notifications.ts": "import-free pure helper; the caller passes its configured formatter",
+  "src/lib/reportFamilies.ts": "import-free zone arithmetic: the pinned-locale Intl read measures a UTC offset and is never presented; every cell a reader sees goes through the caller's configured formatter",
   "src/lib/mypPdf.ts": "print artifact with a fixed layout, pinned to UTC so a PDF never reflows",
   "src/components/LocalTime.tsx": "device time by design — the candidate's own clock",
   "src/app/take-exam/[attemptId]/ExamMessenger.tsx": "live examination surface: device time, never a configured zone",

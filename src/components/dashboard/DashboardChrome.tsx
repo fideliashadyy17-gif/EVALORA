@@ -14,6 +14,7 @@ import {
   Activity,
   Award,
   BarChart3,
+  TableProperties,
   BookOpenCheck,
   ClipboardCheck,
   CreditCard,
@@ -81,6 +82,7 @@ const NAV_SECTIONS: { title?: string; titleKey?: string; items: NavItem[] }[] = 
       { href: "/dashboard/settings", label: "Organization Settings", labelKey: "nav.organizationSettings", icon: Settings, audience: "managers" },
       { href: "/dashboard/settings/configuration", label: "Configuration", labelKey: "nav.orgConfiguration", icon: SlidersHorizontal, audience: "managers" },
       { href: "/dashboard/settings/notifications", label: "Notification Wording", labelKey: "nav.orgNotificationWording", icon: PenSquare, audience: "managers" },
+      { href: "/dashboard/settings/reports", label: "Saved Reports", labelKey: "nav.orgSavedReports", icon: TableProperties, audience: "managers" },
     ],
   },
   {
