@@ -219,6 +219,15 @@ const PAGES = [
   ["src/app/dashboard/exams/[id]/page.tsx", "one examination"],
   ["src/app/dashboard/grading/page.tsx", "marking"],
   ["src/app/dashboard/results/page.tsx", "results"],
+  // School-management surfaces. The route map already described these pages
+  // ("the teacher directory", "class management", "the subject catalogue"), but
+  // three of them carried no panel, so the assistant could describe a page it
+  // was never on.
+  ["src/app/dashboard/teachers/page.tsx", "the teacher directory"],
+  ["src/app/dashboard/teachers/assignments/page.tsx", "teaching assignments"],
+  ["src/app/dashboard/academics/page.tsx", "subjects, levels, streams and years"],
+  ["src/app/dashboard/academics/classes/page.tsx", "class management"],
+  ["src/app/dashboard/students/page.tsx", "registration and the roster"],
 ];
 
 await test("the assistant is embedded on the surfaces the brief names", () => {
