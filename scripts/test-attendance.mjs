@@ -235,4 +235,63 @@ test("attendance is a page the assistant understands", () => {
   assert.match(PAGE, /<AssistantPanel/, "the page carries the assistant");
 });
 
+/* ── Assessments and homework ─────────────────────────────────────────── */
+
+const ASSESS_SQL = read("supabase/migrations/20261129092000_assessment_deadlines.sql");
+const ASSESS_LIB = read("src/lib/assessmentContributions.ts");
+const ASSESS_SRV = read("src/lib/assessmentContributionsServer.ts");
+const ASSESS_CLIENT = read("src/components/assessments/AssessmentWorkspaceClient.tsx");
+
+test("homework is an existing assessment category, not a second system", () => {
+  assert.match(ASSESS_LIB, /key: "homework"/, "homework must already be a category");
+  // If a second homework table or module ever appears, this is the place to notice.
+  assert.doesNotMatch(ASSESS_SQL, /create table/i, "deadlines are columns on the existing table, not a new one");
+});
+
+test("a deadline is additive and cannot precede the assessment date", () => {
+  assert.match(ASSESS_SQL, /add column if not exists due_on date/);
+  assert.match(ASSESS_SQL, /check \(due_on is null or due_on >= assessed_on\)/);
+});
+
+test("existing assessments keep their behaviour (submission defaults to not_required)", () => {
+  assert.match(ASSESS_SQL, /submission_state text not null default 'not_required'/);
+});
+
+test("the validator refuses a deadline earlier than the assessment date", () => {
+  assert.match(ASSESS_LIB, /dueOn < assessedOn/);
+  assert.match(ASSESS_LIB, /deadline cannot be earlier than the assessment date/);
+});
+
+test("a deadline marks work as expected; no deadline leaves it not required", () => {
+  assert.match(ASSESS_SRV, /submission_state: draft\.dueOn \? "expected" : "not_required"/);
+});
+
+test("the deadline reaches the form and the list", () => {
+  assert.match(ASSESS_CLIENT, /label="Deadline"/);
+  assert.match(ASSESS_CLIENT, /due \$\{assessment\.dueOn\}/);
+});
+
+test("the assistant can create an assessment and record its marks", () => {
+  for (const tool of ["create_assessment", "record_assessment_scores"]) {
+    assert.ok(TOOLS.includes(`name: "${tool}"`), `${tool} must be declared`);
+    assert.ok(HANDLERS.includes(`  ${tool}:`), `${tool} must have a handler`);
+  }
+});
+
+test("AI assessment writes reuse the existing service and require confirmation", () => {
+  const block = HANDLERS.slice(HANDLERS.indexOf("async function createAssessmentTool"), HANDLERS.indexOf("async function readAttendanceRegister"));
+  assert.match(block, /import\("\.\.\/assessmentContributionsServer"\)/, "must use the existing service");
+  assert.match(block, /createAssessment\(/, "creates through the real service");
+  assert.match(block, /saveAssessmentScores\(/, "scores through the real service");
+  // The service performs its own authorization against the acting user.
+  assert.match(block, /buildSessionContext\(runtime\)/, "must resolve the real acting user, not borrow the executor");
+  assert.match(block, /if \(args\.confirm !== true\)/, "both writes must refuse without confirm");
+});
+
+test("an AI-created assessment is a draft, so nothing is published by omission", () => {
+  const block = HANDLERS.slice(HANDLERS.indexOf("async function createAssessmentTool"), HANDLERS.indexOf("async function recordAssessmentScores"));
+  assert.doesNotMatch(block, /status:\s*"published"/);
+  assert.match(ASSESS_SRV, /status: "draft"/);
+});
+
 console.log(`\nattendance: ${n} checks passed`);

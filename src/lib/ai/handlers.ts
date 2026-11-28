@@ -2766,6 +2766,105 @@ async function listSubjects(runtime: ToolRuntime, args: Record<string, unknown>)
  * identity to it, exactly as `create_student` binds to the registration service.
  */
 /**
+ * Assessments and homework.
+ *
+ * Homework is already a first-class assessment category in this platform — it
+ * scores, consolidates and audits exactly like a class test. So there is no
+ * separate homework tool here: "set a homework task" and "create an assessment"
+ * are the same operation, and inventing a second one would be the duplicate
+ * system the brief forbids.
+ *
+ * Both handlers bind to `assessmentContributionsServer`, which performs its own
+ * authorizeAssessmentActor check. That check runs against a SessionContext
+ * built from the acting user, so an agent cannot borrow the executor's
+ * permissions to write a grade.
+ */
+async function createAssessmentTool(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  if (args.confirm !== true) {
+    throw new ToolError("invalid_arguments", `"confirm" must be true; confirm the details with a human first.`);
+  }
+  const title = boundedString(args.title, "title", 160);
+  const categoryKey = boundedString(args.category_key, "category_key", 40);
+  const assessedOn = requireDate(args.assessed_on, "assessed_on");
+  const maxScore = finiteNumber(args.max_score, "max_score", 0.5, 1000);
+  const classId = optionalUuid(args.class_id, "class_id");
+  const subjectId = optionalUuid(args.subject_id, "subject_id");
+  const dueOn = args.due_on ? requireDate(args.due_on, "due_on") : null;
+  if (dueOn && dueOn < assessedOn) {
+    throw new ToolError("invalid_arguments", `"due_on" cannot be earlier than "assessed_on".`);
+  }
+
+  const sessionCtx = await buildSessionContext(runtime);
+  const { createAssessment } = await import("../assessmentContributionsServer");
+  const result = await createAssessment(runtime.admin, sessionCtx, runtime.scope.organizationId, {
+    title,
+    categoryKey,
+    assessedOn,
+    dueOn,
+    maxScore,
+    classId,
+    subjectId,
+    description: optionalString(args.description, 4000) ?? null,
+    termLabel: optionalString(args.term_label, 120) ?? null,
+    // The service creates every assessment as a draft. Publishing stays a human
+    // decision, so nothing here can publish one by omission.
+  });
+
+  if (!result.ok) {
+    const code =
+      result.status === 403 ? "permission_denied" : result.status === 400 ? "invalid_arguments" : "internal";
+    return { ok: false, error: { code, message: result.error }, data: {}, summary: result.error };
+  }
+
+  return {
+    ok: true,
+    data: { assessment_id: result.id, title, category_key: categoryKey, due_on: dueOn, max_score: maxScore },
+    summary: `Created the ${categoryKey.replace(/_/g, " ")} "${title}"${dueOn ? `, due ${dueOn}` : ""}, as a draft. It can be scored and later consolidated into results.`,
+    links: [{ label: "Open the assessment", href: `/dashboard/assessments/${result.id}` }],
+  };
+}
+
+async function recordAssessmentScores(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  if (args.confirm !== true) {
+    throw new ToolError("invalid_arguments", `"confirm" must be true; confirm the marks with a human first.`);
+  }
+  const assessmentId = requireUuid(args.assessment_id, "assessment_id");
+  const rawEntries = Array.isArray(args.entries) ? args.entries : [];
+  if (!rawEntries.length) throw new ToolError("invalid_arguments", `"entries" must list at least one student.`);
+
+  const entries = rawEntries.map((entry, index) => {
+    const row = (entry ?? {}) as Record<string, unknown>;
+    return {
+      studentId: requireUuid(row.student_id, `entries[${index}].student_id`),
+      score: finiteNumber(row.score, `entries[${index}].score`, 0, 1000),
+      comment: optionalString(row.comment, 1000) ?? null,
+    };
+  });
+
+  const sessionCtx = await buildSessionContext(runtime);
+  const { saveAssessmentScores } = await import("../assessmentContributionsServer");
+  const result = await saveAssessmentScores(runtime.admin, sessionCtx, runtime.scope.organizationId, assessmentId, entries);
+
+  if (!result.ok) {
+    const code =
+      result.status === 403 ? "permission_denied" : result.status === 404 ? "not_found" : result.status === 400 ? "invalid_arguments" : "internal";
+    return { ok: false, error: { code, message: result.error }, data: {}, summary: result.error };
+  }
+
+  const skipped = result.skipped ?? [];
+  const summary = skipped.length
+    ? `Saved ${result.saved} mark(s). ${skipped.length} were refused: ${skipped.slice(0, 3).map((s) => s.error).join("; ")}.`
+    : `Saved ${result.saved} mark(s) for that assessment.`;
+
+  return {
+    ok: true,
+    data: { assessment_id: assessmentId, saved: result.saved, skipped },
+    summary,
+    links: [{ label: "Open the assessment", href: `/dashboard/assessments/${assessmentId}` }],
+  };
+}
+
+/**
  * Attendance — read, record, lock.
  *
  * These bind the agent to the same `services/attendance` the dashboard form
@@ -3328,6 +3427,8 @@ const HANDLERS: Record<string, (runtime: ToolRuntime, args: Record<string, unkno
   get_effective_permissions: getEffectivePermissions,
   list_classes: listClasses,
   list_subjects: listSubjects,
+  create_assessment: createAssessmentTool,
+  record_assessment_scores: recordAssessmentScores,
   read_attendance_register: readAttendanceRegister,
   record_attendance: recordAttendance,
   lock_attendance_register: lockAttendanceRegister,

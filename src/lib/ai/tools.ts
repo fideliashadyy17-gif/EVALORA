@@ -618,6 +618,58 @@ export const TOOLS: ToolDefinition[] = [
     modelHint: "A subject the school has not registered cannot scope content, so check here first.",
   },
   {
+    name: "create_assessment",
+    title: "Create an assessment or homework",
+    description:
+      "Create a classroom assessment for a class or a single student: homework, class test, quiz, project, practical or any other category. The assessment becomes a contribution that can be scored and consolidated into results. Homework is a category here, not a separate mechanism. Include a deadline when the work must be handed in. Sensitive: it creates a record students are graded against.",
+    risk: sensitive("assessments.edit", "exam_results"),
+    input: emptySchema(
+      {
+        title: str("What the assessment is called.", { maxLength: 160 }),
+        category_key: str("homework, class_test, quiz, formative, summative, classwork, project, participation, oral, practical or other.", { maxLength: 40 }),
+        assessed_on: str("The date it is recorded, YYYY-MM-DD.", { pattern: "^\\d{4}-\\d{2}-\\d{2}$" }),
+        max_score: num("Maximum marks, greater than zero.", { minimum: 0.5, maximum: 1000 }),
+        class_id: uuid("The class, when the assessment covers a class."),
+        subject_id: uuid("The subject, when it applies to one."),
+        due_on: str("Optional deadline for handed-in work, YYYY-MM-DD. Never earlier than assessed_on.", { pattern: "^\\d{4}-\\d{2}-\\d{2}$" }),
+        description: str("The instructions students are given.", { maxLength: 4000 }),
+        term_label: str("The term, e.g. Term 2.", { maxLength: 120 }),
+        confirm: bool("Must be true. The caller has confirmed the details with a human."),
+      },
+      ["title", "category_key", "assessed_on", "max_score", "confirm"],
+    ),
+    modelHint:
+      "Confirm the title, category, class and maximum marks before creating. A homework item should carry a due date; a class test usually should not.",
+  },
+  {
+    name: "record_assessment_scores",
+    title: "Record marks for an assessment",
+    description:
+      "Save student marks for an existing assessment. Every student must be in the class the assessment covers. Marks are stored against the assessment's own maximum and can later be consolidated into results. Sensitive: it writes grades.",
+    risk: sensitive("assessments.edit", "exam_results"),
+    input: emptySchema(
+      {
+        assessment_id: uuid("The assessment to score."),
+        entries: arr(
+          "One entry per student.",
+          obj(
+            "A single student's mark.",
+            {
+              student_id: uuid("The student."),
+              score: num("The mark, out of the assessment's maximum.", { minimum: 0 }),
+              comment: str("Optional feedback for this student.", { maxLength: 1000 }),
+            },
+            ["student_id", "score"],
+          ),
+        ),
+        confirm: bool("Must be true. The caller has confirmed the marks with a human."),
+      },
+      ["assessment_id", "entries", "confirm"],
+    ),
+    modelHint:
+      "Never invent a mark. If the teacher has not stated a student's score, leave that student out rather than entering zero.",
+  },
+  {
     name: "read_attendance_register",
     title: "Read an attendance register",
     description:
