@@ -83,7 +83,7 @@ export const TOOLS: ToolDefinition[] = [
     name: "create_examination",
     title: "Create a complete examination (draft)",
     description:
-      "Build a complete examination: blueprint, sections, original questions with computed answers, marking scheme and points, then persist it as a DRAFT with its own paper. Nothing is published, nothing is assigned to candidates and no existing paper is touched. Accepts either a natural-language instruction or explicit parameters.",
+      "Build a complete examination for any subject: blueprint, sections, original questions with answers, marking scheme and points, then persist it as a DRAFT with its own paper. Nothing is published, nothing is assigned to candidates and no existing paper is touched. The subject decides how the paper is written — notation, question forms and mark rules differ by discipline — and the `instruction` is treated as the teacher's brief: chapters, named notions and special requirements are followed, not generalised away. Model-authored papers require a configured credential; the built-in deterministic generator covers Mathematics only and will refuse rather than mislabel a paper in another subject.",
     risk: ordinaryWrite("exams.create", "examinations"),
     input: emptySchema({
       instruction: str(

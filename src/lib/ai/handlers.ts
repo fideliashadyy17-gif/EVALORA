@@ -460,6 +460,10 @@ export function specFromRequest(args: Record<string, unknown>, context: AiOrgani
     gradeOrder,
     subject,
     curriculum,
+    // The raw instruction is the brief. It is truncated only to keep the prompt
+    // bounded, never summarised — a summary would drop the exact notions the
+    // teacher asked for.
+    teacherBrief: instruction ? truncate(instruction, 4000) : undefined,
     topics: topics.length ? topics : undefined as unknown as TopicKey[],
     questionCount,
     totalMarks,
@@ -655,6 +659,26 @@ async function createExamination(runtime: ToolRuntime, args: Record<string, unkn
         throw new ToolError("unconfigured", `The model could not author this examination: ${reason}`, "Switch source to \"template\" to use EVALORA's deterministic generator instead.");
       }
       // `auto`: fall back honestly and say which engine produced the paper.
+      //
+      // The deterministic families are Mathematics only. Silently handing a
+      // History teacher a maths paper because no model credential is configured
+      // would be a worse failure than refusing: the paper is saved into the
+      // bank, gets a title saying History, and every question is wrong. So for a
+      // non-mathematical subject the fallback refuses and names the fix.
+      const { resolveDiscipline: resolveRequestedDiscipline } = await import("./disciplines");
+      if (resolveRequestedDiscipline(spec.subject).key !== "mathematics") {
+        const reason =
+          error instanceof CoreModelError
+            ? error.message
+            : error instanceof Error
+              ? error.message
+              : "unknown reason";
+        throw new ToolError(
+          "unconfigured",
+          `This is a ${resolveRequestedDiscipline(spec.subject).label} paper. EVALORA's deterministic generator only authors Mathematics, so it cannot produce this paper, and no model credential is available (${reason}). Nothing was created.`,
+          "Configure a model credential to generate non-mathematics papers, or request a Mathematics paper.",
+        );
+      }
       const built = buildPlan(spec);
       plan = built.plan;
       sources = built.sources;

@@ -19,6 +19,7 @@ import "server-only";
  */
 
 import { callModel, extractJsonObject, CoreModelError, resolveCoreProvider } from "./provider";
+import { disciplinePromptBlock, resolveDiscipline, teacherBriefBlock } from "./disciplines";
 import type { MarkingTransport } from "../ai-marking";
 import type { AiOrganizationContext } from "./context";
 import type { PlanSpec } from "./generator";
@@ -51,7 +52,11 @@ export function buildExamPrompt(spec: PlanSpec, context: AiOrganizationContext):
     "5. numeric: return config.numeric_answer as a number and config.tolerance as a number (0 when exact).",
     "6. assess_parts: return parts[] with {id,label,prompt,kind:'numeric'|'text'|'expression',points,answer OR accepted[],hints:[string,string]}; the part points MUST sum to the question points.",
     "7. open_ended: return marking_criteria as a precise rubric.",
-    "8. Mathematics uses LaTeX inside $$ ... $$ delimiters, balanced, KaTeX-compatible. Never use a single $.",
+    // Rule 8 used to say "Mathematics uses LaTeX", which left every other
+    // discipline with no notation guidance at all and quietly told a History or
+    // Biology paper that notation was somebody else's problem. The subject's own
+    // notation rules now arrive in the SUBJECT block below.
+    "8. Follow the notation rules for the named subject exactly. Where the subject uses LaTeX, keep $$ delimiters balanced and KaTeX-compatible, and never use a single $.",
     "9. Every question belongs to exactly one section through sections[].refs.",
     "10. The sum of question points must equal the requested total when one is given.",
     "11. Never reuse the same wording twice. Never copy a published examination.",
@@ -59,10 +64,16 @@ export function buildExamPrompt(spec: PlanSpec, context: AiOrganizationContext):
   ].join("\n");
 
   const topics = (spec.topics ?? []).map((t) => `${t} (${topicLabel(t)})`).join(", ");
+  // Resolve the discipline once, from the subject the teacher named. The same
+  // resolution runs in the syllabus check, so the paper cannot be written
+  // against one definition of a subject and validated against another.
+  const discipline = resolveDiscipline(spec.subject);
+  const subjectBlock = disciplinePromptBlock(discipline);
+  const brief = teacherBriefBlock(spec.teacherBrief);
   const user = [
     `Organization: ${context.organization.name}`,
     `Level / class: ${spec.gradeLabel ?? "not specified"}`,
-    `Subject: ${spec.subject ?? "Mathematics"}`,
+    `Subject: ${spec.subject ?? discipline.label}`,
     `Curriculum: ${spec.curriculum ?? "not specified"}`,
     `Topics to cover: ${topics || "as appropriate for the level"}`,
     `Number of questions: exactly ${spec.questionCount}, distributed across ${spec.sections?.length ?? 2} section(s).`,
@@ -74,6 +85,8 @@ export function buildExamPrompt(spec: PlanSpec, context: AiOrganizationContext):
     spec.sections?.length
       ? `Sections: ${spec.sections.map((s) => `${s.id}. ${s.title}`).join(" | ")}.`
       : "Use a Section A (short answer / multiple choice) and a Section B (structured questions).",
+    subjectBlock,
+    brief,
     "Write the complete paper now, including the worked solution for every question.",
   ]
     .filter(Boolean)
