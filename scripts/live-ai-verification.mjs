@@ -854,11 +854,6 @@ try {
   // Set only in the catch: a run that never reached the checks is not a run that
   // found nothing wrong.
   out.conclusion = out.conclusion ?? "inconclusive";
-  out.summary = {
-    total: checks.length,
-    passed: checks.filter((c) => c.passed).length,
-    failed: checks.filter((c) => !c.passed).length,
-  };
 }
 
 /* ── Provider manager: what this job can prove about the free tiers ──────
@@ -950,6 +945,24 @@ if (!anyProviderAttempted) {
   // deterministic router. Say so, and keep the conclusion honest.
   record("providers", "a free-tier provider is available", false, "none configured; deterministic router is the active path");
 }
+
+/* ── One summary, computed last ──────────────────────────────────────────
+   The summary used to be computed in the catch block above, which runs before
+   the provider checks below. The published report therefore said "2/2 checks
+   passed" while listing three failures in the same table — the counts were a
+   snapshot of a moment that had already passed. A summary that does not cover
+   every check is worse than no summary, because it reads as an all-clear. */
+out.finished_at = new Date().toISOString();
+out.summary = {
+  total: checks.length,
+  passed: checks.filter((c) => c.passed).length,
+  failed: checks.filter((c) => !c.passed).length,
+  by_area: checks.reduce((acc, c) => {
+    acc[c.area] = acc[c.area] ?? { passed: 0, failed: 0 };
+    acc[c.area][c.passed ? "passed" : "failed"] += 1;
+    return acc;
+  }, {}),
+};
 
 await import("node:fs").then((fs) => fs.writeFileSync(REPORT_PATH, JSON.stringify(out, null, 2)));
 const failed = checks.filter((c) => !c.passed);

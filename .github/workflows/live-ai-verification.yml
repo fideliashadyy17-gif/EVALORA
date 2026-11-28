@@ -168,7 +168,7 @@ jobs:
           fi
           {
             echo ""
-            echo "_Run: $RUN_URL_"
+            echo "_Run: ${RUN_URL}_"
           } >> ai-live-comment.md
           TARGET="${PR_NUMBER:-$ISSUE_NUMBER}"
           if [ -n "$TARGET" ]; then
