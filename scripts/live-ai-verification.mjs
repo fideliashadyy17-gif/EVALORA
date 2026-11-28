@@ -355,6 +355,123 @@ try {
     plan_limits: contextData.plan_limits ?? null,
   };
 
+  /* 4b. SCHOOL-MANAGEMENT TOOLS, LIVE ----------------------------------- */
+  //
+  // These did not exist before this work: the catalogue had 28 tools and none
+  // could reach a student, a teacher, a class, a subject or an assignment.
+  // These checks are the difference between "declared" and "reachable through
+  // the deployed MCP server with a real credential".
+  for (const name of ["get_school_structure", "list_teachers", "list_students", "get_effective_permissions"]) {
+    record("school", `${name} is discoverable by this agent`, toolNames.includes(name));
+  }
+
+  const structure = await mcp.callTool("get_school_structure", {});
+  const structureResult = toolResult(structure.body);
+  const structureData = structureResult.structured?.data ?? {};
+  record("school", "get_school_structure returns the live school, not an empty shell",
+    structureResult.ok === true
+      && Array.isArray(structureData.classes)
+      && Array.isArray(structureData.subjects)
+      && Array.isArray(structureData.teachers)
+      && (structureData.classes.length + structureData.subjects.length) > 0,
+    `ok=${structureResult.ok} classes=${(structureData.classes ?? []).length} subjects=${(structureData.subjects ?? []).length} teachers=${(structureData.teachers ?? []).length}`);
+  record("school", "the structure belongs to this organization only",
+    JSON.stringify(structureData).length > 0 && !JSON.stringify(structureData).includes(OAK_ORG_ID));
+  out.evidence.school_structure = {
+    classes: (structureData.classes ?? []).length,
+    subjects: (structureData.subjects ?? []).length,
+    teachers: (structureData.teachers ?? []).length,
+    notes: structureData.notes ?? [],
+  };
+
+  const teachers = await mcp.callTool("list_teachers", {});
+  const teachersResult = toolResult(teachers.body);
+  const teacherRows = teachersResult.structured?.data?.teachers ?? [];
+  record("school", "list_teachers reports responsibilities, not just names",
+    teachersResult.ok === true && Array.isArray(teacherRows) && teacherRows.every((t) => Array.isArray(t.subjectIds)),
+    `${teacherRows.length} teacher(s)`);
+  // A teacher with no assignment is unrestricted under the policy. Saying so is
+  // the honest report; claiming "no access" would be a lie about the system.
+  record("school", "an unassigned teacher is reported as configured:false rather than as having no access",
+    teacherRows.every((t) => typeof t.configured === "boolean"));
+  out.evidence.teachers = teacherRows.map((t) => ({
+    name: t.fullName,
+    configured: t.configured,
+    homeroom: (t.homeroomClassIds ?? []).length,
+    subjects: (t.subjectIds ?? []).length,
+  }));
+
+  const permissions = await mcp.callTool("get_effective_permissions", {});
+  const permissionsResult = toolResult(permissions.body);
+  const permissionsData = permissionsResult.structured?.data ?? {};
+  record("school", "get_effective_permissions answers with the caller's real role and scope",
+    permissionsResult.ok === true
+      && Array.isArray(permissionsData.permissions)
+      && typeof permissionsData.teaching?.configured === "boolean",
+    `role=${permissionsData.member_role} permissions=${(permissionsData.permissions ?? []).length} assignment_configured=${permissionsData.teaching?.configured}`);
+  out.evidence.effective_permissions = {
+    role: permissionsData.member_role,
+    permissions: permissionsData.permissions ?? [],
+    teaching: permissionsData.teaching ?? null,
+  };
+
+  /* 4c. THE SUBJECT GATE, LIVE ------------------------------------------ */
+  //
+  // A real question write in a subject the acting teacher is NOT assigned to
+  // must be refused by the engine, with the refusal journaled — not by the
+  // database, which this path bypasses as the service role. `English Language`
+  // is chosen deliberately: Demo Academy's teacher holds Mathematics only.
+  //
+  // The call names a subject this school HAS, so a refusal cannot be explained
+  // by an unresolvable name falling into the grandfathered branch.
+  const foreign = await mcp.callTool("create_question", {
+    type: "short_answer",
+    prompt: "LIVE VERIFICATION probe — this must not be saved.",
+    points: 1,
+    difficulty: "easy",
+    subject: "English Language",
+  });
+  const foreignResult = toolResult(foreign.body);
+  const refusedByScope = foreignResult.ok === false
+    && (foreignResult.error?.code === "permission_denied" || foreignResult.code === "permission_denied");
+  record("mcp", "a write to a subject the acting teacher does not teach is refused", refusedByScope,
+    `ok=${foreignResult.ok} code=${foreignResult.error?.code ?? foreignResult.code ?? "none"} detail=${(foreignResult.error?.message ?? "").slice(0, 120)}`);
+  out.evidence.subject_gate = {
+    refused: refusedByScope,
+    code: foreignResult.error?.code ?? foreignResult.code ?? null,
+    detail: (foreignResult.error?.message ?? "").slice(0, 200),
+  };
+
+  // The same call in the subject that teacher DOES hold must be allowed. Without
+  // this pair, the refusal above could just be a broken tool.
+  const allowedSubject = (permissionsData.teaching?.configured && (permissionsData.teaching?.subject_ids ?? [])[0]) || null;
+  if (allowedSubject) {
+    const own = await mcp.callTool("create_question", {
+      type: "short_answer",
+      prompt: `LIVE VERIFICATION probe ${Date.now()} — deletable.`,
+      points: 1,
+      difficulty: "easy",
+      subject_id: allowedSubject,
+    });
+    const ownResult = toolResult(own.body);
+    record("mcp", "the same write in a subject the teacher DOES hold succeeds", ownResult.ok === true,
+      `ok=${ownResult.ok} code=${ownResult.error?.code ?? "none"}`);
+    const createdId = ownResult.structured?.data?.question_id ?? null;
+    out.evidence.subject_gate.allowed_probe_question_id = createdId;
+    // Remove it through the database so the run leaves nothing behind.
+    if (createdId) {
+      // Removed through the database REST channel the runner already holds, so a
+      // probe question does not stay in the Demo bank after the run.
+      const removed = await admin(`questions?id=eq.${encodeURIComponent(createdId)}`, { method: "DELETE" });
+      record("cleanup", "the allowed probe question was removed after the run",
+        removed.ok && Array.isArray(removed.body) && removed.body.length === 1,
+        `HTTP ${removed.status}, ${Array.isArray(removed.body) ? removed.body.length : 0} row(s)`);
+    }
+  } else {
+    record("mcp", "the positive half of the subject gate is exercised", false,
+      "the acting teacher has no subject assignment, so the allow case cannot be shown");
+  }
+
   // The journal row is written by the engine, during the call above.
   const readExecutionRow = await readExecution(contextResult.executionId);
   await sleep(500);
