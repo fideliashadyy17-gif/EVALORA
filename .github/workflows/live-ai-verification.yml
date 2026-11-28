@@ -45,6 +45,14 @@ permissions:
 
 jobs:
   verify:
+    # The report is published as a comment so the evidence is readable through
+    # the API. GitHub serves step summaries and artifacts from Azure Blob, which
+    # some readers (including the environment that audits this repository)
+    # cannot reach; a report only an allowed network can read is not evidence.
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -134,9 +142,52 @@ jobs:
             // cannot reach, and evidence that only exists in an unreachable blob
             // is not evidence.
             console.log(JSON.stringify(report));
+            // Publish the same report as a comment. The issue API is served
+            // directly rather than via blob storage, so the evidence is readable
+            // by any authorised reader, not only by networks that can reach
+            // Azure. A workflow run with no readable evidence is the situation
+            // this exists to end.
+            const fs = require("node:fs");
+            fs.writeFileSync("ai-live-comment.md", lines.join("\n") + "\n");
           NODE
           else
             echo "No report was produced." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Publish the report as a comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          if [ ! -f ai-live-comment.md ]; then
+            echo "No report to publish."
+            exit 0
+          fi
+          {
+            echo ""
+            echo "_Run: $RUN_URL_"
+          } >> ai-live-comment.md
+          TARGET="${PR_NUMBER:-$ISSUE_NUMBER}"
+          if [ -n "$TARGET" ]; then
+            gh pr comment "$TARGET" --body-file ai-live-comment.md \
+              || gh issue comment "$TARGET" --body-file ai-live-comment.md \
+              || echo "::warning::could not comment on $TARGET"
+          else
+            # A workflow_dispatch has no issue. Open a standing verification
+            # issue so every dispatch leaves durable, readable evidence.
+            EXISTING=$(gh issue list --search "in:title Live AI verification report" --state open --json number --jq '.[0].number // empty')
+            if [ -n "$EXISTING" ]; then
+              gh issue comment "$EXISTING" --body-file ai-live-comment.md \
+                || echo "::warning::could not comment on issue $EXISTING"
+            else
+              gh issue create \
+                --title "Live AI verification report" \
+                --body-file ai-live-comment.md \
+                || echo "::warning::could not create the report issue"
+            fi
           fi
 
       - name: Fail when nothing was actually verified
