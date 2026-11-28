@@ -94,6 +94,11 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || format('https://{0}.supabase.co', github.event.inputs.supabase_project_ref) }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || github.event.inputs.service_role_key }}
           BASE_URL: ${{ github.event.inputs.base_url }}
+          # Free-tier providers. Absent is a valid state: the product then runs on
+          # the deterministic router, and the report says so rather than failing.
+          AI_CORE_GEMINI_API_KEY: ${{ secrets.AI_CORE_GEMINI_API_KEY }}
+          AI_CORE_GROQ_API_KEY: ${{ secrets.AI_CORE_GROQ_API_KEY }}
+          AI_CORE_ALLOW_PAID: ${{ vars.AI_CORE_ALLOW_PAID }}
         run: node scripts/live-ai-verification.mjs
 
       - name: Publish the report

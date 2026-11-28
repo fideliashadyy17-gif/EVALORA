@@ -1,0 +1,206 @@
+/**
+ * EVALORA AI CORE — free-tier provider registry.
+ *
+ * Every provider EVALORA can talk to, described by what it actually costs and
+ * what it actually allows. The point of the table is to make the answer to
+ * "will this spend money?" a value in code rather than a hope.
+ *
+ * Three rules govern this file:
+ *
+ *   1. `free: true` means a permanent, documented free tier — not a trial, not
+ *      promotional credit, not an introductory allowance. Anything that expires
+ *      or bills after a threshold is `free: false` and is refused by the router
+ *      unless an administrator has explicitly approved paid spending.
+ *   2. Limits are recorded because they are operational, not decorative: the
+ *      circuit breaker and the quota detector read these numbers to decide when
+ *      to stop calling a provider rather than keep hammering a 429.
+ *   3. Presence of a key is not permission to use it. `paid` and `free` are
+ *      separate facts, and the manager checks both.
+ *
+ * Sources are recorded per provider so a future reader can re-verify rather
+ * than trust this comment.
+ */
+
+export type ProviderId =
+  | "gemini"
+  | "groq"
+  | "openai"
+  | "anthropic"
+  | "arena"
+  | "ollama";
+
+/** How a provider is spoken to. Determines which adapter handles it. */
+export type WireFormat = "gemini" | "openai" | "anthropic";
+
+export interface ProviderLimits {
+  /** Requests per minute, or null when the provider publishes none. */
+  rpm: number | null;
+  /** Tokens per minute, or null. */
+  tpm: number | null;
+  /** Requests per day, or null. */
+  rpd: number | null;
+  /** Context window in tokens, or null. */
+  contextTokens: number | null;
+}
+
+export interface ProviderSpec {
+  id: ProviderId;
+  label: string;
+  wire: WireFormat;
+  /**
+   * True only for a permanent documented free tier. A paid trial is false:
+   * "free for 30 days" is a bill with a delay.
+   */
+  free: boolean;
+  /** Free-tier limits, when the provider publishes them. */
+  limits: ProviderLimits | null;
+  /**
+   * Whether the free tier permits commercial use. A provider that forbids it is
+   * unusable by a school platform regardless of price.
+   */
+  commercialUseOnFreeTier: boolean;
+  /**
+   * Whether free-tier traffic may be used to improve the provider's models.
+   * Recorded because it decides what data EVALORA may send: student work must
+   * not go to a provider that reserves training rights without a legal basis.
+   */
+  trainsOnFreeTier: boolean;
+  /** Environment variables consulted, in order. First non-empty wins. */
+  keys: string[];
+  /** Default model per purpose. */
+  models: { planner: string; generator: string };
+  /** Where the claim can be re-checked. */
+  source: string;
+  /** Anything an operator must know before enabling it. */
+  note?: string;
+}
+
+/**
+ * The registry.
+ *
+ * Ordered by preference for EVALORA's workload: structured JSON planning and
+ * curriculum-aware generation, low volume, high value per call. Gemini and Groq
+ * lead because both have permanent free tiers that permit commercial use.
+ */
+export const PROVIDERS: Record<ProviderId, ProviderSpec> = {
+  gemini: {
+    id: "gemini",
+    label: "Google Gemini",
+    wire: "gemini",
+    free: true,
+    limits: { rpm: 10, tpm: 250_000, rpd: 250, contextTokens: 1_000_000 },
+    commercialUseOnFreeTier: true,
+    trainsOnFreeTier: true,
+    keys: ["AI_CORE_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"],
+    models: { planner: "gemini-2.5-flash", generator: "gemini-2.5-flash" },
+    source: "https://ai.google.dev/gemini-api/docs/rate-limits",
+    note:
+      "Free tier is rate-limited and Google states free-tier prompts may be used to improve their products. Send demo or synthetic data; do not send identifiable student work on the free tier.",
+  },
+  groq: {
+    id: "groq",
+    label: "Groq",
+    wire: "openai",
+    free: true,
+    // Groq publishes per-model sample limits; the console is authoritative.
+    limits: { rpm: 30, tpm: 8_000, rpd: 1_000, contextTokens: 131_072 },
+    commercialUseOnFreeTier: true,
+    trainsOnFreeTier: false,
+    keys: ["AI_CORE_GROQ_API_KEY", "GROQ_API_KEY"],
+    models: { planner: "llama-3.3-70b-versatile", generator: "llama-3.3-70b-versatile" },
+    source: "https://console.groq.com/docs/rate-limits",
+    note:
+      "No credit card, permanent free plan. Groq publishes no data-privacy SLA on the free plan, so the same demo-data rule as Gemini applies.",
+  },
+  openai: {
+    id: "openai",
+    label: "OpenAI",
+    wire: "openai",
+    free: false,
+    limits: null,
+    commercialUseOnFreeTier: true,
+    trainsOnFreeTier: false,
+    keys: ["AI_CORE_OPENAI_API_KEY", "OPENAI_API_KEY"],
+    models: { planner: "gpt-4o-mini", generator: "gpt-4o-mini" },
+    source: "https://openai.com/api/pricing/",
+    note: "Billed per token. No permanent free tier. Requires explicit paid approval.",
+  },
+  anthropic: {
+    id: "anthropic",
+    label: "Anthropic",
+    wire: "anthropic",
+    free: false,
+    limits: null,
+    commercialUseOnFreeTier: true,
+    trainsOnFreeTier: false,
+    keys: ["AI_CORE_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"],
+    models: { planner: "claude-sonnet-4-5", generator: "claude-sonnet-4-5" },
+    source: "https://www.anthropic.com/pricing",
+    note: "Billed per token. No permanent free tier. Requires explicit paid approval.",
+  },
+  arena: {
+    id: "arena",
+    label: "Arena API",
+    wire: "openai",
+    free: false,
+    limits: null,
+    commercialUseOnFreeTier: false,
+    trainsOnFreeTier: false,
+    keys: ["AI_CORE_ARENA_API_KEY", "ARENA_API_KEY"],
+    models: { planner: "coding-router-preview", generator: "coding-router-preview" },
+    source: "https://platform.arena.ai/docs/api",
+    note:
+      "OpenAI/Anthropic-compatible gateway. Every request is charged to the workspace balance; no free tier is documented, and the router model is tuned for coding tools rather than school workloads. Left disabled: enabling it requires explicit paid approval.",
+  },
+  ollama: {
+    id: "ollama",
+    label: "Self-hosted (Ollama / OpenAI-compatible)",
+    wire: "openai",
+    free: true,
+    limits: null,
+    commercialUseOnFreeTier: true,
+    trainsOnFreeTier: false,
+    keys: ["AI_CORE_LOCAL_API_KEY"],
+    models: { planner: "llama3.1", generator: "llama3.1" },
+    source: "https://github.com/ollama/ollama/blob/main/docs/openai.md",
+    note:
+      "Runs on infrastructure the school controls, so there is no per-token cost and no third party sees the data. Base URL comes from AI_CORE_LOCAL_BASE_URL.",
+  },
+};
+
+export const PROVIDER_LIST: ProviderSpec[] = Object.values(PROVIDERS);
+
+/** Where each wire format sends its requests. */
+export const WIRE_ENDPOINTS: Record<WireFormat, string> = {
+  gemini: "https://generativelanguage.googleapis.com/v1beta/models",
+  openai: "https://api.groq.com/openai/v1/chat/completions",
+  anthropic: "https://api.anthropic.com/v1/messages",
+};
+
+/**
+ * Endpoints per provider. `openai`-wire providers share a shape but not a host,
+ * so the host lives here rather than in the wire-format table.
+ */
+export const PROVIDER_ENDPOINTS: Record<ProviderId, string> = {
+  gemini: "https://generativelanguage.googleapis.com/v1beta/models",
+  groq: "https://api.groq.com/openai/v1/chat/completions",
+  openai: "https://api.openai.com/v1/chat/completions",
+  anthropic: "https://api.anthropic.com/v1/messages",
+  arena: "https://api.arena.ai/v1/chat/completions",
+  ollama: "", // resolved from AI_CORE_LOCAL_BASE_URL at call time
+};
+
+export const isProviderId = (value: string): value is ProviderId =>
+  Object.prototype.hasOwnProperty.call(PROVIDERS, value);
+
+/**
+ * The providers that may be called with no money at risk: free tier, and
+ * commercial use permitted on that tier.
+ *
+ * This is the filter the manager applies before anything else. A provider that
+ * fails it is not merely lower priority — it is unreachable without explicit
+ * administrator approval, so a misconfiguration cannot quietly spend money.
+ */
+export const FREE_PROVIDERS: ProviderId[] = PROVIDER_LIST
+  .filter((p) => p.free && p.commercialUseOnFreeTier)
+  .map((p) => p.id);

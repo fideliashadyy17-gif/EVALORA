@@ -1,0 +1,378 @@
+// The provider manager: selection, fallback, quota handling, breakers, the paid
+// gate, and the guarantee that nothing spends money without approval.
+//
+// Every request here is served by an injected fetch, so this suite makes no
+// network call and needs no credential. That is deliberate: the behaviours it
+// asserts are the ones that must hold *before* a key exists.
+import { createRequire } from 'node:module';
+import Module from 'node:module';
+import path from 'node:path';
+import { readFileSync } from 'node:fs';
+import ts from 'typescript';
+
+const original = Module._load;
+Module._load = function (request, parent, isMain) {
+  if (request === 'server-only' || request === 'next/cache' || request === 'next/headers') return {};
+  return original.apply(this, arguments);
+};
+function load(file) {
+  const resolved = path.resolve(file);
+  const m = new Module(resolved);
+  m.filename = resolved;
+  m.paths = Module._nodeModulePaths(path.dirname(resolved));
+  m._compile(
+    ts.transpileModule(readFileSync(resolved, 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText,
+    resolved,
+  );
+  return m.exports;
+}
+const providersMod = load('src/lib/ai/providers.ts');
+Module._load = function (request, parent) {
+  if (request === './providers' && parent?.filename?.endsWith('providerManager.ts')) return providersMod;
+  return original.apply(this, arguments);
+};
+const mgr = load('src/lib/ai/providerManager.ts');
+Module._load = original;
+
+const {
+  generateWithProviders, resolveOrder, providerStatus, paidAllowed,
+  resetBreakers, resetUsage, recentUsage, clearCache, providerKey,
+} = mgr;
+
+let count = 0;
+function test(name, fn) {
+  return Promise.resolve()
+    .then(fn)
+    .then(() => {
+      count++;
+      console.log('  ✓ ' + name);
+    });
+}
+const eq = (a, b, m) => {
+  const A = JSON.stringify(a), B = JSON.stringify(b);
+  if (A !== B) throw new Error((m ? m + ': ' : '') + `expected ${B}, got ${A}`);
+};
+const ok = (c, m) => { if (!c) throw new Error(m); };
+
+/* ── Fixtures ───────────────────────────────────────────────────────── */
+
+const GEMINI_KEY = 'AI_CORE_GEMINI_API_KEY';
+const GROQ_KEY = 'AI_CORE_GROQ_API_KEY';
+const OPENAI_KEY = 'AI_CORE_OPENAI_API_KEY';
+
+/** A fetch that answers per provider host, and records what was called. */
+function fakeFetch(handlers) {
+  const calls = [];
+  const impl = async (url, init) => {
+    const host = new URL(url).host;
+    const entry = { url, host, body: JSON.parse(init.body) };
+    calls.push(entry);
+    const handler = handlers[host];
+    if (!handler) throw new Error(`unexpected host ${host}`);
+    return handler(entry, calls.length);
+  };
+  impl.calls = calls;
+  return impl;
+}
+const json = (status, body, headers = {}) =>
+  new Response(typeof body === 'string' ? body : JSON.stringify(body), {
+    status, headers: { 'content-type': 'application/json', ...headers },
+  });
+const geminiOk = (text) => json(200, { candidates: [{ content: { parts: [{ text }] } }] });
+const groqOk = (text) => json(200, { choices: [{ message: { content: text } }] });
+const openaiOk = (text) => json(200, { choices: [{ message: { content: text } }] });
+
+const baseRequest = (over = {}) => ({
+  system: 'sys', user: 'usr', sleep: async () => {}, now: () => 1_000_000, ...over,
+});
+
+/* ── Selection and the paid gate ───────────────────────────────────── */
+
+await test('no credential anywhere: structured failure, deterministic path implied', async () => {
+  resetBreakers(); clearCache();
+  const r = await generateWithProviders(baseRequest(), {});
+  eq(r.ok, false);
+  eq(r.failure.kind, 'no_credential');
+  ok(/deterministic router/i.test(r.failure.message), 'must point at the deterministic path');
+});
+
+await test('a free key alone is used without asking anybody', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ 'generativelanguage.googleapis.com': () => geminiOk('{"steps":[]}') });
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f }), { [GEMINI_KEY]: 'k' });
+  eq(r.ok, true);
+  eq(r.provider, 'gemini');
+  eq(f.calls.length, 1);
+});
+
+await test('a paid key alone is REFUSED, not used', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ 'api.openai.com': () => openaiOk('should never happen') });
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f }), { [OPENAI_KEY]: 'sk-paid' });
+  eq(r.ok, false);
+  eq(r.failure.kind, 'paid_not_approved');
+  eq(f.calls.length, 0, 'no request may leave the process');
+  ok(/AI_CORE_ALLOW_PAID/.test(r.failure.message), 'must name the switch that would allow it');
+});
+
+await test('paid is used only when the administrator sets AI_CORE_ALLOW_PAID=1', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ 'api.openai.com': () => openaiOk('paid answer') });
+  const env = { [OPENAI_KEY]: 'sk-paid', AI_CORE_ALLOW_PAID: '1' };
+  eq(paidAllowed(env), true);
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f }), env);
+  eq(r.ok, true);
+  eq(r.provider, 'openai');
+});
+
+await test('free wins over paid even when both are configured', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({
+    'generativelanguage.googleapis.com': () => geminiOk('free answer'),
+    'api.openai.com': () => openaiOk('paid answer'),
+  });
+  const env = { [GEMINI_KEY]: 'g', [OPENAI_KEY]: 'sk', AI_CORE_ALLOW_PAID: '1' };
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f }), env);
+  eq(r.provider, 'gemini');
+  eq(f.calls.filter((c) => c.host === 'api.openai.com').length, 0, 'paid must not be touched');
+});
+
+await test('priority is configurable and honoured', async () => {
+  resetBreakers(); clearCache();
+  const env = { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q', AI_CORE_PROVIDER_PRIORITY: 'groq,gemini' };
+  eq(resolveOrder(env).order.map((s) => s.id), ['groq', 'gemini']);
+  eq(resolveOrder({ ...env, AI_CORE_PROVIDER_PRIORITY: 'gemini,groq' }).order.map((s) => s.id), ['gemini', 'groq']);
+});
+
+/* ── Fallback ──────────────────────────────────────────────────────── */
+
+await test('gemini 429 (transient) falls back to groq and succeeds', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({
+    'generativelanguage.googleapis.com': () => json(429, { error: 'rate limited, try again' }),
+    'api.groq.com': () => groqOk('groq answer'),
+  });
+  const env = { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' };
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), env);
+  eq(r.ok, true);
+  eq(r.provider, 'groq');
+  eq(r.attempts.length, 2);
+  eq(r.attempts[0].ok, false);
+  eq(r.attempts[1].ok, true);
+});
+
+await test('a daily-quota 429 is terminal: no retry, straight to the next provider', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({
+    'generativelanguage.googleapis.com': () => json(429, { error: 'You exceeded your current quota: per day limit' }),
+    'api.groq.com': () => groqOk('groq answer'),
+  });
+  const env = { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' };
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 2 }), env);
+  eq(r.ok, true);
+  eq(r.provider, 'groq');
+  eq(f.calls.filter((c) => c.host === 'generativelanguage.googleapis.com').length, 1, 'quota must not be retried');
+  eq(r.attempts[0].failure.kind, 'quota_exhausted');
+});
+
+await test('transient failures are retried with backoff before moving on', async () => {
+  resetBreakers(); clearCache();
+  const waits = [];
+  const f = fakeFetch({
+    'generativelanguage.googleapis.com': (_e, n) => (n === 1 ? json(503, 'busy') : geminiOk('after retry')),
+  });
+  const r = await generateWithProviders(
+    baseRequest({ fetchImpl: f, retries: 1, sleep: async (ms) => waits.push(ms) }),
+    { [GEMINI_KEY]: 'g' },
+  );
+  eq(r.ok, true);
+  eq(r.provider, 'gemini');
+  eq(f.calls.length, 2);
+  ok(waits.length === 1 && waits[0] > 0, 'must have waited once');
+});
+
+await test('Retry-After is respected when the provider sends it', async () => {
+  resetBreakers(); clearCache();
+  const waits = [];
+  const f = fakeFetch({
+    'generativelanguage.googleapis.com': (_e, n) =>
+      n === 1 ? json(429, { error: 'slow down' }, { 'retry-after': '7' }) : geminiOk('ok'),
+  });
+  await generateWithProviders(
+    baseRequest({ fetchImpl: f, retries: 1, sleep: async (ms) => waits.push(ms) }),
+    { [GEMINI_KEY]: 'g' },
+  );
+  eq(waits, [7000]);
+});
+
+await test('every provider failing returns a structured failure, never throws', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({
+    'generativelanguage.googleapis.com': () => json(500, 'down'),
+    'api.groq.com': () => json(500, 'down'),
+  });
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' });
+  eq(r.ok, false);
+  eq(r.text, '');
+  eq(r.attempts.length, 2);
+  ok(r.failure.message.length > 0, 'a failure must explain itself');
+});
+
+await test('a timeout is reported as a timeout and falls back', async () => {
+  resetBreakers(); clearCache();
+  const f = async (url) => {
+    if (url.includes('googleapis')) {
+      const e = new Error('aborted'); e.name = 'AbortError'; throw e;
+    }
+    return groqOk('groq answer');
+  };
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' });
+  eq(r.ok, true);
+  eq(r.provider, 'groq');
+  eq(r.attempts[0].failure.kind, 'timeout');
+});
+
+/* ── Circuit breakers ──────────────────────────────────────────────── */
+
+await test('three consecutive transient failures open the breaker', async () => {
+  resetBreakers(); clearCache();
+  let clock = 1_000_000;
+  const f = fakeFetch({ 'generativelanguage.googleapis.com': () => json(500, 'down') });
+  for (let i = 0; i < 3; i++) {
+    await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0, now: () => clock }), { [GEMINI_KEY]: 'g' });
+  }
+  const status = providerStatus({ [GEMINI_KEY]: 'g' });
+  const gem = status.providers.find((p) => p.id === 'gemini');
+  eq(gem.breaker.open, true);
+  eq(gem.breaker.failures, 3);
+});
+
+await test('an open breaker is skipped without a request', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ 'generativelanguage.googleapis.com': () => json(500, 'down') });
+  const env = { [GEMINI_KEY]: 'g' };
+  for (let i = 0; i < 3; i++) {
+    await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), env);
+  }
+  const before = f.calls.length;
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), env);
+  eq(f.calls.length, before, 'no request may be made while the breaker is open');
+  eq(r.ok, false);
+  eq(r.failure.kind, 'circuit_open');
+});
+
+await test('the breaker closes again after the cool-down', async () => {
+  resetBreakers(); clearCache();
+  let clock = 1_000_000;
+  const down = fakeFetch({ 'generativelanguage.googleapis.com': () => json(500, 'down') });
+  const env = { [GEMINI_KEY]: 'g' };
+  for (let i = 0; i < 3; i++) {
+    await generateWithProviders(baseRequest({ fetchImpl: down, retries: 0, now: () => clock }), env);
+  }
+  clock += 61_000;
+  const up = fakeFetch({ 'generativelanguage.googleapis.com': () => geminiOk('recovered') });
+  const r = await generateWithProviders(baseRequest({ fetchImpl: up, retries: 0, now: () => clock }), env);
+  eq(r.ok, true);
+  eq(r.provider, 'gemini');
+});
+
+/* ── Usage, cache, and secret hygiene ──────────────────────────────── */
+
+await test('usage is recorded per call, with the provider that actually answered', async () => {
+  resetBreakers(); resetUsage(); clearCache();
+  const f = fakeFetch({
+    'generativelanguage.googleapis.com': () => json(429, { error: 'quota per day exceeded' }),
+    'api.groq.com': () => groqOk('ok'),
+  });
+  await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' });
+  const usage = recentUsage();
+  eq(usage.length, 2);
+  eq(usage[0].provider, 'gemini');
+  eq(usage[0].ok, false);
+  eq(usage[1].provider, 'groq');
+  eq(usage[1].ok, true);
+  ok(usage[1].approxOutputTokens > 0, 'output tokens must be estimated');
+});
+
+await test('an identical request is served from cache without a second call', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ 'generativelanguage.googleapis.com': () => geminiOk('cached answer') });
+  const env = { [GEMINI_KEY]: 'g' };
+  const a = await generateWithProviders(baseRequest({ fetchImpl: f }), env);
+  const b = await generateWithProviders(baseRequest({ fetchImpl: f }), env);
+  eq(a.text, 'cached answer');
+  eq(b.text, 'cached answer');
+  eq(f.calls.length, 1, 'the second call must come from cache');
+});
+
+await test('an auth failure (401) is terminal for that provider', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({
+    'generativelanguage.googleapis.com': () => json(401, { error: 'API key not valid' }),
+    'api.groq.com': () => groqOk('groq answer'),
+  });
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 2 }), { [GEMINI_KEY]: 'bad', [GROQ_KEY]: 'q' });
+  eq(r.provider, 'groq');
+  eq(r.attempts[0].failure.kind, 'auth');
+  eq(f.calls.filter((c) => c.host === 'generativelanguage.googleapis.com').length, 1, 'a bad key must not be retried');
+});
+
+await test('no key material appears in any failure message', async () => {
+  resetBreakers(); clearCache();
+  const SECRET = 'AIzaSy-SECRET-VALUE-1234567890';
+  const f = fakeFetch({ 'generativelanguage.googleapis.com': () => json(500, `upstream error for key ${SECRET}`) });
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), { [GEMINI_KEY]: SECRET });
+  eq(r.ok, false);
+  const all = JSON.stringify(r);
+  ok(!all.includes(SECRET), 'the key must not appear in the result or its messages');
+});
+
+await test('the key is never placed in the logged message, only in the request', async () => {
+  // The Gemini wire sends the key as a query parameter by design. The guard is
+  // that no *report* contains it, which the previous test asserts. Here we
+  // assert the failure shape does not echo the URL.
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ 'generativelanguage.googleapis.com': () => json(404, { error: 'model not found' }) });
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), { [GEMINI_KEY]: 'k' });
+  eq(r.failure.kind, 'model_missing');
+  ok(!/key=/.test(r.failure.message), 'the failure must not echo the URL');
+});
+
+/* ── Registry honesty ──────────────────────────────────────────────── */
+
+await test('every provider declares whether it is free and whether it trains on free data', async () => {
+  for (const spec of Object.values(providersMod.PROVIDERS)) {
+    ok(typeof spec.free === 'boolean', `${spec.id} must declare free`);
+    ok(typeof spec.trainsOnFreeTier === 'boolean', `${spec.id} must declare training use`);
+    ok(typeof spec.source === 'string' && spec.source.startsWith('http'), `${spec.id} must cite a source`);
+  }
+});
+
+await test('free providers are exactly the ones with a permanent free tier permitting commercial use', async () => {
+  const free = providersMod.FREE_PROVIDERS.slice().sort();
+  eq(free, ['gemini', 'groq', 'ollama']);
+  for (const id of free) ok(providersMod.PROVIDERS[id].free, `${id} must be free`);
+  ok(!free.includes('arena'), 'Arena bills per request and must not be classified free');
+  ok(!free.includes('openai'), 'OpenAI has no permanent free tier');
+});
+
+await test('providerStatus reports configuration separately from activation', async () => {
+  resetBreakers();
+  const env = { [OPENAI_KEY]: 'sk' }; // paid, unapproved
+  const status = providerStatus(env);
+  const openai = status.providers.find((p) => p.id === 'openai');
+  eq(openai.configured, true, 'a key is present');
+  eq(openai.active, false, 'but it must not be active');
+  eq(status.skippedPaid, ['openai']);
+  eq(status.allowPaid, false);
+});
+
+await test('providerKey checks presence without exposing the value', async () => {
+  eq(providerKey({ [GROQ_KEY]: 'abc' }, 'groq'), 'abc');
+  eq(providerKey({}, 'groq'), null);
+  eq(providerKey({ [GROQ_KEY]: '   ' }, 'groq'), null, 'whitespace is not a key');
+});
+
+console.log(`\n${count} provider-manager checks passed (no network, no credential).`);

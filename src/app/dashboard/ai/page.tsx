@@ -4,7 +4,7 @@ import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { createClient } from "@/lib/supabase/server";
-import { describeCoreProvider } from "@/lib/ai/provider";
+import { describeCoreProvider, describeAiProviders } from "@/lib/ai/provider";
 import { loadOrgGrounding } from "./grounding";
 import { AssistantClient } from "./AssistantClient";
 
@@ -31,6 +31,9 @@ export default async function AiAssistantPage() {
     loadOrgGrounding(org.id),
   ]);
   const provider = describeCoreProvider();
+  // What the provider manager will actually try, so the badge cannot claim a
+  // model is available when the manager would refuse it, or vice versa.
+  const aiProviders = describeAiProviders();
 
   if (!canUse) {
     return (
@@ -50,7 +53,7 @@ export default async function AiAssistantPage() {
   return (
     <div className="space-y-5">
       <PageTitle
-        eyebrow={<Badge tone={provider.configured ? "gold" : "gray"}>{provider.configured ? `Model: ${provider.provider}` : "Deterministic engine"}</Badge>}
+        eyebrow={<Badge tone={aiProviders.configured ? "gold" : "gray"}>{aiProviders.label}</Badge>}
         title="AI Assistant"
         subtitle="Ask EVALORA to draft an examination, generate questions, check a paper, analyse results or prepare a marking scheme — using the same services, permissions and rules as the rest of the workspace."
         action={
@@ -89,8 +92,8 @@ export default async function AiAssistantPage() {
 
       <AssistantClient
         canApproveSensitive={canManageAgents}
-        modelConfigured={provider.configured}
-        providerLabel={provider.configured ? `${provider.provider}` : "not configured"}
+        modelConfigured={aiProviders.configured}
+        providerLabel={aiProviders.configured ? aiProviders.order.join(" → ") : "not configured"}
       />
     </div>
   );

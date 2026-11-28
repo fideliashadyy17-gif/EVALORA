@@ -18,6 +18,7 @@
  */
 
 import { modelJsonTransport, readProviderConfig } from "../ai-marking";
+import { generateWithProviders, providerStatus as aiProviderStatus, type ProviderResult } from "./providerManager";
 
 export type ProviderId = "openai" | "anthropic" | "gemini";
 
@@ -130,8 +131,15 @@ export interface ModelCallOptions {
   preferred?: { provider?: string | null; model?: string | null } | null;
   /** Injected in tests so no request leaves the process. */
   transport?: typeof modelJsonTransport;
+  /**
+   * Injected in tests so no request leaves the process. Takes precedence over
+   * `transport`, and is the only hook that exercises the fallback path.
+   */
+  manager?: typeof generateWithProviders;
   /** Hard limit on the model reply, enforced after the call. */
   maxChars?: number;
+  /** "planner" for tool planning, "generator" for exam content. */
+  purpose?: "planner" | "generator";
 }
 
 export class CoreModelError extends Error {
@@ -147,38 +155,137 @@ export interface ModelReply {
   text: string;
   provider: ProviderId;
   model: string;
+  /**
+   * Every provider that was tried, in order. Present when the manager was used,
+   * so the journal can record that a fallback happened rather than attributing
+   * the answer to the provider that was merely configured first.
+   */
+  attempts?: ProviderResult["attempts"];
 }
 
 /**
- * One call to the configured model. Never retries with a different provider: a
- * silent provider switch would make the journal's `provider` column a lie.
+ * One call to the best available model.
+ *
+ * The provider manager owns selection and fallback, so this function no longer
+ * decides *which* provider to use — it decides what to do with the answer, and
+ * how to report a failure. The journal still records the provider that actually
+ * answered (`reply.provider`), never the one that was configured first, so a
+ * fallback is visible rather than hidden.
+ *
+ * Two paths remain:
+ *
+ *   - **managed** (default): `generateWithProviders` tries free providers in
+ *     priority order, enforces timeouts/backoff/circuit breakers and refuses to
+ *     spend money without approval.
+ *   - **injected transport**: tests pass `transport` to keep a single provider
+ *     and no network. Kept because dozens of existing tests rely on it.
  */
 export async function callModel(
   input: { system: string; user: string },
   options: ModelCallOptions = {},
 ): Promise<ModelReply> {
-  const config = resolveCoreProvider(options.env ?? process.env, options.preferred ?? null);
-  if (!config) throw new CoreModelError("unconfigured", CORE_NOT_CONFIGURED);
+  const env = options.env ?? process.env;
 
-  const transport = options.transport ?? modelJsonTransport;
-  let text: string;
-  try {
-    text = await transport({
-      provider: config.provider,
-      model: config.model,
-      apiKey: config.apiKey,
-      system: input.system,
-      user: input.user,
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "The model provider failed.";
-    throw new CoreModelError("provider", message);
+  // Legacy single-transport path: an injected transport is the test seam.
+  if (options.transport) {
+    const config = resolveCoreProvider(env, options.preferred ?? null);
+    if (!config) throw new CoreModelError("unconfigured", CORE_NOT_CONFIGURED);
+    let text: string;
+    try {
+      text = await options.transport({
+        provider: config.provider,
+        model: config.model,
+        apiKey: config.apiKey,
+        system: input.system,
+        user: input.user,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The model provider failed.";
+      throw new CoreModelError("provider", message);
+    }
+    if (!text || !text.trim()) throw new CoreModelError("provider", "The model provider returned an empty response.");
+    const max = options.maxChars ?? 120_000;
+    if (text.length > max) throw new CoreModelError("invalid_response", "The model reply was too large to be used.");
+    return { text, provider: config.provider, model: config.model };
   }
-  if (!text || !text.trim()) throw new CoreModelError("provider", "The model provider returned an empty response.");
+
+  const manager = options.manager ?? generateWithProviders;
+  const result = await manager(
+    { system: input.system, user: input.user, purpose: options.purpose ?? "planner" },
+    env,
+  );
+
+  if (!result.ok || !result.text.trim()) {
+    const failure = result.failure;
+    if (failure?.kind === "no_credential" || failure?.kind === "paid_not_approved") {
+      // Both mean "nobody authorised a model": the deterministic router is the
+      // correct answer, and the caller already falls through to it.
+      throw new CoreModelError("unconfigured", failure.message || CORE_NOT_CONFIGURED);
+    }
+    throw new CoreModelError("provider", failure?.message ?? "Every configured provider failed.");
+  }
+
   const max = options.maxChars ?? 120_000;
-  if (text.length > max) throw new CoreModelError("invalid_response", "The model reply was too large to be used.");
-  return { text, provider: config.provider, model: config.model };
+  if (result.text.length > max) throw new CoreModelError("invalid_response", "The model reply was too large to be used.");
+  return {
+    text: result.text,
+    // The manager only returns free-tier or approved providers, all of which are
+    // in the legacy union or are reported honestly as their own id.
+    provider: (result.provider ?? "gemini") as ProviderId,
+    model: result.model ?? "unknown",
+    attempts: result.attempts,
+  };
 }
+
+/**
+ * A one-line, honest summary of what the manager will actually do right now.
+ *
+ * Distinct from `describeCoreProvider`, which reports the legacy single-provider
+ * resolution. This reads the manager's own order, so the dashboard badge cannot
+ * claim a model is available when the manager would refuse it, nor claim
+ * "deterministic engine" while a free provider is configured and ready.
+ *
+ * It reports *configuration*, never liveness: a configured provider may still be
+ * down, and the wording says "may" rather than "will".
+ */
+export function describeAiProviders(env: NodeJS.ProcessEnv = process.env): {
+  configured: boolean;
+  /** The free providers that would be tried, in order. */
+  order: string[];
+  /** Paid providers present but not approved. */
+  skippedPaid: string[];
+  allowPaid: boolean;
+  /** A short badge label. */
+  label: string;
+  /** One sentence an operator can act on. */
+  detail: string;
+} {
+  const status = aiProviderStatus(env);
+  const order = status.active;
+  const configured = order.length > 0;
+  const labels = status.providers.filter((p) => order.includes(p.id)).map((p) => p.label);
+  const label = configured
+    ? `Model: ${labels[0]}${order.length > 1 ? ` (+${order.length - 1} fallback)` : ""}`
+    : "Deterministic engine";
+  const detail = configured
+    ? `Requests may be answered by ${labels.join(", ")}, in that order, and fall back automatically. ` +
+      "Every provider here has a permanent free tier; nothing bills without AI_CORE_ALLOW_PAID=1."
+    : status.skippedPaid.length
+      ? `A credential exists for ${status.skippedPaid.join(", ")}, which bill per token, and paid use is not approved. ` +
+        "The deterministic engine handles every request until a free provider is configured or an administrator sets AI_CORE_ALLOW_PAID=1."
+      : "No AI provider is configured. Every request is handled by EVALORA's deterministic router and generator, which is fully functional.";
+  return { configured, order, skippedPaid: status.skippedPaid, allowPaid: status.allowPaid, label, detail };
+}
+
+/**
+ * Which providers are configured, permitted and in try-order, with their real
+ * free-tier limits — for the admin AI console and the live verification script.
+ *
+ * Distinct from the legacy `providerStatus` above, which only asks "is there a
+ * key". This one answers "would the manager call it, what does it cost, and is
+ * it currently paused".
+ */
+export { aiProviderStatus };
 
 /** Extracts the first JSON object from a reply that may wrap it in prose. */
 export function extractJsonObject(raw: string): unknown {
