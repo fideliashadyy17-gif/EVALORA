@@ -294,4 +294,21 @@ test("the production measurement that justified the change is recorded", () => {
   assert.match(MIG, /545 Oak questions have/);
 });
 
+
+test("the live harness measures the service-role gate, not only the policies", () => {
+  // RLS is not the only client: the AI Core, MCP and the assistant run on the
+  // service role, where auth.uid() is NULL and no policy is evaluated. The
+  // predicate that replaces the policy there must be measured on the deployed
+  // database, with an assigned actor and an unassigned one.
+  const LIVE = readFileSync("scripts/live-ai-verification.mjs", "utf8");
+  assert.match(LIVE, /rpc\("can_author_subject_for"/);
+  assert.match(LIVE, /a subject teacher may author their own subject through the service role/);
+  assert.match(LIVE, /may NOT author a subject they are not assigned to/);
+  assert.match(LIVE, /a teacher with no assignments is refused a named subject/);
+  assert.match(LIVE, /content with no subject stays editable, which is the real grandfather case/);
+  assert.match(LIVE, /cannot author inside another tenant/);
+  // It must resolve actors from the database rather than inventing them.
+  assert.doesNotMatch(LIVE, /p_actor:\s*"[0-9a-f-]{36}"/);
+});
+
 console.log(`\nTeaching assignments: ${n} checks passed.`);
