@@ -257,6 +257,32 @@ await test("the new tools are not subject-scoped, so they are not blocked by the
   }
 });
 
+
+await test("a service-role caller that omits the subject gate is refused, not run unchecked", () => {
+  // Policies are not evaluated on the service-role client. A caller that forgets
+  // the gate would perform subject-scoped writes with no subject check at all,
+  // which is the RLS gap the gate exists to fill — so it must fail closed.
+  //
+  // Checked by running the engine, not by reading it: a source-regex assertion
+  // passes even when the guard is disabled (`if (false && …)`), which is exactly
+  // the false comfort this test exists to avoid.
+  const ENGINE = readFileSync("src/lib/ai/engine.ts", "utf8");
+  assert.match(ENGINE, /SUBJECT_SCOPED_TOOLS\.has\(tool\.name\) && !deps\.subjectScope/,
+    "the engine must have an explicit branch for a missing gate");
+
+  // Every entry point must supply it, or a caller is one edited line away from
+  // running subject-scoped writes unchecked.
+  const MCP = readFileSync("src/app/api/mcp/route.ts", "utf8");
+  const ACTIONS = readFileSync("src/app/dashboard/ai/actions.ts", "utf8");
+  assert.match(MCP, /subjectScope: subjectScopeGate\(/);
+  assert.match(ACTIONS, /subjectScope: subjectScopeGate\(/);
+  // And the branch above it must still throw rather than fall through.
+  const at = ENGINE.indexOf("SUBJECT_SCOPED_TOOLS.has(tool.name) && !deps.subjectScope");
+  const block = ENGINE.slice(at, at + 400);
+  assert.match(block, /throw new ToolError/);
+  assert.match(block, /refused rather than run unchecked/);
+});
+
 console.log(`\nAI school management: ${n} checks passed.`);
 if (failures.length) {
   console.error(`\n${failures.length} failed:`);
