@@ -2645,6 +2645,169 @@ async function getStudent(runtime: ToolRuntime, args: Record<string, unknown>): 
   };
 }
 
+/** The school's classes, with their year and current enrollment. */
+async function listClasses(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const limit = optionalNumber(args.limit, "limit", 1, 200) ?? 50;
+  const query = optionalString(args.query, 120);
+  const status = typeof args.status === "string" ? args.status : null;
+  const yearId = typeof args.academic_year_id === "string" ? requireUuid(args.academic_year_id, "academic_year_id") : null;
+
+  let builder = runtime.admin
+    .from("classes")
+    .select("id, name, level, academic_year_id, status, academic_years(name)")
+    .eq("organization_id", runtime.scope.organizationId)
+    .order("name")
+    .limit(limit);
+  if (status) builder = builder.eq("status", status);
+  if (yearId) builder = builder.eq("academic_year_id", yearId);
+  if (query) builder = builder.ilike("name", `%${query}%`);
+
+  const { data, error } = await builder;
+  if (error) throw new ToolError("internal", `Classes could not be read: ${error.message}`);
+  const rows = (data ?? []) as Record<string, unknown>[];
+  if (!rows.length) {
+    return { ok: true, data: { classes: [], count: 0 }, summary: "No classes matched." };
+  }
+
+  // One query for the counts, rather than one per class: a school with 60 classes
+  // should not turn a listing into 60 round trips.
+  const ids = rows.map((row) => row.id as string);
+  const { data: enrollments } = await runtime.admin
+    .from("student_enrollments")
+    .select("class_id")
+    .eq("organization_id", runtime.scope.organizationId)
+    .eq("status", "active")
+    .in("class_id", ids);
+  const counts = new Map<string, number>();
+  for (const row of (enrollments ?? []) as { class_id: string }[]) {
+    counts.set(row.class_id, (counts.get(row.class_id) ?? 0) + 1);
+  }
+
+  const classes = rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    level: row.level ?? null,
+    status: row.status,
+    academic_year: (row.academic_years as { name?: string } | null)?.name ?? null,
+    students: counts.get(row.id as string) ?? 0,
+  }));
+
+  return {
+    ok: true,
+    data: { classes, count: classes.length },
+    summary: `${classes.length} class(es)${query ? ` matching "${query}"` : ""}, ${classes.reduce((sum, c) => sum + c.students, 0)} active enrollment(s).`,
+  };
+}
+
+/** The subjects this school teaches, and how many teachers hold each. */
+async function listSubjects(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const limit = optionalNumber(args.limit, "limit", 1, 200) ?? 100;
+  const query = optionalString(args.query, 120);
+
+  let builder = runtime.admin
+    .from("subjects")
+    .select("id, name, code")
+    .eq("organization_id", runtime.scope.organizationId)
+    .order("name")
+    .limit(limit);
+  if (query) builder = builder.ilike("name", `%${query}%`);
+
+  const { data, error } = await builder;
+  if (error) throw new ToolError("internal", `Subjects could not be read: ${error.message}`);
+  const rows = (data ?? []) as { id: string; name: string; code: string | null }[];
+  if (!rows.length) {
+    return { ok: true, data: { subjects: [], count: 0 }, summary: "No subjects matched." };
+  }
+
+  const ids = rows.map((row) => row.id);
+  const [{ data: assignments }, { data: links }] = await Promise.all([
+    runtime.admin
+      .from("teaching_assignments")
+      .select("subject_id")
+      .eq("organization_id", runtime.scope.organizationId)
+      .eq("role", "subject_teacher")
+      .in("subject_id", ids),
+    runtime.admin
+      .from("class_subjects")
+      .select("subject_id, class_id")
+      .in("subject_id", ids),
+  ]);
+  const teachers = new Map<string, number>();
+  for (const row of (assignments ?? []) as { subject_id: string | null }[]) {
+    if (row.subject_id) teachers.set(row.subject_id, (teachers.get(row.subject_id) ?? 0) + 1);
+  }
+  const classes = new Map<string, number>();
+  for (const row of (links ?? []) as { subject_id: string; class_id: string }[]) {
+    classes.set(row.subject_id, (classes.get(row.subject_id) ?? 0) + 1);
+  }
+
+  const subjects = rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    code: row.code,
+    teachers: teachers.get(row.id) ?? 0,
+    classes: classes.get(row.id) ?? 0,
+  }));
+
+  return {
+    ok: true,
+    data: { subjects, count: subjects.length },
+    // A subject with no teacher is a real answer to "who can mark this?" and is
+    // worth saying out loud rather than leaving to be counted.
+    summary: `${subjects.length} subject(s): ${subjects.map((s) => `${s.name} (${s.teachers} teacher(s))`).join(", ")}.`,
+  };
+}
+
+/**
+ * Moves a student between classes through the SAME service the dashboard uses.
+ *
+ * The service owns the rule — end the other active enrollment in the same year,
+ * mark it transferred, write the audit. This handler only binds the agent's
+ * identity to it, exactly as `create_student` binds to the registration service.
+ */
+async function transferStudent(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  if (args.confirm !== true) {
+    throw new ToolError("invalid_arguments", "\"confirm\" must be true; confirm the destination with a human first.");
+  }
+  const studentId = requireUuid(args.student_id, "student_id");
+  const classId = requireUuid(args.class_id, "class_id");
+
+  const { transferStudentToClass } = await import("../services/classEnrollment");
+  const result = await transferStudentToClass(runtime.admin, {
+    organizationId: runtime.scope.organizationId,
+    studentId,
+    classId,
+    actorId: runtime.actor.userId,
+  });
+
+  if (!result.ok) {
+    const message =
+      result.failure === "student_not_found"
+        ? "No student with that id is enrolled in this school."
+        : result.failure === "class_archived"
+          ? "That class is archived; a student cannot be moved into it."
+          : result.failure === "class_not_found"
+            ? "No class with that id belongs to this school."
+            : `The move could not be completed: ${result.detail ?? "the enrollment write failed"}.`;
+    // The result codes describe the enrollment outcome; the tool error codes are
+    // the fixed vocabulary an agent can branch on. Map rather than leak the former.
+    const code =
+      result.failure === "student_not_found" || result.failure === "class_not_found"
+        ? "not_found"
+        : result.failure === "class_archived"
+          ? "conflict"
+          : "internal";
+    return { ok: false, error: { code, message }, data: {}, summary: message };
+  }
+
+  return {
+    ok: true,
+    data: { student_id: studentId, class_id: classId, student_name: result.studentName, class_name: result.className },
+    summary: `${result.studentName} moved to ${result.className}. The previous placement is recorded as transferred.`,
+    links: [{ label: "Open the students list", href: "/dashboard/students" }],
+  };
+}
+
 /**
  * Registers a student through the SAME service the dashboard form uses.
  *
@@ -2971,6 +3134,9 @@ const HANDLERS: Record<string, (runtime: ToolRuntime, args: Record<string, unkno
   get_teacher_responsibilities: getTeacherResponsibilities,
   manage_teaching_assignment: manageTeachingAssignment,
   get_effective_permissions: getEffectivePermissions,
+  list_classes: listClasses,
+  list_subjects: listSubjects,
+  transfer_student: transferStudent,
 };
 
 export async function runTool(name: string, args: Record<string, unknown>, runtime: ToolRuntime): Promise<ToolResult> {

@@ -195,6 +195,30 @@ if (publishStep) {
   }
 }
 
+
+/* ── the verifier can actually be given a credential ────────────────────── */
+
+{
+  const doc = yaml.load(readFileSync("src/../.github/workflows/live-ai-verification.yml", "utf8"));
+  const trig = doc[true] ?? doc.on;
+  const inputs = trig.workflow_dispatch.inputs;
+  // Without a stored secret the job could never authenticate; the repository has
+  // none, so the run must be able to accept one for the duration of one dispatch.
+  ok(Boolean(inputs.service_role_key), "the workflow accepts a service-role key at dispatch time");
+  ok(Boolean(inputs.supabase_project_ref), "the workflow can derive the project URL from a ref");
+
+  const step = doc.jobs.verify.steps.find((x) => x.name === "Run live AI verification");
+  const expr = step.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  // A stored secret must still win when one is configured later.
+  ok(String(expr).includes("secrets.SUPABASE_SERVICE_ROLE_KEY"), "a stored secret takes precedence when present");
+  ok(String(expr).includes("inputs.service_role_key"), "otherwise the dispatch-time key is used");
+
+  // Nothing may print the key: the harness reports length only.
+  const harness = readFileSync("scripts/live-ai-verification.mjs", "utf8");
+  ok(!/console\.log\([^)]*SERVICE_KEY[^)]*\)/.test(harness), "the harness never logs the key");
+  ok(/service_key_length: SERVICE_KEY\.length/.test(harness), "the harness reports the key length, not the key");
+}
+
 rmSync(base, { recursive: true, force: true });
 
 if (failures.length) {

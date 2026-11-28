@@ -591,6 +591,49 @@ export const TOOLS: ToolDefinition[] = [
     input: emptySchema({}),
     modelHint: "Use when asked \"can I …\" or after a permission refusal, so the answer is the real rule.",
   },
+  {
+    name: "list_classes",
+    title: "List classes",
+    description:
+      "The school's classes, with their level, academic year, enrollment count and homeroom teacher. Use it to answer \"which classes are in JSS?\" or to find the class id a transfer needs.",
+    risk: ordinary("classes.view"),
+    input: emptySchema({
+      academic_year_id: uuid("Limit to one academic year."),
+      status: str("Only classes with this status.", { enum: ["active", "archived", "draft"] }),
+      query: str("Match the class name.", { maxLength: 120 }),
+      limit: num("How many to return (1–200).", { min: 1, max: 200 }),
+    }),
+    modelHint: "Prefer this over listing a whole school when the question is about a class.",
+  },
+  {
+    name: "list_subjects",
+    title: "List subjects",
+    description:
+      "The subjects this school teaches, with the classes each is attached to and how many teachers currently hold it. Use it before naming a subject in another call, so a name is resolved against the real catalogue.",
+    risk: ordinary("questions.view"),
+    input: emptySchema({
+      query: str("Match the subject name.", { maxLength: 120 }),
+      limit: num("How many to return (1–200).", { min: 1, max: 200 }),
+    }),
+    modelHint: "A subject the school has not registered cannot scope content, so check here first.",
+  },
+  {
+    name: "transfer_student",
+    title: "Move a student to another class",
+    description:
+      "Enroll a student in a class, ending their other active enrollment in the same academic year. The previous placement is recorded as transferred, not deleted, so the student's history survives. Both the student and the class must belong to this school. Sensitive: it changes a student's placement with immediate effect.",
+    risk: sensitive("classes.edit", "classes"),
+    input: emptySchema(
+      {
+        student_id: uuid("The student to move."),
+        class_id: uuid("The destination class."),
+        confirm: bool("Must be true. The caller has confirmed the destination with a human."),
+      },
+      ["student_id", "class_id", "confirm"],
+    ),
+    modelHint:
+      "Confirm the destination class with a human before proposing this. Never move a student to resolve an ambiguity in the question.",
+  },
 ];
 
 export const TOOL_INDEX: Record<string, ToolDefinition> = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
