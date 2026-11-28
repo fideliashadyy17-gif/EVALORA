@@ -3,6 +3,7 @@ import { Badge, Button, ButtonLink, Card, DataTable, EmptyState, Field, Input, P
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
+import { loadMemberProfileMap } from "@/lib/memberProfiles";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { BookOpen, GraduationCap, Users } from "lucide-react";
 import type { Metadata } from "next";
@@ -32,12 +33,19 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
     supabase.from("academic_years").select("id, name, is_current").eq("organization_id", org.id).order("created_at", { ascending: false }),
     supabase.from("education_levels").select("id, name").eq("organization_id", org.id).order("sort").order("name"),
     supabase.from("departments").select("id, name").eq("organization_id", org.id).order("sort").order("name"),
-    supabase.from("organization_members").select("user_id, role, profiles(full_name, email)").eq("organization_id", org.id).eq("status", "active"),
+    supabase.from("organization_members").select("user_id, role").eq("organization_id", org.id).eq("status", "active"),
   ]);
+  // Do not join `profiles` here: an embedded read is subject to the same row
+  // policy (prof_select: id = auth.uid()), so the join returned null for every
+  // colleague and the selector fell back to bare emails — and to the literal
+  // "Member" label when an email was absent. Read the names with the admin
+  // client, scoped to this organization's own member ids.
+  const memberIds = [...new Set((members ?? []).map((m) => m.user_id))];
+  const nameById = await loadMemberProfileMap(memberIds);
   const teachers = (members ?? [])
     .filter((m) => ["owner", "admin", "teacher", "organizer"].includes(m.role))
     .map((m) => {
-      const p = m.profiles as unknown as { full_name: string | null; email: string } | null;
+      const p = nameById.get(m.user_id);
       return { id: m.user_id, name: p?.full_name || p?.email || "Member" };
     });
   const yearName = new Map((years ?? []).map((y) => [y.id, y.name]));

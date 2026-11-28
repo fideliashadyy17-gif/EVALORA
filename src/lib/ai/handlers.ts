@@ -460,6 +460,10 @@ export function specFromRequest(args: Record<string, unknown>, context: AiOrgani
     gradeOrder,
     subject,
     curriculum,
+    // The raw instruction is the brief. It is truncated only to keep the prompt
+    // bounded, never summarised — a summary would drop the exact notions the
+    // teacher asked for.
+    teacherBrief: instruction ? truncate(instruction, 4000) : undefined,
     topics: topics.length ? topics : undefined as unknown as TopicKey[],
     questionCount,
     totalMarks,
@@ -655,6 +659,26 @@ async function createExamination(runtime: ToolRuntime, args: Record<string, unkn
         throw new ToolError("unconfigured", `The model could not author this examination: ${reason}`, "Switch source to \"template\" to use EVALORA's deterministic generator instead.");
       }
       // `auto`: fall back honestly and say which engine produced the paper.
+      //
+      // The deterministic families are Mathematics only. Silently handing a
+      // History teacher a maths paper because no model credential is configured
+      // would be a worse failure than refusing: the paper is saved into the
+      // bank, gets a title saying History, and every question is wrong. So for a
+      // non-mathematical subject the fallback refuses and names the fix.
+      const { resolveDiscipline: resolveRequestedDiscipline } = await import("./disciplines");
+      if (resolveRequestedDiscipline(spec.subject).key !== "mathematics") {
+        const reason =
+          error instanceof CoreModelError
+            ? error.message
+            : error instanceof Error
+              ? error.message
+              : "unknown reason";
+        throw new ToolError(
+          "unconfigured",
+          `This is a ${resolveRequestedDiscipline(spec.subject).label} paper. EVALORA's deterministic generator only authors Mathematics, so it cannot produce this paper, and no model credential is available (${reason}). Nothing was created.`,
+          "Configure a model credential to generate non-mathematics papers, or request a Mathematics paper.",
+        );
+      }
       const built = buildPlan(spec);
       plan = built.plan;
       sources = built.sources;
@@ -2765,6 +2789,493 @@ async function listSubjects(runtime: ToolRuntime, args: Record<string, unknown>)
  * mark it transferred, write the audit. This handler only binds the agent's
  * identity to it, exactly as `create_student` binds to the registration service.
  */
+/**
+ * Creating the structure everything else hangs from.
+ *
+ * There were no tools for this, so the assistant could read the class list but
+ * never add to it — an operator that can only look. Both handlers check the
+ * caller's own permission through the same `canOperate` the dashboard uses, and
+ * both scope the write to `runtime.scope.organizationId`, so an agent bound to
+ * one school cannot create structure in another.
+ *
+ * The form's action (`saveClassInline`) is not reused directly because it
+ * resolves the caller from a browser cookie; an agent authenticated by token
+ * has no cookie. The permission check, the tenant scoping and the audit event
+ * are the same ones, applied to the resolved actor.
+ */
+async function createClassTool(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  if (args.confirm !== true) {
+    throw new ToolError("invalid_arguments", `"confirm" must be true; confirm the details with a human first.`);
+  }
+  const name = boundedString(args.name, "name", 120);
+  const code = optionalString(args.code, 40) ?? null;
+  const academicYearId = optionalUuid(args.academic_year_id, "academic_year_id");
+  const levelId = optionalUuid(args.level_id, "level_id");
+  const capacity = args.capacity === undefined ? null : finiteNumber(args.capacity, "capacity", 1, 1000);
+
+  const sessionCtx = await buildSessionContext(runtime);
+  const { canOperateWithClient } = await import("../operationalAccess");
+  const allowed = await canOperateWithClient(runtime.admin, sessionCtx, runtime.scope.organizationId, "classes.create", "classes");
+  if (!allowed) throw new ToolError("permission_denied", "You are not allowed to create classes in this school.");
+
+  // Referenced rows must belong to this school, or the class would point across
+  // a tenant boundary.
+  if (academicYearId) {
+    const { data } = await runtime.admin
+      .from("academic_years")
+      .select("id")
+      .eq("id", academicYearId)
+      .eq("organization_id", runtime.scope.organizationId)
+      .maybeSingle();
+    if (!data) throw new ToolError("not_found", "That academic year does not belong to this school.");
+  }
+  if (levelId) {
+    const { data } = await runtime.admin
+      .from("education_levels")
+      .select("id")
+      .eq("id", levelId)
+      .eq("organization_id", runtime.scope.organizationId)
+      .maybeSingle();
+    if (!data) throw new ToolError("not_found", "That education level does not belong to this school.");
+  }
+
+  const { data: created, error } = await runtime.admin
+    .from("classes")
+    .insert({
+      organization_id: runtime.scope.organizationId,
+      name,
+      code,
+      academic_year_id: academicYearId,
+      level_id: levelId,
+      ...(capacity !== null ? { capacity } : {}),
+      status: "active",
+    })
+    .select("id, name, code")
+    .single();
+  if (error || !created) {
+    if (error?.code === "23505") {
+      return { ok: false, error: { code: "conflict", message: "A class with that code already exists in this school." }, data: {}, summary: "A class with that code already exists." };
+    }
+    return { ok: false, error: { code: "internal", message: error?.message ?? "The class could not be created." }, data: {}, summary: "The class could not be created." };
+  }
+
+  const { audit } = await import("../admin");
+  await audit(
+    { user: { id: runtime.actor.userId } } as never,
+    "class.created_by_ai",
+    "classes",
+    String(created.id),
+    runtime.scope.organizationId,
+    { name, via: "assistant" },
+  );
+
+  return {
+    ok: true,
+    data: { class_id: created.id, name: created.name, code: created.code },
+    summary: `Created the class ${created.name}. Students can now be enrolled in it, and attendance and assessments can be scoped to it.`,
+    links: [{ label: "Open classes", href: "/dashboard/academics/classes" }],
+  };
+}
+
+async function createSubjectTool(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  if (args.confirm !== true) {
+    throw new ToolError("invalid_arguments", `"confirm" must be true; confirm the name with a human first.`);
+  }
+  const name = boundedString(args.name, "name", 120);
+  const code = optionalString(args.code, 40) ?? null;
+
+  const sessionCtx = await buildSessionContext(runtime);
+  const { canOperateWithClient } = await import("../operationalAccess");
+  const allowed = await canOperateWithClient(runtime.admin, sessionCtx, runtime.scope.organizationId, "classes.create", "subjects");
+  if (!allowed) throw new ToolError("permission_denied", "You are not allowed to create subjects in this school.");
+
+  const { data: existing } = await runtime.admin
+    .from("subjects")
+    .select("id, name")
+    .eq("organization_id", runtime.scope.organizationId)
+    .ilike("name", name)
+    .maybeSingle();
+  if (existing) {
+    return {
+      ok: false,
+      error: { code: "conflict", message: `This school already has a subject called ${existing.name}.` },
+      data: { subject_id: existing.id },
+      summary: `This school already has a subject called ${existing.name}; nothing was created.`,
+    };
+  }
+
+  const { data: created, error } = await runtime.admin
+    .from("subjects")
+    .insert({ organization_id: runtime.scope.organizationId, name, code })
+    .select("id, name")
+    .single();
+  if (error || !created) {
+    return { ok: false, error: { code: "internal", message: error?.message ?? "The subject could not be created." }, data: {}, summary: "The subject could not be created." };
+  }
+
+  const { audit } = await import("../admin");
+  await audit(
+    { user: { id: runtime.actor.userId } } as never,
+    "subject.created_by_ai",
+    "subjects",
+    String(created.id),
+    runtime.scope.organizationId,
+    { name, via: "assistant" },
+  );
+
+  return {
+    ok: true,
+    data: { subject_id: created.id, name: created.name },
+    summary: `Added ${created.name} to the subject catalogue.`,
+    links: [{ label: "Open subjects", href: "/dashboard/subjects" }],
+  };
+}
+
+/**
+ * Diagnosing the school.
+ *
+ * Read-only, and deliberately so: a diagnostic that also repairs is a
+ * diagnostic nobody can trust, because every run changes the thing it claims to
+ * measure. The agent reads here, then calls the ordinary repair tool (or tells
+ * the user which screen owns it), then calls this again to compare.
+ */
+async function diagnoseSchoolTool(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const requested = optionalString(args.check, 400);
+  const only = requested
+    ? requested.split(",").map((value) => value.trim()).filter(Boolean)
+    : undefined;
+
+  const { diagnoseSchool, DIAGNOSTIC_CHECK_KEYS } = await import("../services/schoolDiagnostics");
+  if (only?.length) {
+    const unknown = only.filter((key) => !DIAGNOSTIC_CHECK_KEYS.includes(key));
+    if (unknown.length) {
+      throw new ToolError(
+        "invalid_arguments",
+        `Unknown check(s): ${unknown.join(", ")}. Available: ${DIAGNOSTIC_CHECK_KEYS.join(", ")}.`,
+      );
+    }
+  }
+
+  const report = await diagnoseSchool(
+    { supabase: runtime.admin, organizationId: runtime.scope.organizationId },
+    only,
+  );
+
+  const problems = report.findings.filter((finding) => finding.status !== "ok");
+  const summary = problems.length
+    ? `${problems.length} of ${report.summary.checks} checks need attention: ${problems.map((p) => p.title).join("; ")}.`
+    : report.summary.unknown > 0
+      ? `${report.summary.unknown} check(s) could not run — that is not a clean result.`
+      : `All ${report.summary.checks} checks ran and passed.`;
+
+  return {
+    ok: true,
+    data: {
+      healthy: report.healthy,
+      summary: report.summary,
+      findings: report.findings,
+      ran_at: report.ranAt,
+    },
+    summary,
+    links: problems
+      .map((p) => p.suggestedFix?.href)
+      .filter((href): href is string => Boolean(href))
+      .slice(0, 3)
+      .map((href) => ({ label: "Open the screen that repairs this", href })),
+  };
+}
+
+/**
+ * Assessments and homework.
+ *
+ * Homework is already a first-class assessment category in this platform — it
+ * scores, consolidates and audits exactly like a class test. So there is no
+ * separate homework tool here: "set a homework task" and "create an assessment"
+ * are the same operation, and inventing a second one would be the duplicate
+ * system the brief forbids.
+ *
+ * Both handlers bind to `assessmentContributionsServer`, which performs its own
+ * authorizeAssessmentActor check. That check runs against a SessionContext
+ * built from the acting user, so an agent cannot borrow the executor's
+ * permissions to write a grade.
+ */
+async function createAssessmentTool(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  if (args.confirm !== true) {
+    throw new ToolError("invalid_arguments", `"confirm" must be true; confirm the details with a human first.`);
+  }
+  const title = boundedString(args.title, "title", 160);
+  const categoryKey = boundedString(args.category_key, "category_key", 40);
+  const assessedOn = requireDate(args.assessed_on, "assessed_on");
+  const maxScore = finiteNumber(args.max_score, "max_score", 0.5, 1000);
+  const classId = optionalUuid(args.class_id, "class_id");
+  const subjectId = optionalUuid(args.subject_id, "subject_id");
+  const dueOn = args.due_on ? requireDate(args.due_on, "due_on") : null;
+  if (dueOn && dueOn < assessedOn) {
+    throw new ToolError("invalid_arguments", `"due_on" cannot be earlier than "assessed_on".`);
+  }
+
+  const sessionCtx = await buildSessionContext(runtime);
+  const { createAssessment } = await import("../assessmentContributionsServer");
+  const result = await createAssessment(runtime.admin, sessionCtx, runtime.scope.organizationId, {
+    title,
+    categoryKey,
+    assessedOn,
+    dueOn,
+    maxScore,
+    classId,
+    subjectId,
+    description: optionalString(args.description, 4000) ?? null,
+    termLabel: optionalString(args.term_label, 120) ?? null,
+    // The service creates every assessment as a draft. Publishing stays a human
+    // decision, so nothing here can publish one by omission.
+  });
+
+  if (!result.ok) {
+    const code =
+      result.status === 403 ? "permission_denied" : result.status === 400 ? "invalid_arguments" : "internal";
+    return { ok: false, error: { code, message: result.error }, data: {}, summary: result.error };
+  }
+
+  return {
+    ok: true,
+    data: { assessment_id: result.id, title, category_key: categoryKey, due_on: dueOn, max_score: maxScore },
+    summary: `Created the ${categoryKey.replace(/_/g, " ")} "${title}"${dueOn ? `, due ${dueOn}` : ""}, as a draft. It can be scored and later consolidated into results.`,
+    links: [{ label: "Open the assessment", href: `/dashboard/assessments/${result.id}` }],
+  };
+}
+
+async function recordAssessmentScores(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  if (args.confirm !== true) {
+    throw new ToolError("invalid_arguments", `"confirm" must be true; confirm the marks with a human first.`);
+  }
+  const assessmentId = requireUuid(args.assessment_id, "assessment_id");
+  const rawEntries = Array.isArray(args.entries) ? args.entries : [];
+  if (!rawEntries.length) throw new ToolError("invalid_arguments", `"entries" must list at least one student.`);
+
+  const entries = rawEntries.map((entry, index) => {
+    const row = (entry ?? {}) as Record<string, unknown>;
+    return {
+      studentId: requireUuid(row.student_id, `entries[${index}].student_id`),
+      score: finiteNumber(row.score, `entries[${index}].score`, 0, 1000),
+      comment: optionalString(row.comment, 1000) ?? null,
+    };
+  });
+
+  const sessionCtx = await buildSessionContext(runtime);
+  const { saveAssessmentScores } = await import("../assessmentContributionsServer");
+  const result = await saveAssessmentScores(runtime.admin, sessionCtx, runtime.scope.organizationId, assessmentId, entries);
+
+  if (!result.ok) {
+    const code =
+      result.status === 403 ? "permission_denied" : result.status === 404 ? "not_found" : result.status === 400 ? "invalid_arguments" : "internal";
+    return { ok: false, error: { code, message: result.error }, data: {}, summary: result.error };
+  }
+
+  const skipped = result.skipped ?? [];
+  const summary = skipped.length
+    ? `Saved ${result.saved} mark(s). ${skipped.length} were refused: ${skipped.slice(0, 3).map((s) => s.error).join("; ")}.`
+    : `Saved ${result.saved} mark(s) for that assessment.`;
+
+  return {
+    ok: true,
+    data: { assessment_id: assessmentId, saved: result.saved, skipped },
+    summary,
+    links: [{ label: "Open the assessment", href: `/dashboard/assessments/${assessmentId}` }],
+  };
+}
+
+/**
+ * Attendance — read, record, lock.
+ *
+ * These bind the agent to the same `services/attendance` the dashboard form
+ * uses, so "mark the class present" from a chat produces exactly the register a
+ * teacher would have produced by hand: same roster rule, same locked-register
+ * refusal, same audit event. The handler's only job is to translate the tool's
+ * arguments and map the service's failure vocabulary onto the tool error codes
+ * an agent can branch on.
+ */
+const ATTENDANCE_SLOTS = ["morning", "afternoon"] as const;
+type AttendanceSlotArg = (typeof ATTENDANCE_SLOTS)[number];
+
+function requireSlot(value: unknown): AttendanceSlotArg {
+  const text = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (text !== "morning" && text !== "afternoon") {
+    throw new ToolError("invalid_arguments", `"session_slot" must be "morning" or "afternoon".`);
+  }
+  return text;
+}
+
+function requireDate(value: unknown, field: string): string {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    throw new ToolError("invalid_arguments", `"${field}" must be a date in YYYY-MM-DD form.`);
+  }
+  const parsed = new Date(`${text}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== text) {
+    throw new ToolError("invalid_arguments", `"${field}" is not a real calendar date.`);
+  }
+  return text;
+}
+
+function attendanceFailure(result: { failure?: string; detail?: string }): ToolResult {
+  const message =
+    result.failure === "class_not_found"
+      ? "No class with that id belongs to this school."
+      : result.failure === "session_locked"
+        ? "That register is locked, so it cannot be edited until it is unlocked."
+        : result.failure === "student_not_enrolled"
+          ? (result.detail ?? "One or more students are not enrolled in that class.")
+          : result.failure === "invalid_status"
+            ? (result.detail ?? "One of the statuses is not valid.")
+            : (result.detail ?? "The register could not be saved.");
+  const code =
+    result.failure === "class_not_found"
+      ? "not_found"
+      : result.failure === "session_locked"
+        ? "conflict"
+        : result.failure === "student_not_enrolled" || result.failure === "invalid_status"
+          ? "invalid_arguments"
+          : "internal";
+  return { ok: false, error: { code, message }, data: {}, summary: message };
+}
+
+async function readAttendanceRegister(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const classId = requireUuid(args.class_id, "class_id");
+  const sessionDate = requireDate(args.session_date, "session_date");
+  const sessionSlot = requireSlot(args.session_slot ?? "morning");
+
+  const { loadRegister } = await import("../services/attendance");
+  const register = await loadRegister(runtime.admin, {
+    organizationId: runtime.scope.organizationId,
+    classId,
+    sessionDate,
+    sessionSlot,
+  });
+  if (!register.ok) {
+    const message =
+      register.failure === "class_not_found"
+        ? "No class with that id belongs to this school."
+        : (register.detail ?? "The register could not be read.");
+    return { ok: false, error: { code: register.failure === "class_not_found" ? "not_found" : "invalid_arguments", message }, data: {}, summary: message };
+  }
+
+  const absent = register.roster.filter((row) => row.status === "absent").map((row) => row.full_name);
+  const late = register.roster.filter((row) => row.status === "late").map((row) => row.full_name);
+  const taken = register.status !== undefined && register.sessionId !== undefined;
+  const summary = taken
+    ? `${register.className} ${sessionDate} ${sessionSlot}: ${register.totals.present} present, ${register.totals.absent} absent, ${register.totals.late} late, ${register.totals.excused} excused.` +
+      (absent.length ? ` Absent: ${absent.join(", ")}.` : "") +
+      (late.length ? ` Late: ${late.join(", ")}.` : "")
+    : `${register.className} has ${register.roster.length} enrolled students, and no ${sessionSlot} register was taken on ${sessionDate}.`;
+
+  return {
+    ok: true,
+    data: {
+      class_name: register.className,
+      session_date: sessionDate,
+      session_slot: sessionSlot,
+      register_status: register.status ?? "not_taken",
+      totals: register.totals,
+      roster: register.roster,
+    },
+    summary,
+    links: [{ label: "Open attendance", href: "/dashboard/attendance" }],
+  };
+}
+
+async function recordAttendance(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  if (args.confirm !== true) {
+    throw new ToolError("invalid_arguments", `"confirm" must be true; confirm the marks with a human first.`);
+  }
+  const classId = requireUuid(args.class_id, "class_id");
+  const sessionDate = requireDate(args.session_date, "session_date");
+  const sessionSlot = requireSlot(args.session_slot ?? "morning");
+
+  const rawEntries = Array.isArray(args.entries) ? args.entries : [];
+  if (!rawEntries.length) throw new ToolError("invalid_arguments", `"entries" must list at least one student.`);
+  const entries = rawEntries.map((entry, index) => {
+    const row = (entry ?? {}) as Record<string, unknown>;
+    const status = String(row.status ?? "");
+    if (!["present", "absent", "late", "excused"].includes(status)) {
+      throw new ToolError("invalid_arguments", `entries[${index}].status must be present, absent, late or excused.`);
+    }
+    return {
+      student_id: requireUuid(row.student_id, `entries[${index}].student_id`),
+      status: status as "present" | "absent" | "late" | "excused",
+      reason: row.reason ? String(row.reason).slice(0, 500) : null,
+    };
+  });
+
+  const { saveRegister } = await import("../services/attendance");
+  const result = await saveRegister(runtime.admin, {
+    organizationId: runtime.scope.organizationId,
+    classId,
+    sessionDate,
+    sessionSlot,
+    subjectId: null,
+    entries,
+    actorId: runtime.actor.userId,
+    // The executor has already checked classes.edit; passing it through keeps
+    // the service honest if it is ever called from somewhere that has not.
+    allowed: true,
+  });
+  if (!result.ok) return attendanceFailure(result);
+
+  return {
+    ok: true,
+    data: { class_name: result.className, session_date: sessionDate, session_slot: sessionSlot, saved: result.saved, session_id: result.sessionId },
+    summary: `Saved ${result.saved} mark(s) for ${result.className} on ${sessionDate} (${sessionSlot}). Re-saving updates the same register.`,
+    links: [{ label: "Open attendance", href: "/dashboard/attendance" }],
+  };
+}
+
+async function lockAttendanceRegister(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  if (args.confirm !== true) {
+    throw new ToolError("invalid_arguments", `"confirm" must be true.`);
+  }
+  if (typeof args.locked !== "boolean") throw new ToolError("invalid_arguments", `"locked" must be true or false.`);
+  const classId = requireUuid(args.class_id, "class_id");
+  const sessionDate = requireDate(args.session_date, "session_date");
+  const sessionSlot = requireSlot(args.session_slot ?? "morning");
+
+  const { setRegisterLock } = await import("../services/attendance");
+  // Resolve the session through a read first: the service locks by session id,
+  // and the agent names a class and a day.
+  const { loadRegister } = await import("../services/attendance");
+  const register = await loadRegister(runtime.admin, {
+    organizationId: runtime.scope.organizationId,
+    classId,
+    sessionDate,
+    sessionSlot,
+  });
+  if (!register.ok || !register.sessionId) {
+    return {
+      ok: false,
+      error: { code: "not_found", message: "There is no register for that class, day and session yet, so there is nothing to lock." },
+      data: {},
+      summary: "There is no register for that class, day and session yet.",
+    };
+  }
+
+  const result = await setRegisterLock(runtime.admin, {
+    organizationId: runtime.scope.organizationId,
+    sessionId: register.sessionId,
+    locked: args.locked,
+    actorId: runtime.actor.userId,
+    allowed: true,
+  });
+  if (!result.ok) {
+    return { ok: false, error: { code: "internal", message: result.detail ?? "The register could not be updated." }, data: {}, summary: result.detail ?? "The register could not be updated." };
+  }
+
+  return {
+    ok: true,
+    data: { class_name: register.className, session_date: sessionDate, session_slot: sessionSlot, locked: args.locked },
+    summary: `${register.className} ${sessionDate} (${sessionSlot}) is now ${args.locked ? "locked" : "open for edits"}.`,
+    links: [{ label: "Open attendance", href: "/dashboard/attendance" }],
+  };
+}
+
 async function transferStudent(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
   if (args.confirm !== true) {
     throw new ToolError("invalid_arguments", "\"confirm\" must be true; confirm the destination with a human first.");
@@ -3136,6 +3647,14 @@ const HANDLERS: Record<string, (runtime: ToolRuntime, args: Record<string, unkno
   get_effective_permissions: getEffectivePermissions,
   list_classes: listClasses,
   list_subjects: listSubjects,
+  create_class: createClassTool,
+  create_subject: createSubjectTool,
+  diagnose_school: diagnoseSchoolTool,
+  create_assessment: createAssessmentTool,
+  record_assessment_scores: recordAssessmentScores,
+  read_attendance_register: readAttendanceRegister,
+  record_attendance: recordAttendance,
+  lock_attendance_register: lockAttendanceRegister,
   transfer_student: transferStudent,
 };
 

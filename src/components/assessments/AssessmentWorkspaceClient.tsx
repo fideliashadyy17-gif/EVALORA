@@ -29,6 +29,9 @@ export interface WorkspaceAssessment {
   categoryKey: string;
   categoryLabel: string;
   assessedOn: string;
+  /** Deadline for handed-in work; null when the assessment has none. */
+  dueOn: string | null;
+  submissionState: string;
   maxScore: number;
   scope: string;
   status: string;
@@ -81,6 +84,7 @@ export function AssessmentWorkspaceClient({
     title: "",
     categoryKey: "homework",
     assessedOn: new Date().toISOString().slice(0, 10),
+    dueOn: "",
     maxScore: "20",
     description: "",
     subjectId: "",
@@ -121,6 +125,8 @@ export function AssessmentWorkspaceClient({
       title: form.title,
       categoryKey: form.categoryKey,
       assessedOn: form.assessedOn,
+      // Empty is meaningful: an assessment without handed-in work has no deadline.
+      dueOn: form.dueOn || null,
       maxScore: form.maxScore,
       description: form.description || undefined,
       subjectId: form.subjectId || undefined,
@@ -280,6 +286,14 @@ export function AssessmentWorkspaceClient({
                   value={form.assessedOn}
                   onChange={(e) => setForm({ ...form, assessedOn: e.target.value })}
                   required
+                />
+              </Field>
+              <Field label="Deadline" hint="Optional. For work that must be handed in — homework, projects, coursework. Never earlier than the date above.">
+                <Input
+                  type="date"
+                  value={form.dueOn}
+                  min={form.assessedOn}
+                  onChange={(e) => setForm({ ...form, dueOn: e.target.value })}
                 />
               </Field>
               <Field label="Maximum marks">
@@ -576,6 +590,7 @@ export function AssessmentWorkspaceClient({
                         </Link>
                         <p className="text-xs text-ink-soft">
                           {assessment.assessedOn} · max {assessment.maxScore}
+                          {assessment.dueOn ? ` · due ${assessment.dueOn}` : ""}
                           {assessment.examTitle ? ` · ${assessment.examTitle}` : ""}
                         </p>
                       </td>

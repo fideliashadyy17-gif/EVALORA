@@ -106,6 +106,7 @@ export const en = {
     teachers: "Teachers",
     team: "Staff & Members",
     classes: "Classes",
+    attendance: "Attendance",
     academics: "Academic Structure",
     accounts: "Accounts & Permissions",
     rbac: "Role & Access Management",

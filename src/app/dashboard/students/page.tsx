@@ -14,6 +14,7 @@ import { createStudentLogin, setStudentStatus } from "./actions";
 import { StudentRegistrationForm } from "./StudentRegistrationForm";
 import { requestFormatter } from "@/lib/formattingRequest";
 import { AssistantPanel } from "@/components/dashboard/AssistantPanel";
+import { loadMemberProfileMap, memberDisplayName } from "@/lib/memberProfiles";
 
 export const metadata: Metadata = { title: "Students" };
 export const dynamic = "force-dynamic";
@@ -113,7 +114,10 @@ export default async function DashboardStudentsPage({ searchParams }: { searchPa
     supabase.from("education_levels").select("id, name").eq("organization_id", org.id).order("sort").order("name"),
     supabase.from("departments").select("id, name").eq("organization_id", org.id).order("sort").order("name"),
     supabase.from("classes").select("id, name, code, academic_year_id, level_id, status").eq("organization_id", org.id).order("name"),
-    supabase.from("organization_members").select("user_id, role, profiles(full_name, email)").eq("organization_id", org.id).eq("status", "active"),
+    // No embedded `profiles(...)` join: it is filtered by prof_select, so every
+    // colleague came back null. Names are resolved after this batch from the
+    // tenant-scoped member ids (see `loadMemberProfileMap`).
+    supabase.from("organization_members").select("user_id, role").eq("organization_id", org.id).eq("status", "active"),
     rosterPromise,
     allStudentsPromise,
     batchesPromise,
@@ -122,10 +126,11 @@ export default async function DashboardStudentsPage({ searchParams }: { searchPa
   const classes = classRows ?? [];
   const activeClasses = classes.filter((c) => c.status === "active");
   const className = new Map(classes.map((c) => [c.id, c.name]));
-  const teachers = (members ?? []).filter((m) => ["owner", "admin", "teacher", "organizer"].includes(m.role)).map((m) => {
-    const p = m.profiles as unknown as { full_name: string | null; email: string } | null;
-    return { id: m.user_id, name: p?.full_name || p?.email || "Member" };
-  });
+  const memberProfiles = await loadMemberProfileMap((members ?? []).map((m) => m.user_id));
+  const teachers = (members ?? []).filter((m) => ["owner", "admin", "teacher", "organizer"].includes(m.role)).map((m) => ({
+    id: m.user_id,
+    name: memberDisplayName(memberProfiles.get(m.user_id), "Member"),
+  }));
 
   // Student list is tenant-scoped and server-paginated; a class filter is
   // resolved to student ids first so search, status, count and page boundaries

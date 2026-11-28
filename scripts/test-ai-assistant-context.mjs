@@ -227,6 +227,7 @@ const PAGES = [
   ["src/app/dashboard/teachers/assignments/page.tsx", "teaching assignments"],
   ["src/app/dashboard/academics/page.tsx", "subjects, levels, streams and years"],
   ["src/app/dashboard/academics/classes/page.tsx", "class management"],
+  ["src/app/dashboard/attendance/page.tsx", "attendance"],
   ["src/app/dashboard/students/page.tsx", "registration and the roster"],
 ];
 

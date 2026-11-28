@@ -3,6 +3,7 @@ import { Badge, Card, PageTitle } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
+import { loadMemberProfiles } from "@/lib/memberProfiles";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { AssignmentEditor, type EditorAssignment, type EditorClass, type EditorSubject } from "./AssignmentEditor";
 import Link from "next/link";
@@ -40,10 +41,9 @@ export default async function AssignmentsPage({
   const canEdit = await canOperate(ctx, org.id, "organizations.manage_members", "teachers");
   if (org.role === "school_founder") redirect("/dashboard?e=forbidden");
 
-  const [{ data: members }, { data: profiles }, { data: classes }, { data: subjects }, { data: assignments }, { data: coverage }] =
+  const [{ data: members }, { data: classes }, { data: subjects }, { data: assignments }, { data: coverage }] =
     await Promise.all([
       supabase.from("organization_members").select("user_id, status").eq("organization_id", org.id).eq("role", "teacher").eq("status", "active"),
-      supabase.from("profiles").select("id, full_name, email"),
       supabase.from("classes").select("id, name, academic_year_id, level_id, levels(name), academic_years(name)").eq("organization_id", org.id).order("name"),
       supabase.from("subjects").select("id, name").eq("organization_id", org.id).order("name"),
       supabase.from("teaching_assignments").select("id, teacher_id, class_id, subject_id, role").eq("organization_id", org.id),
@@ -51,6 +51,12 @@ export default async function AssignmentsPage({
     ]);
 
   const teacherIds = new Set((members ?? []).map((row) => row.user_id));
+  // `profiles` is readable only for the caller's own row (prof_select:
+  // id = auth.uid()). Reading it with the session client returned exactly one
+  // profile — the administrator's — so every teacher in this selector had no
+  // name. The ids are this organization's active memberships, so the resolver
+  // cannot reach another tenant.
+  const profiles = await loadMemberProfiles([...teacherIds]);
   const profileById = new Map((profiles ?? []).map((row) => [row.id, row]));
 
   type ClassRow = {
@@ -89,9 +95,12 @@ export default async function AssignmentsPage({
   // Filters. Applied in the page rather than in SQL because the row count here is
   // a school's teaching staff, not a content corpus.
   const query = (sp.q ?? "").trim().toLowerCase();
+  // Build the roster from the memberships, not from the resolved profiles: an
+  // active teacher whose profile row is missing must still be selectable. The
+  // old `.filter(Boolean)` dropped them, which is the same user-visible failure
+  // as the empty-name bug — a teacher who "does not exist" in the selector.
   const teachers = [...teacherIds]
-    .map((id) => profileById.get(id))
-    .filter((profile): profile is { id: string; full_name: string | null; email: string | null } => Boolean(profile))
+    .map((id) => profileById.get(id) ?? { id, full_name: null, email: null })
     .filter((profile) => {
       if (query && !`${profile.full_name ?? ""} ${profile.email ?? ""}`.toLowerCase().includes(query)) return false;
       const rows = byTeacher.get(profile.id) ?? [];

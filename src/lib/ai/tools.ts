@@ -83,7 +83,7 @@ export const TOOLS: ToolDefinition[] = [
     name: "create_examination",
     title: "Create a complete examination (draft)",
     description:
-      "Build a complete examination: blueprint, sections, original questions with computed answers, marking scheme and points, then persist it as a DRAFT with its own paper. Nothing is published, nothing is assigned to candidates and no existing paper is touched. Accepts either a natural-language instruction or explicit parameters.",
+      "Build a complete examination for any subject: blueprint, sections, original questions with answers, marking scheme and points, then persist it as a DRAFT with its own paper. Nothing is published, nothing is assigned to candidates and no existing paper is touched. The subject decides how the paper is written — notation, question forms and mark rules differ by discipline — and the `instruction` is treated as the teacher's brief: chapters, named notions and special requirements are followed, not generalised away. Model-authored papers require a configured credential; the built-in deterministic generator covers Mathematics only and will refuse rather than mislabel a paper in another subject.",
     risk: ordinaryWrite("exams.create", "examinations"),
     input: emptySchema({
       instruction: str(
@@ -616,6 +616,174 @@ export const TOOLS: ToolDefinition[] = [
       limit: num("How many to return (1–200).", { min: 1, max: 200 }),
     }),
     modelHint: "A subject the school has not registered cannot scope content, so check here first.",
+  },
+  {
+    name: "create_class",
+    title: "Create a class",
+    description:
+      "Create a class in this school, optionally in an academic year and at an education level. A class is what students are enrolled in, what attendance registers belong to, and what assessments are scoped to, so this is the first step before any of those. Sensitive: it adds a permanent structure other records point at.",
+    risk: sensitive("classes.create", "classes"),
+    input: emptySchema(
+      {
+        name: str("The class name, e.g. JSS 2B.", { maxLength: 120 }),
+        code: str("Optional short code, unique within the school.", { maxLength: 40 }),
+        academic_year_id: uuid("The academic year the class belongs to."),
+        level_id: uuid("Optional education level, e.g. JSS 2."),
+        capacity: num("Optional planned capacity.", { minimum: 1, maximum: 1000 }),
+        confirm: bool("Must be true. The caller has confirmed the details with a human."),
+      },
+      ["name", "confirm"],
+    ),
+    modelHint:
+      "Check the existing classes first so a school does not end up with two JSS 2B. Resolve the academic year with get_school_structure rather than inventing an id.",
+  },
+  {
+    name: "create_subject",
+    title: "Create a subject",
+    description:
+      "Add a subject to this school's catalogue. Subjects scope examinations, questions, teaching assignments and assessments, so a subject the school has not registered cannot be taught or assessed. Sensitive: it changes the catalogue other records refer to.",
+    risk: sensitive("classes.create", "subjects"),
+    input: emptySchema(
+      {
+        name: str("The subject name, e.g. Mathematics.", { maxLength: 120 }),
+        code: str("Optional short code.", { maxLength: 40 }),
+        confirm: bool("Must be true. The caller has confirmed the name with a human."),
+      },
+      ["name", "confirm"],
+    ),
+    modelHint: "Call list_subjects first; a near-duplicate subject splits the catalogue and is hard to undo.",
+  },
+  {
+    name: "diagnose_school",
+    title: "Check the school's data for problems",
+    description:
+      "Run integrity checks across this school and return findings with evidence: teachers with no assignment, classes with no homeroom teacher, enrolments crossing tenants, attendance recorded for students no longer in the class, registers opened and never marked, assessments with a deadline but no marks, and examinations still unpublished after their window closed. Every finding names what it saw, the probable cause, and which screen owns the repair. Use it when something looks wrong, or before claiming an operation succeeded.",
+    risk: ordinary("organizations.manage_members"),
+    input: emptySchema({
+      check: str(
+        "Optional. Run only these checks, so a single repair can be re-verified. Omit to run them all.",
+        { maxLength: 400 },
+      ),
+    }),
+    modelHint:
+      "This is a read. Report findings as findings, newest evidence first. When asked whether a fix worked, re-run the same check and compare the evidence — do not assume the repair succeeded because it did not throw. A check that returns 'unknown' is not a pass.",
+  },
+  {
+    name: "create_assessment",
+    title: "Create an assessment or homework",
+    description:
+      "Create a classroom assessment for a class or a single student: homework, class test, quiz, project, practical or any other category. The assessment becomes a contribution that can be scored and consolidated into results. Homework is a category here, not a separate mechanism. Include a deadline when the work must be handed in. Sensitive: it creates a record students are graded against.",
+    risk: sensitive("assessments.edit", "exam_results"),
+    input: emptySchema(
+      {
+        title: str("What the assessment is called.", { maxLength: 160 }),
+        category_key: str("homework, class_test, quiz, formative, summative, classwork, project, participation, oral, practical or other.", { maxLength: 40 }),
+        assessed_on: str("The date it is recorded, YYYY-MM-DD.", { pattern: "^\\d{4}-\\d{2}-\\d{2}$" }),
+        max_score: num("Maximum marks, greater than zero.", { minimum: 0.5, maximum: 1000 }),
+        class_id: uuid("The class, when the assessment covers a class."),
+        subject_id: uuid("The subject, when it applies to one."),
+        due_on: str("Optional deadline for handed-in work, YYYY-MM-DD. Never earlier than assessed_on.", { pattern: "^\\d{4}-\\d{2}-\\d{2}$" }),
+        description: str("The instructions students are given.", { maxLength: 4000 }),
+        term_label: str("The term, e.g. Term 2.", { maxLength: 120 }),
+        confirm: bool("Must be true. The caller has confirmed the details with a human."),
+      },
+      ["title", "category_key", "assessed_on", "max_score", "confirm"],
+    ),
+    modelHint:
+      "Confirm the title, category, class and maximum marks before creating. A homework item should carry a due date; a class test usually should not.",
+  },
+  {
+    name: "record_assessment_scores",
+    title: "Record marks for an assessment",
+    description:
+      "Save student marks for an existing assessment. Every student must be in the class the assessment covers. Marks are stored against the assessment's own maximum and can later be consolidated into results. Sensitive: it writes grades.",
+    risk: sensitive("assessments.edit", "exam_results"),
+    input: emptySchema(
+      {
+        assessment_id: uuid("The assessment to score."),
+        entries: arr(
+          "One entry per student.",
+          obj(
+            "A single student's mark.",
+            {
+              student_id: uuid("The student."),
+              score: num("The mark, out of the assessment's maximum.", { minimum: 0 }),
+              comment: str("Optional feedback for this student.", { maxLength: 1000 }),
+            },
+            ["student_id", "score"],
+          ),
+        ),
+        confirm: bool("Must be true. The caller has confirmed the marks with a human."),
+      },
+      ["assessment_id", "entries", "confirm"],
+    ),
+    modelHint:
+      "Never invent a mark. If the teacher has not stated a student's score, leave that student out rather than entering zero.",
+  },
+  {
+    name: "read_attendance_register",
+    title: "Read an attendance register",
+    description:
+      "The enrolled roster for one class on one day and session (morning or afternoon), with each student's recorded status if the register was taken. The roster is read from real enrolments, so it always reflects who is actually in the class. Use it to answer \"who is absent today\" or to check whether a register was taken.",
+    risk: ordinary("classes.view", "attendance"),
+    input: emptySchema(
+      {
+        class_id: uuid("The class whose register to read."),
+        session_date: str("The day, as YYYY-MM-DD.", { pattern: "^\\d{4}-\\d{2}-\\d{2}$" }),
+        session_slot: str("Which register: morning or afternoon.", { enum: ["morning", "afternoon"] }),
+      },
+      ["class_id", "session_date"],
+    ),
+    modelHint:
+      "Report the counts and name the absent or late students, rather than dumping the whole roster. If nothing is marked, say the register has not been taken — do not assume everyone was present.",
+  },
+  {
+    name: "record_attendance",
+    title: "Record attendance for a class",
+    description:
+      "Save the register for one class, day and session. Every student named must already be enrolled in that class; a mark for anyone else is refused rather than silently dropped. Re-saving updates the same register instead of creating a duplicate. Sensitive: it writes an official record for named students.",
+    risk: ordinaryWrite("classes.edit", "attendance"),
+    input: emptySchema(
+      {
+        class_id: uuid("The class being registered."),
+        session_date: str("The day, as YYYY-MM-DD.", { pattern: "^\\d{4}-\\d{2}-\\d{2}$" }),
+        session_slot: str("Which register: morning or afternoon.", { enum: ["morning", "afternoon"] }),
+        entries: arr(
+          "One entry per student. Any student not listed stays unmarked — nothing is inferred.",
+          obj(
+            "A single student's mark.",
+            {
+              student_id: uuid("The student."),
+              status: str("present, absent, late or excused.", { enum: ["present", "absent", "late", "excused"] }),
+              reason: str("Optional explanation, e.g. a medical certificate.", { maxLength: 500 }),
+            },
+            ["student_id", "status"],
+          ),
+        ),
+        confirm: bool("Must be true. The caller has confirmed the marks with a human."),
+      },
+      ["class_id", "session_date", "entries", "confirm"],
+    ),
+    modelHint:
+      "Read the register first so you propose marks against the real roster. Confirm the marks with a human before writing. Never mark a student the register does not list.",
+  },
+  {
+    name: "lock_attendance_register",
+    title: "Lock or unlock an attendance register",
+    description:
+      "Lock a register so it can no longer be edited, or unlock it to allow a correction. Locking is how a taken register becomes final. Sensitive: it changes whether an official record can still be changed.",
+    risk: sensitive("classes.edit", "attendance"),
+    input: emptySchema(
+      {
+        class_id: uuid("The class whose register to lock."),
+        session_date: str("The day, as YYYY-MM-DD.", { pattern: "^\\d{4}-\\d{2}-\\d{2}$" }),
+        session_slot: str("Which register: morning or afternoon.", { enum: ["morning", "afternoon"] }),
+        locked: bool("true to lock, false to unlock."),
+        confirm: bool("Must be true."),
+      },
+      ["class_id", "session_date", "locked", "confirm"],
+    ),
+    modelHint: "Locking is reversible; say so. Do not unlock a register merely because a mark is disputed — ask what the correct mark is first.",
   },
   {
     name: "transfer_student",

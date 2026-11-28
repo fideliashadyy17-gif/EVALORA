@@ -1033,6 +1033,12 @@ export interface PlanSpec {
   subject?: string;
   curriculum?: string;
   /**
+   * The teacher's own instruction, verbatim. It is the highest-priority input to
+   * the authoring prompt: the teacher knows their chapter and their class, and a
+   * paper that generalises it away is the failure the brief names.
+   */
+  teacherBrief?: string;
+  /**
    * Topics the teacher named. When nothing recognisable was named this is
    * absent (or empty) and the generator chooses a grade-appropriate set — it
    * must never be treated as guaranteed by callers.

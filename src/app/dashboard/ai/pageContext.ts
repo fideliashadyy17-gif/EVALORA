@@ -101,7 +101,7 @@ const ROUTE_ALIASES: Record<string, string> = {
   grading: "marking and grading",
   assessments: "assessments",
   assessment_detail: "one assessment's gradebook",
-  attendance: "attendance",
+  attendance: "the attendance register",
   results: "results",
   analytics: "analytics",
   assistant: "the assistant itself",

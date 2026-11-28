@@ -265,6 +265,9 @@ export interface AssessmentSummary {
   categoryKey: string;
   categoryLabel: string;
   assessedOn: string;
+  /** Deadline for handed-in work, null when the assessment has none. */
+  dueOn: string | null;
+  submissionState: string;
   maxScore: number;
   scope: string;
   status: string;
@@ -331,7 +334,7 @@ export async function loadAssessmentWorkspace(
   let contributionsQuery = admin
     .from("assessment_contributions")
     .select(
-      "id, title, category_key, category_label, assessed_on, max_score, scope, status, subject_id, class_id, exam_id, term_label, contribution_method, contributes_to_result, created_at, subject:subjects(id, name), class:classes(id, name), exam:exams(id, title)",
+      "id, title, category_key, category_label, assessed_on, due_on, submission_state, max_score, scope, status, subject_id, class_id, exam_id, term_label, contribution_method, contributes_to_result, created_at, subject:subjects(id, name), class:classes(id, name), exam:exams(id, title)",
     )
     .eq("organization_id", organizationId)
     .order("assessed_on", { ascending: false })
@@ -373,6 +376,8 @@ export async function loadAssessmentWorkspace(
       categoryKey: String(row.category_key),
       categoryLabel: String(row.category_label),
       assessedOn: String(row.assessed_on),
+      dueOn: row.due_on ? String(row.due_on) : null,
+      submissionState: String(row.submission_state ?? "not_required"),
       maxScore: Number(row.max_score),
       scope: String(row.scope),
       status: String(row.status),
@@ -444,6 +449,7 @@ export interface CreateAssessmentPayload {
   title?: unknown;
   categoryKey?: unknown;
   assessedOn?: unknown;
+  dueOn?: unknown;
   maxScore?: unknown;
   description?: unknown;
   subjectId?: unknown;
@@ -569,6 +575,10 @@ export async function createAssessment(
       category_label: draft.categoryLabel,
       category_is_builtin: draft.categoryIsBuiltin,
       assessed_on: draft.assessedOn,
+      due_on: draft.dueOn,
+      // A deadline only makes sense for work that has to be handed in. Every
+      // other assessment keeps the default so its behaviour is unchanged.
+      submission_state: draft.dueOn ? "expected" : "not_required",
       description: draft.description,
       subject_id: draft.subjectId,
       class_id: draft.classId,

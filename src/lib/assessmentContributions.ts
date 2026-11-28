@@ -212,6 +212,8 @@ export interface AssessmentDraftInput {
   title?: unknown;
   categoryKey?: unknown;
   assessedOn?: unknown;
+  /** Optional deadline for work to be handed in. Never earlier than assessedOn. */
+  dueOn?: unknown;
   maxScore?: unknown;
   description?: unknown;
   subjectId?: unknown;
@@ -236,6 +238,7 @@ export interface AssessmentDraft {
   categoryLabel: string;
   categoryIsBuiltin: boolean;
   assessedOn: string;
+  dueOn: string | null;
   maxScore: number;
   description: string | null;
   subjectId: string | null;
@@ -287,6 +290,19 @@ export function validateAssessmentDraft(
 
   const assessedOn = isoDate(input.assessedOn);
   if (!assessedOn) errors.push({ field: "assessedOn", message: "A valid assessment date is required (YYYY-MM-DD)." });
+
+  // A deadline is optional. When given it must be a real date and cannot be
+  // earlier than the day the work was assigned; the database enforces the same
+  // rule, so an import or an AI call cannot slip past it either.
+  let dueOn: string | null = null;
+  if (input.dueOn !== undefined && input.dueOn !== null && String(input.dueOn).trim() !== "") {
+    dueOn = isoDate(input.dueOn);
+    if (!dueOn) {
+      errors.push({ field: "dueOn", message: "The deadline must be a real date (YYYY-MM-DD)." });
+    } else if (assessedOn && dueOn < assessedOn) {
+      errors.push({ field: "dueOn", message: "The deadline cannot be earlier than the assessment date." });
+    }
+  }
 
   const maxScoreRaw = toNumber(input.maxScore);
   const maxScore = maxScoreRaw === null ? 0 : round2(maxScoreRaw);
@@ -366,6 +382,7 @@ export function validateAssessmentDraft(
       categoryLabel: (category as AssessmentCategory).label,
       categoryIsBuiltin: (category as AssessmentCategory).builtin,
       assessedOn: assessedOn as string,
+      dueOn,
       maxScore,
       description: text(input.description, 4000),
       subjectId: uuidOrNull(input.subjectId),
