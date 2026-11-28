@@ -48,11 +48,45 @@ const SCHOOL_TOOLS = [
   "get_teacher_responsibilities",
   "manage_teaching_assignment",
   "get_effective_permissions",
+  "list_classes",
+  "list_subjects",
+  "transfer_student",
 ];
 
-/* ── The tools exist, once, and are wired ─────────────────────────────── */
 
-await test("the eight school-management tools are declared", () => {
+await test("the transfer tool reuses the dashboard's enrollment rule, not a copy", () => {
+  // Two implementations of "end the old placement, start the new one" is two
+  // chances to leave a student enrolled twice or in neither.
+  const SERVICE = readFileSync("src/lib/services/classEnrollment.ts", "utf8");
+  assert.match(SERVICE, /export async function transferStudentToClass/);
+  // The rule lives in the service:
+  assert.match(SERVICE, /status: "transferred"/);
+  assert.match(SERVICE, /eq\("status", "active"\)\s*\n\s*\.neq\("class_id", classId\)/);
+  assert.match(SERVICE, /onConflict: "student_id,class_id"/);
+  // Both tenants' lookups are filtered, so "another school's row" and "missing"
+  // are one answer.
+  assert.match(SERVICE, /eq\("organization_id", organizationId\)/);
+  // The audit is written by the shared service, so an agent's move is as visible
+  // as a dashboard one.
+  assert.match(SERVICE, /"student.transferred"/);
+  // The handler binds to it rather than re-implementing it, and the dashboard
+  // action does too.
+  assert.match(HANDLERS_SRC, /await import\("\.\.\/services\/classEnrollment"\)/);
+  const ACTION = readFileSync("src/app/dashboard/academics/actions.ts", "utf8");
+  assert.match(ACTION, /transferStudentToClass\(supabase, \{/);
+  assert.doesNotMatch(ACTION, /onConflict: "student_id,class_id"/, "the action must not keep its own copy");
+});
+
+await test("the transfer tool cannot run without a human confirmation", () => {
+  const at = HANDLERS_SRC.indexOf("async function transferStudent(");
+  const block = HANDLERS_SRC.slice(at, at + 800);
+  assert.match(block, /args\.confirm !== true/);
+  assert.match(block, /confirm the destination with a human first/);
+});
+
+/* ── The tools exist, once, and are wired ────────────────────────────── */
+
+await test("every school-management tool is declared exactly once", () => {
   const names = declaredTools();
   for (const name of SCHOOL_TOOLS) {
     assert.ok(names.includes(name), `${name} is missing from the catalogue`);
@@ -68,12 +102,12 @@ await test("every declared tool has a handler", () => {
 });
 
 await test("every write tool is marked as writing, and reads are not", () => {
-  for (const write of ["create_student", "manage_teaching_assignment"]) {
+  for (const write of ["create_student", "manage_teaching_assignment", "transfer_student"]) {
     const at = TOOLS_SRC.indexOf(`name: "${write}"`);
     const block = TOOLS_SRC.slice(at, TOOLS_SRC.indexOf("modelHint", at));
     assert.match(block, /risk: sensitive\(/, `${write} changes school records and must be sensitive`);
   }
-  for (const read of ["get_school_structure", "list_students", "list_teachers", "get_teacher_responsibilities"]) {
+  for (const read of ["get_school_structure", "list_students", "list_teachers", "get_teacher_responsibilities", "list_classes", "list_subjects"]) {
     const at = TOOLS_SRC.indexOf(`name: "${read}"`);
     const block = TOOLS_SRC.slice(at, TOOLS_SRC.indexOf("modelHint", at));
     assert.match(block, /risk: ordinary\(/, `${read} is read-only`);

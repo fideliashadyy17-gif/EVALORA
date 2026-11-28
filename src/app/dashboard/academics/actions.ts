@@ -4,6 +4,7 @@ import { audit } from "@/lib/admin";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
+import { transferStudentToClass } from "@/lib/services/classEnrollment";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -288,24 +289,27 @@ export async function transferStudent(formData: FormData) {
   const classId = str(formData, "class_id", 60);
   if (!studentId || !classId) redirect(`${dest}${sep(dest)}e=${encodeURIComponent("Choose a student and a destination class.")}`);
 
-  const [{ data: student }, { data: cls }] = await Promise.all([
-    supabase.from("students").select("id, full_name").eq("id", studentId!).eq("organization_id", org.id).maybeSingle(),
-    supabase.from("classes").select("id, name, academic_year_id, status").eq("id", classId!).eq("organization_id", org.id).maybeSingle(),
-  ]);
-  if (!student) redirect(`${dest}${sep(dest)}e=${encodeURIComponent("That student does not belong to your school.")}`);
-  if (!cls || cls.status !== "active") redirect(`${dest}${sep(dest)}e=${encodeURIComponent("That class does not belong to your school or is archived.")}`);
-
-  // End other active enrollments for the same academic year, then enroll.
-  let ending = supabase.from("student_enrollments").update({ status: "transferred" })
-    .eq("organization_id", org.id).eq("student_id", studentId!).eq("status", "active").neq("class_id", classId!);
-  ending = cls.academic_year_id ? ending.eq("academic_year_id", cls.academic_year_id) : ending.is("academic_year_id", null);
-  await ending;
-  const { error } = await supabase.from("student_enrollments").upsert(
-    { organization_id: org.id, student_id: studentId!, class_id: classId!, academic_year_id: cls.academic_year_id, status: "active" },
-    { onConflict: "student_id,class_id" },
-  );
-  if (error) redirect(`${dest}${sep(dest)}e=${encodeURIComponent("The transfer could not be completed.")}`);
-  await audit(ctx, "student.transferred", "student_enrollments", studentId!, org.id, { class_id: classId, class_name: cls.name });
+  // One implementation, shared with the `transfer_student` tool. The dashboard
+  // supplies the session client and its own permission result; the tool supplies
+  // the service-role client and the agent's. Neither is privileged by the client
+  // it holds — the tenant filters and the audit are inside the service.
+  const transfer = await transferStudentToClass(supabase, {
+    organizationId: org.id,
+    studentId: studentId!,
+    classId: classId!,
+    actorId: ctx.user.id,
+  });
+  if (!transfer.ok) {
+    const message =
+      transfer.failure === "student_not_found"
+        ? "That student does not belong to your school."
+        : transfer.failure === "class_archived"
+          ? "That class does not belong to your school or is archived."
+          : transfer.failure === "class_not_found"
+            ? "That class does not belong to your school or is archived."
+            : "The transfer could not be completed.";
+    redirect(`${dest}${sep(dest)}e=${encodeURIComponent(message)}`);
+  }
   revalidateAcademics();
   redirect(`${dest}${sep(dest)}ok=transferred`);
 }
