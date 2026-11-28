@@ -342,7 +342,10 @@ await test('rule planning routes each documented intent', async () => {
 await test('an unsupported topic is declined rather than invented', async () => {
   const plan = planFromRules('Generate a hard question on trigonometry', firstTopicIn);
   assert.equal(plan.steps.length, 0, 'a topic with no catalogue entry must not produce a step');
-  assert.match(plan.refusal ?? '', /could not turn that into an action/i);
+  // The refusal must describe a real gap, not advertise the router's rule list
+  // as if it were the assistant's whole ability.
+  assert.match(plan.refusal ?? '', /could not map it to a specific action/i);
+  assert.doesNotMatch(plan.refusal ?? '', /phrase it as one of/i);
 });
 
 await test('a publish instruction without an id refuses instead of guessing', async () => {

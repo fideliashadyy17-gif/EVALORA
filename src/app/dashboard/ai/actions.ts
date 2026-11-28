@@ -21,11 +21,30 @@ import { audit } from "@/lib/admin";
 import { loadOrganizationContext, renderContextForModel } from "@/lib/ai/context";
 import { executeTool, loadAiSettings } from "@/lib/ai/engine";
 import { runInstruction } from "@/lib/ai/planner";
+import type { PageFacts } from "@/lib/ai/intent";
 import { loadAssistantPageContext, renderPageContextForModel, type AssistantPageContext } from "./pageContext";
 import { TOOLS, toolsForPermissions } from "@/lib/ai/tools";
 import type { ExecutionOutcome } from "@/lib/ai/engine";
 import { ToolError } from "@/lib/ai/types";
 import { subjectScopeGate } from "@/lib/ai/subjectScope";
+
+/**
+ * What the page already knows, in the shape the deterministic rules read.
+ *
+ * The rules must not ask for facts the user is already looking at, and must not
+ * guess them either: when the page has no class selected, `classId` stays
+ * undefined and the rule asks rather than acting on an arbitrary class.
+ */
+function factsFromPage(page: AssistantPageContext | null): PageFacts | undefined {
+  if (!page) return undefined;
+  return {
+    surface: page.surface,
+    classId: page.class?.id ?? null,
+    subjectId: page.subject?.id ?? null,
+    studentId: page.student?.id ?? null,
+    academicYearId: page.academicYear?.id ?? null,
+  };
+}
 
 export interface AssistantTurn {
   instruction: string;
@@ -221,6 +240,7 @@ export async function runAssistant(input: {
         hasPermission,
         subjectScope: subjectScopeGate(admin, org.id, ctx.user.id),
         context: [renderContextForModel(context, 3000), pageContextText].join("\n\n"),
+        facts: factsFromPage(pageContext),
       });
       strategy = plan.plan.strategy;
       note = plan.plan.note;
@@ -264,6 +284,7 @@ export async function runAssistant(input: {
         hasPermission,
         subjectScope: subjectScopeGate(admin, org.id, ctx.user.id),
         context: [renderContextForModel(context, 3000), pageContextText].join("\n\n"),
+        facts: factsFromPage(pageContext),
       });
       strategy = plan.plan.strategy;
       note = plan.plan.note;

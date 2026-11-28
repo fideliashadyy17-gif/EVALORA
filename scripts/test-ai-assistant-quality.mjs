@@ -166,7 +166,10 @@ test('a topic the catalogue does not support is refused, never invented', () => 
   // generates zero questions; it must decline and let the teacher rephrase.
   const plan = planFromRules('Generate a question on trigonometry', firstTopicIn);
   assert.equal(plan.steps.length, 0, 'an unsupported topic must not produce a step');
-  assert.match(plan.refusal ?? '', /could not turn that into an action/i);
+  assert.match(plan.refusal ?? '', /could not map it to a specific action/i);
+  // And it must not advertise the router's five examination rules as though they
+  // were the assistant's full ability.
+  assert.doesNotMatch(plan.refusal ?? '', /phrase it as one of/i);
 });
 
 test('a compound instruction runs both clauses, in order', () => {
