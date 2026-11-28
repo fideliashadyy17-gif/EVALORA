@@ -18,7 +18,11 @@ import { redirect } from "next/navigation";
  * another school can never be enrolled into.
  */
 
-export type { RegisterStudentInput, RegisterStudentResult };
+// The input/result types are imported for this signature but NOT re-exported:
+// a "use server" module may only export async functions, and re-exporting a type
+// made the Next build fail with "The export RegisterStudentResult was not found
+// in module". Anything that needs the types imports them from the service, which
+// is where they are defined.
 
 /**
  * Registers one student through the shared service.
