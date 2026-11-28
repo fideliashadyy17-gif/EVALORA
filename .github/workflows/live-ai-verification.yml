@@ -60,10 +60,15 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run live AI verification
-        # `continue-on-error` so a failing check still reaches the report steps
-        # below. A run that fails silently is worse than one that fails loudly
-        # with the reason attached.
-        continue-on-error: true
+        # The verifier's exit status is deliberately NOT swallowed. It used to be
+        # `continue-on-error: true`, which meant the job reported success while
+        # this step exited 1 after one second — the repository has no Supabase
+        # secret at all, so nothing was ever verified. A green check that proves
+        # nothing is worse than a red one that says why.
+        #
+        # Exit codes: 0 verified, 1 assertions failed, 2 precondition unmet
+        # (no credential / no network). The report is still written for all
+        # three, and the publish step runs on `always()`.
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -103,10 +108,37 @@ jobs:
             // cannot reach, and evidence that only exists in an unreachable blob
             // is not evidence.
             console.log(JSON.stringify(report));
-            NODE
+          NODE
           else
             echo "No report was produced." >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Fail when nothing was actually verified
+        if: always()
+        run: |
+          if [ ! -f ai-live-verification.json ]; then
+            echo "::error::the verification produced no report, so there is nothing to believe"
+            exit 1
+          fi
+          node --input-type=commonjs -e '
+            const report = require("./ai-live-verification.json");
+            const conclusion = report.conclusion ?? "inconclusive";
+            const s = report.summary ?? {};
+            if (conclusion === "verified") {
+              if ((s.failed ?? 0) > 0) {
+                console.log(`::error::${s.failed} assertion(s) failed in a verified run`);
+                process.exit(1);
+              }
+              console.log(`Verified: ${s.passed}/${s.total} checks passed.`);
+              process.exit(0);
+            }
+            if (conclusion === "unavailable") {
+              console.log(`::error::NOT VERIFIED — ${report.precondition?.reason ?? "a precondition was not met"}. Nothing about the deployed application was proved.`);
+              process.exit(1);
+            }
+            console.log(`::error::NOT VERIFIED — the run ended inconclusive: ${String(report.fatal ?? "no reason recorded").split("\n")[0]}`);
+            process.exit(1);
+          '
 
       - name: Upload the report
         if: always()

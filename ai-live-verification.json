@@ -1,0 +1,57 @@
+{
+  "started_at": "2026-11-28T14:39:31.799Z",
+  "base_url": "https://evalora-edu.online",
+  "organization_id": "de000000-0000-4000-8000-000000000001",
+  "agent_id": "9a415c16-eb6e-4486-bc34-8bc0a1e52e5d",
+  "checks": [
+    {
+      "area": "connectivity",
+      "name": "the runner can reach the deployed application",
+      "passed": false,
+      "detail": "ECONNRESET (-ms)"
+    },
+    {
+      "area": "connectivity",
+      "name": "the runner can reach the production database API",
+      "passed": false,
+      "detail": "ERR_INVALID_URL"
+    }
+  ],
+  "evidence": {
+    "preflight": {
+      "has_supabase_url": false,
+      "has_service_role_key": false,
+      "service_key_length": 0,
+      "supabase_host": "",
+      "base_url": "https://evalora-edu.online"
+    },
+    "connectivity": {
+      "app": {
+        "url": "https://evalora-edu.online/api/mcp",
+        "reachable": false,
+        "error": "ECONNRESET"
+      },
+      "supabase": {
+        "url": "/rest/v1/",
+        "reachable": false,
+        "error": "ERR_INVALID_URL"
+      }
+    }
+  },
+  "precondition": {
+    "ok": false,
+    "has_supabase_url": false,
+    "has_service_role_key": false,
+    "app_reachable": false,
+    "database_api_reachable": false,
+    "reason": "the job holds no Supabase service-role key, so it cannot read or write the production database"
+  },
+  "conclusion": "unavailable",
+  "fatal": "Error: the job holds no Supabase service-role key, so it cannot read or write the production database\n    at file:///home/user/EVALORA/scripts/live-ai-verification.mjs:237:11\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)",
+  "finished_at": "2026-11-28T14:39:31.837Z",
+  "summary": {
+    "total": 2,
+    "passed": 0,
+    "failed": 2
+  }
+}
