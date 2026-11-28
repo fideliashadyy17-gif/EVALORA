@@ -12,6 +12,7 @@ import { redirect } from "next/navigation";
 import { createStaffAccount } from "../accounts/actions";
 import { setTeacherSubjects } from "./actions";
 import { requestFormatter } from "@/lib/formattingRequest";
+import { AssistantPanel } from "@/components/dashboard/AssistantPanel";
 
 export const metadata: Metadata = { title: "Teachers" };
 export const dynamic = "force-dynamic";
@@ -326,6 +327,13 @@ export default async function TeachersPage({
           </Card>
         )}
       </div>
+
+      {/* The assistant reads this route from the shared map: "the teacher
+          directory", so "who teaches Maths in JSS 2B?" is answered from the
+          page the administrator is already on rather than from a chat box in a
+          different room. It renders nothing when the module or the permission
+          is absent. */}
+      <AssistantPanel title="Teacher directory assistant" />
     </>
   );
 }

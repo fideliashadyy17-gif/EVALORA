@@ -8,6 +8,7 @@ import { BookOpen, GraduationCap, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { classLifecycle, saveClassForm, transferStudent, withdrawEnrollment } from "../actions";
+import { AssistantPanel } from "@/components/dashboard/AssistantPanel";
 
 export const metadata: Metadata = { title: "Classes" };
 export const dynamic = "force-dynamic";
@@ -264,6 +265,8 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
           )}
         </Card>
       )}
+
+      <AssistantPanel title="Class management assistant" />
     </>
   );
 }

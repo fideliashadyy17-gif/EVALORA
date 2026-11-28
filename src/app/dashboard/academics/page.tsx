@@ -8,6 +8,7 @@ import { BookOpen, Calendar, Layers, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { deleteAcademicYear, deleteStructureItem, saveAcademicYear, saveStructureItem } from "./actions";
+import { AssistantPanel } from "@/components/dashboard/AssistantPanel";
 
 export const metadata: Metadata = { title: "Academic Structure" };
 export const dynamic = "force-dynamic";
@@ -147,6 +148,12 @@ export default async function AcademicStructurePage({ searchParams }: { searchPa
         {structureCard("Departments / streams", "department", departments, "Optional groupings such as Science, Arts or Commercial.")}
         {structureCard("Subjects", "subject", subjects, "Subjects taught at your school, optionally per level/department.")}
       </div>
+
+      {/* This page is where subjects, levels, streams and years actually change,
+          so it is where a question about them should be askable. The route map
+          also names /dashboard/subjects, which has never existed; this is the
+          surface that does. */}
+      <AssistantPanel title="Academic structure assistant" />
     </>
   );
 }

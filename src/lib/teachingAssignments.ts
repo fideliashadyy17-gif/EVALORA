@@ -36,11 +36,17 @@ export interface TeachingAssignment {
 /**
  * Everything one teacher is responsible for in one organization.
  *
- * Returns `configured: false` when the teacher has no assignments at all. That
- * distinction matters: "no rows" is not "no permissions" in this codebase,
- * because before this table existed nobody had rows and everybody had full
- * organization-wide reach. Collapsing the two would either lock out every
- * existing teacher or silently restore the defect.
+ * Returns `configured: false` when the teacher has no assignments at all.
+ *
+ * That flag is informational. It used to be an authorisation exemption — "no rows
+ * means no restrictions", carried over from the era before this table existed,
+ * when nobody had rows and everybody had organization-wide reach. In production
+ * that made an unconfigured teacher the most powerful account in the school: 2,479
+ * questions and all five Oak subjects were writable by a teacher with zero rows.
+ *
+ * The exemption now belongs to CONTENT without a subject, not to PEOPLE without
+ * configuration. So this flag may describe a teacher, and must never authorise
+ * one; callers decide on the assignment rows themselves.
  */
 export async function loadTeachingContext(
   supabase: SupabaseClient,
@@ -80,9 +86,21 @@ export async function canAuthorInSubject(
   teacherId: string,
   subjectId: string | null,
 ): Promise<boolean> {
+  // Unsubjected content is staff-editable. This is the grandfathering that the
+  // database keeps when the content carries no subject, and it is attached to the
+  // content rather than to the person precisely so that it cannot be widened into
+  // "this teacher is unconfigured, therefore unrestricted".
   if (!subjectId) return true;
-  const { configured, assignments } = await loadTeachingContext(supabase, organizationId, teacherId);
-  if (!configured) return true;
+  const { assignments } = await loadTeachingContext(supabase, organizationId, teacherId);
+  // This function used to return true here whenever the teacher had no
+  // assignments, matching the same branch in can_author_subject_for. Both made an
+  // unconfigured teacher the most permissive account in the school: measured in
+  // production, Oak's teacher had zero assignments and could author every one of
+  // the five subjects.
+  //
+  // The database branch is closed, so this one must be too, or the application
+  // would allow writes the policy then silently drops — the exact silent no-op
+  // this function is called from markAnswer to prevent.
   return assignments.some(
     (assignment) => assignment.role === "subject_teacher" && assignment.subjectId === subjectId,
   );
@@ -102,9 +120,21 @@ export async function canAuthorInClassSubject(
   classId: string | null,
   subjectId: string | null,
 ): Promise<boolean> {
+  // Unsubjected content is staff-editable. This is the grandfathering that the
+  // database keeps when the content carries no subject, and it is attached to the
+  // content rather than to the person precisely so that it cannot be widened into
+  // "this teacher is unconfigured, therefore unrestricted".
   if (!subjectId) return true;
-  const { configured, assignments } = await loadTeachingContext(supabase, organizationId, teacherId);
-  if (!configured) return true;
+  const { assignments } = await loadTeachingContext(supabase, organizationId, teacherId);
+  // This function used to return true here whenever the teacher had no
+  // assignments, matching the same branch in can_author_subject_for. Both made an
+  // unconfigured teacher the most permissive account in the school: measured in
+  // production, Oak's teacher had zero assignments and could author every one of
+  // the five subjects.
+  //
+  // The database branch is closed, so this one must be too, or the application
+  // would allow writes the policy then silently drops — the exact silent no-op
+  // this function is called from markAnswer to prevent.
   return assignments.some(
     (assignment) =>
       assignment.role === "subject_teacher" &&

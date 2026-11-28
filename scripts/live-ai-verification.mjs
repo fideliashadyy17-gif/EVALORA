@@ -24,7 +24,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 const SERVICE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 const BASE_URL = (process.env.BASE_URL ?? "https://evalora-edu.online").replace(/\/+$/, "");
-const ORG_ID = process.env.DEMO_ORG_ID ?? "de000000-0000-4000-8000-000000000001";
+const ORG_ID = process.env.ORG_ID ?? "de000000-0000-4000-8000-000000000001";
 const AGENT_ID = process.env.AGENT_ID ?? "9a415c16-eb6e-4486-bc34-8bc0a1e52e5d";
 const OAK_ORG_ID = "0a400000-0000-4000-8000-000000000001";
 const REPORT_PATH = process.env.REPORT_PATH ?? "ai-live-verification.json";
@@ -369,6 +369,91 @@ try {
     totals: contextData.totals ?? null,
     plan_limits: contextData.plan_limits ?? null,
   };
+
+  /* 4a. THE SUBJECT PREDICATE, MEASURED THROUGH THE SERVICE ROLE -------- */
+  //
+  // The RLS policies are not the only client. The AI Core, the MCP server and
+  // the assistant all run on the service role, where auth.uid() is NULL and no
+  // policy is evaluated — can_author_subject_for(actor, org, subject) is the gate
+  // instead. It is worth checking directly, because for a while it answered TRUE
+  // for every teacher with no assignments: Oak's teacher had zero rows and could
+  // author all five of the school's subjects.
+  const owners = await admin(`organization_members?organization_id=eq.${ORG_ID}&role=eq.owner&status=eq.active&select=user_id&limit=1`);
+  const DEMO_OWNER_ID = (owners.body ?? [])[0]?.user_id ?? null;
+  const demoSubjects = await admin(`subjects?organization_id=eq.${ORG_ID}&select=id,name`);
+  const maths = (demoSubjects.body ?? []).find((s) => /^mathemat/i.test(s.name)) ?? null;
+  const english = (demoSubjects.body ?? []).find((s) => /^english/i.test(s.name)) ?? null;
+  record("scope", "the Demo school still has the two subjects the gate is measured on",
+    Boolean(maths && english), `maths=${Boolean(maths)} english=${Boolean(english)}`);
+
+  if (maths && english) {
+    const assignments = await admin(
+      `teaching_assignments?organization_id=eq.${ORG_ID}&role=eq.subject_teacher&select=teacher_id,subject_id`,
+    );
+    const rows = assignments.body ?? [];
+    const assignedActor = rows.find((r) => r.subject_id === maths.id)?.teacher_id ?? null;
+    const demoStaff = await admin(
+      `organization_members?organization_id=eq.${ORG_ID}&role=eq.teacher&status=eq.active&select=user_id`,
+    );
+    const unassignedActor =
+      (demoStaff.body ?? []).map((m) => m.user_id).find((id) => !rows.some((r) => r.teacher_id === id)) ?? null;
+
+    if (assignedActor) {
+      const own = await rpc("can_author_subject_for", {
+        p_actor: assignedActor, p_org: ORG_ID, p_subject: maths.id,
+      });
+      const foreign = await rpc("can_author_subject_for", {
+        p_actor: assignedActor, p_org: ORG_ID, p_subject: english.id,
+      });
+      record("scope", "a subject teacher may author their own subject through the service role",
+        own.body === true, `can_author_subject_for=${own.body}`);
+      record("scope", "the same teacher may NOT author a subject they are not assigned to",
+        foreign.body === false, `can_author_subject_for=${foreign.body}`);
+      record("scope", "a named subject is never waved through by a missing assignment set",
+        foreign.body !== true, "the grandfathering branch must not return true here");
+      out.evidence.subject_predicate = {
+        assigned_actor: assignedActor,
+        own_subject: own.body,
+        foreign_subject: foreign.body,
+      };
+    } else {
+      record("scope", "an assigned subject teacher exists to measure the gate against", false,
+        "no subject_teacher assignment matches a Demo subject");
+    }
+
+    if (unassignedActor) {
+      const any = await rpc("can_author_subject_for", {
+        p_actor: unassignedActor, p_org: ORG_ID, p_subject: maths.id,
+      });
+      const unsubjected = await rpc("can_author_subject_for", {
+        p_actor: unassignedActor, p_org: ORG_ID, p_subject: null,
+      });
+      record("scope", "a teacher with no assignments is refused a named subject",
+        any.body === false, `can_author_subject_for(Mathematics)=${any.body}`);
+      record("scope", "content with no subject stays editable, which is the real grandfather case",
+        unsubjected.body === true, `can_author_subject_for(NULL)=${unsubjected.body}`);
+      out.evidence.subject_predicate = {
+        ...(out.evidence.subject_predicate ?? {}),
+        unassigned_actor: unassignedActor,
+        unassigned_named_subject: any.body,
+        unassigned_null_subject: unsubjected.body,
+      };
+    }
+
+    // The tenant check has to survive a valid-looking subject from this school
+    // paired with an actor from another one.
+    if (DEMO_OWNER_ID) {
+      // An OWNER of this school, evaluated against another school's subject. The
+      // leadership short-circuit must not survive a tenant boundary.
+      const crossTenant = await rpc("can_author_subject_for", {
+        p_actor: DEMO_OWNER_ID, p_org: OAK_ORG_ID, p_subject: null,
+      });
+      record("scope", "even an owner of this school cannot author inside another tenant",
+        crossTenant.body === false, `can_author_subject_for(demo owner, oak org)=${crossTenant.body}`);
+    } else {
+      record("scope", "an owner exists to test the tenant boundary with", false, "no active owner found");
+    }
+  }
 
   /* 4b. SCHOOL-MANAGEMENT TOOLS, LIVE ----------------------------------- */
   //

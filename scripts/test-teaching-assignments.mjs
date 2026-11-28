@@ -72,14 +72,20 @@ test("content authorship is gated by subject, not by role alone", () => {
   assert.match(fn, /ta\.subject_id = p_subject/, "a teacher is limited to assigned subjects");
 });
 
-test("a teacher with no assignments is reported, not silently unrestricted", () => {
-  // This is the honest part. Locking out every existing teacher on deploy would
-  // be a worse failure; pretending they are scoped would hide the defect. The
-  // view makes the state visible instead.
+test("a teacher with no assignments is reported, and is NOT unrestricted", () => {
+  // This test previously asserted `if (!configured) return true` and described it
+  // as "unconfigured teachers keep prior reach". That was the defect, written down
+  // as a requirement. Measured in production: Oak's teacher had zero assignments,
+  // `can_author_subject` answered true for any subject, and all 2,479 questions
+  // were writable. The exemption now belongs to content without a subject.
   assert.match(SQL, /create or replace view public\.assignment_coverage/);
   assert.match(SQL, /count\(ta\.id\) = 0 as unrestricted/);
   assert.match(MODULE, /configured: assignments\.length > 0/);
-  assert.match(MODULE, /if \(!configured\) return true;/, "unconfigured teachers keep prior reach");
+  assert.doesNotMatch(MODULE, /if \(!configured\) return true/,
+    "absence of configuration must not be treated as a licence");
+  // The predicate still returns true for content with no subject: that is the
+  // grandfathering that keeps pre-existing papers editable.
+  assert.match(MODULE, /if \(!subjectId\) return true;/);
 });
 
 test("homeroom is pastoral, not a grading permission", () => {
@@ -259,6 +265,50 @@ test("the application predicate is the one the module documents, not a second co
   const ACTIONS = readFileSync("src/app/dashboard/exams/actions.ts", "utf8");
   assert.match(MODULE, /export async function canAuthorInClassSubject/);
   assert.match(ACTIONS, /import \{ canAuthorInClassSubject \}/);
+});
+
+
+test("the grandfathering branch is gone from the SQL predicate", () => {
+  const MIG = readFileSync("supabase/migrations/20261128210000_close_grandfathered_teacher_scope.sql", "utf8");
+  const fn = MIG.slice(MIG.indexOf("create or replace function public.can_author_subject_for"));
+  assert.doesNotMatch(fn, /not exists \(\s*select 1 from public\.teaching_assignments/,
+    "an empty assignment set must not short-circuit to true");
+  // Content without a subject is still open to staff, and that is now the only
+  // exemption: it is attached to the content, not to the person.
+  assert.match(fn, /when p_subject is null then true/);
+  // A named subject requires the exact assignment.
+  assert.match(fn, /ta\.role = 'subject_teacher'\s*\n\s*and ta\.subject_id = p_subject/);
+  // Owner/admin/organizer still short-circuit above it.
+  assert.match(fn, /m\.role in \('owner', 'admin', 'organizer'\)/);
+  // The wrapper every policy calls is re-asserted so an old definition cannot
+  // keep the closed branch alive.
+  assert.match(MIG, /create or replace function public\.can_author_subject\(p_org uuid, p_subject uuid\)/);
+});
+
+test("the production measurement that justified the change is recorded", () => {
+  const MIG = readFileSync("supabase/migrations/20261128210000_close_grandfathered_teacher_scope.sql", "utf8");
+  // Evidence, not adjectives: the numbers came from evaluating under RLS as the
+  // real Oak teacher before and after the change.
+  assert.match(MIG, /2,479/);
+  assert.match(MIG, /can_author_subject\(any subject\)/);
+  assert.match(MIG, /545 Oak questions have/);
+});
+
+
+test("the live harness measures the service-role gate, not only the policies", () => {
+  // RLS is not the only client: the AI Core, MCP and the assistant run on the
+  // service role, where auth.uid() is NULL and no policy is evaluated. The
+  // predicate that replaces the policy there must be measured on the deployed
+  // database, with an assigned actor and an unassigned one.
+  const LIVE = readFileSync("scripts/live-ai-verification.mjs", "utf8");
+  assert.match(LIVE, /rpc\("can_author_subject_for"/);
+  assert.match(LIVE, /a subject teacher may author their own subject through the service role/);
+  assert.match(LIVE, /may NOT author a subject they are not assigned to/);
+  assert.match(LIVE, /a teacher with no assignments is refused a named subject/);
+  assert.match(LIVE, /content with no subject stays editable, which is the real grandfather case/);
+  assert.match(LIVE, /cannot author inside another tenant/);
+  // It must resolve actors from the database rather than inventing them.
+  assert.doesNotMatch(LIVE, /p_actor:\s*"[0-9a-f-]{36}"/);
 });
 
 console.log(`\nTeaching assignments: ${n} checks passed.`);
