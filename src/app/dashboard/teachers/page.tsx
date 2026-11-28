@@ -5,6 +5,7 @@ import { canOperate } from "@/lib/operationalAccess";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { isStaffRole } from "@/lib/navAccess";
 import { createClient } from "@/lib/supabase/server";
+import { loadMemberProfiles } from "@/lib/memberProfiles";
 import { BookOpen, CheckCircle2, GraduationCap, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -67,10 +68,13 @@ export default async function TeachersPage({
   const { data: members, count: teacherTotal } = await teacherQuery.range((page - 1) * pageSize, page * pageSize - 1);
 
   const teacherIds = (members ?? []).map((m) => m.user_id);
-  const [{ data: profiles }, { data: classes }, { data: exams }, { count: activeTeacherTotal }, { data: orgSubjects }, { data: subjectRows }] = await Promise.all([
-    teacherIds.length
-      ? supabase.from("profiles").select("id, full_name, email").in("id", teacherIds)
-      : Promise.resolve({ data: [] as { id: string; full_name: string | null; email: string | null }[] }),
+  // `profiles` is readable only for the caller's own row (prof_select:
+  // id = auth.uid()), so reading colleagues with the session client returned the
+  // administrator and nobody else. That is why a newly created teacher had no
+  // name in the list even though the membership row existed. The ids come from
+  // THIS organization's memberships, so the resolver cannot widen the tenant.
+  const profiles = await loadMemberProfiles(teacherIds);
+  const [{ data: classes }, { data: exams }, { count: activeTeacherTotal }, { data: orgSubjects }, { data: subjectRows }] = await Promise.all([
     supabase.from("classes").select("id, name, teacher_id").eq("organization_id", org.id),
     teacherIds.length
       ? supabase.from("exams").select("id, created_by, status").eq("organization_id", org.id).in("created_by", teacherIds)
