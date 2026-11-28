@@ -311,4 +311,28 @@ test("the live harness measures the service-role gate, not only the policies", (
   assert.doesNotMatch(LIVE, /p_actor:\s*"[0-9a-f-]{36}"/);
 });
 
+
+test("the marking predicate no longer grandfathers an unassigned teacher", () => {
+  // can_author_exam_result had the same branch that was removed from
+  // can_author_subject_for, and it guards exam_answers/exam_attempts UPDATE:
+  // an unassigned teacher could change OFFICIAL marks on any subject's paper.
+  const MIG = readFileSync("supabase/migrations/20261128220000_close_grandfathered_marking_scope.sql", "utf8");
+  const fn = MIG.slice(MIG.indexOf("create or replace function public.can_author_exam_result"));
+  assert.doesNotMatch(fn, /not exists \(\s*select 1 from public\.teaching_assignments[\s\S]{0,200}?then true/,
+    "an empty assignment set must not grant marking rights");
+  // The tenant check must come before every role branch.
+  const tenantAt = fn.indexOf("e.organization_id = p_org");
+  const leaderAt = fn.indexOf("m.role in ('owner', 'admin', 'organizer', 'corrector')");
+  assert.ok(tenantAt > -1 && tenantAt < leaderAt, "the tenant boundary must be decided first");
+  assert.match(fn, /then false/);
+  // Grandfathering survives for papers with no resolvable subject.
+  assert.match(fn, /when not exists \([\s\S]{0,200}?join public\.subjects s on s\.id = e\.subject_id[\s\S]{0,120}?then true/);
+  // The exact-assignment branch remains.
+  assert.match(fn, /ta\.subject_id = e\.subject_id/);
+  assert.match(fn, /ta\.teacher_id = \(select auth\.uid\(\)\)/);
+  // And the measurement that justified it is recorded verbatim.
+  assert.match(MIG, /can_author_exam_result\(exam c5000000/);
+  assert.match(MIG, /Oak staff then created a Mathematics/);
+});
+
 console.log(`\nTeaching assignments: ${n} checks passed.`);
