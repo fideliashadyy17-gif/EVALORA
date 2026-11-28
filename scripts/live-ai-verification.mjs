@@ -217,11 +217,26 @@ try {
   record("connectivity", "the runner can reach the deployed application", appProbe.reachable, `${appProbe.status ?? appProbe.error} (${appProbe.ms ?? "-"}ms)`);
   record("connectivity", "the runner can reach the production database API", apiProbe.reachable, `${apiProbe.status ?? apiProbe.error}`);
 
-  if (!SERVICE_URL || !SERVICE_KEY) {
-    record("preflight", "the Supabase credentials are present in the job", false,
-      `url=${PREFLIGHT.has_supabase_url} key=${PREFLIGHT.has_service_role_key} len=${PREFLIGHT.service_key_length}`);
-    throw new Error("Supabase credentials are not available to the runner, so no database assertion can be made.");
+  if (!SERVICE_URL || !SERVICE_KEY || !appProbe.reachable || !apiProbe.reachable) {
+    // No credential, or no network to the thing being verified. Either way this
+    // is a PRECONDITION failure, not a failed assertion: nothing was compared to
+    // anything. It is recorded as `unavailable` so the workflow can report the
+    // run as inconclusive instead of green, which is what it did for months
+    // while the repository had no secrets at all.
+    out.precondition = {
+      ok: false,
+      has_supabase_url: PREFLIGHT.has_supabase_url,
+      has_service_role_key: PREFLIGHT.has_service_role_key,
+      app_reachable: appProbe.reachable,
+      database_api_reachable: apiProbe.reachable,
+      reason: !SERVICE_URL || !SERVICE_KEY
+        ? "the job holds no Supabase service-role key, so it cannot read or write the production database"
+        : "the runner cannot reach the deployed application or the database API",
+    };
+    out.conclusion = "unavailable";
+    throw new Error(out.precondition.reason);
   }
+  record("preflight", "the Supabase credentials are present in the job", true, `key length ${PREFLIGHT.service_key_length}`);
   record("preflight", "the Supabase credentials are present in the job", true, `key length ${PREFLIGHT.service_key_length}`);
 
   /* 0. Baseline census, so every count later is a delta against a measurement
@@ -736,6 +751,7 @@ try {
   record("credential", "no raw token appears anywhere in this report", !dump.includes(NEW_TOKEN) && !dump.includes(secret));
 
   out.finished_at = new Date().toISOString();
+  out.conclusion = "verified";
   out.summary = {
     total: checks.length,
     passed: checks.filter((c) => c.passed).length,
@@ -750,6 +766,9 @@ try {
   out.fatal = String(error?.stack ?? error).slice(0, 2000);
   console.error("FATAL:", out.fatal);
   out.finished_at = new Date().toISOString();
+  // Set only in the catch: a run that never reached the checks is not a run that
+  // found nothing wrong.
+  out.conclusion = out.conclusion ?? "inconclusive";
   out.summary = {
     total: checks.length,
     passed: checks.filter((c) => c.passed).length,
@@ -761,4 +780,7 @@ await import("node:fs").then((fs) => fs.writeFileSync(REPORT_PATH, JSON.stringif
 const failed = checks.filter((c) => !c.passed);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed.`);
 if (out.fatal) console.log(`Fatal: ${out.fatal.split("\n")[0]}`);
-process.exit(out.fatal || failed.length ? 1 : 0);
+console.log(`CONCLUSION: ${out.conclusion ?? "inconclusive"}`);
+// An inconclusive run exits 2, which is distinct from "assertions failed" (1)
+// and from "verified" (0). A caller must not treat 2 as success.
+process.exit(out.conclusion === "verified" ? 0 : out.conclusion === "unavailable" ? 2 : 1);

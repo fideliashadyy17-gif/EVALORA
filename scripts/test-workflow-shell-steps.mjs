@@ -154,6 +154,47 @@ if (publishStep) {
     "the missing-report branch says so in the summary");
 }
 
+
+/* ── a green job must mean something was verified ───────────────────────── */
+
+{
+  const workflowDoc2 = yaml.load(readFileSync(".github/workflows/live-ai-verification.yml", "utf8"));
+  const verifyStep = workflowDoc2.jobs.verify.steps.find((s) => s.name === "Run live AI verification");
+
+  // For months this was `continue-on-error: true` with no secret configured, so
+  // the step exited 1 after one second and the job still showed green.
+  ok(verifyStep && verifyStep["continue-on-error"] !== true,
+    "the verifier's exit status must not be swallowed — a green job has to mean the checks ran");
+
+  const gateStep = workflowDoc2.jobs.verify.steps.find((s) => s.name === "Fail when nothing was actually verified");
+  ok(Boolean(gateStep), "the workflow has a step that refuses to report success without evidence");
+
+  if (gateStep) {
+    const dir = join(base, "gate");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "gate.sh"), gateStep.run);
+
+    const cases = [
+      { label: "verified, all passing", report: { conclusion: "verified", summary: { total: 30, passed: 30, failed: 0 } }, expect: 0 },
+      { label: "verified, with failures", report: { conclusion: "verified", summary: { total: 30, passed: 28, failed: 2 } }, expect: 1 },
+      { label: "unavailable (no credential)", report: { conclusion: "unavailable", precondition: { reason: "no service-role key" }, summary: { total: 2, passed: 0, failed: 2 } }, expect: 1 },
+      { label: "inconclusive", report: { conclusion: "inconclusive", fatal: "boom", summary: { total: 5, passed: 5, failed: 0 } }, expect: 1 },
+    ];
+
+    for (const testCase of cases) {
+      writeFileSync(join(dir, "ai-live-verification.json"), JSON.stringify(testCase.report));
+      const result = spawnSync("bash", ["gate.sh"], { cwd: dir, encoding: "utf8" });
+      ok(result.status === testCase.expect,
+        `the evidence gate must exit ${testCase.expect} for "${testCase.label}" (got ${result.status})`);
+    }
+
+    // A missing report is the loudest failure of all.
+    rmSync(join(dir, "ai-live-verification.json"), { force: true });
+    const missing = spawnSync("bash", ["gate.sh"], { cwd: dir, encoding: "utf8" });
+    ok(missing.status === 1, `the evidence gate must fail when no report exists (got ${missing.status})`);
+  }
+}
+
 rmSync(base, { recursive: true, force: true });
 
 if (failures.length) {
