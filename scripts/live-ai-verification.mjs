@@ -861,6 +861,96 @@ try {
   };
 }
 
+/* ── Provider manager: what this job can prove about the free tiers ──────
+   These checks run in the workflow runner, which has open outbound network.
+   The sandbox that develops EVALORA cannot reach any AI provider host, so a
+   live provider call is only meaningful here.
+
+   Three outcomes are recorded and they are not the same thing:
+     • no key  → "not configured"; the deterministic path is the product.
+     • key, call fails → a real failure with a real HTTP status.
+     • key, call succeeds → a real, billed-nothing, free-tier response.
+   The suite must never report a provider as working because a key exists. */
+const PROVIDER_KEYS = {
+  gemini: ["AI_CORE_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"],
+  groq: ["AI_CORE_GROQ_API_KEY", "GROQ_API_KEY"],
+};
+const providerPresence = Object.fromEntries(
+  Object.entries(PROVIDER_KEYS).map(([id, names]) => [
+    id,
+    names.map((n) => process.env[n]).find((v) => v && v.trim()) ?? null,
+  ]),
+);
+out.evidence.providers = {
+  configured: Object.entries(providerPresence).filter(([, k]) => k).map(([id]) => id),
+  allow_paid: process.env.AI_CORE_ALLOW_PAID === "1",
+};
+
+// A minimal, prompt-free probe: a one-token request that exercises auth, model
+// selection and the response envelope. It sends no school data whatsoever.
+async function probeProvider(id, key) {
+  const started = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    const isGemini = id === "gemini";
+    const url = isGemini
+      ? `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`
+      : "https://api.groq.com/openai/v1/chat/completions";
+    const response = await fetch(url, {
+      method: "POST",
+      headers: isGemini
+        ? { "content-type": "application/json" }
+        : { "content-type": "application/json", authorization: `Bearer ${key}` },
+      body: JSON.stringify(
+        isGemini
+          ? {
+              contents: [{ role: "user", parts: [{ text: 'Reply with exactly this JSON: {"ok":true}' }] }],
+              generationConfig: { temperature: 0, maxOutputTokens: 32, responseMimeType: "application/json" },
+            }
+          : {
+              model: "llama-3.3-70b-versatile",
+              temperature: 0,
+              max_tokens: 32,
+              messages: [{ role: "user", content: 'Reply with exactly this JSON: {"ok":true}' }],
+            },
+      ),
+      signal: controller.signal,
+    });
+    const body = await response.text();
+    return {
+      id,
+      status: response.status,
+      ok: response.ok,
+      ms: Date.now() - started,
+      // Never the body verbatim: a provider error can echo the request.
+      detail: response.ok ? "answered" : body.replace(/\s+/g, " ").slice(0, 120),
+    };
+  } catch (error) {
+    return { id, status: 0, ok: false, ms: Date.now() - started, detail: String(error?.message ?? error).slice(0, 120) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+let anyProviderAttempted = false;
+for (const [id, key] of Object.entries(providerPresence)) {
+  if (!key) {
+    record("providers", `${id} is configured`, false, "no key in this job");
+    continue;
+  }
+  anyProviderAttempted = true;
+  const probe = await probeProvider(id, key);
+  out.evidence.providers[id] = probe;
+  record("providers", `${id} answered a real free-tier request`, probe.ok, `HTTP ${probe.status} in ${probe.ms}ms`);
+}
+
+if (!anyProviderAttempted) {
+  // Not a failure: with no provider key the product is *meant* to run on the
+  // deterministic router. Say so, and keep the conclusion honest.
+  record("providers", "a free-tier provider is available", false, "none configured; deterministic router is the active path");
+}
+
 await import("node:fs").then((fs) => fs.writeFileSync(REPORT_PATH, JSON.stringify(out, null, 2)));
 const failed = checks.filter((c) => !c.passed);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed.`);
