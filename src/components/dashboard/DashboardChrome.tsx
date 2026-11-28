@@ -72,6 +72,7 @@ const NAV_SECTIONS: { title?: string; titleKey?: string; items: NavItem[] }[] = 
       { href: "/dashboard/teachers", label: "Teachers", labelKey: "nav.teachers", icon: BookOpenCheck, audience: "staff" },
       { href: "/dashboard/team", label: "Staff & Members", labelKey: "nav.team", icon: Users, audience: "staff" },
       { href: "/dashboard/academics/classes", label: "Classes", labelKey: "nav.classes", icon: School, audience: "operational" },
+      { href: "/dashboard/attendance", label: "Attendance", labelKey: "nav.attendance", icon: ClipboardCheck, audience: "operational" },
       { href: "/dashboard/academics", label: "Academic Structure", labelKey: "nav.academicStructure", icon: Layers3, exact: true, audience: "operational" },
       { href: "/dashboard/accounts", label: "Accounts & Permissions", labelKey: "nav.accountsPermissions", icon: KeyRound, audience: "managers" },
       { href: "/dashboard/rbac", label: "Role & Access Management", labelKey: "nav.rbac", icon: ShieldCheck, audience: "managers" },

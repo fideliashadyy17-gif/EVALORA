@@ -445,6 +445,17 @@ export const MODULE_CATALOG: readonly ModuleDef[] = [
     surface: { kind: "nav", hrefs: ["/dashboard/students"] },
   },
   {
+    key: "attendance",
+    group: "institution",
+    label: "Attendance",
+    description: "Morning and afternoon registers per class, with enrolled rosters, history and totals.",
+    recommendedPlan: "free",
+    availability: "implemented",
+    workspacePath: "Dashboard → Attendance",
+    adminReferenceHref: "/admin/students",
+    surface: { kind: "nav", hrefs: ["/dashboard/attendance"] },
+  },
+  {
     key: "teachers",
     group: "institution",
     label: "Teachers",
