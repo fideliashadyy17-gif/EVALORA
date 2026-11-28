@@ -103,7 +103,7 @@ jobs:
             // cannot reach, and evidence that only exists in an unreachable blob
             // is not evidence.
             console.log(JSON.stringify(report));
-            NODE
+          NODE
           else
             echo "No report was produced." >> "$GITHUB_STEP_SUMMARY"
           fi
