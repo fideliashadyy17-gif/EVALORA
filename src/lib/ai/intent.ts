@@ -6,6 +6,18 @@
  * own. `planner.ts` composes it with the registry, permissions and the model.
  */
 
+/** What the current page already knows, so rules need not ask twice. */
+export interface PageFacts {
+  surface?: string;
+  classId?: string | null;
+  subjectId?: string | null;
+  studentId?: string | null;
+  teacherId?: string | null;
+  academicYearId?: string | null;
+  sessionDate?: string | null;
+  sessionSlot?: string | null;
+}
+
 export interface PlanStep {
   tool: string;
   args: Record<string, unknown>;
@@ -109,7 +121,12 @@ export type TopicResolver = (text: string) => string | null;
 export interface IntentRule {
   name: string;
   test: (text: string) => boolean;
-  build: (text: string, resolveTopic?: TopicResolver) => PlanStep | null;
+  /**
+   * Builds the step. `facts` carries what the current page already knows — the
+   * selected class, subject, day — so an instruction like "take the register"
+   * does not have to repeat what the user can already see.
+   */
+  build: (text: string, resolveTopic?: TopicResolver, facts?: PageFacts) => PlanStep | null;
 }
 
 export const text = (instruction: string): string => instruction.trim();
@@ -406,8 +423,24 @@ function clauses(instruction: string): string[] {
   return parts.length ? parts : [instruction.trim()];
 }
 
-/** Routes an instruction with no model available. */
-export function planFromRules(instruction: string, resolveTopic?: TopicResolver): RulePlan {
+/**
+ * Routes an instruction with no model available.
+ *
+ * The examination rules were the whole router for a long time, which made the
+ * assistant look like an exam-only tool: everything else the platform can do was
+ * registered, permissioned, handled, and unreachable. The operational rules are
+ * tried first when an instruction names an operational noun, so a school request
+ * cannot be swallowed by a broader examination rule.
+ */
+export function planFromRules(
+  instruction: string,
+  resolveTopic?: TopicResolver,
+  facts?: PageFacts,
+  /** Rules supplied by the caller, tried before the examination rules. */
+  extraRules?: IntentRule[],
+  /** Questions raised by a rule that understood the request but lacked a fact. */
+  deferrals?: { question: string; why: string }[],
+): RulePlan {
   const t = text(instruction);
   if (t.length < 3) return { steps: [], refusal: "Write an instruction describing what you want EVALORA to do." };
 
@@ -422,9 +455,12 @@ export function planFromRules(instruction: string, resolveTopic?: TopicResolver)
   for (const part of parts) {
     if (steps.length >= 3) break;
     let matched = false;
-    for (const rule of INTENT_RULES) {
+    // Operational rules first: "create a class test" must reach the assessment
+    // rule, not the class-creation rule, and "create an examination" must still
+    // reach the examination rule because none of these match it.
+    for (const rule of [...(extraRules ?? []), ...INTENT_RULES]) {
       if (!rule.test(part)) continue;
-      const step = rule.build(part, resolveTopic);
+      const step = rule.build(part, resolveTopic, facts);
       if (!step) continue;
       const signature = `${step.tool}:${JSON.stringify(step.args)}`;
       if (seen.has(signature)) { matched = true; break; }
@@ -440,11 +476,23 @@ export function planFromRules(instruction: string, resolveTopic?: TopicResolver)
     const note = steps.map((s) => s.why).filter(Boolean).join(" ");
     return { steps, note: uncovered.length ? `${note} Not actioned: ${uncovered.join(" / ")}.` : note };
   }
+  // A rule that understood the request but lacked a fact it must not invent
+  // leaves a question here. Asking is the correct behaviour: guessing which
+  // class a register belongs to would write to the wrong one.
+  if (deferrals?.length) {
+    return { steps: [], refusal: deferrals[0].question };
+  }
+
+  // The old text here listed the five examination actions and read as a
+  // statement of the assistant's whole ability. It was really a description of
+  // this file's rule list. Say what is actually true instead.
   return {
     steps: [],
     refusal:
-      "I could not turn that into an action EVALORA can perform. Try naming the record id, or phrase it as one of: " +
-      "create an examination, generate a question, validate a paper, analyse results, mark a response.",
+      "I understood that as a request, but I could not map it to a specific action. " +
+      "Tell me what to do and to whom — for example \"show the students in JSS 2B\", " +
+      "\"create a homework on fractions for this class\", \"who was absent today?\", " +
+      "\"assign this teacher to this class\", or \"run a school health check\".",
   };
 }
 

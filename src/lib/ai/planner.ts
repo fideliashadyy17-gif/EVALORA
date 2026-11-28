@@ -22,7 +22,8 @@ import { callModel, extractJsonObject, resolveCoreProvider, CoreModelError } fro
 import { TOOLS } from "./tools";
 import { executeTool, type AiOrgSettings, type EngineDeps, type ExecutionOutcome } from "./engine";
 import { renderContextForModel } from "./context";
-import { planFromRules, validateModelPlan, type PlanStep } from "./intent";
+import { planFromRules, validateModelPlan, type PageFacts, type PlanStep } from "./intent";
+import { operationRules, type DeferralSink } from "./operations";
 import { firstTopicIn } from "./generator";
 import { ToolError, type ActorIdentity, type CallScope, type ToolResult } from "./types";
 
@@ -51,6 +52,25 @@ export interface PlannerDeps {
   subjectScope?: EngineDeps["subjectScope"];
   /** Context text used for the model prompt. */
   context?: string;
+  /**
+   * What the page already knows: the selected class, subject, day. Lets
+   * "take the register" work without the teacher restating what is on screen.
+   */
+  facts?: PageFacts;
+}
+
+/**
+ * The rule plan, including the operational rules and the questions they raise.
+ *
+ * All three fallback sites go through here so the assistant behaves the same
+ * whether no credential exists, the model proposed nothing usable, or the model
+ * call failed. Before this, the deterministic router knew about examinations
+ * only, so "show the students in JSS 2B" produced the five-exam-actions refusal.
+ */
+function rulePlan(instruction: string, facts?: PageFacts) {
+  const deferrals: DeferralSink = [];
+  const plan = planFromRules(instruction, firstTopicIn, facts, operationRules(deferrals), deferrals);
+  return plan;
 }
 
 /** The tools this caller may actually run. */
@@ -98,7 +118,7 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
     model: deps.settings.preferredModel,
   });
   if (!provider) {
-    const plan = planFromRules(instruction, firstTopicIn);
+    const plan = rulePlan(instruction, deps.facts);
     // A rule plan may still pick a tool the caller cannot use: refuse instead.
     const blocked = plan.steps.filter((s) => !allowedNames.has(s.tool));
     if (blocked.length) {
@@ -135,7 +155,7 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
     }
     const { steps, dropped } = validateModelPlan(parsed, allowedNames);
     if (!steps.length) {
-      const fallback = planFromRules(instruction, firstTopicIn);
+      const fallback = rulePlan(instruction, deps.facts);
       return {
         ...fallback,
         strategy: "rules",
@@ -149,7 +169,7 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
     }
     return { steps, strategy: "model", note: `Planned by ${reply.provider}/${reply.model}.` };
   } catch (error) {
-    const fallback = planFromRules(instruction, firstTopicIn);
+    const fallback = rulePlan(instruction, deps.facts);
     const blocked = fallback.steps.filter((s) => !allowedNames.has(s.tool));
     if (blocked.length) return { steps: [], strategy: "rules", refusal: `That would require "${blocked[0].tool}", which your permissions do not allow.` };
     return {
