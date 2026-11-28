@@ -2765,6 +2765,198 @@ async function listSubjects(runtime: ToolRuntime, args: Record<string, unknown>)
  * mark it transferred, write the audit. This handler only binds the agent's
  * identity to it, exactly as `create_student` binds to the registration service.
  */
+/**
+ * Attendance — read, record, lock.
+ *
+ * These bind the agent to the same `services/attendance` the dashboard form
+ * uses, so "mark the class present" from a chat produces exactly the register a
+ * teacher would have produced by hand: same roster rule, same locked-register
+ * refusal, same audit event. The handler's only job is to translate the tool's
+ * arguments and map the service's failure vocabulary onto the tool error codes
+ * an agent can branch on.
+ */
+const ATTENDANCE_SLOTS = ["morning", "afternoon"] as const;
+type AttendanceSlotArg = (typeof ATTENDANCE_SLOTS)[number];
+
+function requireSlot(value: unknown): AttendanceSlotArg {
+  const text = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (text !== "morning" && text !== "afternoon") {
+    throw new ToolError("invalid_arguments", `"session_slot" must be "morning" or "afternoon".`);
+  }
+  return text;
+}
+
+function requireDate(value: unknown, field: string): string {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    throw new ToolError("invalid_arguments", `"${field}" must be a date in YYYY-MM-DD form.`);
+  }
+  const parsed = new Date(`${text}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== text) {
+    throw new ToolError("invalid_arguments", `"${field}" is not a real calendar date.`);
+  }
+  return text;
+}
+
+function attendanceFailure(result: { failure?: string; detail?: string }): ToolResult {
+  const message =
+    result.failure === "class_not_found"
+      ? "No class with that id belongs to this school."
+      : result.failure === "session_locked"
+        ? "That register is locked, so it cannot be edited until it is unlocked."
+        : result.failure === "student_not_enrolled"
+          ? (result.detail ?? "One or more students are not enrolled in that class.")
+          : result.failure === "invalid_status"
+            ? (result.detail ?? "One of the statuses is not valid.")
+            : (result.detail ?? "The register could not be saved.");
+  const code =
+    result.failure === "class_not_found"
+      ? "not_found"
+      : result.failure === "session_locked"
+        ? "conflict"
+        : result.failure === "student_not_enrolled" || result.failure === "invalid_status"
+          ? "invalid_arguments"
+          : "internal";
+  return { ok: false, error: { code, message }, data: {}, summary: message };
+}
+
+async function readAttendanceRegister(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const classId = requireUuid(args.class_id, "class_id");
+  const sessionDate = requireDate(args.session_date, "session_date");
+  const sessionSlot = requireSlot(args.session_slot ?? "morning");
+
+  const { loadRegister } = await import("../services/attendance");
+  const register = await loadRegister(runtime.admin, {
+    organizationId: runtime.scope.organizationId,
+    classId,
+    sessionDate,
+    sessionSlot,
+  });
+  if (!register.ok) {
+    const message =
+      register.failure === "class_not_found"
+        ? "No class with that id belongs to this school."
+        : (register.detail ?? "The register could not be read.");
+    return { ok: false, error: { code: register.failure === "class_not_found" ? "not_found" : "invalid_arguments", message }, data: {}, summary: message };
+  }
+
+  const absent = register.roster.filter((row) => row.status === "absent").map((row) => row.full_name);
+  const late = register.roster.filter((row) => row.status === "late").map((row) => row.full_name);
+  const taken = register.status !== undefined && register.sessionId !== undefined;
+  const summary = taken
+    ? `${register.className} ${sessionDate} ${sessionSlot}: ${register.totals.present} present, ${register.totals.absent} absent, ${register.totals.late} late, ${register.totals.excused} excused.` +
+      (absent.length ? ` Absent: ${absent.join(", ")}.` : "") +
+      (late.length ? ` Late: ${late.join(", ")}.` : "")
+    : `${register.className} has ${register.roster.length} enrolled students, and no ${sessionSlot} register was taken on ${sessionDate}.`;
+
+  return {
+    ok: true,
+    data: {
+      class_name: register.className,
+      session_date: sessionDate,
+      session_slot: sessionSlot,
+      register_status: register.status ?? "not_taken",
+      totals: register.totals,
+      roster: register.roster,
+    },
+    summary,
+    links: [{ label: "Open attendance", href: "/dashboard/attendance" }],
+  };
+}
+
+async function recordAttendance(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  if (args.confirm !== true) {
+    throw new ToolError("invalid_arguments", `"confirm" must be true; confirm the marks with a human first.`);
+  }
+  const classId = requireUuid(args.class_id, "class_id");
+  const sessionDate = requireDate(args.session_date, "session_date");
+  const sessionSlot = requireSlot(args.session_slot ?? "morning");
+
+  const rawEntries = Array.isArray(args.entries) ? args.entries : [];
+  if (!rawEntries.length) throw new ToolError("invalid_arguments", `"entries" must list at least one student.`);
+  const entries = rawEntries.map((entry, index) => {
+    const row = (entry ?? {}) as Record<string, unknown>;
+    const status = String(row.status ?? "");
+    if (!["present", "absent", "late", "excused"].includes(status)) {
+      throw new ToolError("invalid_arguments", `entries[${index}].status must be present, absent, late or excused.`);
+    }
+    return {
+      student_id: requireUuid(row.student_id, `entries[${index}].student_id`),
+      status: status as "present" | "absent" | "late" | "excused",
+      reason: row.reason ? String(row.reason).slice(0, 500) : null,
+    };
+  });
+
+  const { saveRegister } = await import("../services/attendance");
+  const result = await saveRegister(runtime.admin, {
+    organizationId: runtime.scope.organizationId,
+    classId,
+    sessionDate,
+    sessionSlot,
+    subjectId: null,
+    entries,
+    actorId: runtime.actor.userId,
+    // The executor has already checked classes.edit; passing it through keeps
+    // the service honest if it is ever called from somewhere that has not.
+    allowed: true,
+  });
+  if (!result.ok) return attendanceFailure(result);
+
+  return {
+    ok: true,
+    data: { class_name: result.className, session_date: sessionDate, session_slot: sessionSlot, saved: result.saved, session_id: result.sessionId },
+    summary: `Saved ${result.saved} mark(s) for ${result.className} on ${sessionDate} (${sessionSlot}). Re-saving updates the same register.`,
+    links: [{ label: "Open attendance", href: "/dashboard/attendance" }],
+  };
+}
+
+async function lockAttendanceRegister(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  if (args.confirm !== true) {
+    throw new ToolError("invalid_arguments", `"confirm" must be true.`);
+  }
+  if (typeof args.locked !== "boolean") throw new ToolError("invalid_arguments", `"locked" must be true or false.`);
+  const classId = requireUuid(args.class_id, "class_id");
+  const sessionDate = requireDate(args.session_date, "session_date");
+  const sessionSlot = requireSlot(args.session_slot ?? "morning");
+
+  const { setRegisterLock } = await import("../services/attendance");
+  // Resolve the session through a read first: the service locks by session id,
+  // and the agent names a class and a day.
+  const { loadRegister } = await import("../services/attendance");
+  const register = await loadRegister(runtime.admin, {
+    organizationId: runtime.scope.organizationId,
+    classId,
+    sessionDate,
+    sessionSlot,
+  });
+  if (!register.ok || !register.sessionId) {
+    return {
+      ok: false,
+      error: { code: "not_found", message: "There is no register for that class, day and session yet, so there is nothing to lock." },
+      data: {},
+      summary: "There is no register for that class, day and session yet.",
+    };
+  }
+
+  const result = await setRegisterLock(runtime.admin, {
+    organizationId: runtime.scope.organizationId,
+    sessionId: register.sessionId,
+    locked: args.locked,
+    actorId: runtime.actor.userId,
+    allowed: true,
+  });
+  if (!result.ok) {
+    return { ok: false, error: { code: "internal", message: result.detail ?? "The register could not be updated." }, data: {}, summary: result.detail ?? "The register could not be updated." };
+  }
+
+  return {
+    ok: true,
+    data: { class_name: register.className, session_date: sessionDate, session_slot: sessionSlot, locked: args.locked },
+    summary: `${register.className} ${sessionDate} (${sessionSlot}) is now ${args.locked ? "locked" : "open for edits"}.`,
+    links: [{ label: "Open attendance", href: "/dashboard/attendance" }],
+  };
+}
+
 async function transferStudent(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
   if (args.confirm !== true) {
     throw new ToolError("invalid_arguments", "\"confirm\" must be true; confirm the destination with a human first.");
@@ -3136,6 +3328,9 @@ const HANDLERS: Record<string, (runtime: ToolRuntime, args: Record<string, unkno
   get_effective_permissions: getEffectivePermissions,
   list_classes: listClasses,
   list_subjects: listSubjects,
+  read_attendance_register: readAttendanceRegister,
+  record_attendance: recordAttendance,
+  lock_attendance_register: lockAttendanceRegister,
   transfer_student: transferStudent,
 };
 

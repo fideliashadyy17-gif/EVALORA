@@ -180,4 +180,59 @@ test("submitting nothing is refused rather than reported as saved", () => {
   assert.match(ACTION, /No status was selected, so nothing was saved/);
 });
 
+/* ── The AI can work the module, not merely describe it ───────────────── */
+
+const TOOLS = read("src/lib/ai/tools.ts");
+const HANDLERS = read("src/lib/ai/handlers.ts");
+
+test("the assistant has an attendance tool for each real operation", () => {
+  for (const tool of ["read_attendance_register", "record_attendance", "lock_attendance_register"]) {
+    assert.ok(TOOLS.includes(`name: "${tool}"`), `${tool} must be declared`);
+    assert.ok(HANDLERS.includes(`  ${tool}:`), `${tool} must have a handler`);
+  }
+});
+
+test("no attendance tool exists without a handler, or a handler without a tool", () => {
+  const declared = [...TOOLS.matchAll(/^    name: "([a-z_]+)"/gm)].map((m) => m[1]);
+  const mapBlock = HANDLERS.slice(HANDLERS.indexOf("const HANDLERS"), HANDLERS.indexOf("export async function runTool"));
+  const mapped = [...mapBlock.matchAll(/^\s{2}([a-z_]+):/gm)].map((m) => m[1]);
+  assert.deepEqual(declared.filter((x) => !mapped.includes(x)), [], "tools with no handler");
+  assert.deepEqual(mapped.filter((x) => !declared.includes(x)), [], "handlers with no declaration");
+});
+
+test("attendance tools declare the permission and the module they need", () => {
+  assert.match(TOOLS, /name: "read_attendance_register"[\s\S]{0,2000}?ordinary\("classes\.view", "attendance"\)/);
+  assert.match(TOOLS, /name: "record_attendance"[\s\S]{0,2000}?ordinaryWrite\("classes\.edit", "attendance"\)/);
+  assert.match(TOOLS, /name: "lock_attendance_register"[\s\S]{0,2000}?sensitive\("classes\.edit", "attendance"\)/);
+});
+
+test("the AI reuses the dashboard's service rather than reimplementing the rule", () => {
+  const block = HANDLERS.slice(HANDLERS.indexOf("async function readAttendanceRegister"), HANDLERS.indexOf("async function transferStudent"));
+  assert.match(block, /import\("\.\.\/services\/attendance"\)/, "must import the shared service");
+  assert.match(block, /saveRegister\(/, "writes go through the same service as the form");
+  assert.match(block, /loadRegister\(/, "reads go through the same service as the page");
+  // A second implementation of "who is enrolled" would drift from the first.
+  assert.doesNotMatch(block, /from\("student_enrollments"\)/, "the handler must not query the roster itself");
+});
+
+test("writing marks requires explicit human confirmation", () => {
+  const block = HANDLERS.slice(HANDLERS.indexOf("async function recordAttendance"), HANDLERS.indexOf("async function lockAttendanceRegister"));
+  assert.match(block, /if \(args\.confirm !== true\)/, "record_attendance must refuse without confirm");
+  assert.match(block, /confirm the marks with a human first/);
+});
+
+test("the assistant is told the truth about an untaken register", () => {
+  // The model must not be able to read "no register" as "everyone present".
+  assert.match(HANDLERS, /no \$\{sessionSlot\} register was taken on/);
+  assert.match(HANDLERS, /register_status: register\.status \?\? "not_taken"/);
+  assert.match(TOOLS, /do not assume everyone was present/);
+});
+
+test("attendance is a page the assistant understands", () => {
+  const CONTEXT = read("src/app/dashboard/ai/pageContext.ts");
+  assert.match(CONTEXT, /dashboard\\\/attendance[^\n]*surface: "attendance"/);
+  assert.match(CONTEXT, /attendance: "the attendance register"/);
+  assert.match(PAGE, /<AssistantPanel/, "the page carries the assistant");
+});
+
 console.log(`\nattendance: ${n} checks passed`);

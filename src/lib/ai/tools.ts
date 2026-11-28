@@ -618,6 +618,71 @@ export const TOOLS: ToolDefinition[] = [
     modelHint: "A subject the school has not registered cannot scope content, so check here first.",
   },
   {
+    name: "read_attendance_register",
+    title: "Read an attendance register",
+    description:
+      "The enrolled roster for one class on one day and session (morning or afternoon), with each student's recorded status if the register was taken. The roster is read from real enrolments, so it always reflects who is actually in the class. Use it to answer \"who is absent today\" or to check whether a register was taken.",
+    risk: ordinary("classes.view", "attendance"),
+    input: emptySchema(
+      {
+        class_id: uuid("The class whose register to read."),
+        session_date: str("The day, as YYYY-MM-DD.", { pattern: "^\\d{4}-\\d{2}-\\d{2}$" }),
+        session_slot: str("Which register: morning or afternoon.", { enum: ["morning", "afternoon"] }),
+      },
+      ["class_id", "session_date"],
+    ),
+    modelHint:
+      "Report the counts and name the absent or late students, rather than dumping the whole roster. If nothing is marked, say the register has not been taken — do not assume everyone was present.",
+  },
+  {
+    name: "record_attendance",
+    title: "Record attendance for a class",
+    description:
+      "Save the register for one class, day and session. Every student named must already be enrolled in that class; a mark for anyone else is refused rather than silently dropped. Re-saving updates the same register instead of creating a duplicate. Sensitive: it writes an official record for named students.",
+    risk: ordinaryWrite("classes.edit", "attendance"),
+    input: emptySchema(
+      {
+        class_id: uuid("The class being registered."),
+        session_date: str("The day, as YYYY-MM-DD.", { pattern: "^\\d{4}-\\d{2}-\\d{2}$" }),
+        session_slot: str("Which register: morning or afternoon.", { enum: ["morning", "afternoon"] }),
+        entries: arr(
+          "One entry per student. Any student not listed stays unmarked — nothing is inferred.",
+          obj(
+            "A single student's mark.",
+            {
+              student_id: uuid("The student."),
+              status: str("present, absent, late or excused.", { enum: ["present", "absent", "late", "excused"] }),
+              reason: str("Optional explanation, e.g. a medical certificate.", { maxLength: 500 }),
+            },
+            ["student_id", "status"],
+          ),
+        ),
+        confirm: bool("Must be true. The caller has confirmed the marks with a human."),
+      },
+      ["class_id", "session_date", "entries", "confirm"],
+    ),
+    modelHint:
+      "Read the register first so you propose marks against the real roster. Confirm the marks with a human before writing. Never mark a student the register does not list.",
+  },
+  {
+    name: "lock_attendance_register",
+    title: "Lock or unlock an attendance register",
+    description:
+      "Lock a register so it can no longer be edited, or unlock it to allow a correction. Locking is how a taken register becomes final. Sensitive: it changes whether an official record can still be changed.",
+    risk: sensitive("classes.edit", "attendance"),
+    input: emptySchema(
+      {
+        class_id: uuid("The class whose register to lock."),
+        session_date: str("The day, as YYYY-MM-DD.", { pattern: "^\\d{4}-\\d{2}-\\d{2}$" }),
+        session_slot: str("Which register: morning or afternoon.", { enum: ["morning", "afternoon"] }),
+        locked: bool("true to lock, false to unlock."),
+        confirm: bool("Must be true."),
+      },
+      ["class_id", "session_date", "locked", "confirm"],
+    ),
+    modelHint: "Locking is reversible; say so. Do not unlock a register merely because a mark is disputed — ask what the correct mark is first.",
+  },
+  {
     name: "transfer_student",
     title: "Move a student to another class",
     description:
