@@ -427,6 +427,17 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
   // touches. `allowed: false` covers both "it touches a subject you do not
   // teach" and "it names a resource that is not yours", so a call cannot slip
   // through by naming an id the resolver cannot see.
+  //
+  // A service-role caller that forgets to supply the gate would silently run
+  // subject-scoped writes with NO subject check at all — the policies are not
+  // evaluated on that client. That is the same class of defect as the RLS gap
+  // this gate exists to fill, so it fails closed instead of being skipped.
+  if (SUBJECT_SCOPED_TOOLS.has(tool.name) && !deps.subjectScope) {
+    throw new ToolError(
+      "unconfigured",
+      `"${tool.title}" changes subject-scoped content, and this caller supplied no subject authorization. The call was refused rather than run unchecked.`,
+    );
+  }
   if (deps.subjectScope && SUBJECT_SCOPED_TOOLS.has(tool.name)) {
     const scope = await deps.subjectScope(tool.name, request.args ?? {});
     if (!scope.allowed) {
