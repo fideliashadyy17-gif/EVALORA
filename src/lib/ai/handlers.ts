@@ -2766,6 +2766,202 @@ async function listSubjects(runtime: ToolRuntime, args: Record<string, unknown>)
  * identity to it, exactly as `create_student` binds to the registration service.
  */
 /**
+ * Creating the structure everything else hangs from.
+ *
+ * There were no tools for this, so the assistant could read the class list but
+ * never add to it — an operator that can only look. Both handlers check the
+ * caller's own permission through the same `canOperate` the dashboard uses, and
+ * both scope the write to `runtime.scope.organizationId`, so an agent bound to
+ * one school cannot create structure in another.
+ *
+ * The form's action (`saveClassInline`) is not reused directly because it
+ * resolves the caller from a browser cookie; an agent authenticated by token
+ * has no cookie. The permission check, the tenant scoping and the audit event
+ * are the same ones, applied to the resolved actor.
+ */
+async function createClassTool(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  if (args.confirm !== true) {
+    throw new ToolError("invalid_arguments", `"confirm" must be true; confirm the details with a human first.`);
+  }
+  const name = boundedString(args.name, "name", 120);
+  const code = optionalString(args.code, 40) ?? null;
+  const academicYearId = optionalUuid(args.academic_year_id, "academic_year_id");
+  const levelId = optionalUuid(args.level_id, "level_id");
+  const capacity = args.capacity === undefined ? null : finiteNumber(args.capacity, "capacity", 1, 1000);
+
+  const sessionCtx = await buildSessionContext(runtime);
+  const { canOperateWithClient } = await import("../operationalAccess");
+  const allowed = await canOperateWithClient(runtime.admin, sessionCtx, runtime.scope.organizationId, "classes.create", "classes");
+  if (!allowed) throw new ToolError("permission_denied", "You are not allowed to create classes in this school.");
+
+  // Referenced rows must belong to this school, or the class would point across
+  // a tenant boundary.
+  if (academicYearId) {
+    const { data } = await runtime.admin
+      .from("academic_years")
+      .select("id")
+      .eq("id", academicYearId)
+      .eq("organization_id", runtime.scope.organizationId)
+      .maybeSingle();
+    if (!data) throw new ToolError("not_found", "That academic year does not belong to this school.");
+  }
+  if (levelId) {
+    const { data } = await runtime.admin
+      .from("education_levels")
+      .select("id")
+      .eq("id", levelId)
+      .eq("organization_id", runtime.scope.organizationId)
+      .maybeSingle();
+    if (!data) throw new ToolError("not_found", "That education level does not belong to this school.");
+  }
+
+  const { data: created, error } = await runtime.admin
+    .from("classes")
+    .insert({
+      organization_id: runtime.scope.organizationId,
+      name,
+      code,
+      academic_year_id: academicYearId,
+      level_id: levelId,
+      ...(capacity !== null ? { capacity } : {}),
+      status: "active",
+    })
+    .select("id, name, code")
+    .single();
+  if (error || !created) {
+    if (error?.code === "23505") {
+      return { ok: false, error: { code: "conflict", message: "A class with that code already exists in this school." }, data: {}, summary: "A class with that code already exists." };
+    }
+    return { ok: false, error: { code: "internal", message: error?.message ?? "The class could not be created." }, data: {}, summary: "The class could not be created." };
+  }
+
+  const { audit } = await import("../admin");
+  await audit(
+    { user: { id: runtime.actor.userId } } as never,
+    "class.created_by_ai",
+    "classes",
+    String(created.id),
+    runtime.scope.organizationId,
+    { name, via: "assistant" },
+  );
+
+  return {
+    ok: true,
+    data: { class_id: created.id, name: created.name, code: created.code },
+    summary: `Created the class ${created.name}. Students can now be enrolled in it, and attendance and assessments can be scoped to it.`,
+    links: [{ label: "Open classes", href: "/dashboard/academics/classes" }],
+  };
+}
+
+async function createSubjectTool(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  if (args.confirm !== true) {
+    throw new ToolError("invalid_arguments", `"confirm" must be true; confirm the name with a human first.`);
+  }
+  const name = boundedString(args.name, "name", 120);
+  const code = optionalString(args.code, 40) ?? null;
+
+  const sessionCtx = await buildSessionContext(runtime);
+  const { canOperateWithClient } = await import("../operationalAccess");
+  const allowed = await canOperateWithClient(runtime.admin, sessionCtx, runtime.scope.organizationId, "classes.create", "subjects");
+  if (!allowed) throw new ToolError("permission_denied", "You are not allowed to create subjects in this school.");
+
+  const { data: existing } = await runtime.admin
+    .from("subjects")
+    .select("id, name")
+    .eq("organization_id", runtime.scope.organizationId)
+    .ilike("name", name)
+    .maybeSingle();
+  if (existing) {
+    return {
+      ok: false,
+      error: { code: "conflict", message: `This school already has a subject called ${existing.name}.` },
+      data: { subject_id: existing.id },
+      summary: `This school already has a subject called ${existing.name}; nothing was created.`,
+    };
+  }
+
+  const { data: created, error } = await runtime.admin
+    .from("subjects")
+    .insert({ organization_id: runtime.scope.organizationId, name, code })
+    .select("id, name")
+    .single();
+  if (error || !created) {
+    return { ok: false, error: { code: "internal", message: error?.message ?? "The subject could not be created." }, data: {}, summary: "The subject could not be created." };
+  }
+
+  const { audit } = await import("../admin");
+  await audit(
+    { user: { id: runtime.actor.userId } } as never,
+    "subject.created_by_ai",
+    "subjects",
+    String(created.id),
+    runtime.scope.organizationId,
+    { name, via: "assistant" },
+  );
+
+  return {
+    ok: true,
+    data: { subject_id: created.id, name: created.name },
+    summary: `Added ${created.name} to the subject catalogue.`,
+    links: [{ label: "Open subjects", href: "/dashboard/subjects" }],
+  };
+}
+
+/**
+ * Diagnosing the school.
+ *
+ * Read-only, and deliberately so: a diagnostic that also repairs is a
+ * diagnostic nobody can trust, because every run changes the thing it claims to
+ * measure. The agent reads here, then calls the ordinary repair tool (or tells
+ * the user which screen owns it), then calls this again to compare.
+ */
+async function diagnoseSchoolTool(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const requested = optionalString(args.check, 400);
+  const only = requested
+    ? requested.split(",").map((value) => value.trim()).filter(Boolean)
+    : undefined;
+
+  const { diagnoseSchool, DIAGNOSTIC_CHECK_KEYS } = await import("../services/schoolDiagnostics");
+  if (only?.length) {
+    const unknown = only.filter((key) => !DIAGNOSTIC_CHECK_KEYS.includes(key));
+    if (unknown.length) {
+      throw new ToolError(
+        "invalid_arguments",
+        `Unknown check(s): ${unknown.join(", ")}. Available: ${DIAGNOSTIC_CHECK_KEYS.join(", ")}.`,
+      );
+    }
+  }
+
+  const report = await diagnoseSchool(
+    { supabase: runtime.admin, organizationId: runtime.scope.organizationId },
+    only,
+  );
+
+  const problems = report.findings.filter((finding) => finding.status !== "ok");
+  const summary = problems.length
+    ? `${problems.length} of ${report.summary.checks} checks need attention: ${problems.map((p) => p.title).join("; ")}.`
+    : report.summary.unknown > 0
+      ? `${report.summary.unknown} check(s) could not run — that is not a clean result.`
+      : `All ${report.summary.checks} checks ran and passed.`;
+
+  return {
+    ok: true,
+    data: {
+      healthy: report.healthy,
+      summary: report.summary,
+      findings: report.findings,
+      ran_at: report.ranAt,
+    },
+    summary,
+    links: problems
+      .map((p) => p.suggestedFix?.href)
+      .filter((href): href is string => Boolean(href))
+      .slice(0, 3)
+      .map((href) => ({ label: "Open the screen that repairs this", href })),
+  };
+}
+
+/**
  * Assessments and homework.
  *
  * Homework is already a first-class assessment category in this platform — it
@@ -3427,6 +3623,9 @@ const HANDLERS: Record<string, (runtime: ToolRuntime, args: Record<string, unkno
   get_effective_permissions: getEffectivePermissions,
   list_classes: listClasses,
   list_subjects: listSubjects,
+  create_class: createClassTool,
+  create_subject: createSubjectTool,
+  diagnose_school: diagnoseSchoolTool,
   create_assessment: createAssessmentTool,
   record_assessment_scores: recordAssessmentScores,
   read_attendance_register: readAttendanceRegister,

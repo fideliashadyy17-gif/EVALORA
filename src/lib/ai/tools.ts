@@ -618,6 +618,57 @@ export const TOOLS: ToolDefinition[] = [
     modelHint: "A subject the school has not registered cannot scope content, so check here first.",
   },
   {
+    name: "create_class",
+    title: "Create a class",
+    description:
+      "Create a class in this school, optionally in an academic year and at an education level. A class is what students are enrolled in, what attendance registers belong to, and what assessments are scoped to, so this is the first step before any of those. Sensitive: it adds a permanent structure other records point at.",
+    risk: sensitive("classes.create", "classes"),
+    input: emptySchema(
+      {
+        name: str("The class name, e.g. JSS 2B.", { maxLength: 120 }),
+        code: str("Optional short code, unique within the school.", { maxLength: 40 }),
+        academic_year_id: uuid("The academic year the class belongs to."),
+        level_id: uuid("Optional education level, e.g. JSS 2."),
+        capacity: num("Optional planned capacity.", { minimum: 1, maximum: 1000 }),
+        confirm: bool("Must be true. The caller has confirmed the details with a human."),
+      },
+      ["name", "confirm"],
+    ),
+    modelHint:
+      "Check the existing classes first so a school does not end up with two JSS 2B. Resolve the academic year with get_school_structure rather than inventing an id.",
+  },
+  {
+    name: "create_subject",
+    title: "Create a subject",
+    description:
+      "Add a subject to this school's catalogue. Subjects scope examinations, questions, teaching assignments and assessments, so a subject the school has not registered cannot be taught or assessed. Sensitive: it changes the catalogue other records refer to.",
+    risk: sensitive("classes.create", "subjects"),
+    input: emptySchema(
+      {
+        name: str("The subject name, e.g. Mathematics.", { maxLength: 120 }),
+        code: str("Optional short code.", { maxLength: 40 }),
+        confirm: bool("Must be true. The caller has confirmed the name with a human."),
+      },
+      ["name", "confirm"],
+    ),
+    modelHint: "Call list_subjects first; a near-duplicate subject splits the catalogue and is hard to undo.",
+  },
+  {
+    name: "diagnose_school",
+    title: "Check the school's data for problems",
+    description:
+      "Run integrity checks across this school and return findings with evidence: teachers with no assignment, classes with no homeroom teacher, enrolments crossing tenants, attendance recorded for students no longer in the class, registers opened and never marked, assessments with a deadline but no marks, and examinations still unpublished after their window closed. Every finding names what it saw, the probable cause, and which screen owns the repair. Use it when something looks wrong, or before claiming an operation succeeded.",
+    risk: ordinary("organizations.manage_members"),
+    input: emptySchema({
+      check: str(
+        "Optional. Run only these checks, so a single repair can be re-verified. Omit to run them all.",
+        { maxLength: 400 },
+      ),
+    }),
+    modelHint:
+      "This is a read. Report findings as findings, newest evidence first. When asked whether a fix worked, re-run the same check and compare the evidence — do not assume the repair succeeded because it did not throw. A check that returns 'unknown' is not a pass.",
+  },
+  {
     name: "create_assessment",
     title: "Create an assessment or homework",
     description:
