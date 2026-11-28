@@ -481,14 +481,19 @@ export const MODULE_CATALOG: readonly ModuleDef[] = [
     key: "org_settings",
     group: "institution",
     label: "Organization settings",
-    description: "Tenant settings, branding, portal and notification wording.",
+    description: "Tenant settings, branding, portal, notification wording and saved report definitions.",
     recommendedPlan: "free",
     availability: "implemented",
-    workspacePath: "Dashboard → Organization Settings → Configuration / Notification wording",
+    workspacePath: "Dashboard → Organization Settings → Configuration / Notification wording / Saved reports",
     adminReferenceHref: "/admin/control-center/organizations",
     surface: {
       kind: "nav",
-      hrefs: ["/dashboard/settings", "/dashboard/settings/configuration", "/dashboard/settings/notifications"],
+      hrefs: [
+        "/dashboard/settings",
+        "/dashboard/settings/configuration",
+        "/dashboard/settings/notifications",
+        "/dashboard/settings/reports",
+      ],
     },
   },
   {
