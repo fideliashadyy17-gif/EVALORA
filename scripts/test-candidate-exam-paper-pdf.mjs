@@ -133,6 +133,7 @@ function buildFixtureRows() {
     {
       position: 0,
       points: 2,
+      section: "A",
       questions: {
         id: "q-uuid-1111-1111-1111-111111111111",
         type: "single_choice",
@@ -169,6 +170,7 @@ function buildFixtureRows() {
     {
       position: 1,
       points: 3,
+      section: "A",
       questions: {
         id: "q-uuid-2222-2222-2222-222222222222",
         type: "multiple_select",
@@ -188,6 +190,7 @@ function buildFixtureRows() {
     {
       position: 2,
       points: 4,
+      section: "B",
       questions: {
         id: "q-uuid-3333-3333-3333-333333333333",
         type: "assess_parts",
@@ -267,6 +270,7 @@ function buildFixtureRows() {
     {
       position: 3,
       points: 4,
+      section: "B",
       questions: {
         id: "q-uuid-4444-4444-4444-444444444444",
         type: "matching",
@@ -327,6 +331,7 @@ function buildFixtureRows() {
     {
       position: 4,
       points: 3,
+      section: "B",
       questions: {
         id: "q-uuid-5555-5555-5555-555555555555",
         type: "open_ended",
@@ -364,6 +369,7 @@ function buildFixtureRows() {
     {
       position: 5,
       points: 2,
+      section: "B",
       questions: {
         id: "q-uuid-6666-6666-6666-666666666666",
         type: "numeric",
@@ -788,6 +794,7 @@ await check("Oak MYP4/5 real option content_doc, part-map working, **bold** clea
         id: `qq-${idx + 1}`,
         position: idx + 1,
         points: 2,
+        section: idx < 20 ? "A" : "B",
         questions: {
           id: qId,
           type: "single_choice",
@@ -812,6 +819,7 @@ await check("Oak MYP4/5 real option content_doc, part-map working, **bold** clea
       id: `qq-${idx + 1}`,
       position: idx + 1,
       points: 3,
+      section: idx < 20 ? "A" : "B",
       questions: {
         id: qId,
         type: "assess_parts",

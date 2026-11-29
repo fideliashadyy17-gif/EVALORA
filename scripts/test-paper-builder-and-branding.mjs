@@ -74,9 +74,9 @@ const sections = parsePaperSections([
 check("sections parse", sections.length === 2 && sections[0].id === "A" && sections[1].id === "B");
 
 const rows = [
-  { questions: { config: { paper_section: "A" } }, points: 1 },
-  { questions: { config: { paper_section: "B" } }, points: 10 },
-  { questions: { config: { paper_section: "A" } }, points: 1 },
+  { section: "A", questions: { config: {} }, points: 1 },
+  { section: "B", questions: { config: {} }, points: 10 },
+  { section: "A", questions: { config: {} }, points: 1 },
 ];
 const groups = groupRowsBySection(rows, sections);
 check("grouping keeps A before B", groups.length === 2 && groups[0].section?.id === "A" && groups[0].rows.length === 2 && groups[1].rows.length === 1);
@@ -94,11 +94,12 @@ const { randomizeQuestionRows, seededShuffle } = randFn;
 
 const paperRows = Array.from({ length: 34 }, (_, i) => ({
   id: `q${i + 1}`,
-  questions: { config: { paper_section: i < 30 ? "A" : "B" } },
+  section: i < 30 ? "A" : "B",
+  questions: { config: {} },
 }));
 const shuffled = randomizeQuestionRows(paperRows, "attempt-123");
 check("randomization keeps all 34 questions", shuffled.length === 34 && new Set(shuffled.map((r) => r.id)).size === 34);
-check("randomization keeps sections ordered", shuffled.slice(0, 30).every((r) => r.questions.config.paper_section === "A") && shuffled.slice(30).every((r) => r.questions.config.paper_section === "B"));
+check("randomization keeps sections ordered", shuffled.slice(0, 30).every((r) => r.section === "A") && shuffled.slice(30).every((r) => r.section === "B"));
 check("randomization is stable per attempt", JSON.stringify(randomizeQuestionRows(paperRows, "attempt-123").map((r) => r.id)) === JSON.stringify(shuffled.map((r) => r.id)));
 check("different attempts differ", JSON.stringify(randomizeQuestionRows(paperRows, "attempt-999").map((r) => r.id)) !== JSON.stringify(shuffled.map((r) => r.id)));
 check("option shuffle keeps answers attached", (() => {
@@ -154,8 +155,9 @@ check("builder shows missing paper questions instead of dropping them", builderS
 const quizActions = readFileSync("src/app/dashboard/quizzes/actions.ts", "utf8");
 const paperAuthoring = readFileSync("src/lib/services/paperAuthoring.ts", "utf8");
 check(
-  "saveQuiz checks every write and maps the guard to a friendly error",
-  paperAuthoring.includes("friendlySaveError") && paperAuthoring.includes("membershipUnchanged") && paperAuthoring.includes("upsert")
+  "saveQuiz writes everything in one save_paper_txn transaction and maps the guard to a friendly error",
+  paperAuthoring.includes("friendlySaveError") && paperAuthoring.includes("membershipUnchanged") && paperAuthoring.includes('.rpc("save_paper_txn"')
+    && !paperAuthoring.includes('from("quiz_questions").upsert')
     && quizActions.includes("savePaperForActor"),
 );
 

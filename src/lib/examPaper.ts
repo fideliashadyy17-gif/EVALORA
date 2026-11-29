@@ -186,12 +186,12 @@ export function resolveExamPaperHeader(input: {
 }
 
 /**
- * Group ordered paper rows into sections by `config.paper_section`.
- * Section order is first-appearance order, so SECTION A always precedes
- * SECTION B when the paper is authored that way. Questions without a
- * section keep their position in a single unsectioned group.
+ * Group ordered paper rows into sections by their per-paper section tag
+ * (`quiz_questions.section`). Section order is first-appearance order, so
+ * SECTION A always precedes SECTION B when the paper is authored that way.
+ * Rows without a section keep their position in a single unsectioned group.
  */
-export function groupRowsBySection<T extends { questions?: { config?: unknown } | null; points?: number | null }>(
+export function groupRowsBySection<T extends { section?: string | null; questions?: { config?: unknown } | null; points?: number | null }>(
   rows: T[],
   sections: ExamPaperSection[],
 ): { section: ExamPaperSection | null; rows: T[] }[] {
@@ -199,8 +199,7 @@ export function groupRowsBySection<T extends { questions?: { config?: unknown } 
   const groups = new Map<string, { section: ExamPaperSection | null; rows: T[] }>();
   const order: string[] = [];
   for (const row of rows) {
-    const cfg = (row.questions?.config ?? {}) as Record<string, unknown>;
-    const key = typeof cfg.paper_section === "string" ? cfg.paper_section : "__none__";
+    const key = typeof row.section === "string" && row.section.trim() ? row.section.trim().slice(0, 32) : "__none__";
     if (!groups.has(key)) {
       groups.set(key, { section: byId.get(key) ?? null, rows: [] });
       order.push(key);

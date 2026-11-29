@@ -3,10 +3,13 @@
  * Build-time proof that Groq answers, that Gemini is still primary, and that
  * the fallback rules hold on the real code path.
  *
- * This runs inside `next build` for the same reason the Gemini gate does: the
+ * This runs inside production builds (via scripts/build-gate.mjs and
+ * `npm run verify:providers`) for the same reason the Gemini gate does: the
  * development sandbox has no egress to either provider, so a "live" check there
- * would prove only that DNS fails. Vercel's build machine holds the same
- * environment the server runs with, so a check there is a real check.
+ * would prove only that DNS fails. Vercel's production build machine holds the
+ * same environment the server runs with, so a check there is a real check.
+ * Preview and development builds skip the proofs; a provider blip must not
+ * hold an unrelated deployment hostage.
  *
  * What it proves, in the order the mission asked for:
  *
@@ -375,13 +378,22 @@ if (!geminiKey) {
   // ends it immediately, because neither improves on a second look.
   let recovered = null;
   const recoveryTries = [];
-  for (let i = 1; i <= 2; i += 1) {
+  // Bounded but patient: a 5xx "high demand" window outlasted two attempts
+  // with a fixed 3 s sleep in a real build, failing a healthy integration.
+  // Four attempts with a growing wait still ends at a firm verdict in under
+  // two minutes, and every attempt is printed. The pass/fail rule is
+  // unchanged — Gemini must answer itself — only the persistence budget grew.
+  const RECOVERY_ATTEMPTS = 4;
+  const RECOVERY_BACKOFF_MS = [5_000, 10_000, 15_000];
+  for (let i = 1; i <= RECOVERY_ATTEMPTS; i += 1) {
     try {
       recovered = await manager.generateWithProviders(
         probe({
           only: ["gemini"],
           user: `${PROMPT_E} (attempt ${i})`,
-          retries: 0,
+          // Let the manager's own transient retry policy ride as well — the
+          // same path production traffic takes.
+          retries: Number(process.env.AI_CORE_PROBE_RETRIES ?? 1),
           // A ceiling, not a race. Gemini answered in 30,904 ms on one build
           // machine while this probe's default timeout was 30,000 ms, so a
           // working provider was recorded as a timeout. If Gemini really is
@@ -396,8 +408,10 @@ if (!geminiKey) {
     recoveryTries.push(replied(recovered) ? `try ${i}: answered in ${recovered.attempts?.[0]?.ms ?? "?"}ms` : `try ${i}: ${recovered?.failure?.kind ?? "threw"}`);
     const transient = recovered?.failure?.kind === "rate_limited" || recovered?.failure?.kind === "provider_error" || recovered?.failure?.kind === "timeout";
     if (replied(recovered) || !transient) break;
-    manager.resetBreakers();
-    await new Promise((r) => setTimeout(r, 3000));
+    if (i < RECOVERY_ATTEMPTS) {
+      manager.resetBreakers();
+      await new Promise((r) => setTimeout(r, RECOVERY_BACKOFF_MS[i - 1]));
+    }
   }
   const answeredByGemini = replied(recovered) && recovered.provider === "gemini";
   record(

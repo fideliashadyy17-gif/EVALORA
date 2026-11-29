@@ -8,7 +8,9 @@ import "server-only";
  * The subtle invariants are preserved deliberately:
  *
  *   - unrelated `settings` keys survive an edit (criterion totals, source…),
- *   - membership is upserted BEFORE delete (a failed insert never empties a paper),
+ *   - every write of one save (quiz row, membership, assessment mappings,
+ *     section assignments) lands in ONE `save_paper_txn` transaction — the
+ *     paper is fully saved or not at all,
  *   - unchanged membership/mapping is not rewritten, so saving settings on an
  *     attempt-locked paper still works,
  *   - changed assessment mappings are validated against the live reference,
@@ -63,12 +65,26 @@ export const QuizSchema = z.object({
 export type QuizPayload = z.infer<typeof QuizSchema>;
 
 /** Turn database errors into something a teacher can act on. */
-export function friendlySaveError(error: { message?: string } | null): string {
+export function friendlySaveError(error: { message?: string; details?: string | null; code?: string | null } | null): string {
   const message = error?.message ?? "Unknown database error.";
-  if (message.includes("ASSESSMENT_SOURCE_IMMUTABLE")) {
-    return "This paper's questions belong to an examination attempt that is already in progress, so its question content and structure are locked. The paper title, template, instructions and other settings can still be saved.";
+  const details = error?.details ?? "";
+  if (error?.code === "55000" || message.includes("ASSESSMENT_SOURCE_IMMUTABLE") || details.includes("ASSESSMENT_SOURCE_IMMUTABLE") || message.includes("assessment content is immutable")) {
+    return "This paper's questions belong to an examination attempt that is already in progress, so its question content, structure, mappings and sections are locked. Nothing was changed; duplicate the paper to revise it.";
   }
   return message;
+}
+
+/** Map a failed save_paper_txn call to a message a teacher can act on. */
+function mapTxnError(error: { message?: string; details?: string | null; code?: string | null } | null): string {
+  const code = error?.code ?? "";
+  const message = error?.message ?? "";
+  if (isPlanLimitError(error)) return planLimitMessage(error);
+  if (code === "42501") return "You don't have permission to edit quizzes.";
+  if (message.includes("paper_not_found")) return "The paper could not be loaded. No changes were made.";
+  if (message.includes("duplicate_question")) return "A question may only appear once in this paper.";
+  if (message.includes("questions_unavailable")) return "A selected question is unavailable in this organization. Your paper was not changed.";
+  if (message.includes("paper_row_missing")) return "The paper changed while you were editing. Reload before trying again.";
+  return friendlySaveError(error);
 }
 
 export interface PaperActor {
@@ -116,13 +132,9 @@ export async function savePaperForActor(
   // Fail closed before ANY paper writes. A failed or incomplete ownership
   // read must never turn an existing paper into a shorter one.
   if (new Set(q.question_ids).size !== q.question_ids.length) return { error: "A question may only appear once in this paper." };
-  const owned: { id: string; config: Record<string, unknown> | null }[] = [];
-  for (let offset = 0; offset < q.question_ids.length; offset += 200) {
-    const { data, error } = await supabase.from("questions").select("id, config").eq("organization_id", orgId).in("id", q.question_ids.slice(offset, offset + 200));
-    if (error || !data) return { error: "Question ownership could not be verified. Your paper was not changed." };
-    owned.push(...data as { id: string; config: Record<string, unknown> | null }[]);
-  }
-  if (owned.length !== q.question_ids.length) return { error: "A selected question is unavailable in this organization. Your paper was not changed." };
+  // Question ownership, identity and permission are re-checked authoritatively
+  // inside save_paper_txn (one transaction); ownership is not read here, so a
+  // failed read can never turn an existing paper into a shorter one.
   const desired = q.question_ids;
 
   let preservedSettings: Record<string, unknown> = {};
@@ -137,8 +149,9 @@ export async function savePaperForActor(
     preservedSettings = ((existing?.settings as Record<string, unknown>) ?? {}) as Record<string, unknown>;
   }
 
-  const payload = {
-    organization_id: orgId,
+  // The quiz row itself is written inside save_paper_txn; only the values the
+  // function needs travel in the payload.
+  const pQuizPayload = {
     title: q.title,
     description: q.description || null,
     status: q.status,
@@ -158,54 +171,38 @@ export async function savePaperForActor(
       ...(q.instructions !== undefined ? { instructions: q.instructions } : {}),
       ...(q.exam_paper_template_id !== undefined ? { exam_paper_template_id: q.exam_paper_template_id } : {}),
     },
-    created_by: ctx.user.id,
-    updated_at: new Date().toISOString(),
   };
 
-  let quizId = q.id;
+  // Membership is verified and applied inside save_paper_txn (single
+  // transaction). The pre-read here only decides whether membership needs
+  // rewriting, so an unchanged paper can skip those writes entirely (the
+  // attempt-locked rows must not be touched).
+  const quizId = q.id;
+  let membershipUnchanged = false;
   if (quizId) {
-    const { error } = await supabase.from("quizzes").update(payload).eq("id", quizId).eq("organization_id", orgId);
-    if (error) return { error: friendlySaveError(error) };
-  } else {
-    const { data, error } = await supabase.from("quizzes").insert(payload).select().single();
-    if (error && isPlanLimitError(error)) return { error: planLimitMessage(error) };
-    if (error || !data) return { error: error?.message ?? "Could not create the quiz." };
-    quizId = data.id as string;
-  }
-
-  // Skip membership writes when the set and order are already correct.
-  const { data: currentRows, error: currentError } = await supabase
-    .from("quiz_questions")
-    .select("question_id")
-    .eq("quiz_id", quizId!)
-    .order("position", { ascending: true });
-  if (currentError || !currentRows) return { error: "Paper settings were saved, but existing questions could not be verified. Reload before trying again." };
-  const current = (currentRows ?? []).map((r: { question_id: string }) => r.question_id);
-  const membershipUnchanged = current.length === desired.length && current.every((id, index) => id === desired[index]);
-
-  if (!membershipUnchanged) {
-    if (desired.length) {
-      const rows = desired.map((question_id, i) => ({ quiz_id: quizId!, question_id, position: i }));
-      const { error } = await supabase.from("quiz_questions").upsert(rows, { onConflict: "quiz_id,question_id" });
-      if (error) return { error: friendlySaveError(error) };
-    }
-    {
-      const deleteQuery = supabase.from("quiz_questions").delete().eq("quiz_id", quizId!);
-      const { error: removeError } = desired.length
-        ? await deleteQuery.not("question_id", "in", `(${desired.join(",")})`)
-        : await deleteQuery;
-      if (removeError) return { error: friendlySaveError(removeError) };
-    }
-  }
-
-  if (q.assessment_of) {
-    const { data: assessRows, error: assessReadError } = await supabase
+    const { data: currentRows, error: currentError } = await supabase
       .from("quiz_questions")
-      .select("question_id, assessment")
-      .eq("quiz_id", quizId!);
-    if (assessReadError) return { error: friendlySaveError(assessReadError) };
+      .select("question_id")
+      .eq("quiz_id", quizId)
+      .order("position", { ascending: true });
+    if (currentError || !currentRows) return { error: "The paper could not be loaded. No changes were made." };
+    const current = (currentRows ?? []).map((r: { question_id: string }) => r.question_id);
+    membershipUnchanged = current.length === desired.length && current.every((id, index) => id === desired[index]);
+  }
+
+  const assessmentUpdates: { question_id: string; assessment: unknown }[] = [];
+  if (q.assessment_of) {
+    const assessRows: { question_id: string; assessment: unknown }[] = [];
+    if (quizId) {
+      const { data: rows, error: assessReadError } = await supabase
+        .from("quiz_questions")
+        .select("question_id, assessment")
+        .eq("quiz_id", quizId);
+      if (assessReadError) return { error: "The paper could not be loaded. No changes were made." };
+      assessRows.push(...((rows ?? []) as { question_id: string; assessment: unknown }[]));
+    }
     const storedByQuestion = new Map<string, unknown>(
-      ((assessRows ?? []) as { question_id: string; assessment: unknown }[]).map((row) => [row.question_id, row.assessment ?? null]),
+      assessRows.map((row) => [row.question_id, row.assessment ?? null]),
     );
     for (const questionId of desired) {
       if (!(questionId in q.assessment_of)) continue;
@@ -213,12 +210,7 @@ export async function savePaperForActor(
       if (value === null || value === undefined) {
         const stored = storedByQuestion.get(questionId) ?? null;
         if (stored === null) continue;
-        const { error: clearError } = await supabase
-          .from("quiz_questions")
-          .update({ assessment: null })
-          .eq("quiz_id", quizId!)
-          .eq("question_id", questionId);
-        if (clearError) return { error: friendlySaveError(clearError) };
+        assessmentUpdates.push({ question_id: questionId, assessment: null });
         continue;
       }
       const validation = validateQuestionAssessment(value);
@@ -233,30 +225,56 @@ export async function savePaperForActor(
       }
       const stored = storedByQuestion.get(questionId) ?? null;
       if (assessmentEquals(stored, parsedMapping)) continue;
-      const { error: assessWriteError } = await supabase
-        .from("quiz_questions")
-        .update({ assessment: parsedMapping })
-        .eq("quiz_id", quizId!)
-        .eq("question_id", questionId);
-      if (assessWriteError) return { error: friendlySaveError(assessWriteError) };
+      assessmentUpdates.push({ question_id: questionId, assessment: parsedMapping });
     }
   }
 
+  // Per-paper section assignment lives on the paper↔question row
+  // (quiz_questions.section), never on the shared bank question. Unchanged
+  // assignments are not rewritten: on an attempt-locked paper the row is
+  // frozen, and a settings-only save must not fail because of an
+  // already-correct section.
+  const sectionUpdates: { question_id: string; section: string | null }[] = [];
   if (q.section_of) {
-    for (const row of (owned ?? []) as { id: string; config?: Record<string, unknown> | null }[]) {
-      const section = q.section_of[row.id];
-      if (!section) continue;
-      const cfg = (row.config ?? {}) as Record<string, unknown>;
-      if (cfg.paper_section === section) continue;
-      const { error: sectionError } = await supabase
-        .from("questions")
-        .update({ config: { ...cfg, paper_section: section }, updated_at: new Date().toISOString() })
-        .eq("id", row.id)
-        .eq("organization_id", orgId);
-      if (sectionError) return { error: friendlySaveError(sectionError) };
+    const sectionRows: { question_id: string; section: string | null }[] = [];
+    if (quizId) {
+      const { data: rows, error: sectionReadError } = await supabase
+        .from("quiz_questions")
+        .select("question_id, section")
+        .eq("quiz_id", quizId);
+      if (sectionReadError) return { error: "The paper could not be loaded. No changes were made." };
+      sectionRows.push(...((rows ?? []) as { question_id: string; section: string | null }[]));
+    }
+    const storedSection = new Map<string, string | null>(
+      sectionRows.map((row) => [row.question_id, row.section ?? null]),
+    );
+    const entries = Object.entries(q.section_of).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].trim().length > 0,
+    );
+    for (const [questionId, section] of entries) {
+      const trimmed = section.trim().slice(0, 32);
+      if (!desired.includes(questionId)) continue; // stale client state; membership owns existence
+      if ((storedSection.get(questionId) ?? null) === trimmed) continue;
+      sectionUpdates.push({ question_id: questionId, section: trimmed });
     }
   }
+
+  // One transaction: quiz row, membership, assessments and sections land
+  // together or not at all.
+  const { data: savedQuizId, error: txnError } = await supabase.rpc("save_paper_txn", {
+    p_organization_id: orgId,
+    p_actor_id: ctx.user.id,
+    p_quiz_id: quizId ?? null,
+    p_quiz: pQuizPayload,
+    p_membership_unchanged: membershipUnchanged,
+    p_desired_question_ids: desired,
+    p_assessment_updates: assessmentUpdates.filter((u) => desired.includes(u.question_id)),
+    p_section_updates: sectionUpdates,
+  });
+  if (txnError) return { error: mapTxnError(txnError) };
+  const savedId = (typeof savedQuizId === "string" ? savedQuizId : (savedQuizId as { id?: string } | null)?.id ?? null) ?? null;
+  if (!savedId) return { error: "The paper could not be saved. No changes were made." };
 
   hooks.revalidate?.();
-  return { ok: true, id: quizId! };
+  return { ok: true, id: savedId };
 }

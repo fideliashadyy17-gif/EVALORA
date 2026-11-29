@@ -300,16 +300,17 @@ function sectionDisablesRandomization(sec: string, sections?: unknown): boolean 
  * and keeps sections whose settings disable randomization in their authored order.
  * Guarantees no duplicate or missing questions.
  */
-export function randomizeQuestionRows<T extends { questions?: { config?: unknown } | null }>(
+export function randomizeQuestionRows<T extends { section?: string | null; questions?: { config?: unknown } | null }>(
   rows: T[],
   seed: string,
   sections?: unknown,
 ): T[] {
   if (!rows || rows.length <= 1) return rows ? [...rows] : [];
-  const hasSections = rows.some((r) => {
-    const cfg = r.questions?.config as Record<string, unknown> | null | undefined;
-    return typeof cfg?.paper_section === "string";
-  });
+  // Sections live on the paper↔question row (quiz_questions.section), never
+  // on the shared bank question.
+  const rowSection = (row: T): string | null =>
+    typeof row.section === "string" && row.section.trim() ? row.section.trim().slice(0, 32) : null;
+  const hasSections = rows.some((r) => rowSection(r) !== null);
   if (!hasSections) {
     return seededShuffle(rows, seed);
   }
@@ -318,8 +319,7 @@ export function randomizeQuestionRows<T extends { questions?: { config?: unknown
   const sectionOrder: string[] = [];
   const sectionGroups = new Map<string, T[]>();
   for (const row of rows) {
-    const cfg = row.questions?.config as Record<string, unknown> | null | undefined;
-    const sec = typeof cfg?.paper_section === "string" ? cfg.paper_section : "__default__";
+    const sec = rowSection(row) ?? "__default__";
     if (!sectionGroups.has(sec)) {
       sectionGroups.set(sec, []);
       sectionOrder.push(sec);
@@ -345,6 +345,8 @@ export interface SessionQuestionRow {
   position: number;
   points: number | null;
   time_limit_seconds: number | null;
+  /** Per-paper section assignment (quiz_questions.section). NULL = unsectioned. */
+  section?: string | null;
   questions: {
     id: string;
     type: string;
@@ -529,7 +531,7 @@ export function publicQuestion(
     question_span: Number.isFinite(Number(cfg.question_span)) && Number(cfg.question_span) > 0
       ? Math.min(20, Math.floor(Number(cfg.question_span)))
       : null,
-    paper_section: typeof cfg.paper_section === "string" ? cfg.paper_section : null,
+    paper_section: typeof row.section === "string" && row.section.trim() ? row.section.trim().slice(0, 32) : null,
     criterion: criterionShares ? null : typeof cfg.myp_criterion === "string" ? cfg.myp_criterion : null,
     criterion_label: typeof cfg.criterion_label === "string"
       ? cfg.criterion_label

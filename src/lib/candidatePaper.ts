@@ -1081,7 +1081,9 @@ export function buildCandidatePaperData(input: {
       snapshotNumbering;
     const criterionRaw = cleanStr(cfg.myp_criterion, 8);
     const criterionLabel = criterionRaw ? `Criterion ${criterionRaw.toUpperCase()}` : null;
-    const sectionId = cleanStr(cfg.paper_section, 32);
+    // Sections are a per-paper assignment (quiz_questions.section), never the
+    // bank question's config.
+    const sectionId = typeof row.section === "string" && row.section.trim() ? row.section.trim().slice(0, 32) : null;
 
     // A stem sometimes opens with its own printed banner ("QUESTION 2 ·
     // CRITERION B: INVESTIGATING PATTERNS [10 marks]"). The paper's question bar

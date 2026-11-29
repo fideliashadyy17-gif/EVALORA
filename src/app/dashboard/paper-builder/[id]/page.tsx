@@ -23,23 +23,25 @@ export default async function EditPaperPage({ params }: { params: Promise<{ id: 
 
   const { data: quiz } = await supabase
     .from("quizzes")
-    .select("*, quiz_questions(question_id, position, assessment, points)")
+    .select("*, quiz_questions(question_id, position, assessment, points, section)")
     .eq("id", id)
     .eq("organization_id", org.id)
     .maybeSingle();
   if (!quiz) notFound();
 
   const settings = (quiz.settings as Record<string, unknown>) ?? {};
-  const questionRows = (quiz.quiz_questions as { question_id: string; position: number; assessment: unknown; points: number | null }[]) ?? [];
+  const questionRows = (quiz.quiz_questions as { question_id: string; position: number; assessment: unknown; points: number | null; section: string | null }[]) ?? [];
   const ordered = [...questionRows]
     .sort((a, b) => a.position - b.position)
     .map((r) => r.question_id);
   // Reopen → every saved mapping reappears on its question (null = unmapped).
   const assessmentOf: Record<string, ReturnType<typeof parseQuestionAssessment>> = {};
   const pointsOf: Record<string, number> = {};
+  const sectionOf: Record<string, string> = {};
   for (const row of questionRows) {
     assessmentOf[row.question_id] = parseQuestionAssessment(row.assessment);
     if (row.points !== null && row.points !== undefined) pointsOf[row.question_id] = Number(row.points);
+    if (typeof row.section === "string" && row.section.trim()) sectionOf[row.question_id] = row.section.trim();
   }
 
   const { data: gradingSystems } = await supabase
@@ -92,9 +94,6 @@ export default async function EditPaperPage({ params }: { params: Promise<{ id: 
           points: Number(q.points),
           status: q.status,
           topic: q.topic,
-          paper_section: typeof (q.config as Record<string, unknown> | null)?.paper_section === "string"
-            ? String((q.config as Record<string, unknown>).paper_section)
-            : null,
         }))}
         subjects={subjects ?? []}
         classes={classes ?? []}
@@ -121,6 +120,7 @@ export default async function EditPaperPage({ params }: { params: Promise<{ id: 
           template_id: typeof settings.exam_paper_template_id === "string" ? settings.exam_paper_template_id : "",
           assessment_of: assessmentOf,
           points_of: pointsOf,
+          section_of: sectionOf,
         }}
         gradingSystems={(gradingSystems ?? []).map((gs) => ({
           id: gs.id,

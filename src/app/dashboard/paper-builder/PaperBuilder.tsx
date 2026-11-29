@@ -20,7 +20,6 @@ interface BankQ {
   points: number;
   status: string;
   topic: string | null;
-  paper_section?: string | null;
 }
 
 export interface PaperSectionDraft {
@@ -59,6 +58,8 @@ export function PaperBuilder({
     template_id: string;
     assessment_of?: Record<string, QuestionAssessment | null>;
     points_of?: Record<string, number>;
+    /** Per-paper section assignment from quiz_questions.section (question id → section id). */
+    section_of?: Record<string, string>;
   };
   bank: BankQ[];
   templates: { id: string; name: string; is_default: boolean }[];
@@ -77,8 +78,10 @@ export function PaperBuilder({
   const [selected, setSelected] = useState<string[]>(initial?.question_ids ?? []);
   const [sectionOf, setSectionOf] = useState<Record<string, string>>(() => {
     const map: Record<string, string> = {};
-    for (const q of bank) {
-      if (q.paper_section === "A" || q.paper_section === "B") map[q.id] = q.paper_section;
+    if (initial?.section_of) {
+      for (const [questionId, section] of Object.entries(initial.section_of)) {
+        if (typeof section === "string" && section.trim()) map[questionId] = section.trim();
+      }
     }
     return map;
   });

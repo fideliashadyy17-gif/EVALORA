@@ -2,7 +2,7 @@
 /**
  * Build-time live proof that the configured Gemini key actually answers.
  *
- * Why this runs during `next build` rather than in the sandbox:
+ * Why this runs during production builds rather than in the sandbox:
  *
  *   The development sandbox used to configure EVALORA has no route to
  *   generativelanguage.googleapis.com at all — DNS and direct-IP both return

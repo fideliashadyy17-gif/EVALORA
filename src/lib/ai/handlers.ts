@@ -337,13 +337,14 @@ async function loadExamPaper(runtime: ToolRuntime, examId: string) {
     .maybeSingle();
   const { data: rows, error } = await runtime.admin
     .from("quiz_questions")
-    .select("position, points, questions(id, type, prompt, points, difficulty, topic, subtopic, config, explanation)")
+    .select("position, points, section, questions(id, type, prompt, points, difficulty, topic, subtopic, config, explanation)")
     .eq("quiz_id", quizId)
     .order("position");
   if (error) throw new ToolError("internal", "The examination paper could not be read.");
   const questions = (rows ?? []).map((row) => {
     const q = (row as unknown as { questions: Record<string, unknown> }).questions ?? {};
-    const section = ((q.config as Record<string, unknown> | null)?.paper_section as string | undefined) ?? null;
+    const rowSection = (row as { section?: unknown }).section;
+    const section = typeof rowSection === "string" && rowSection.trim() ? rowSection.trim().slice(0, 32) : null;
     return {
       id: q.id as string,
       position: Number((row as { position: number }).position),

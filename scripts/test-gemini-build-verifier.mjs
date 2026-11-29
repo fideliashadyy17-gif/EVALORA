@@ -152,10 +152,24 @@ check(
 /* ── 4. The verifier is actually wired into the build ───────────────── */
 
 const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
+const buildGate = readFileSync(path.join(REPO_ROOT, "scripts/build-gate.mjs"), "utf8");
 check(
-  "package.json build runs the verifier before next build",
-  /verify-gemini-build\.mjs\s*&&/.test(pkg.scripts?.build ?? ""),
+  "package.json build runs the gate before next build",
+  /scripts\/build-gate\.mjs\s*&&/.test(pkg.scripts?.build ?? "") &&
+    (pkg.scripts?.build ?? "").indexOf("scripts/build-gate.mjs") < (pkg.scripts?.build ?? "").indexOf("next build"),
   pkg.scripts?.build,
+);
+check(
+  "the gate runs the Gemini verifier first, ahead of the other providers",
+  /verify-gemini-build\.mjs/.test(buildGate) &&
+    buildGate.indexOf("verify-gemini-build.mjs") < buildGate.indexOf("verify-groq-build.mjs") &&
+    buildGate.indexOf("verify-groq-build.mjs") < buildGate.indexOf("verify-openrouter-build.mjs"),
+  "gate order mirrors provider order: gemini -> groq -> openrouter",
+);
+check(
+  "the gate is scoped to production or an explicit opt-in, not every build",
+  /VERCEL_ENV/.test(buildGate) && /production/.test(buildGate) && /AI_CORE_LIVE_PROOF/.test(buildGate),
+  "preview and development builds are not gated on provider weather",
 );
 check(
   "the verifier can also be run on demand",

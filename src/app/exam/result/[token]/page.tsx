@@ -239,7 +239,7 @@ export default async function ExamResultTokenPage({
 
         return {
           number: index + 1,
-          section: typeof cfg.paper_section === "string" ? cfg.paper_section : null,
+          section: typeof row.section === "string" && row.section.trim() ? row.section.trim().slice(0, 32) : null,
           points: maxPts,
           awarded: awardedPts,
           isCorrect: s?.is_correct ?? (isManual ? null : false),

@@ -92,7 +92,6 @@ export async function searchPaperBank(input: {
     total: count, page, pageSize,
     rows: (data ?? []).map((q) => ({ id: q.id, type: q.type, prompt: q.prompt, prompt_doc: q.prompt_doc,
       points: Number(q.points), status: q.status, topic: q.topic, subtopic: q.subtopic,
-      subject_id: q.subject_id, class_id: q.class_id, curriculum: q.curriculum, difficulty: q.difficulty,
-      paper_section: typeof q.config?.paper_section === "string" ? q.config.paper_section : null })),
+      subject_id: q.subject_id, class_id: q.class_id, curriculum: q.curriculum, difficulty: q.difficulty })),
   };
 }

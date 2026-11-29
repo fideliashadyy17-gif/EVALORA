@@ -23,10 +23,10 @@ assert.equal(parsePaperSections(null).length, 0);
 
 // ── grouping rows by their configured section tag ────────────────────────
 const rows = [
-  { questions: { config: { paper_section: "A" } }, points: 1 },
-  { questions: { config: { paper_section: "B" } }, points: 8 },
+  { section: "A", questions: { config: {} }, points: 1 },
+  { section: "B", questions: { config: {} }, points: 8 },
   { questions: { config: {} }, points: 4 },
-  { questions: { config: { paper_section: "A" } }, points: 1 },
+  { section: "A", questions: { config: {} }, points: 1 },
 ];
 const grouped = groupRowsBySection(rows, sections);
 assert.equal(grouped.length, 3, "A, B and unsectioned groups");

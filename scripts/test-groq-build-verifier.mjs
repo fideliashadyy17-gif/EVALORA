@@ -65,8 +65,11 @@ check(
 );
 check(
   "a slow moment gets a bounded retry",
-  /for \(let i = 1; i <= \d+/.test(eSection) && /manager\.resetBreakers\(\)/.test(eSection),
-  "transient-only, breaker cleared, capped",
+  /for \(let i = 1; i <= RECOVERY_ATTEMPTS; i \+= 1\)/.test(eSection) &&
+    /const RECOVERY_ATTEMPTS = [1-9][0-9]*;/.test(eSection) &&
+    /manager\.resetBreakers\(\)/.test(eSection) &&
+    /RECOVERY_BACKOFF_MS/.test(eSection),
+  "transient-only, breaker cleared, capped at a small constant",
 );
 check(
   "every recovery attempt is printed",
@@ -166,16 +169,19 @@ const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"
 // OpenRouter behind it is not a regression, so the assertion is on position
 // rather than on adjacency.
 const groqBuild = pkg.scripts?.build ?? "";
+const buildGate = readFileSync(path.join(REPO_ROOT, "scripts/build-gate.mjs"), "utf8");
 check(
-  "build runs the Groq verifier before next build",
-  groqBuild.includes("verify-groq-build.mjs") &&
-    groqBuild.indexOf("verify-groq-build.mjs") < groqBuild.indexOf("next build"),
+  "package.json build runs the gate before next build",
+  /scripts\/build-gate\.mjs\s*&&/.test(pkg.scripts?.build ?? "") &&
+    (pkg.scripts?.build ?? "").indexOf("scripts/build-gate.mjs") < (pkg.scripts?.build ?? "").indexOf("next build"),
   groqBuild,
 );
 check(
-  "build runs the Gemini verifier first",
-  /verify-gemini-build\.mjs\s*&&/.test(pkg.scripts?.build ?? ""),
-  "gemini gate still precedes groq",
+  "the gate runs the Groq verifier before the compile, after Gemini",
+  buildGate.indexOf("verify-gemini-build.mjs") !== -1 &&
+    buildGate.indexOf("verify-gemini-build.mjs") < buildGate.indexOf("verify-groq-build.mjs") &&
+    buildGate.indexOf("verify-groq-build.mjs") < buildGate.indexOf("verify-openrouter-build.mjs"),
+  "gate order mirrors provider order: gemini -> groq -> openrouter",
 );
 check("verify:groq exists for on-demand runs", typeof pkg.scripts?.["verify:groq"] === "string", pkg.scripts?.["verify:groq"]);
 

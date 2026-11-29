@@ -338,7 +338,7 @@ export async function loadExamScript(
     return {
       number: index + 1,
       label: questionLabel(config, index + 1),
-      section: typeof config.paper_section === "string" ? config.paper_section : "A",
+      section: typeof row.section === "string" && row.section.trim() ? row.section.trim().slice(0, 32) : "A",
       criterion: typeof config.myp_criterion === "string" ? config.myp_criterion : null,
       criterionLabel: typeof config.criterion_label === "string" ? config.criterion_label : null,
       max,

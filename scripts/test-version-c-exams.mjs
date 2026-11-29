@@ -193,10 +193,11 @@ test('individualized question randomization generates distinct, stable permutati
   const mockRows = Array.from({ length: 25 }, (_, i) => ({
     id: `qq-${i + 1}`,
     points: 1,
+    section: i < 20 ? 'A' : 'B',
     questions: {
       id: `q-${i + 1}`,
       type: 'single_choice',
-      config: { paper_section: i < 20 ? 'A' : 'B' },
+      config: {},
     },
   }));
 

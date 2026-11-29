@@ -2,10 +2,12 @@
 /**
  * Build-time proof for OpenRouter: the last provider in the chain.
  *
- * Runs inside `next build`, after the Gemini and Groq gates, for the same
+ * Runs inside production builds (via scripts/build-gate.mjs and
+ * `npm run verify:providers`), after the Gemini and Groq gates, for the same
  * reason they do: the development sandbox has no egress to any of these hosts,
- * so a "live" check there proves only that DNS fails. Vercel's build machine
- * holds the production environment and has open egress.
+ * so a "live" check there proves only that DNS fails. Vercel's production build
+ * machine holds the production environment and has open egress. Preview and
+ * development builds skip the proofs.
  *
  * OpenRouter needs a stronger check than the other two, and that is most of
  * what this script is for. Gemini and Groq each expose a small set of models at
