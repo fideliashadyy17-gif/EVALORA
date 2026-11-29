@@ -72,6 +72,11 @@ const cleanEnv = {
 const noKey = run(cleanEnv, "nokey");
 check("no key: exit code is 0 (skip, not a crash)", noKey.status === 0, `exit ${noKey.status}`);
 check(
+  "no key: no uncaught exception in output",
+  !/ReferenceError|TypeError|SyntaxError|is not defined/.test(noKey.output),
+  "clean skip path",
+);
+check(
   "no key: conclusion is 'unavailable', not 'verified'",
   noKey.report?.conclusion === "unavailable",
   `conclusion: ${noKey.report?.conclusion}`,
@@ -91,6 +96,13 @@ check(
 
 const badKey = run({ ...cleanEnv, AI_CORE_GEMINI_API_KEY: "AIzaSyINVALID-PATH-TEST-0000000000000" }, "badkey");
 check("bad key: exit code is 1", badKey.status === 1, `exit ${badKey.status}`);
+check(
+  "bad key: it failed deliberately, not by crashing",
+  badKey.report !== null &&
+    !/ReferenceError|TypeError|SyntaxError|is not defined/.test(badKey.output) &&
+    /Gemini live proof FAILED/.test(badKey.output),
+  badKey.report ? "report written, controlled failure" : "NO REPORT — script crashed",
+);
 check(
   "bad key: conclusion is 'failed'",
   badKey.report?.conclusion === "failed",

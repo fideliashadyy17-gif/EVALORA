@@ -211,7 +211,8 @@ record(
 // question, and guessing model ids costs a full build cycle each time. Google
 // answers it directly. Model names and methods only — never the key, never a
 // prompt.
-if (!answeredText || !String(answeredText).trim()) {
+const gotText = answer?.ok === true && typeof answer?.text === "string" && answer.text.trim().length > 0;
+if (!gotText) {
   const base = providers.PROVIDER_ENDPOINTS.gemini;
   try {
     const res = await fetch(`${base}?key=${encodeURIComponent(configuredKey)}`, { method: "GET" });
