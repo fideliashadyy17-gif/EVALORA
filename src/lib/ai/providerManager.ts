@@ -191,11 +191,40 @@ export function modelOverride(env: NodeJS.ProcessEnv, id: ProviderId): string | 
 export function freeOnlyModelsSatisfied(
   spec: ProviderSpec,
   env: NodeJS.ProcessEnv,
-  purpose: "planner" | "generator" = "planner",
+  purpose?: "planner" | "generator",
 ): boolean {
   if (!spec.freeModelsOnly) return true;
-  const model = modelOverride(env, spec.id) ?? spec.models[purpose];
-  return /:free$/.test(model);
+  // Every model that could be sent counts — not just the default one, and not
+  // just the purpose the caller happens to be thinking about. A `fallbackModels`
+  // entry without the `:free` suffix is exactly the shape of a silent bill: the
+  // free model is busy, the manager reaches for the next one, and that one costs
+  // money. A planner-only check was narrower still: a paid *generator* override
+  // kept the provider in the order and then failed only when a generator request
+  // arrived. The whole provider is refused instead, for both purposes.
+  const purposes: Array<"planner" | "generator"> = purpose ? [purpose] : ["planner", "generator"];
+  return purposes.every((p) => {
+    const candidates = modelsFor(spec, env, p);
+    return candidates.length > 0 && candidates.every((m) => /:free$/.test(m));
+  });
+}
+
+/**
+ * The model ids to try, in order, for a provider and purpose.
+ *
+ * Normally one. A provider with `fallbackModels` adds them after the default,
+ * and an environment override replaces the whole list — an operator who pins a
+ * model means *that* model, not "that one first, then some others".
+ */
+export function modelsFor(
+  spec: ProviderSpec,
+  env: NodeJS.ProcessEnv,
+  purpose: "planner" | "generator" = "planner",
+): string[] {
+  const override = modelOverride(env, spec.id);
+  if (override) return [override];
+  const primary = spec.models[purpose];
+  const extras = (spec.fallbackModels ?? []).filter((m) => m && m !== primary);
+  return [primary, ...extras];
 }
 
 /** The key for a provider, or null. Presence only — never logged. */
@@ -716,7 +745,17 @@ export async function generateWithProviders(
 
     const apiKey = providerKey(env, spec.id);
     if (!apiKey) continue;
-    const model = modelOverride(env, spec.id) ?? spec.models[purpose];
+
+    // A provider may offer several equally acceptable models. Storage is pooled
+    // per model on some of them, so a busy model says nothing about the key or
+    // about the provider — the next id is tried before the request leaves for
+    // someone further down the chain. Only a capacity failure moves on; a wrong
+    // id, a bad key or a malformed request goes straight to the fallback rules.
+    const models = modelsFor(spec, env, purpose);
+
+    for (let mi = 0; mi < models.length; mi++) {
+      const model = models[mi];
+      const isLastModel = mi === models.length - 1;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       const started = now();
@@ -745,6 +784,14 @@ export async function generateWithProviders(
           attempts.push({ provider: spec.id, model, ok: false, ms, failure });
           lastFailure = failure;
           recordUsage({ provider: spec.id, model, at: started, approxInputTokens: estimateTokens(request.system + request.user), approxOutputTokens: 0, ok: false });
+
+          // A different model on the same provider is a narrower response to a
+          // blocked pool, and a better one than handing the request to a
+          // provider further down the chain. It must NOT count against the
+          // provider's breaker: the credential was never unhealthy, and three
+          // busy model ids would otherwise pause a provider that is working.
+          if (kind === "rate_limited" && !isLastModel) break;
+
           recordFailure(spec.id, transient, now());
 
           // A refusal that no other provider could possibly fix ends the whole
@@ -760,9 +807,9 @@ export async function generateWithProviders(
           if (transient && attempt < maxRetries) {
             const backoff = failure.retryAfterMs ?? Math.min(2 ** attempt * 500, 4000);
             await sleep(backoff);
-            continue; // same provider, next attempt
+            continue; // same model, next attempt
           }
-          break; // move to the next provider
+          break; // move on — the next model, or the next provider
         }
 
         const payload = await response.json().catch(() => null);
@@ -831,6 +878,7 @@ export async function generateWithProviders(
       } finally {
         clearTimeout(timer);
       }
+    }
     }
   }
 

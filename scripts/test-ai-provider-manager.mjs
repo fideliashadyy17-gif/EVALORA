@@ -48,6 +48,7 @@ Module._load = original;
 const {
   generateWithProviders, resolveOrder, providerStatus, paidAllowed,
   resetBreakers, resetUsage, recentUsage, clearCache, providerKey,
+  modelsFor, freeOnlyModelsSatisfied, breakerFor,
 } = mgr;
 
 let count = 0;
@@ -789,6 +790,149 @@ await test('the fallback record never carries a key, a prompt or student text', 
   ok(!serialized.includes(SECRET), 'no key material');
   ok(!serialized.includes('STUDENT-NAME-AMINA'), 'no prompt content');
   ok(!serialized.includes('AI_CORE_'), 'no configuration names');
+});
+
+/* ── Model-averse: a busy free pool is not a broken provider ─────────── *
+ *
+ * Two production builds failed on the same sentence:
+ *
+ *   google/gemma-4-31b-it:free is temporarily rate-limited upstream.
+ *   Please retry shortly.
+ *
+ * Capacity on a free model is pooled per model, so that says nothing about the
+ * credential — and the third provider in the chain must not be reported broken
+ * because one free pool is full. These tests use synthetic fetches only.
+ */
+
+const OPENROUTER_IDS = [providersMod.PROVIDERS.openrouter.models.planner, ...(providersMod.PROVIDERS.openrouter.fallbackModels ?? [])];
+
+await test('a busy free model is retried on another free model on the same provider', async () => {
+  resetBreakers(); clearCache();
+  let n = 0;
+  const f = fakeFetch({
+    [OPENROUTER_HOST]: () => (n++ === 0 ? json(429, 'temporarily rate-limited upstream') : openrouterOk('{"ok":true}')),
+  });
+  const r = await generateWithProviders(
+    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
+    { [OPENROUTER_KEY]: 'or' },
+  );
+  eq(r.ok, true, 'the second model answered');
+  eq(r.provider, 'openrouter', 'still OpenRouter, not a different vendor');
+  eq(f.calls.length, 2, 'exactly two calls: the busy model, then the next');
+  eq(f.calls[0].body.model, OPENROUTER_IDS[0], 'first tried the primary');
+  eq(f.calls[1].body.model, OPENROUTER_IDS[1], 'then the first fallback');
+});
+
+await test('the model that answered is the one reported', async () => {
+  resetBreakers(); clearCache();
+  let n = 0;
+  const f = fakeFetch({
+    [OPENROUTER_HOST]: () => (n++ === 0 ? json(429, 'temporarily rate-limited upstream') : openrouterOk('{"ok":true}')),
+  });
+  const r = await generateWithProviders(
+    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
+    { [OPENROUTER_KEY]: 'or' },
+  );
+  eq(r.model, OPENROUTER_IDS[1], `reported model must be the one that answered, got ${r.model}`);
+});
+
+await test('walking the model list counts as ONE provider failure, not one per model', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ [OPENROUTER_HOST]: () => json(429, 'temporarily rate-limited upstream') });
+  await generateWithProviders(
+    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
+    { [OPENROUTER_KEY]: 'or' },
+  );
+  // Every free pool being busy does mean "this provider cannot serve right now",
+  // so it is fair for it to count toward the breaker and stop the next request
+  // from paying the same latency. What must not happen is counting once per
+  // model id: three busy pools would then trip a breaker that needs three
+  // separate episodes, which would be a different and much lower threshold.
+  const state = breakerFor('openrouter');
+  eq(state.failures, 1, 'one request, one failure');
+  eq(state.openedAt, null, 'one failure is below the threshold');
+  eq(f.calls.length, OPENROUTER_IDS.length, 'every model was given a fair chance');
+});
+
+await test('every free model being busy tries each one once, then stops', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({
+    // Gemini is down so the request actually reaches the third provider.
+    [GEMINI_HOST]: () => json(503, 'busy'),
+    [OPENROUTER_HOST]: () => json(429, 'temporarily rate-limited upstream'),
+  });
+  const r = await generateWithProviders(
+    baseRequest({ fetchImpl: f, retries: 0 }),
+    { [GEMINI_KEY]: 'g', [OPENROUTER_KEY]: 'or' },
+  );
+  eq(r.ok, false, 'no provider could answer');
+  const orCalls = f.calls.filter((c) => c.host === OPENROUTER_HOST);
+  eq(orCalls.length, OPENROUTER_IDS.length, 'each free model tried once, no repeats');
+  eq(orCalls.map((c) => c.body.model), OPENROUTER_IDS, 'tried in order, and only free ids');
+});
+
+await test('a missing model does NOT walk the model list', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ [OPENROUTER_HOST]: () => json(404, 'This model is unavailable') });
+  const r = await generateWithProviders(
+    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
+    { [OPENROUTER_KEY]: 'or' },
+  );
+  eq(r.ok, false);
+  eq(r.failure.kind, 'model_missing');
+  eq(f.calls.length, 1, 'a wrong id is terminal — other ids would only hide it');
+});
+
+await test('an auth failure does NOT walk the model list', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ [OPENROUTER_HOST]: () => json(401, 'invalid api key') });
+  const r = await generateWithProviders(
+    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
+    { [OPENROUTER_KEY]: 'or' },
+  );
+  eq(r.failure.kind, 'auth');
+  eq(f.calls.length, 1, 'one attempt, no model rotation');
+});
+
+await test('an env override replaces the whole model list', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ [OPENROUTER_HOST]: () => openrouterOk('{"ok":true}') });
+  await generateWithProviders(
+    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
+    { [OPENROUTER_KEY]: 'or', AI_CORE_OPENROUTER_MODEL: 'google/gemma-4-26b-a4b-it:free' },
+  );
+  eq(f.calls.length, 1, 'the operator pinned one model; the fallbacks are not appended');
+  eq(f.calls[0].body.model, 'google/gemma-4-26b-a4b-it:free');
+});
+
+await test('a paid model override removes the provider from the order', async () => {
+  // The dangerous shape: a free primary with a paid fallback would spend money
+  // exactly when the free pool is busy, which is when nobody is watching.
+  const { order } = resolveOrder({ [OPENROUTER_KEY]: 'o', AI_CORE_OPENROUTER_MODEL: 'openai/gpt-oss-20b' });
+  eq(order.map((sp) => sp.id), [], 'a paid override removes the provider from the order');
+});
+
+await test('a paid GENERATOR override also removes it — the order filter is not planner-only', async () => {
+  // Found by this test: freeOnlyModelsSatisfied defaulted to the planner model,
+  // so a paid id on the other purpose kept the provider in the order and only
+  // failed once a generator request arrived.
+  const { order } = resolveOrder({ [OPENROUTER_KEY]: 'o', AI_CORE_OPENROUTER_MODEL: 'openai/gpt-oss-20b' });
+  eq(order.map((sp) => sp.id), []);
+  eq(freeOnlyModelsSatisfied(providersMod.PROVIDERS.openrouter, { AI_CORE_OPENROUTER_MODEL: 'x/y' }, 'generator'), false);
+  eq(freeOnlyModelsSatisfied(providersMod.PROVIDERS.openrouter, {}, 'generator'), true);
+});
+
+await test('every configured OpenRouter model is a :free one', async () => {
+  const all = modelsFor(providersMod.PROVIDERS.openrouter, {});
+  eq(all.length >= 2, true, 'more than one model so a busy pool is survivable');
+  for (const id of all) ok(/:free$/.test(id), `${id} must be :free`);
+  eq(freeOnlyModelsSatisfied(providersMod.PROVIDERS.openrouter, {}), true);
+});
+
+await test('modelsFor deduplicates and keeps the primary first', async () => {
+  const all = modelsFor(providersMod.PROVIDERS.openrouter, {});
+  eq(all[0], providersMod.PROVIDERS.openrouter.models.planner, 'primary first');
+  eq(new Set(all).size, all.length, 'no duplicates');
 });
 
 console.log(`\n(privacy) ${count} provider-manager checks passed in total.`);

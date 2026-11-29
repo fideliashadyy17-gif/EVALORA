@@ -218,5 +218,29 @@ check(
 );
 check("every attempt is reported", /\[tries: \$\{directTries\}\]/.test(verifierSrc), "try 1: rate_limited; try 2: answered");
 
+/* ── 8. Failover is not a duplicate send ────────────────────────────── *
+ *
+ * The build after model-averse landed: Gemma was busy, nemotron answered in
+ * 131ms, and two checks failed for the wrong reason — one demanded the primary
+ * model specifically, the other counted OpenRouter's second contact as a
+ * duplicate. Both were describing correct behaviour as a defect.
+ */
+const vSrc = readFileSync(path.join(REPO_ROOT, "scripts", "verify-openrouter-build.mjs"), "utf8");
+check(
+  "the live answer may come from any verified model, not only the primary",
+  /candidates\.includes\(String\(direct\?\.model/.test(vSrc),
+  "a busy free pool failing over is a pass, not a failure",
+);
+check(
+  "the chosen model is still required to be one that passed the price check",
+  /candidates/.test(vSrc) && /every model that could be sent is listed and free/.test(vSrc),
+  "not loosened to 'any model the provider returned'",
+);
+check(
+  "duplicate-send counts models, not providers, for a fallback-capable provider",
+  /openrouterModelsTried/.test(vSrc) && /noModelRepeated/.test(vSrc),
+  "one contact per free model is the feature working",
+);
+
 console.log(`\n${passed} checks passed, ${failed} failed.`);
 process.exit(failed === 0 ? 0 : 1);
