@@ -128,5 +128,27 @@ check(
 check("it runs before next build", build.indexOf("verify-openrouter-build.mjs") < build.indexOf("next build"));
 check("verify:openrouter exists", typeof pkg.scripts?.["verify:openrouter"] === "string", pkg.scripts?.["verify:openrouter"]);
 
+/* ── 6. Every probe asks for one thing ──────────────────────────────── *
+ *
+ * The build that produced this test failed on Groq with 400
+ * `json_validate_failed` and `failed_generation: "FA` — a bare string where the
+ * manager's `response_format: json_object` requires an object. The probe had
+ * been telling the model two incompatible things: its system prompt said
+ * "Answer with one word only" while its user prompt demanded
+ * {"status":"..."}. Gemini brushes that contradiction aside; Groq, which
+ * enforces JSON mode, does not, so the conflict could only ever appear as a
+ * mysterious red build on the strict provider.
+ *
+ * These checks are textual on purpose. They cannot prove what a model will do —
+ * only a live build can — but they can prove the verifier never again *asks*
+ * for the impossible, which is the defect that actually occurred.
+ */
+const verifiers = ["verify-gemini-build.mjs", "verify-groq-build.mjs", "verify-openrouter-build.mjs"];
+for (const file of verifiers) {
+  const src = readFileSync(path.join(REPO_ROOT, "scripts", file), "utf8");
+  check(`${file} does not tell the model to answer in one word`, !/one word only/i.test(src), "no conflicting brevity rule");
+  check(`${file} asks for a JSON object`, /single JSON object/i.test(src), "instruction matches json_object mode");
+}
+
 console.log(`\n${passed} checks passed, ${failed} failed.`);
 process.exit(failed === 0 ? 0 : 1);

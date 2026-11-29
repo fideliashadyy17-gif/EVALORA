@@ -195,7 +195,10 @@ const probePrompt = (label) =>
 // content, so a shared string turns a second probe into a 0 ms replay of the
 // first and would make a forced-fallback check look like it passed.
 const probe = (over = {}) => ({
-  system: "You are a connectivity probe for a school management system. Answer with one word only.",
+  // One instruction, matching the JSON mode the manager requests. See the same
+  // note in verify-groq-build.mjs: a probe that also says "one word" asks for
+  // two incompatible things, and strict providers reject the result.
+  system: "You are a connectivity probe for a school management system. Reply with a single JSON object and nothing else.",
   purpose: "planner",
   containsStudentData: false,
   timeoutMs: Number(process.env.AI_CORE_PROBE_TIMEOUT_MS ?? 30_000) || 30_000,
