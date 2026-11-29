@@ -131,6 +131,22 @@ const read = (env: NodeJS.ProcessEnv, key: string): string | undefined => {
   return value && value.trim() ? value.trim() : undefined;
 };
 
+/**
+ * An explicitly configured model for a provider, or null.
+ *
+ * Model ids are the most volatile part of any provider integration — Google
+ * retired gemini-2.5-flash mid-project and its own 404 pointed at an id that
+ * ListModels did not list. Rewriting source to chase that is the wrong
+ * response: the code already knows how to talk to the provider, and only the
+ * name needs to change. `AI_CORE_GEMINI_MODEL` (or AI_CORE_<PROVIDER>_MODEL)
+ * makes that a deployment setting instead of a code change, so a retirement
+ * can be answered from the dashboard in minutes.
+ */
+export function modelOverride(env: NodeJS.ProcessEnv, id: ProviderId): string | null {
+  const value = read(env, `AI_CORE_${id.toUpperCase()}_MODEL`);
+  return value ?? null;
+}
+
 /** The key for a provider, or null. Presence only — never logged. */
 export function providerKey(env: NodeJS.ProcessEnv, id: ProviderId): string | null {
   for (const name of PROVIDERS[id].keys) {
@@ -566,7 +582,7 @@ export async function generateWithProviders(
 
     const apiKey = providerKey(env, spec.id);
     if (!apiKey) continue;
-    const model = spec.models[purpose];
+    const model = modelOverride(env, spec.id) ?? spec.models[purpose];
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       const started = now();

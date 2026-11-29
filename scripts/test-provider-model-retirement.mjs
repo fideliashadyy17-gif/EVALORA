@@ -199,5 +199,53 @@ check(
   "redaction still applies to the hint path",
 );
 
+/* ── 5. A model can be repointed without editing source ─────────────── */
+
+// The registry will be wrong again: model ids churn faster than code ships.
+// AI_CORE_<PROVIDER>_MODEL must be able to answer a retirement from the
+// dashboard, so this is pinned rather than assumed.
+check(
+  "the manager exposes a model override for deployments",
+  typeof manager.modelOverride === "function",
+  "modelOverride(env, id)",
+);
+check(
+  "AI_CORE_GEMINI_MODEL overrides the registry model",
+  manager.modelOverride({ AI_CORE_GEMINI_MODEL: "gemini-flash-latest" }, "gemini") === "gemini-flash-latest",
+  "override honoured",
+);
+check(
+  "without the variable the registry model is used",
+  manager.modelOverride({}, "gemini") === null,
+  "no override, no surprise",
+);
+check(
+  "a blank override is ignored rather than blanking the model",
+  manager.modelOverride({ AI_CORE_GEMINI_MODEL: "   " }, "gemini") === null,
+  "whitespace treated as unset",
+);
+
+// And prove the override reaches the request, not just the helper.
+let requestedUrl = "";
+await manager.generateWithProviders(
+  {
+    system: "probe",
+    user: "ping",
+    purpose: "planner",
+    containsStudentData: false,
+    retries: 0,
+    fetchImpl: async (url) => {
+      requestedUrl = String(url);
+      return new Response(JSON.stringify({ candidates: [] }), { status: 200 });
+    },
+  },
+  { AI_CORE_GEMINI_API_KEY: "test-key-not-real", AI_CORE_PROVIDER: "gemini", AI_CORE_GEMINI_MODEL: "gemini-flash-latest" },
+);
+check(
+  "the override model appears in the real request URL",
+  requestedUrl.includes("gemini-flash-latest"),
+  requestedUrl.split("?")[0].slice(-60),
+);
+
 console.log(`\n${passed} checks passed, ${failed} failed.`);
 process.exit(failed === 0 ? 0 : 1);
