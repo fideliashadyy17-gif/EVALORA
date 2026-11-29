@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
-    "build": "node scripts/resolve-gemini-model.mjs && next build --turbopack",
+    "build": "node scripts/verify-gemini-build.mjs && next build --turbopack",
     "start": "next start",
     "lint": "eslint",
     "test": "node scripts/run-tests.mjs",
