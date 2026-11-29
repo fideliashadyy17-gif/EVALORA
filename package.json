@@ -4,10 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
-    "build": "next build --turbopack",
+    "build": "node scripts/verify-gemini-build.mjs && next build --turbopack",
     "start": "next start",
     "lint": "eslint",
-    "test": "node scripts/run-tests.mjs"
+    "test": "node scripts/run-tests.mjs",
+    "verify:gemini": "node scripts/verify-gemini-build.mjs"
   },
   "dependencies": {
     "@e965/xlsx": "0.20.3",

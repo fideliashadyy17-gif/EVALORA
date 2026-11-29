@@ -58,3 +58,9 @@ tmp/
 # Landing verification screenshots and report: written by scripts/verify-landing.mjs
 # and uploaded as a CI build artifact, never committed.
 verification/
+
+# Local output of scripts/verify-gemini-build.mjs
+gemini-build-proof.json
+
+# Local output of scripts/resolve-gemini-model.mjs
+gemini-model-resolution.json
