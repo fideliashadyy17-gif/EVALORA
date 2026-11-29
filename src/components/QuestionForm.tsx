@@ -28,6 +28,7 @@ import { emptyVennSpec, normaliseVennSpec } from "@/lib/vennSpec";
 import { emptyProbabilityTreeSpec, normaliseProbabilityTreeSpec } from "@/lib/probabilityTreeSpec";
 import { emptyStemLeafSpec, normaliseStemLeafSpec } from "@/lib/stemLeafSpec";
 import { docIsEmpty, docToLabel, docToPlainText, emptyDoc, textToDoc, type RichDoc } from "@/lib/content";
+import { unsupportedRichContent } from "@/lib/editorCompatibility";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -338,6 +339,12 @@ export function QuestionForm({
   }
 
   async function submit() {
+    const originalDocs = [initial?.prompt_doc, initial?.explanation_doc, ...(initial?.options ?? []).map((option) => option.content_doc)];
+    const unsupported = originalDocs.flatMap((doc) => unsupportedRichContent(doc));
+    if (unsupported.length) {
+      setError(`This question contains content this editor cannot safely edit (${[...new Set(unsupported)].join(", ")}). Saving is blocked to protect the original; use its original authoring workflow.`);
+      return;
+    }
     setBusy(true);
     setError(null);
     const prompt = docToPlainText(promptDoc);
@@ -346,7 +353,18 @@ export function QuestionForm({
       setBusy(false);
       return;
     }
-    const config: Record<string, unknown> = {};
+    // Retain settings owned by other authoring flows (including imported or
+    // published question data). Only replace fields this form actually edits.
+    const config: Record<string, unknown> = { ...cfg };
+    delete config.media_url;
+    delete config.media_type;
+    delete config.marking_criteria;
+    delete config.next_time_hint;
+    if (type === "open_ended" || type === "assess_parts") {
+      delete config.response_tools;
+      delete config.response_requirement;
+      delete config.response_guidance;
+    }
     if (mediaUrl.trim()) {
       config.media_url = mediaUrl.trim();
       config.media_type = mediaType;
@@ -418,33 +436,39 @@ export function QuestionForm({
       if (responseGuidance.trim()) config.response_guidance = responseGuidance.trim();
       if (toolMode === "custom" && responseTools.includes("graph")) {
         config.response_graph = {
+          ...rawGraph,
           title: graphTitle.trim() || "Your graph",
           instructions: graphInstructions.trim(),
           allow_functions: graphAllowFunctions,
-          starter: emptyGraphSpec({
+          starter: {
+            ...emptyGraphSpec(),
+            ...((rawGraph.starter ?? {}) as Record<string, unknown>),
             domain: {
               ...emptyGraphSpec().domain,
-              xMin: Number(graphXMin) || -10,
-              xMax: Number(graphXMax) || 10,
-              yMin: Number(graphYMin) || -8,
-              yMax: Number(graphYMax) || 8,
+              xMin: graphXMin.trim() && Number.isFinite(Number(graphXMin)) ? Number(graphXMin) : -10,
+              xMax: graphXMax.trim() && Number.isFinite(Number(graphXMax)) ? Number(graphXMax) : 10,
+              yMin: graphYMin.trim() && Number.isFinite(Number(graphYMin)) ? Number(graphYMin) : -8,
+              yMax: graphYMax.trim() && Number.isFinite(Number(graphYMax)) ? Number(graphYMax) : 8,
             },
-          }),
+          },
         };
       }
       if (toolMode === "custom" && responseTools.includes("geometry")) {
         config.response_geometry = {
+          ...rawGeometry,
           title: geometryTitle.trim() || "Your construction",
           instructions: geometryInstructions.trim(),
-          starter: emptyGeometrySpec({
+          starter: {
+            ...emptyGeometrySpec(),
+            ...((rawGeometry.starter ?? {}) as Record<string, unknown>),
             domain: {
               ...emptyGeometrySpec().domain,
-              xMin: Number(geometryXMin) || -6,
-              xMax: Number(geometryXMax) || 6,
-              yMin: Number(geometryYMin) || -4,
-              yMax: Number(geometryYMax) || 4,
+              xMin: geometryXMin.trim() && Number.isFinite(Number(geometryXMin)) ? Number(geometryXMin) : -6,
+              xMax: geometryXMax.trim() && Number.isFinite(Number(geometryXMax)) ? Number(geometryXMax) : 6,
+              yMin: geometryYMin.trim() && Number.isFinite(Number(geometryYMin)) ? Number(geometryYMin) : -4,
+              yMax: geometryYMax.trim() && Number.isFinite(Number(geometryYMax)) ? Number(geometryYMax) : 4,
             },
-          }),
+          },
         };
       }
       if (toolMode === "custom" && responseTools.includes("statistics")) {
@@ -552,7 +576,9 @@ export function QuestionForm({
         .filter((o) => o.label.length > 0);
     }
 
-    const res = await save({
+    let res: Awaited<ReturnType<QuestionSaveFn>>;
+    try {
+      res = await save({
       id: initial?.id,
       organization_id: organizationId,
       type,
@@ -576,7 +602,12 @@ export function QuestionForm({
       options: finalOptions,
       // Only a first save from a template counts as one use of it.
       template_id: initial?.id ? null : (initial?.template_id ?? null),
-    });
+      });
+    } catch {
+      setBusy(false);
+      setError("The save could not be confirmed. Check the question bank before retrying to avoid a duplicate.");
+      return;
+    }
     setBusy(false);
     if (res.error) return setError(res.error);
     router.push(successHref);

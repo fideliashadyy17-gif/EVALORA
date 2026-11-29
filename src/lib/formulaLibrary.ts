@@ -119,7 +119,8 @@ export function validateSheetDraft(raw: unknown):
   for (const g of raw) {
     if (!g || typeof g !== "object" || Array.isArray(g)) return { ok: false, error: "group" };
     const obj = g as Record<string, unknown>;
-    const title = clean(obj.title, FORMULA_LIMITS.topic);
+    // Candidate parser accepts group titles up to 80 characters.
+    const title = clean(obj.title, 80);
     if (!title) return { ok: false, error: "group_title" };
     if (!Array.isArray(obj.items) || obj.items.length === 0) return { ok: false, error: "group_items" };
     if (obj.items.length > FORMULA_LIMITS.maxSheetItems) return { ok: false, error: "group_items" };

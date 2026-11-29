@@ -89,9 +89,12 @@ export function MathField({
           if (!el) return;
           el.focus();
           if (typeof el.insert === "function") {
-            el.insert(template, { selectionMode: "placeholder", format: "latex" });
+            // MathLive's editable-slot token is #?, while the shared keyboard
+            // historically used numbered placeholders. Normalise those tokens
+            // before insertion so every slot is actually editable.
+            el.insert(template.replace(/#\d+/g, "#?"), { selectionMode: "placeholder", format: "latex" });
           } else {
-            el.executeCommand(["insert", template]);
+            el.executeCommand(["insert", template.replace(/#\d+/g, "#?")]);
           }
           onInputRef.current(el.value);
         },

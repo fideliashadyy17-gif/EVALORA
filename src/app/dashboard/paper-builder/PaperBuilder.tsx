@@ -96,12 +96,16 @@ export function PaperBuilder({
   const [instructions, setInstructions] = useState(initial?.instructions ?? "");
   const [templateId, setTemplateId] = useState(initial?.template_id ?? "");
   const [filter, setFilter] = useState("");
+  const [topicFilter, setTopicFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [pending, setPending] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const byId = useMemo(() => new Map(bank.map((q) => [q.id, q])), [bank]);
   const available = bank.filter(
-    (q) => !selected.includes(q.id) && q.prompt.toLowerCase().includes(filter.toLowerCase()),
+    (q) => q.status === "published" && !selected.includes(q.id) && q.prompt.toLowerCase().includes(filter.toLowerCase()) &&
+      (!topicFilter || q.topic === topicFilter) && (!typeFilter || q.type === typeFilter),
   );
   const totalPoints = selected.reduce((s, id) => s + Number(byId.get(id)?.points ?? 0), 0);
 
@@ -338,18 +342,20 @@ export function PaperBuilder({
 
         <Card className="p-6">
           <h2 className="font-display text-lg font-semibold text-evergreen-950">Question bank</h2>
-          <Input className="mt-3" placeholder="Filter questions…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <Input className="mt-3" placeholder="Search loaded questions…" aria-label="Search loaded questions" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <Select aria-label="Filter loaded questions by topic" value={topicFilter} onChange={(e) => setTopicFilter(e.target.value)}><option value="">All topics</option>{[...new Set(bank.flatMap((q) => q.topic ? [q.topic] : []))].sort().map((topic) => <option key={topic} value={topic}>{topic}</option>)}</Select>
+            <Select aria-label="Filter loaded questions by type" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}><option value="">All types</option>{[...new Set(bank.map((q) => q.type))].sort().map((type) => <option key={type} value={type}>{type.replace(/_/g, " ")}</option>)}</Select>
+          </div>
+          <p className="mt-2 text-xs text-ink-soft">Searching {bank.length} loaded questions. The new-paper builder loads at most 300 recent published questions.</p>
+          <div className="mt-3 flex flex-wrap items-center gap-2"><Button type="button" variant="outline" disabled={pending.length === 0} onClick={() => { setSelected((prev) => [...prev, ...pending.filter((id) => !prev.includes(id))]); setPending([]); }}>Add selected ({pending.length})</Button></div>
           <div className="mt-3 max-h-[520px] space-y-2 overflow-y-auto scroll-slim">
-            {available.length === 0 && <p className="text-sm text-ink-soft">No published questions available. Publish questions in the Question Bank first.</p>}
+            {available.length === 0 && <p className="text-sm text-ink-soft">No loaded published questions match these filters.</p>}
             {available.map((q) => (
-              <button
-                key={q.id}
-                onClick={() => setSelected((p) => [...p, q.id])}
-                className="block w-full rounded-xl border border-evergreen-900/10 bg-white p-3 text-left transition hover:border-evergreen-600/50 hover:shadow-[var(--shadow-card)]"
-              >
-                <span className="line-clamp-2 text-sm font-medium text-ink"><RichContent doc={q.prompt_doc ?? null} text={q.prompt} /></span>
-                <span className="mt-1 block text-xs text-ink-soft">{q.type.replace(/_/g, " ")} · {q.points} marks{q.topic ? ` · ${q.topic}` : ""} — click to add</span>
-              </button>
+              <label key={q.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-evergreen-900/10 bg-white p-3 hover:border-evergreen-600/50">
+                <input type="checkbox" className="mt-1 h-5 w-5 accent-evergreen-700" checked={pending.includes(q.id)} onChange={(e) => setPending((prev) => e.target.checked ? [...prev, q.id] : prev.filter((id) => id !== q.id))} aria-label={`Select question: ${q.prompt.slice(0, 100)}`} />
+                <span className="min-w-0 flex-1"><span className="line-clamp-2 text-sm font-medium text-ink"><RichContent doc={q.prompt_doc ?? null} text={q.prompt} /></span><span className="mt-1 block text-xs text-ink-soft">{q.type.replace(/_/g, " ")} · {q.points} marks{q.topic ? ` · ${q.topic}` : ""}</span></span>
+              </label>
             ))}
           </div>
         </Card>
@@ -377,6 +383,7 @@ export function PaperBuilder({
               <div key={s.id} className="mt-4">
                 <p className="font-bold">{s.title}</p>
                 {s.instructions && <p className="text-sm text-ink-soft">{s.instructions}</p>}
+                <ol className="mt-2 space-y-3">{selected.filter((id) => sectionFor(id) === s.id).map((id) => { const q = byId.get(id); return <li key={id} className="text-sm"><span className="font-semibold">{selected.indexOf(id) + 1}. </span>{q ? <RichContent doc={q.prompt_doc ?? null} text={q.prompt} /> : "Question not loaded"}{q && <span className="text-xs text-ink-soft">{q.points} marks</span>}</li>; })}</ol>
               </div>
             ))}
           </div>
