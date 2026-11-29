@@ -81,6 +81,12 @@ const redact = typeof manager.redact === "function" ? manager.redact : (s) => St
 const SYNTHETIC_PROMPT =
   "Reply with exactly the word: PONG. This is an automated connectivity check for a school management system. Do not explain.";
 
+// An explicit, auditable escape hatch. Without it, a transient Google outage
+// on release day would block every deployment, including security fixes. With
+// it, an operator can still ship — but the report says the AI was NOT proven,
+// so nobody can mistake an override for evidence.
+const OVERRIDDEN = process.env.AI_CORE_SKIP_LIVE_PROOF === "1";
+
 const configuredKey = providers.PROVIDERS.gemini.keys
   .map((k) => process.env[k])
   .find((v) => typeof v === "string" && v.trim().length > 0);
@@ -89,6 +95,20 @@ const checks = [];
 const record = (area, name, passed, detail) => {
   checks.push({ area, name, passed: Boolean(passed), detail: redact(String(detail ?? "")) });
 };
+
+if (OVERRIDDEN) {
+  const out = {
+    generatedAt: new Date().toISOString(),
+    conclusion: "overridden",
+    reason: "AI_CORE_SKIP_LIVE_PROOF=1: the operator skipped the live proof. AI is UNVERIFIED.",
+    summary: { passed: 0, total: 0 },
+    checks: [],
+  };
+  writeFileSync(REPORT_PATH, JSON.stringify(out, null, 2));
+  console.log("⚠️  Gemini live proof SKIPPED BY OVERRIDE — AI is UNVERIFIED for this build.");
+  console.log("    Unset AI_CORE_SKIP_LIVE_PROOF to restore the gate.");
+  process.exit(0);
+}
 
 if (!configuredKey) {
   const out = {
@@ -193,6 +213,13 @@ console.log(`\n${passed}/${checks.length} checks passed. CONCLUSION: ${out.concl
 
 // Fail the build loudly rather than ship a deployment whose AI is silently dead.
 if (!verified) {
+  const kind = answer?.failure?.kind ?? "";
   console.error("\nGemini live proof FAILED. Refusing to produce a deployment that claims AI works.");
+  if (kind === "auth") {
+    console.error("The key was REJECTED by Google. It is wrong, revoked, or lacks access to this model.");
+  } else if (["timeout", "provider_error", "rate_limited", "quota_exhausted"].includes(kind)) {
+    console.error(`The failure was '${kind}', which may be transient. Re-run the build;`);
+    console.error("if you must ship anyway, set AI_CORE_SKIP_LIVE_PROOF=1 and treat AI as unverified.");
+  }
   process.exit(1);
 }

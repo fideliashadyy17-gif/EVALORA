@@ -107,11 +107,30 @@ check(
   "privacy block independent of connectivity",
 );
 
+/* ── 2b. The override must be visible, never disguised as proof ────── */
+
+const overridden = run({ ...cleanEnv, AI_CORE_SKIP_LIVE_PROOF: "1" }, "override");
+check(
+  "override: conclusion is 'overridden', never 'verified'",
+  overridden.report?.conclusion === "overridden",
+  `conclusion: ${overridden.report?.conclusion}`,
+);
+check(
+  "override: report states AI is unverified",
+  /UNVERIFIED/i.test(overridden.report?.reason ?? ""),
+  "reason names the risk",
+);
+check(
+  "override: is not silently equivalent to a passing build",
+  overridden.report?.conclusion !== "verified" && overridden.report?.summary?.total === 0,
+  "zero checks, no false evidence",
+);
+
 /* ── 3. Credential material must never reach the report ─────────────── */
 
 const sample = "AIzaSyINVALID-PATH-TEST-0000000000000";
-const leaked = [noKey, badKey].some((r) => JSON.stringify(r.report ?? {}).includes(sample));
-check("the key never appears in a report", !leaked, "scanned both reports");
+const leaked = [noKey, badKey, overridden].some((r) => JSON.stringify(r.report ?? {}).includes(sample));
+check("the key never appears in a report", !leaked, "scanned every report");
 check(
   "no report records the key length alone as proof of a working key",
   !JSON.stringify(noKey.report ?? {}).includes(sample),
