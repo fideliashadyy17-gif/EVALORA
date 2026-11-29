@@ -62,6 +62,7 @@ verification/
 # Local output of scripts/verify-gemini-build.mjs
 gemini-build-proof.json
 groq-build-proof.json
+openrouter-build-proof.json
 
 # Local output of scripts/resolve-gemini-model.mjs
 gemini-model-resolution.json

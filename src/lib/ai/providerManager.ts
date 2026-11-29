@@ -172,6 +172,32 @@ export function modelOverride(env: NodeJS.ProcessEnv, id: ProviderId): string | 
   return value ?? null;
 }
 
+/**
+ * Whether a provider may be used at all under its own pricing rule.
+ *
+ * A provider with `freeModelsOnly` is reachable only through zero-cost models.
+ * That is checked against the model ids that will *actually* be sent — the
+ * environment override if one is set, the registry default otherwise — because
+ * an override is exactly how a paid model could arrive without touching this
+ * repository. A violating override does not fall back to the free default and
+ * carry on: it disables the provider, so a misconfiguration costs a fallback
+ * rather than money.
+ *
+ * The check is on the documented `:free` suffix rather than on a price fetched
+ * at runtime. Prices are only readable in the build proof (`verify-openrouter-
+ * build.mjs` asks the catalogue directly); the request path must be able to
+ * decide without a network call, and must fail closed when it cannot tell.
+ */
+export function freeOnlyModelsSatisfied(
+  spec: ProviderSpec,
+  env: NodeJS.ProcessEnv,
+  purpose: "planner" | "generator" = "planner",
+): boolean {
+  if (!spec.freeModelsOnly) return true;
+  const model = modelOverride(env, spec.id) ?? spec.models[purpose];
+  return /:free$/.test(model);
+}
+
 /** The key for a provider, or null. Presence only — never logged. */
 export function providerKey(env: NodeJS.ProcessEnv, id: ProviderId): string | null {
   for (const name of PROVIDERS[id].keys) {
@@ -226,6 +252,10 @@ export function resolveOrder(
     if (!configured(spec.id)) return false;
     if (!spec.free && !allowPaid) return false;
     if (spec.free && !spec.commercialUseOnFreeTier && !allowPaid) return false;
+    // A free-only provider whose configured model is not free is removed, not
+    // downgraded: silently substituting a different model would leave an
+    // operator believing their override took effect.
+    if (!freeOnlyModelsSatisfied(spec, env)) return false;
     return true;
   });
   const skippedPaid = all.filter(
@@ -384,6 +414,7 @@ const SECRET_SHAPES = [
   /\bAIza[0-9A-Za-z_-]{10,}\b/g,          // Google API keys
   /\bsk-[0-9A-Za-z_-]{8,}\b/g,            // OpenAI / Anthropic style
   /\bgsk_[0-9A-Za-z]{8,}\b/g,             // Groq
+  /\bsk-or-v1-[0-9a-f]{16,}\b/gi,         // OpenRouter
   /\bAQ\.[0-9A-Za-z_-]{10,}\b/g,          // Google AI Studio keys (new shape)
   /\bearer\s+[0-9A-Za-z._-]{8,}/gi,        // any bearer token
   /\bkey=[^&\s"']{6,}/gi,                 // a key in a query string
@@ -593,6 +624,12 @@ export async function generateWithProviders(
     only: request.only,
   });
 
+  // Three providers can be reachable at once (gemini -> groq -> openrouter).
+  // Ordering is the registry order unless AI_CORE_PROVIDER / _PRIORITY says
+  // otherwise, and every rule above has already removed anything ineligible:
+  // an unusable provider is not attempted, so a chain never "tries" a paid or
+  // unauthorized provider and relies on it failing.
+  //
   // Privacy filter, applied before any order is built. When the request carries
   // student data, only a provider explicitly authorized to receive it survives:
   // there is no "send it but hope" path, and no fallback between providers can

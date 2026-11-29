@@ -4,12 +4,13 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
-    "build": "node scripts/verify-gemini-build.mjs && node scripts/verify-groq-build.mjs && next build --turbopack",
+    "build": "node scripts/verify-gemini-build.mjs && node scripts/verify-groq-build.mjs && node scripts/verify-openrouter-build.mjs && next build --turbopack",
     "start": "next start",
     "lint": "eslint",
     "test": "node scripts/run-tests.mjs",
     "verify:gemini": "node scripts/verify-gemini-build.mjs",
-    "verify:groq": "node scripts/verify-groq-build.mjs"
+    "verify:groq": "node scripts/verify-groq-build.mjs",
+    "verify:openrouter": "node scripts/verify-openrouter-build.mjs"
   },
   "dependencies": {
     "@e965/xlsx": "0.20.3",

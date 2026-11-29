@@ -120,10 +120,16 @@ check(
 /* ── 4. Wired into the build ────────────────────────────────────────── */
 
 const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
+// The intent is "Groq is proven before the app is built", not "Groq is last".
+// It was written as `groq && next build` while Groq was the final gate; adding
+// OpenRouter behind it is not a regression, so the assertion is on position
+// rather than on adjacency.
+const groqBuild = pkg.scripts?.build ?? "";
 check(
   "build runs the Groq verifier before next build",
-  /verify-groq-build\.mjs\s*&&\s*next build/.test(pkg.scripts?.build ?? ""),
-  pkg.scripts?.build,
+  groqBuild.includes("verify-groq-build.mjs") &&
+    groqBuild.indexOf("verify-groq-build.mjs") < groqBuild.indexOf("next build"),
+  groqBuild,
 );
 check(
   "build runs the Gemini verifier first",
