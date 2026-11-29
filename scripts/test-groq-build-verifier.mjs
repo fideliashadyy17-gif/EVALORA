@@ -31,12 +31,53 @@ let failed = 0;
 const check = (name, ok, detail = "") => {
   if (ok) {
     passed += 1;
-    console.log(`  ✓ ${name}${detail ? ` — ${detail}` : ""}`);
+console.log(`  ✓ ${name}${detail ? ` — ${detail}` : ""}`);
   } else {
     failed += 1;
     console.log(`  ✗ ${name}${detail ? ` — ${detail}` : ""}`);
   }
 };
+
+/* ── The recovery check must mean "Gemini answered" ─────────────────── *
+ *
+ * A build failed here with 19/20 and a detail reading:
+ *
+ *   ✗ [E] gemini answers again after the injected faults
+ *        {"status":"RECOVERY-E"} after 23425ms
+ *
+ * The answer was correct. It just arrived from Groq, because the probe walked
+ * the whole chain and Gemini was slow rather than down. A check named "gemini
+ * answers" that passes on Groq's answer proves nothing about Gemini, and one
+ * that fails on a correct answer proves nothing at all.
+ */
+const groqVerifierSrc = readFileSync(path.join(REPO_ROOT, "scripts", "verify-groq-build.mjs"), "utf8");
+const eSection = groqVerifierSrc.slice(groqVerifierSrc.indexOf("/* ── E. Recovery"));
+
+check(
+  "the recovery check asks Gemini alone",
+  /only: \["gemini"\]/.test(eSection),
+  "otherwise it proves only that somebody in the chain answered",
+);
+check(
+  "the recovery check still requires gemini to be the answerer",
+  /answeredByGemini\s*=/.test(eSection) && /recovered\.provider === "gemini"/.test(eSection),
+  "not loosened to 'any provider'",
+);
+check(
+  "a slow moment gets a bounded retry",
+  /for \(let i = 1; i <= \d+/.test(eSection) && /manager\.resetBreakers\(\)/.test(eSection),
+  "transient-only, breaker cleared, capped",
+);
+check(
+  "every recovery attempt is printed",
+  /recoveryTries\.join/.test(eSection),
+  "try 1: timeout; try 2: answered in 900ms",
+);
+check(
+  "the cache-replay check is tied to Gemini answering",
+  /answeredByGemini && !fromCache\(recovered\)/.test(eSection),
+  "no vacuous pass when nobody answered",
+);
 
 const dir = mkdtempSync(path.join(tmpdir(), "groq-proof-"));
 const run = (env, name) => {

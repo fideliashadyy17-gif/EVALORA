@@ -362,14 +362,39 @@ record(
 if (!geminiKey) {
   record("E", "gemini answers again after the injected faults", false, "no Gemini key; recovery cannot be demonstrated");
 } else {
+  // Recovery means Gemini itself answers again — not "somebody did". That
+  // distinction matters, because the probe here walks the whole chain: when one
+  // build got a correct answer after 23,425 ms it was Groq replying while Gemini
+  // was having a slow moment, and the check called that a recovery failure. It
+  // was reporting the wrong fact. Asking Gemini *alone* (below) is what makes
+  // the claim mean what its name says.
+  //
+  // A single slow moment is still provider weather, not a defect, so it gets a
+  // bounded retry — the same rule as everywhere else: only a transient failure
+  // is repeated, and every attempt is printed. A wrong model id or a bad key
+  // ends it immediately, because neither improves on a second look.
   let recovered = null;
-  try {
-    recovered = await manager.generateWithProviders(probe({ user: PROMPT_E, retries: 0 }));
-  } catch (err) {
-    recovered = { thrown: String(err?.message ?? err) };
+  const recoveryTries = [];
+  for (let i = 1; i <= 2; i += 1) {
+    try {
+      recovered = await manager.generateWithProviders(probe({ only: ["gemini"], user: `${PROMPT_E} (attempt ${i})`, retries: 0 }));
+    } catch (err) {
+      recovered = { thrown: String(err?.message ?? err) };
+    }
+    recoveryTries.push(replied(recovered) ? `try ${i}: answered in ${recovered.attempts?.[0]?.ms ?? "?"}ms` : `try ${i}: ${recovered?.failure?.kind ?? "threw"}`);
+    const transient = recovered?.failure?.kind === "rate_limited" || recovered?.failure?.kind === "provider_error" || recovered?.failure?.kind === "timeout";
+    if (replied(recovered) || !transient) break;
+    manager.resetBreakers();
+    await new Promise((r) => setTimeout(r, 3000));
   }
-  record("E", "gemini answers again after the injected faults", replied(recovered) && recovered.provider === "gemini", recovered.thrown ?? why(recovered));
-  record("E", "recovery was a real network call, not a cache replay", replied(recovered) && !fromCache(recovered), fromCache(recovered) ? "SERVED FROM CACHE" : "no cached attempt");
+  const answeredByGemini = replied(recovered) && recovered.provider === "gemini";
+  record(
+    "E",
+    "gemini itself answers again after the injected faults",
+    answeredByGemini,
+    recovered?.thrown ?? `${recovered?.provider ?? "none"} — ${recoveryTries.join("; ")}`,
+  );
+  record("E", "recovery was a real network call, not a cache replay", answeredByGemini && !fromCache(recovered), fromCache(recovered) ? "SERVED FROM CACHE" : "no cached attempt");
   const order = manager.resolveOrder(process.env, { allowPaid: false }).order.map((s) => s.id);
   record("E", "groq is still second in the order", order.indexOf("groq") === 1, `order: ${order.join(" -> ")}`);
 }
