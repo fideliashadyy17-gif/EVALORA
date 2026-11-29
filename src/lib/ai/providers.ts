@@ -65,6 +65,23 @@ export interface ProviderSpec {
    * not go to a provider that reserves training rights without a legal basis.
    */
   trainsOnFreeTier: boolean;
+  /**
+   * Whether this provider has been *explicitly authorized* to receive
+   * confidential student data.
+   *
+   * Deliberately separate from `trainsOnFreeTier`. Absence of a training
+   * reservation is not the same thing as permission to process a child's
+   * records: a data-processing agreement, a verified zero-retention setting and
+   * the school's own requirements all have to hold. Only a provider whose
+   * operator has confirmed those is true here, and the rest fail closed.
+   *
+   * This defaults to false everywhere for a reason. Before it was explicit, the
+   * rule was "allowed unless the provider trains", which meant that the moment
+   * a second provider was configured, every student-data request would have
+   * been routed to it on the strength of a policy page nobody had read. A
+   * default that grants access is the wrong shape for children's data.
+   */
+  studentDataAuthorized: boolean;
   /** Environment variables consulted, in order. First non-empty wins. */
   keys: string[];
   /** Default model per purpose. */
@@ -91,6 +108,7 @@ export const PROVIDERS: Record<ProviderId, ProviderSpec> = {
     limits: { rpm: 10, tpm: 250_000, rpd: 250, contextTokens: 1_000_000 },
     commercialUseOnFreeTier: true,
     trainsOnFreeTier: true,
+    studentDataAuthorized: false,
     keys: ["AI_CORE_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"],
     models: { planner: "gemini-3.8-flash", generator: "gemini-3.8-flash" },
     source: "https://ai.google.dev/gemini-api/docs/rate-limits",
@@ -106,11 +124,21 @@ export const PROVIDERS: Record<ProviderId, ProviderSpec> = {
     limits: { rpm: 30, tpm: 8_000, rpd: 1_000, contextTokens: 131_072 },
     commercialUseOnFreeTier: true,
     trainsOnFreeTier: false,
+    // Blocked until an operator confirms zero-data-retention in Groq's Data
+    // Controls. Groq's Services Agreement (§4.2) does forbid training on
+    // inputs and outputs, and nothing is retained by default, but ZDR is a
+    // console setting this code cannot read, and a data-processing agreement
+    // is not something a repository can assert on a school's behalf.
+    // Set AI_CORE_GROQ_STUDENT_DATA=1 once that has actually been done.
+    studentDataAuthorized: false,
     keys: ["AI_CORE_GROQ_API_KEY", "GROQ_API_KEY"],
-    models: { planner: "llama-3.3-70b-versatile", generator: "llama-3.3-70b-versatile" },
-    source: "https://console.groq.com/docs/rate-limits",
+    // llama-3.3-70b-versatile was shut down for free and developer tiers on
+    // 2026-08-16; naming it would have failed on the first request, exactly as
+    // Gemini's retired model did. gpt-oss-120b is Groq's documented successor.
+    models: { planner: "openai/gpt-oss-120b", generator: "openai/gpt-oss-120b" },
+    source: "https://console.groq.com/docs/your-data",
     note:
-      "No credit card, permanent free plan. Groq publishes no data-privacy SLA on the free plan, so the same demo-data rule as Gemini applies.",
+      "No credit card, permanent free plan (~30 rpm, 1,000 rpd, 8,000 tpm per model). Groq's Services Agreement bars training on inputs and outputs on every tier, and inference data is not retained by default (up to 30-day troubleshooting logs), with self-serve zero data retention in Data Controls. Data is processed in the US under a DPA. Trainable data: no. Student data: still blocked pending verified ZDR — see studentDataAuthorized.",
   },
   openai: {
     id: "openai",
@@ -120,6 +148,7 @@ export const PROVIDERS: Record<ProviderId, ProviderSpec> = {
     limits: null,
     commercialUseOnFreeTier: true,
     trainsOnFreeTier: false,
+    studentDataAuthorized: false,
     keys: ["AI_CORE_OPENAI_API_KEY", "OPENAI_API_KEY"],
     models: { planner: "gpt-4o-mini", generator: "gpt-4o-mini" },
     source: "https://openai.com/api/pricing/",
@@ -133,6 +162,7 @@ export const PROVIDERS: Record<ProviderId, ProviderSpec> = {
     limits: null,
     commercialUseOnFreeTier: true,
     trainsOnFreeTier: false,
+    studentDataAuthorized: false,
     keys: ["AI_CORE_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"],
     models: { planner: "claude-sonnet-4-5", generator: "claude-sonnet-4-5" },
     source: "https://www.anthropic.com/pricing",
@@ -146,6 +176,7 @@ export const PROVIDERS: Record<ProviderId, ProviderSpec> = {
     limits: null,
     commercialUseOnFreeTier: false,
     trainsOnFreeTier: false,
+    studentDataAuthorized: false,
     keys: ["AI_CORE_ARENA_API_KEY", "ARENA_API_KEY"],
     models: { planner: "coding-router-preview", generator: "coding-router-preview" },
     source: "https://platform.arena.ai/docs/api",
@@ -160,6 +191,10 @@ export const PROVIDERS: Record<ProviderId, ProviderSpec> = {
     limits: null,
     commercialUseOnFreeTier: true,
     trainsOnFreeTier: false,
+    // The only provider that may hold student data without an external legal
+    // question: it runs on infrastructure the school controls, so no third
+    // party receives anything at all.
+    studentDataAuthorized: true,
     keys: ["AI_CORE_LOCAL_API_KEY"],
     models: { planner: "llama3.1", generator: "llama3.1" },
     source: "https://github.com/ollama/ollama/blob/main/docs/openai.md",

@@ -33,7 +33,7 @@
  *     short reason. They never carry the key, and never carry the prompt.
  */
 
-import { providerMayReceive } from "./agents/roles";
+import { attestedStudentDataProviders, providerMayReceive } from "./agents/roles";
 import {
   PROVIDERS,
   PROVIDER_ENDPOINTS,
@@ -77,6 +77,27 @@ export interface ProviderAttempt {
   failure?: ProviderFailure;
 }
 
+/**
+ * A record of the order changing hands, written when a request succeeds on a
+ * provider other than the first one asked.
+ *
+ * It exists so a fallback is *visible* rather than inferred from `attempts`.
+ * An operator reading logs needs to be able to answer "how often is the primary
+ * failing, and is it always the same reason?" without being handed a prompt, a
+ * student name or a key. So this record carries provider ids, the classified
+ * failure kind and numbers only.
+ */
+export interface FallbackRecord {
+  /** The provider that was asked first and did not answer. */
+  from: ProviderId;
+  /** The provider that answered. */
+  to: ProviderId;
+  /** Why the hand-off happened — a classified kind, never raw provider text. */
+  reason: FailureKind;
+  /** One line suitable for a log: no prompt, no credential, no student data. */
+  message: string;
+}
+
 export interface ProviderResult {
   ok: boolean;
   text: string;
@@ -85,6 +106,8 @@ export interface ProviderResult {
   /** Every provider that was tried, in order, so the UI can be honest. */
   attempts: ProviderAttempt[];
   failure?: ProviderFailure;
+  /** Present only when the answering provider was not the first one tried. */
+  fallback?: FallbackRecord;
 }
 
 export interface ProviderRequest {
@@ -114,9 +137,11 @@ export interface ProviderRequest {
    * Whether this request carries identifiable student data.
    *
    * Callers must set this from what they actually hold — not from a guess about
-   * the prompt's contents. When it is true, providers that reserve training
-   * rights on their free tier are removed from the order entirely, so the data
-   * never leaves the building rather than leaving and being argued about later.
+   * the prompt's contents. When it is true, only a provider that is both
+   * recorded as not training and attested in this environment
+   * (`AI_CORE_<PROVIDER>_STUDENT_DATA=1`) stays in the order; every other
+   * candidate is removed before any request is built, so the data never leaves
+   * the building rather than leaving and being argued about later.
    *
    * Defaults to true. A caller that forgets the flag loses a feature; it does
    * not leak a child's marks. Fail closed.
@@ -312,6 +337,40 @@ function classify(status: number, body: string): { kind: FailureKind; transient:
 }
 
 /**
+ * Whether a classified failure forbids falling back to another provider.
+ *
+ * The mission's rule is narrow on purpose: move to the secondary provider only
+ * for conditions that say "this provider is unwell right now" — 429 rate
+ * limiting, 5xx, timeout, network failure. Everything that says "this request
+ * or this credential is wrong" must surface, because the second vendor would
+ * either fail identically or succeed and thereby hide a broken key.
+ *
+ * Note that a *daily* quota 429 is classified `quota_exhausted`, which is not
+ * retryable but is still a legitimate reason to fall back: the primary really
+ * has no capacity left today, and the request is perfectly valid. `transient`
+ * therefore cannot be used as the gate — the two questions are different.
+ */
+export function endsFallback(kind: FailureKind, transient: boolean): boolean {
+  switch (kind) {
+    case "auth":              // 401/403: the key is wrong or lacks scope
+    case "payment_required":  // 402 / insufficient credit: money is not approved
+    case "model_missing":     // 404 on the model id: a configuration defect
+    case "privacy_blocked":   // policy refusal: never re-send to anyone
+      return true;
+    case "quota_exhausted":   // valid request, primary out of capacity today
+    case "rate_limited":
+    case "timeout":
+    case "provider_error":
+      // A 5xx or a dropped socket is transient; a 400/422 is a malformed or
+      // unsupported request, which no other provider should be asked to guess
+      // at. Only the transient flavour may walk down the order.
+      return kind === "provider_error" ? !transient : false;
+    default:
+      return false;
+  }
+}
+
+/**
  * Redacts anything that could be a credential before a provider's error text is
  * allowed into a message.
  *
@@ -325,12 +384,20 @@ const SECRET_SHAPES = [
   /\bAIza[0-9A-Za-z_-]{10,}\b/g,          // Google API keys
   /\bsk-[0-9A-Za-z_-]{8,}\b/g,            // OpenAI / Anthropic style
   /\bgsk_[0-9A-Za-z]{8,}\b/g,             // Groq
+  /\bAQ\.[0-9A-Za-z_-]{10,}\b/g,          // Google AI Studio keys (new shape)
   /\bearer\s+[0-9A-Za-z._-]{8,}/gi,        // any bearer token
   /\bkey=[^&\s"']{6,}/gi,                 // a key in a query string
   /\b[0-9a-f]{32,}\b/gi,                  // long hex blobs (service keys)
 ];
 
-const redact = (value: string): string => {
+/**
+ * Exported so build-time proofs and diagnostics can scrub a provider body
+ * before printing it. It was module-private, and `verify-gemini-build.mjs`
+ * compensated with `typeof manager.redact === "function" ? ... : identity`,
+ * which meant the gate was silently *not* redacting. A fallback that quietly
+ * disables the safety property it is guarding is worse than no fallback.
+ */
+export const redact = (value: string): string => {
   let out = value;
   for (const pattern of SECRET_SHAPES) out = out.replace(pattern, "[redacted]");
   return out;
@@ -373,12 +440,30 @@ function bodyFor(spec: ProviderSpec, model: string, system: string, user: string
     };
   }
   // OpenAI-compatible: Groq, OpenAI, Arena, Ollama.
+  //
+  // `json_object` has a precondition that Gemini's equivalent does not: the
+  // messages must mention JSON, or the request is rejected outright. Groq says
+  // so literally — "'messages' must contain the word 'json' in some form" —
+  // and answers HTTP 400 when a prompt omits it. The application's planner
+  // prompt happens to say "Return JSON only", so the first integration worked;
+  // but a caller whose prompt never used the word would succeed on Gemini and
+  // fail on Groq, which would turn a routine failover into an outage that looks
+  // like the secondary provider being down.
+  //
+  // Rather than trust every caller's phrasing, the requirement is satisfied
+  // here, once, where the JSON mode is requested. The instruction is appended
+  // only when it is missing, so prompts are otherwise untouched.
+  const wantsJsonMentioned = (value: string) => /\bjson\b/i.test(value);
+  const systemWithJsonMode =
+    wantsJsonMentioned(system) || wantsJsonMentioned(user)
+      ? system
+      : `${system}\nRespond with a single JSON object and nothing else.`;
   return {
     model,
     temperature: 0,
     response_format: { type: "json_object" },
     messages: [
-      { role: "system", content: system },
+      { role: "system", content: systemWithJsonMode },
       { role: "user", content: user },
     ],
   };
@@ -508,13 +593,24 @@ export async function generateWithProviders(
     only: request.only,
   });
 
-  // Privacy filter, applied before any order is built. A provider that may use
-  // free-tier traffic to train is excluded outright when the request carries
-  // student data: there is no "send it but hope" path.
+  // Privacy filter, applied before any order is built. When the request carries
+  // student data, only a provider explicitly authorized to receive it survives:
+  // there is no "send it but hope" path, and no fallback between providers can
+  // widen the circle of recipients.
   const containsStudentData = request.containsStudentData ?? true;
+  // The registry records what is *known* about a provider. Authorization to
+  // process a child's records is an attestation the operator makes in this
+  // environment after checking the DPA and enabling zero-retention, so it is
+  // read from a named variable per provider. Both must agree: the attestation
+  // can only ever grant to the provider it names, and only for a provider that
+  // is also recorded as not training on free-tier traffic.
+  const attested = new Set(attestedStudentDataProviders(env));
   const privacyBlocked: ProviderSpec[] = [];
   const order = resolve.order.filter((spec) => {
-    const allowed = providerMayReceive(spec, { containsStudentData });
+    const allowed = providerMayReceive(
+      { ...spec, studentDataAuthorized: spec.studentDataAuthorized || attested.has(spec.id) },
+      { containsStudentData },
+    );
     if (!allowed) privacyBlocked.push(spec);
     return allowed;
   });
@@ -533,8 +629,9 @@ export async function generateWithProviders(
         provider: privacyBlocked[0].id,
         kind: "privacy_blocked",
         message:
-          `This request carries student data, and ${privacyBlocked.map((s) => s.label).join(", ")} may use free-tier ` +
-          "traffic to improve their models. Nothing was sent. The deterministic router handled it instead, on this server.",
+          `This request carries student data, and no configured provider is authorized to receive it ` +
+          `(${privacyBlocked.map((s) => s.label).join(", ")} ${privacyBlocked.length === 1 ? "is" : "are"} not cleared). ` +
+          "Nothing was sent. The deterministic router handled it instead, on this server.",
       },
     };
   }
@@ -613,6 +710,16 @@ export async function generateWithProviders(
           recordUsage({ provider: spec.id, model, at: started, approxInputTokens: estimateTokens(request.system + request.user), approxOutputTokens: 0, ok: false });
           recordFailure(spec.id, transient, now());
 
+          // A refusal that no other provider could possibly fix ends the whole
+          // request. See `endsFallback` for the list and the reasoning; the
+          // short version is that a bad key, an unapproved bill, a retired
+          // model id and a malformed request are all facts about *this* call,
+          // and re-sending them to a second vendor would only convert a clear
+          // error into a silent one.
+          if (endsFallback(kind, transient)) {
+            return { ok: false, text: "", provider: null, model: null, attempts, failure };
+          }
+
           if (transient && attempt < maxRetries) {
             const backoff = failure.retryAfterMs ?? Math.min(2 ** attempt * 500, 4000);
             await sleep(backoff);
@@ -655,7 +762,17 @@ export async function generateWithProviders(
           const oldest = [...cache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
           if (oldest) cache.delete(oldest[0]);
         }
-        return { ok: true, text, provider: spec.id, model, attempts };
+        const first = attempts[0];
+        const fallback: FallbackRecord | undefined =
+          first && first.provider !== spec.id
+            ? {
+                from: first.provider,
+                to: spec.id,
+                reason: (first.failure?.kind ?? lastFailure?.kind ?? "provider_error") as FailureKind,
+                message: `${PROVIDERS[first.provider].label} -> ${spec.label} after ${first.failure?.kind ?? "provider_error"}; answered in ${ms}ms`,
+              }
+            : undefined;
+        return { ok: true, text, provider: spec.id, model, attempts, ...(fallback ? { fallback } : {}) };
       } catch (error) {
         const ms = now() - started;
         const aborted = (error as { name?: string })?.name === "AbortError";

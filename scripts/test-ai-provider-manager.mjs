@@ -29,13 +29,14 @@ function load(file) {
   return m.exports;
 }
 const providersMod = load('src/lib/ai/providers.ts');
-// The manager enforces the privacy rule through `providerMayReceive`, which
-// lives with the agent roles. That module is pure, but it pulls the providers
-// registry; stub the import so this suite keeps testing the manager alone.
-const rolesMod = {
-  providerMayReceive: (spec, sensitivity) =>
-    !(sensitivity?.containsStudentData && spec.trainsOnFreeTier),
-};
+// `agents/roles` is loaded for real, not stubbed. It used to be replaced by a
+// one-line reimplementation of the privacy rule, and that reimplementation was
+// the only thing this suite checked: when the real rule was found to permit
+// student data to reach a second vendor, the tests stayed green because they
+// were asserting against a copy. The module is pure (its one import is
+// type-only, so it erases at compile time), and the manager can therefore be
+// tested through the same predicate that runs in production.
+const rolesMod = load('src/lib/ai/agents/roles.ts');
 Module._load = function (request, parent) {
   if (request === './providers' && parent?.filename?.endsWith('providerManager.ts')) return providersMod;
   if (request === './agents/roles' && parent?.filename?.endsWith('providerManager.ts')) return rolesMod;
@@ -99,6 +100,11 @@ const baseRequest = (over = {}) => ({
   containsStudentData: false,
   ...over,
 });
+
+// Hostnames are referenced by several suites below, so they are declared before
+// the first test rather than beside the block that happens to use them most.
+const GEMINI_HOST = 'generativelanguage.googleapis.com';
+const GROQ_HOST = 'api.groq.com';
 
 /* ── Selection and the paid gate ───────────────────────────────────── */
 
@@ -319,16 +325,19 @@ await test('an identical request is served from cache without a second call', as
   eq(f.calls.length, 1, 'the second call must come from cache');
 });
 
-await test('an auth failure (401) is terminal for that provider', async () => {
+await test('an auth failure (401) ends the request: it is not retried and not handed to another vendor', async () => {
   resetBreakers(); clearCache();
   const f = fakeFetch({
     'generativelanguage.googleapis.com': () => json(401, { error: 'API key not valid' }),
     'api.groq.com': () => groqOk('groq answer'),
   });
   const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 2 }), { [GEMINI_KEY]: 'bad', [GROQ_KEY]: 'q' });
-  eq(r.provider, 'groq');
-  eq(r.attempts[0].failure.kind, 'auth');
   eq(f.calls.filter((c) => c.host === 'generativelanguage.googleapis.com').length, 1, 'a bad key must not be retried');
+  eq(f.calls.filter((c) => c.host === 'api.groq.com').length, 0, 'a bad key must not be laundered through the fallback');
+  eq(r.ok, false);
+  eq(r.provider, null);
+  eq(r.failure.kind, 'auth');
+  eq(r.attempts.length, 1);
 });
 
 await test('no key material appears in any failure message', async () => {
@@ -358,6 +367,10 @@ await test('every provider declares whether it is free and whether it trains on 
   for (const spec of Object.values(providersMod.PROVIDERS)) {
     ok(typeof spec.free === 'boolean', `${spec.id} must declare free`);
     ok(typeof spec.trainsOnFreeTier === 'boolean', `${spec.id} must declare training use`);
+    ok(
+      typeof spec.studentDataAuthorized === 'boolean',
+      `${spec.id} must declare whether it is authorized to receive student data`,
+    );
     ok(typeof spec.source === 'string' && spec.source.startsWith('http'), `${spec.id} must cite a source`);
   }
 });
@@ -391,7 +404,11 @@ console.log(`\n${count} provider-manager checks passed (no network, no credentia
 
 /* ── Privacy enforcement (appended) ────────────────────────────────── */
 
-await test('student data is NEVER sent to a provider that trains on free traffic', async () => {
+await test('student data reaches no external provider, even when two are configured', async () => {
+  // This assertion used to expect Groq to answer. That was the leak: a provider
+  // that merely declines to train was treated as cleared to hold a child's
+  // marks. With both keys present, the correct number of outbound requests is
+  // zero — fallback must never widen the set of recipients.
   resetBreakers(); clearCache();
   const f = fakeFetch({
     'generativelanguage.googleapis.com': () => geminiOk('should never be called'),
@@ -399,10 +416,24 @@ await test('student data is NEVER sent to a provider that trains on free traffic
   });
   const env = { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' };
   const r = await generateWithProviders(baseRequest({ fetchImpl: f, containsStudentData: true }), env);
-  eq(f.calls.filter((c) => c.host === 'generativelanguage.googleapis.com').length, 0,
-     'Gemini must not receive student data');
+  eq(f.calls.length, 0, 'no request may leave the process for student data');
+  eq(r.ok, false);
+  eq(r.failure.kind, 'privacy_blocked');
+  ok(r.failure.message.includes('authorized'), 'the refusal names authorization, not training');
+  ok(!/groq answer/.test(r.text), 'no provider text may be returned');
+});
+
+await test('non-student data still falls back to the second provider normally', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({
+    'generativelanguage.googleapis.com': () => json(503, { error: { message: 'unavailable' } }),
+    'api.groq.com': () => groqOk('fallback answer'),
+  });
+  const env = { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' };
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, containsStudentData: false }), env);
   eq(r.ok, true);
-  eq(r.provider, 'groq', 'the non-training provider answers instead');
+  eq(r.provider, 'groq');
+  eq(r.text, 'fallback answer');
 });
 
 await test('with only a training provider, student data is refused and nothing is sent', async () => {
@@ -423,6 +454,43 @@ await test('synthetic data may use Gemini freely', async () => {
   eq(r.provider, 'gemini');
 });
 
+await test('a named attestation authorizes that provider alone, and only when it does not train', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ 'api.groq.com': () => groqOk('attested answer') });
+  const r = await generateWithProviders(
+    baseRequest({ fetchImpl: f, containsStudentData: true }),
+    { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q', AI_CORE_GROQ_STUDENT_DATA: '1' },
+  );
+  eq(r.ok, true);
+  eq(r.provider, 'groq', 'the attested provider may answer');
+  eq(f.calls.filter((c) => c.host === 'generativelanguage.googleapis.com').length, 0,
+     'the attestation must not authorize the provider it does not name');
+});
+
+await test('an attestation cannot authorize a provider that trains on free-tier traffic', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ 'generativelanguage.googleapis.com': () => geminiOk('leak') });
+  const r = await generateWithProviders(
+    baseRequest({ fetchImpl: f, containsStudentData: true }),
+    { [GEMINI_KEY]: 'g', AI_CORE_GEMINI_STUDENT_DATA: '1' },
+  );
+  eq(f.calls.length, 0, 'no request may leave the process');
+  eq(r.failure.kind, 'privacy_blocked');
+});
+
+await test('a value other than "1" authorizes nothing', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ 'api.groq.com': () => groqOk('nope') });
+  for (const value of ['0', 'true', 'yes', '', ' 1x']) {
+    const r = await generateWithProviders(
+      baseRequest({ fetchImpl: f, containsStudentData: true }),
+      { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q', AI_CORE_GROQ_STUDENT_DATA: value },
+    );
+    eq(r.failure?.kind, 'privacy_blocked', `value ${JSON.stringify(value)} must not authorize Groq`);
+  }
+  eq(f.calls.length, 0);
+});
+
 await test('the flag fails closed: omitting it is treated as student data', async () => {
   resetBreakers(); clearCache();
   const f = fakeFetch({
@@ -437,7 +505,167 @@ await test('the flag fails closed: omitting it is treated as student data', asyn
   );
   eq(f.calls.filter((c) => c.host === 'generativelanguage.googleapis.com').length, 0,
      'an unspecified sensitivity must not default to permissive');
+  // Nor may it default to the *other* provider: with no authorization on file,
+  // "sensitive by default" means nothing leaves the process at all.
+  eq(f.calls.length, 0, 'a forgotten flag must not route student data to any provider');
+  eq(r.ok, false);
+  eq(r.failure.kind, 'privacy_blocked');
+});
+
+/* ── The JSON-mode precondition on OpenAI-compatible providers ─────── */
+
+// Groq answers 400 — "'messages' must contain the word 'json'" — when
+// `response_format: json_object` is sent without the word in the messages. The
+// planner's prompt happens to contain it, so this never showed up in
+// production; a caller with different wording would have failed on fallback and
+// looked like an outage. The manager now satisfies the precondition itself.
+
+await test('a OpenAI-compatible request always mentions JSON, whatever the prompt', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ [GROQ_HOST]: () => groqOk('{"ok":true}') });
+  await generateWithProviders(
+    { system: 'sys', user: 'no magic word here', sleep: async () => {}, now: () => 1_000_000, containsStudentData: false, fetchImpl: f, retries: 0 },
+    { [GROQ_KEY]: 'q' },
+  );
+  const body = f.calls[0].body;
+  eq(body.response_format.type, 'json_object');
+  const mentioned = body.messages.some((m) => /\bjson\b/i.test(String(m.content)));
+  ok(mentioned, 'the messages must mention JSON or the provider rejects the request');
+});
+
+await test('a prompt that already mentions JSON is left byte-identical', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ [GROQ_HOST]: () => groqOk('{"ok":true}') });
+  const system = 'Return JSON only: {"steps":[]}.';
+  await generateWithProviders(
+    { system, user: 'go', sleep: async () => {}, now: () => 1_000_000, containsStudentData: false, fetchImpl: f, retries: 0 },
+    { [GROQ_KEY]: 'q' },
+  );
+  eq(f.calls[0].body.messages[0].content, system, 'no instruction may be appended when it is not needed');
+});
+
+/* ── Fallback discipline ───────────────────────────────────────────── */
+
+const bothKeys = () => ({ [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' });
+const hostCalls = (f, host) => f.calls.filter((c) => c.host === host).length;
+
+await test('a 503 on the primary falls back and records why', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({
+    [GEMINI_HOST]: () => json(503, 'overloaded'),
+    [GROQ_HOST]: () => groqOk('secondary answer'),
+  });
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), bothKeys());
+  eq(r.ok, true);
   eq(r.provider, 'groq');
+  eq(r.fallback.from, 'gemini');
+  eq(r.fallback.to, 'groq');
+  eq(r.fallback.reason, 'provider_error');
+  ok(!/secondary answer/.test(r.fallback.message), 'the record must not carry provider output');
+});
+
+await test('a timeout falls back and is recorded as a timeout', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({
+    [GEMINI_HOST]: () => { const e = new Error('aborted'); e.name = 'AbortError'; throw e; },
+    [GROQ_HOST]: () => groqOk('after timeout'),
+  });
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), bothKeys());
+  eq(r.provider, 'groq');
+  eq(r.fallback.reason, 'timeout');
+});
+
+await test('a network failure falls back', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({
+    [GEMINI_HOST]: () => { throw new TypeError('fetch failed'); },
+    [GROQ_HOST]: () => groqOk('after network error'),
+  });
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), bothKeys());
+  eq(r.provider, 'groq');
+});
+
+await test('no fallback record when the primary answers', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ [GEMINI_HOST]: () => geminiOk('primary') });
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), bothKeys());
+  eq(r.provider, 'gemini');
+  eq(r.fallback, undefined);
+});
+
+await test('a permanent failure never falls back', async () => {
+  resetBreakers(); clearCache();
+  const cases = [
+    [400, '{"error":{"message":"invalid request"}}', 'provider_error'],
+    [404, '{"error":{"message":"model not found"}}', 'model_missing'],
+    [422, '{"error":{"message":"unsupported"}}', 'provider_error'],
+  ];
+  for (const [status, body, kind] of cases) {
+    const f = fakeFetch({
+      [GEMINI_HOST]: () => json(status, body),
+      [GROQ_HOST]: () => groqOk('should not be reached'),
+    });
+    const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 2 }), bothKeys());
+    eq(hostCalls(f, GROQ_HOST), 0, `HTTP ${status} must not trigger fallback`);
+    eq(r.ok, false);
+    eq(r.failure.kind, kind);
+    eq(r.provider, null);
+  }
+});
+
+await test('a quota-exhausted primary still falls back: the request itself is valid', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({
+    [GEMINI_HOST]: () => json(429, { error: 'You exceeded your current quota: per day limit' }),
+    [GROQ_HOST]: () => groqOk('secondary'),
+  });
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 2 }), bothKeys());
+  eq(r.provider, 'groq');
+  eq(r.fallback.reason, 'quota_exhausted');
+  eq(hostCalls(f, GEMINI_HOST), 1, 'a daily quota must not be retried');
+});
+
+await test('one request is never answered twice: the secondary is called once at most', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({
+    [GEMINI_HOST]: () => json(503, 'busy'),
+    [GROQ_HOST]: () => groqOk('once'),
+  });
+  await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), bothKeys());
+  eq(hostCalls(f, GROQ_HOST), 1);
+});
+
+await test('when both providers fail the result is a controlled failure, not a throw', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({
+    [GEMINI_HOST]: () => json(503, 'busy'),
+    [GROQ_HOST]: () => json(502, 'bad gateway'),
+  });
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), bothKeys());
+  eq(r.ok, false);
+  eq(r.text, '');
+  eq(r.provider, null);
+  eq(r.attempts.length, 2);
+  eq(r.attempts[0].provider, 'gemini');
+  eq(r.attempts[1].provider, 'groq');
+  ok(r.failure.message.length > 0);
+});
+
+await test('the fallback record never carries a key, a prompt or student text', async () => {
+  resetBreakers(); clearCache();
+  const SECRET = 'gsk_TESTONLY_do_not_log_1234567890';
+  const f = fakeFetch({
+    [GEMINI_HOST]: () => json(503, 'busy'),
+    [GROQ_HOST]: () => groqOk('answer'),
+  });
+  const r = await generateWithProviders(
+    baseRequest({ fetchImpl: f, retries: 0, containsStudentData: false, user: 'STUDENT-NAME-AMINA' }),
+    { [GEMINI_KEY]: 'g', [GROQ_KEY]: SECRET },
+  );
+  const serialized = JSON.stringify(r.fallback) + JSON.stringify(r.attempts);
+  ok(!serialized.includes(SECRET), 'no key material');
+  ok(!serialized.includes('STUDENT-NAME-AMINA'), 'no prompt content');
+  ok(!serialized.includes('AI_CORE_'), 'no configuration names');
 });
 
 console.log(`\n(privacy) ${count} provider-manager checks passed in total.`);

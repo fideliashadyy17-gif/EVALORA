@@ -267,29 +267,72 @@ export const isAgentRoleId = (value: string): value is AgentRoleId =>
   Object.prototype.hasOwnProperty.call(AGENT_ROLES, value);
 
 /**
- * The role a free provider is safe to use for.
+ * The role a provider is safe to use for.
  *
- * Data-protection rule from the mission: identifiable student work must not go
- * to a provider that reserves training rights on its free tier. So a request
- * that carries student data may only use a provider with
- * `trainsOnFreeTier: false`. Pass the flag the caller knows about its own
- * request; the manager has no way to inspect a prompt's provenance.
+ * Data-protection rule: identifiable student work may only go to a provider
+ * that has been *explicitly authorized* to receive it. Pass the flag the caller
+ * knows about its own request; the manager cannot inspect a prompt's provenance.
  */
 export interface DataSensitivity {
   /** True when the prompt contains real student names, marks or answers. */
   containsStudentData: boolean;
 }
 
+/**
+ * Whether a provider may receive this request.
+ *
+ * Two conditions used to be conflated here, and separating them is the point of
+ * this function:
+ *
+ *   • "does the provider train on free-tier traffic?" (a policy fact)
+ *   • "is this provider authorized to process a child's records?" (a legal and
+ *     operational decision that no policy page can make for a school)
+ *
+ * The old implementation answered yes to the second whenever the first was no.
+ * That was invisible while Gemini was the only configured provider — Gemini
+ * trains, so it was blocked, and nothing else was reachable. The moment Groq
+ * was added, the same rule would have silently started shipping student names
+ * and marks to a second vendor on the strength of a documentation page: no DPA
+ * on file, zero-retention setting unverified. A rule that grants access by
+ * default is the wrong shape for this data, so authorization is now declared
+ * per provider and defaults to false.
+ *
+ * A privacy block is also terminal: the manager filters the whole order before
+ * building any request, so a refusal cannot fall through to another provider
+ * that happens to be eligible — if none is authorized, nothing is sent.
+ */
+export type StudentDataSpec = {
+  id: string;
+  free: boolean;
+  trainsOnFreeTier: boolean;
+  studentDataAuthorized: boolean;
+};
+
+/**
+ * Providers whose operator has attested, in this environment, that student data
+ * may be sent to them.
+ *
+ * Zero-retention is a console setting at Groq and is not readable through the
+ * API, so it cannot be detected from code. Rather than infer consent from a
+ * documentation page, an operator who has actually enabled ZDR and checked the
+ * DPA records it here. The variable names the provider: `AI_CORE_GROQ_STUDENT_DATA=1`
+ * authorizes Groq and nothing else, and an unset or misspelled variable
+ * authorizes nobody.
+ */
+export function attestedStudentDataProviders(env: NodeJS.ProcessEnv = process.env): string[] {
+  return Object.keys(env).filter(
+    (name) => /^AI_CORE_[A-Z0-9]+_STUDENT_DATA$/.test(name) && (env[name] ?? "").trim() === "1",
+  ).map((name) => name.slice("AI_CORE_".length, -"_STUDENT_DATA".length).toLowerCase());
+}
+
 /** Whether a provider may receive this request. */
-export function providerMayReceive(
-  spec: { free: boolean; trainsOnFreeTier: boolean },
-  sensitivity: DataSensitivity,
-): boolean {
+export function providerMayReceive(spec: StudentDataSpec, sensitivity: DataSensitivity): boolean {
   if (!sensitivity.containsStudentData) return true;
-  // Paid tiers with a no-training guarantee are handled by the manager's paid
-  // gate; on the free tier, only a provider that does not train may be used.
+  if (!spec.studentDataAuthorized) return false;
+  // Even an authorized provider must not train on the traffic it receives.
   return !spec.trainsOnFreeTier;
 }
+
 
 /**
  * The provider preference a role implies, if any.
