@@ -127,20 +127,26 @@ record("key", "key is present in the runtime environment", true, `present, ${con
 
 let answer = null;
 let failure = null;
+// The probe budget is configurable because "slow" and "broken" are different
+// diagnoses and the build log is the only place we can tell them apart.
+const probeTimeoutMs = Number(process.env.AI_CORE_PROBE_TIMEOUT_MS ?? 30_000) || 30_000;
+const startedProbe = Date.now();
 try {
   answer = await manager.generateWithProviders({
     system: "You are a connectivity probe for a school management system. Answer with one word only.",
     user: SYNTHETIC_PROMPT,
     purpose: "planner",
     containsStudentData: false,
-    timeoutMs: 30_000,
-    retries: 1,
+    timeoutMs: probeTimeoutMs,
+    retries: 0,
     // allowPaid intentionally unset: free tier only. A paid provider cannot
     // answer this and the run cannot spend money.
   });
 } catch (err) {
   failure = err;
 }
+
+const elapsedMs = Date.now() - startedProbe;
 
 record(
   "connectivity",
@@ -149,7 +155,7 @@ record(
   failure
     ? `threw: ${failure?.message ?? failure}`
     : answer?.ok
-      ? `reply: ${String(answer.text).slice(0, 120)}`
+      ? `reply after ${elapsedMs}ms: ${String(answer.text).slice(0, 120)}`
       : `failed: ${answer?.failure?.kind ?? "unknown"} — ${answer?.failure?.message ?? ""}`,
 );
 
@@ -215,9 +221,13 @@ console.log(`\n${passed}/${checks.length} checks passed. CONCLUSION: ${out.concl
 if (!verified) {
   const kind = answer?.failure?.kind ?? "";
   console.error("\nGemini live proof FAILED. Refusing to produce a deployment that claims AI works.");
-  if (kind === "auth") {
+  if (kind === "timeout") {
+    console.error(`Gemini accepted the model but did not answer within ${probeTimeoutMs}ms.`);
+    console.error("That is a real round-trip exceeding the budget, not a rejected key.");
+    console.error("Re-run once; if it recurs, the free tier is saturated or the model is slow.");
+  } else if (kind === "auth") {
     console.error("The key was REJECTED by Google. It is wrong, revoked, or lacks access to this model.");
-  } else if (["timeout", "provider_error", "rate_limited", "quota_exhausted"].includes(kind)) {
+  } else if (["provider_error", "rate_limited", "quota_exhausted"].includes(kind)) {
     console.error(`The failure was '${kind}', which may be transient. Re-run the build;`);
     console.error("if you must ship anyway, set AI_CORE_SKIP_LIVE_PROOF=1 and treat AI as unverified.");
   }
