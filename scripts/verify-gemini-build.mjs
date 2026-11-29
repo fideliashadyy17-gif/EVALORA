@@ -205,6 +205,30 @@ record(
   `kind: ${blockedKind || "none"}; ok: ${blocked?.ok}; text: ${String(blocked?.text ?? "").slice(0, 100)}`,
 );
 
+/* ── Diagnostics: what does this key actually have access to? ───────── */
+
+// When connectivity fails, "which models can this key even use" is the next
+// question, and guessing model ids costs a full build cycle each time. Google
+// answers it directly. Model names and methods only — never the key, never a
+// prompt.
+if (!answeredText || !String(answeredText).trim()) {
+  const base = providers.PROVIDER_ENDPOINTS.gemini;
+  try {
+    const res = await fetch(`${base}?key=${encodeURIComponent(configuredKey)}`, { method: "GET" });
+    const payload = await res.json().catch(() => null);
+    const models = Array.isArray(payload?.models) ? payload.models : [];
+    const usable = models
+      .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+      .map((m) => String(m.name || "").replace(/^models\//, ""))
+      .filter(Boolean);
+    console.log(`\nDIAGNOSTIC: ListModels HTTP ${res.status}; ${usable.length} model(s) support generateContent:`);
+    for (const name of usable.slice(0, 40)) console.log(`  - ${name}`);
+    if (!usable.length) console.log(`  (none — body: ${redact(JSON.stringify(payload)).slice(0, 300)})`);
+  } catch (err) {
+    console.log(`\nDIAGNOSTIC: ListModels unavailable — ${redact(String(err?.message ?? err))}`);
+  }
+}
+
 const passed = checks.filter((c) => c.passed).length;
 const verified = passed === checks.length;
 
