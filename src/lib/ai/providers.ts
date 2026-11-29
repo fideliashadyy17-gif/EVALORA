@@ -24,6 +24,7 @@
 export type ProviderId =
   | "gemini"
   | "groq"
+  | "openrouter"
   | "openai"
   | "anthropic"
   | "arena"
@@ -86,6 +87,18 @@ export interface ProviderSpec {
   keys: string[];
   /** Default model per purpose. */
   models: { planner: string; generator: string };
+  /**
+   * True when the provider is only ever usable through a zero-cost model.
+   *
+   * OpenRouter is the reason this exists. Its catalogue mixes free
+   * (`:free`-suffixed, $0/M in and out) with paid models on the same key, so
+   * "use OpenRouter" is ambiguous in a way "use Groq" is not: the same
+   * credential can quietly start a bill. Rather than trust whoever edits the
+   * model id to pick a cheap one, a provider marked here is *unusable* unless
+   * every configured model id is a `:free` one, and the manager refuses the
+   * whole provider otherwise — see `freeOnlyModelsSatisfied`.
+   */
+  freeModelsOnly?: boolean;
   /** Where the claim can be re-checked. */
   source: string;
   /** Anything an operator must know before enabling it. */
@@ -139,6 +152,45 @@ export const PROVIDERS: Record<ProviderId, ProviderSpec> = {
     source: "https://console.groq.com/docs/your-data",
     note:
       "No credit card, permanent free plan (~30 rpm, 1,000 rpd, 8,000 tpm per model). Groq's Services Agreement bars training on inputs and outputs on every tier, and inference data is not retained by default (up to 30-day troubleshooting logs), with self-serve zero data retention in Data Controls. Data is processed in the US under a DPA. Trainable data: no. Student data: still blocked pending verified ZDR — see studentDataAuthorized.",
+  },
+  openrouter: {
+    id: "openrouter",
+    label: "OpenRouter",
+    wire: "openai",
+    // The free tier is real but rationed: 20 requests/minute and 50/day
+    // without purchased credits, 1,000/day once $10 has been bought at any
+    // point. It is a genuine last resort, not a substitute for Gemini.
+    free: true,
+    limits: { rpm: 20, tpm: null, rpd: 50, contextTokens: 131_072 },
+    commercialUseOnFreeTier: true,
+    // OpenRouter routes to upstream providers whose free endpoints may train on
+    // traffic, and the routing target varies between requests. There is no
+    // single contractual answer to "does this train on our data?", so the
+    // conservative answer is recorded and the registry never claims otherwise.
+    trainsOnFreeTier: true,
+    // Blocked outright. OpenRouter fans a request out to whichever upstream
+    // provider it selects, which means the recipient of a student's marks can
+    // vary between two identical calls. That is incompatible with naming a
+    // processor in a data-processing agreement, so it is not a matter of
+    // verifying a setting — there is no stable counterparty to verify.
+    studentDataAuthorized: false,
+    keys: ["AI_CORE_OPENROUTER_API_KEY", "OPENROUTER_API_KEY"],
+    // Chosen from the catalogue the build itself printed, not from a blog post.
+    // The first pin, `openai/gpt-oss-20b:free`, was rejected by OpenRouter with
+    // "This model is unavailable for free. The paid version is available now" —
+    // which is precisely the case the price check exists for: the id looked
+    // right, ended in `:free`, and would have billed. Gemma 4 31B is a listed
+    // text model with $0 in and $0 out at the time of writing, and the gate
+    // re-checks that price on every build rather than trusting this comment.
+    models: { planner: "google/gemma-4-31b-it:free", generator: "google/gemma-4-31b-it:free" },
+    // The `:free` suffix is a promise about price, and this flag makes it a
+    // precondition rather than a convention: if the pinned id ever loses its
+    // `:free` tag, the provider stops being reachable instead of silently
+    // spending credits.
+    freeModelsOnly: true,
+    source: "https://openrouter.ai/docs/api-reference/overview",
+    note:
+      "One OpenAI-compatible endpoint, many upstream providers, catalog changing weekly. Free models are the ':free' ones at $0/M; everything else on the same key bills per token. Free tier is 20 rpm and 50 requests/day without purchased credits. Data handling follows whichever upstream provider serves the request, so student data is never routed here.",
   },
   openai: {
     id: "openai",
@@ -219,6 +271,7 @@ export const WIRE_ENDPOINTS: Record<WireFormat, string> = {
 export const PROVIDER_ENDPOINTS: Record<ProviderId, string> = {
   gemini: "https://generativelanguage.googleapis.com/v1beta/models",
   groq: "https://api.groq.com/openai/v1/chat/completions",
+  openrouter: "https://openrouter.ai/api/v1/chat/completions",
   openai: "https://api.openai.com/v1/chat/completions",
   anthropic: "https://api.anthropic.com/v1/messages",
   arena: "https://api.arena.ai/v1/chat/completions",

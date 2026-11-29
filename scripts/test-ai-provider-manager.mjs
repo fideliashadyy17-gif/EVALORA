@@ -377,7 +377,7 @@ await test('every provider declares whether it is free and whether it trains on 
 
 await test('free providers are exactly the ones with a permanent free tier permitting commercial use', async () => {
   const free = providersMod.FREE_PROVIDERS.slice().sort();
-  eq(free, ['gemini', 'groq', 'ollama']);
+  eq(free, ['gemini', 'groq', 'ollama', 'openrouter']);
   for (const id of free) ok(providersMod.PROVIDERS[id].free, `${id} must be free`);
   ok(!free.includes('arena'), 'Arena bills per request and must not be classified free');
   ok(!free.includes('openai'), 'OpenAI has no permanent free tier');
@@ -510,6 +510,129 @@ await test('the flag fails closed: omitting it is treated as student data', asyn
   eq(f.calls.length, 0, 'a forgotten flag must not route student data to any provider');
   eq(r.ok, false);
   eq(r.failure.kind, 'privacy_blocked');
+});
+
+/* ── The free-only rule (OpenRouter) ───────────────────────────────── */
+
+const OPENROUTER_KEY = 'OPENROUTER_API_KEY';
+const OPENROUTER_HOST = 'openrouter.ai';
+
+const openrouterOk = (text) => json(200, { choices: [{ message: { content: text } }] });
+
+await test('a free-only provider with a :free model is reachable', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ [OPENROUTER_HOST]: () => openrouterOk('{"ok":true}') });
+  const r = await generateWithProviders(
+    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
+    { [OPENROUTER_KEY]: 'or' },
+  );
+  eq(r.ok, true);
+  eq(r.provider, 'openrouter');
+  ok(/:free$/.test(f.calls[0].body.model), `model must be a free one, got ${f.calls[0].body.model}`);
+});
+
+await test('a paid model override DISABLES the provider rather than spending money', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ [OPENROUTER_HOST]: () => openrouterOk('should never be called') });
+  // A plausible mistake: someone drops the :free suffix to "get the better model".
+  const r = await generateWithProviders(
+    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
+    { [OPENROUTER_KEY]: 'or', AI_CORE_OPENROUTER_MODEL: 'openai/gpt-oss-20b' },
+  );
+  eq(f.calls.length, 0, 'no request may be sent with a paid model');
+  eq(r.ok, false);
+});
+
+await test('a free override is honoured', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ [OPENROUTER_HOST]: () => openrouterOk('{"ok":true}') });
+  const r = await generateWithProviders(
+    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
+    { [OPENROUTER_KEY]: 'or', AI_CORE_OPENROUTER_MODEL: 'google/gemma-4-31b-it:free' },
+  );
+  eq(r.ok, true);
+  eq(f.calls[0].body.model, 'google/gemma-4-31b-it:free');
+});
+
+await test('the free-only rule never constrains a provider that does not set it', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ [GROQ_HOST]: () => groqOk('ok') });
+  const r = await generateWithProviders(
+    baseRequest({ fetchImpl: f, retries: 0 }),
+    { [GROQ_KEY]: 'q', AI_CORE_GROQ_MODEL: 'openai/gpt-oss-120b' },
+  );
+  eq(r.ok, true, 'Groq has a permanent free tier and needs no :free suffix');
+});
+
+await test('three providers resolve in the intended order', async () => {
+  resetBreakers(); clearCache();
+  const order = mgr.resolveOrder({ [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q', [OPENROUTER_KEY]: 'o' }, {});
+  eq(order.order.map((s) => s.id).slice(0, 3), ['gemini', 'groq', 'openrouter']);
+});
+
+await test('gemini -> groq -> openrouter: two eligible failures walk the whole chain', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({
+    [GEMINI_HOST]: () => json(503, 'busy'),
+    [GROQ_HOST]: () => json(502, 'bad gateway'),
+    [OPENROUTER_HOST]: () => openrouterOk('{"status":"CHAIN"}'),
+  });
+  const r = await generateWithProviders(
+    baseRequest({ fetchImpl: f, retries: 0 }),
+    { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q', [OPENROUTER_KEY]: 'o' },
+  );
+  eq(r.ok, true);
+  eq(r.provider, 'openrouter');
+  eq(r.fallback.from, 'gemini');
+  eq(r.fallback.to, 'openrouter');
+  eq(r.attempts.length, 3);
+  eq(f.calls.filter((c) => c.host === OPENROUTER_HOST).length, 1, 'the last provider is called once');
+});
+
+await test('a permanent error at the first hop stops the chain', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({
+    [GEMINI_HOST]: () => json(401, { error: 'bad key' }),
+    [GROQ_HOST]: () => groqOk('no'),
+    [OPENROUTER_HOST]: () => openrouterOk('no'),
+  });
+  const r = await generateWithProviders(
+    baseRequest({ fetchImpl: f, retries: 0 }),
+    { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q', [OPENROUTER_KEY]: 'o' },
+  );
+  eq(r.failure.kind, 'auth');
+  eq(f.calls.length, 1, 'only the failing provider may be contacted');
+});
+
+await test('OpenRouter never receives student data, even as the last resort', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({
+    [GEMINI_HOST]: () => json(503, 'busy'),
+    [GROQ_HOST]: () => json(502, 'bad gateway'),
+    [OPENROUTER_HOST]: () => openrouterOk('should never be called'),
+  });
+  const r = await generateWithProviders(
+    baseRequest({ fetchImpl: f, containsStudentData: true, retries: 0 }),
+    { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q', [OPENROUTER_KEY]: 'o' },
+  );
+  eq(f.calls.length, 0, 'a privacy refusal must not be laundered into a third provider');
+  eq(r.failure.kind, 'privacy_blocked');
+});
+
+await test('an OpenRouter key never appears in a failure message', async () => {
+  resetBreakers(); clearCache();
+  // Built from parts on purpose. Written as a literal, this fixture is itself a
+  // `sk-or-v1-...` string in the repository and GitHub's push protection blocks
+  // the branch — it cannot tell a fake key from a live one, and it should not
+  // have to. The redaction code under test sees the same value either way.
+  const SECRET = 'sk-or-v1-' + 'a'.repeat(64);
+  const f = fakeFetch({ [OPENROUTER_HOST]: () => json(500, `upstream blew up using ${SECRET}`) });
+  const r = await generateWithProviders(
+    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
+    { [OPENROUTER_KEY]: SECRET },
+  );
+  ok(!JSON.stringify(r).includes(SECRET), 'the key must be redacted from every surface');
+  ok(/\[redacted\]/.test(r.failure.message), 'the redaction must be visible in the message');
 });
 
 /* ── The JSON-mode precondition on OpenAI-compatible providers ─────── */

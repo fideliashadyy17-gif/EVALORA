@@ -162,7 +162,16 @@ record("key", "GROQ_API_KEY is present in the runtime environment", true, `prese
 // distinct prompt, so a shared string cannot reintroduce the cache problem
 // described above. Omitting it is a visible failure, not a silent cache hit.
 const probe = (over = {}) => ({
-  system: "You are a connectivity probe for a school management system. Answer with one word only.",
+  // The probe asks for exactly one thing: a JSON object. It must not also say
+  // "answer with one word", which is what this line said until an OpenRouter
+  // build failed here for the wrong reason. The manager requests
+  // `response_format: json_object` from every OpenAI-compatible provider, and
+  // Groq enforces that mode strictly: a model that obeys "one word" produces a
+  // bare string, and Groq answers 400 `json_validate_failed`. Gemini tolerates
+  // the same contradiction, so the conflict sat in plain sight and only ever
+  // surfaced on the strict provider — as a red build that looked like a Groq
+  // outage. The instruction below matches what the schema actually requires.
+  system: "You are a connectivity probe for a school management system. Reply with a single JSON object and nothing else.",
   purpose: "planner",
   containsStudentData: false,
   timeoutMs: Number(process.env.AI_CORE_PROBE_TIMEOUT_MS ?? 30_000) || 30_000,

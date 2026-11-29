@@ -133,7 +133,7 @@ const probeTimeoutMs = Number(process.env.AI_CORE_PROBE_TIMEOUT_MS ?? 30_000) ||
 const startedProbe = Date.now();
 try {
   answer = await manager.generateWithProviders({
-    system: "You are a connectivity probe for a school management system. Answer with one word only.",
+    system: "You are a connectivity probe for a school management system. Reply with a single JSON object and nothing else.",
     user: SYNTHETIC_PROMPT,
     purpose: "planner",
     containsStudentData: false,
