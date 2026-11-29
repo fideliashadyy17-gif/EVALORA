@@ -244,12 +244,25 @@ test('a mixed plan is dominated by its most sensitive step', () => {
 /* ── Data protection ───────────────────────────────────────────────── */
 
 test('student data may not go to a provider that trains on free-tier traffic', () => {
-  eq(providerMayReceive({ free: true, trainsOnFreeTier: true }, { containsStudentData: true }), false);
-  eq(providerMayReceive({ free: true, trainsOnFreeTier: false }, { containsStudentData: true }), true);
+  eq(providerMayReceive({ free: true, trainsOnFreeTier: true, studentDataAuthorized: true }, { containsStudentData: true }), false);
+});
+
+test('student data may not go to a provider that is not authorized to receive it, even if it does not train', () => {
+  // This case is the regression that mattered: "does not train" was being read
+  // as "is authorized", so adding Groq silently opened a path for student data
+  // to a second vendor with no DPA on file and no zero-retention setting.
+  eq(providerMayReceive({ free: true, trainsOnFreeTier: false, studentDataAuthorized: false }, { containsStudentData: true }), false);
+  eq(providerMayReceive({ free: true, trainsOnFreeTier: false, studentDataAuthorized: true }, { containsStudentData: true }), true);
+});
+
+test('the shipped registry authorizes no external provider for student data', () => {
+  for (const id of ['gemini', 'groq', 'openai', 'anthropic', 'arena']) {
+    eq(providersMod.PROVIDERS[id].studentDataAuthorized, false);
+  }
 });
 
 test('non-student data may go anywhere on the free tier', () => {
-  eq(providerMayReceive({ free: true, trainsOnFreeTier: true }, { containsStudentData: false }), true);
+  eq(providerMayReceive({ free: true, trainsOnFreeTier: true, studentDataAuthorized: false }, { containsStudentData: false }), true);
 });
 
 test('Gemini is recorded as training on free-tier traffic; Groq is not', () => {
