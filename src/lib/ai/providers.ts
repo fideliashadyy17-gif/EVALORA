@@ -88,6 +88,23 @@ export interface ProviderSpec {
   /** Default model per purpose. */
   models: { planner: string; generator: string };
   /**
+   * Additional models to try when the provider says the *model* is busy.
+   *
+   * Some providers pool capacity per model rather than per account, and a free
+   * model's pool can be saturated while the credential itself is perfectly
+   * healthy. That is not a reason to fail a request that a different model on
+   * the same provider would answer, and it is certainly not a reason to hand
+   * the request to a provider further down the chain that may be worse.
+   *
+   * Used only for capacity failures (`rate_limited`). A wrong model id, a bad
+   * key or a malformed request is a fact about this call and moves on
+   * immediately — trying other model ids would only disguise it.
+   *
+   * Only meaningful together with `freeModelsOnly` here, where every listed
+   * model has to be `:free` as well.
+   */
+  fallbackModels?: string[];
+  /**
    * True when the provider is only ever usable through a zero-cost model.
    *
    * OpenRouter is the reason this exists. Its catalogue mixes free
@@ -183,6 +200,18 @@ export const PROVIDERS: Record<ProviderId, ProviderSpec> = {
     // text model with $0 in and $0 out at the time of writing, and the gate
     // re-checks that price on every build rather than trusting this comment.
     models: { planner: "google/gemma-4-31b-it:free", generator: "google/gemma-4-31b-it:free" },
+    // The single-model pin was a single point of failure. Two production builds
+    // in a row got the same answer from the same free pool:
+    //
+    //   google/gemma-4-31b-it:free is temporarily rate-limited upstream.
+    //   Please retry shortly.
+    //
+    // Capacity here is pooled per model, not per key, so a busy Gemma says
+    // nothing about whether this key works — and the third provider in the
+    // chain should not be reported broken because one free pool is full. These
+    // are the other listed text models from the catalogue the gate printed,
+    // all `:free`, all checked against the published price before use.
+    fallbackModels: ["nvidia/nemotron-3.5-lightning:free", "nvidia/nemotron-3-ultra-550b-a55b:free"],
     // The `:free` suffix is a promise about price, and this flag makes it a
     // precondition rather than a convention: if the pinned id ever loses its
     // `:free` tag, the provider stops being reachable instead of silently

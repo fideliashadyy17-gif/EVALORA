@@ -97,6 +97,13 @@ const openrouterKey = keyOf("openrouter");
 const geminiKey = keyOf("gemini");
 const groqKey = keyOf("groq");
 const pinned = providers.PROVIDERS.openrouter.models.generator;
+// Everything the manager could actually send, in order. A provider with
+// `fallbackModels` sends more than one id, and each of those ids is a price
+// claim — so each one has to be verified, not just the default. The whole point
+// of the price check is that no unverified id can ever carry billable traffic.
+const candidates = [pinned, ...(providers.PROVIDERS.openrouter.fallbackModels ?? [])].filter(
+  (m, i, a) => a.indexOf(m) === i,
+);
 
 const finish = (out) => {
   writeFileSync(REPORT_PATH, JSON.stringify(out, null, 2));
@@ -146,7 +153,24 @@ try {
   const models = Array.isArray(payload?.data) ? payload.data : [];
   listedModel = models.find((m) => String(m?.id ?? "") === pinned) ?? null;
 
+  // Every model the manager might send, priced individually. A fallback id
+  // that is absent or has a price is worse than no fallback at all: it would be
+  // reached for exactly when the primary is busy, which is when nobody is
+  // watching.
   const zero = (v) => v !== undefined && v !== null && Number(v) === 0;
+  for (const id of candidates) {
+    const entry = models.find((m) => String(m?.id ?? "") === id) ?? null;
+    const p = entry?.pricing ?? null;
+    record(
+      "A",
+      `every model that could be sent is listed and free — ${id}`,
+      entry !== null && zero(p?.prompt) && zero(p?.completion),
+      entry
+        ? `prompt=${p?.prompt ?? "unset"} completion=${p?.completion ?? "unset"}`
+        : `ABSENT from ${models.length} model(s)`,
+    );
+  }
+
   const pricing = listedModel?.pricing ?? null;
   const free =
     listedModel !== null && zero(pricing?.prompt) && zero(pricing?.completion);
@@ -469,8 +493,10 @@ record(
 record(
   "cost",
   "no paid model was configured, so no paid inference was possible",
-  /:free$/.test(pinned) && manager.freeOnlyModelsSatisfied(providers.PROVIDERS.openrouter, process.env) && process.env.AI_CORE_ALLOW_PAID !== "1",
-  `model=${pinned}; AI_CORE_ALLOW_PAID=${process.env.AI_CORE_ALLOW_PAID ?? "unset"}`,
+  candidates.every((id) => /:free$/.test(id)) &&
+    manager.freeOnlyModelsSatisfied(providers.PROVIDERS.openrouter, process.env) &&
+    process.env.AI_CORE_ALLOW_PAID !== "1",
+  `models=${candidates.join(", ")}; AI_CORE_ALLOW_PAID=${process.env.AI_CORE_ALLOW_PAID ?? "unset"}`,
 );
 
 const passed = checks.filter((c) => c.passed).length;
@@ -481,6 +507,7 @@ finish({
   conclusion: verified ? "verified" : "failed",
   provider: "openrouter",
   model: pinned,
+  models: candidates,
   free: listedModel ? Number(listedModel?.pricing?.prompt) === 0 && Number(listedModel?.pricing?.completion) === 0 : null,
   summary: { passed, total: checks.length },
   checks,
