@@ -440,12 +440,30 @@ function bodyFor(spec: ProviderSpec, model: string, system: string, user: string
     };
   }
   // OpenAI-compatible: Groq, OpenAI, Arena, Ollama.
+  //
+  // `json_object` has a precondition that Gemini's equivalent does not: the
+  // messages must mention JSON, or the request is rejected outright. Groq says
+  // so literally — "'messages' must contain the word 'json' in some form" —
+  // and answers HTTP 400 when a prompt omits it. The application's planner
+  // prompt happens to say "Return JSON only", so the first integration worked;
+  // but a caller whose prompt never used the word would succeed on Gemini and
+  // fail on Groq, which would turn a routine failover into an outage that looks
+  // like the secondary provider being down.
+  //
+  // Rather than trust every caller's phrasing, the requirement is satisfied
+  // here, once, where the JSON mode is requested. The instruction is appended
+  // only when it is missing, so prompts are otherwise untouched.
+  const wantsJsonMentioned = (value: string) => /\bjson\b/i.test(value);
+  const systemWithJsonMode =
+    wantsJsonMentioned(system) || wantsJsonMentioned(user)
+      ? system
+      : `${system}\nRespond with a single JSON object and nothing else.`;
   return {
     model,
     temperature: 0,
     response_format: { type: "json_object" },
     messages: [
-      { role: "system", content: system },
+      { role: "system", content: systemWithJsonMode },
       { role: "user", content: user },
     ],
   };

@@ -85,9 +85,13 @@ const redact = typeof manager.redact === "function" ? manager.redact : (s) => St
 /* ── setup ─────────────────────────────────────────────────────────── */
 
 // Fixed strings, so a future reader can see exactly what left the building.
+// The manager asks every OpenAI-compatible provider for `json_object` output,
+// so the probe asks for JSON the way the application does. A prose prompt here
+// would test a request shape production never sends.
 const PROMPT =
-  "Reply with exactly the word: PONG. This is an automated connectivity check for a school management system. Do not explain.";
-const PROMPT_B = "Reply with exactly the word: PONG2. Automated connectivity check. Do not explain.";
+  'Reply with the JSON object {"status":"PONG"}. This is an automated connectivity check for a school management system. Do not explain.';
+const PROMPT_B =
+  'Reply with the JSON object {"status":"PONG2"}. Automated connectivity check. Do not explain.';
 
 const checks = [];
 const record = (area, name, passed, detail) => {
@@ -219,12 +223,19 @@ if (!geminiKey) {
 
 // Gemini is failed at the socket boundary. Production is untouched: this fetch
 // exists only inside this process, and only for the duration of the call.
+// The host is taken from the registry rather than hardcoded: a literal string
+// silently stops matching if an endpoint moves, and the "injection" would then
+// quietly become a real request to a real provider — the exact opposite of a
+// controlled fault.
+const GEMINI_HOST = new URL(providers.PROVIDER_ENDPOINTS.gemini).host;
+const GROQ_HOST = new URL(providers.PROVIDER_ENDPOINTS.groq).host;
+
 const injection = (statusForGemini) => {
   const seen = [];
   const impl = async (url, init) => {
     const host = new URL(url).host;
     seen.push(host);
-    if (host === "generativelanguage.googleapis.com") {
+    if (host === GEMINI_HOST) {
       return new Response(JSON.stringify({ error: { message: `injected ${statusForGemini}` } }), {
         status: statusForGemini,
         headers: { "content-type": "application/json" },
@@ -253,8 +264,8 @@ record(
 record(
   "C",
   "gemini received the injected request exactly once and groq was not called twice",
-  transientFetch.seen.filter((h) => h === "generativelanguage.googleapis.com").length === 1 &&
-    transientFetch.seen.filter((h) => h === "api.groq.com").length === 1,
+  transientFetch.seen.filter((h) => h === GEMINI_HOST).length === 1 &&
+    transientFetch.seen.filter((h) => h === GROQ_HOST).length === 1,
   `hosts: ${transientFetch.seen.join(", ") || "none"}`,
 );
 
@@ -270,8 +281,8 @@ record(
   "an auth failure does NOT fall back to groq",
   blockedFallback?.ok === false &&
     blockedFallback?.failure?.kind === "auth" &&
-    permanentFetch.seen.filter((h) => h === "api.groq.com").length === 0,
-  `kind: ${blockedFallback?.failure?.kind ?? "none"}; groq calls: ${permanentFetch.seen.filter((h) => h === "api.groq.com").length}`,
+    permanentFetch.seen.filter((h) => h === GROQ_HOST).length === 0,
+  `kind: ${blockedFallback?.failure?.kind ?? "none"}; groq calls: ${permanentFetch.seen.filter((h) => h === GROQ_HOST).length}`,
 );
 
 /* ── D. Privacy, by counting sockets ───────────────────────────────── */

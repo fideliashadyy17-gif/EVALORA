@@ -101,6 +101,11 @@ const baseRequest = (over = {}) => ({
   ...over,
 });
 
+// Hostnames are referenced by several suites below, so they are declared before
+// the first test rather than beside the block that happens to use them most.
+const GEMINI_HOST = 'generativelanguage.googleapis.com';
+const GROQ_HOST = 'api.groq.com';
+
 /* ── Selection and the paid gate ───────────────────────────────────── */
 
 await test('no credential anywhere: structured failure, deterministic path implied', async () => {
@@ -507,12 +512,42 @@ await test('the flag fails closed: omitting it is treated as student data', asyn
   eq(r.failure.kind, 'privacy_blocked');
 });
 
+/* ── The JSON-mode precondition on OpenAI-compatible providers ─────── */
+
+// Groq answers 400 — "'messages' must contain the word 'json'" — when
+// `response_format: json_object` is sent without the word in the messages. The
+// planner's prompt happens to contain it, so this never showed up in
+// production; a caller with different wording would have failed on fallback and
+// looked like an outage. The manager now satisfies the precondition itself.
+
+await test('a OpenAI-compatible request always mentions JSON, whatever the prompt', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ [GROQ_HOST]: () => groqOk('{"ok":true}') });
+  await generateWithProviders(
+    { system: 'sys', user: 'no magic word here', sleep: async () => {}, now: () => 1_000_000, containsStudentData: false, fetchImpl: f, retries: 0 },
+    { [GROQ_KEY]: 'q' },
+  );
+  const body = f.calls[0].body;
+  eq(body.response_format.type, 'json_object');
+  const mentioned = body.messages.some((m) => /\bjson\b/i.test(String(m.content)));
+  ok(mentioned, 'the messages must mention JSON or the provider rejects the request');
+});
+
+await test('a prompt that already mentions JSON is left byte-identical', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ [GROQ_HOST]: () => groqOk('{"ok":true}') });
+  const system = 'Return JSON only: {"steps":[]}.';
+  await generateWithProviders(
+    { system, user: 'go', sleep: async () => {}, now: () => 1_000_000, containsStudentData: false, fetchImpl: f, retries: 0 },
+    { [GROQ_KEY]: 'q' },
+  );
+  eq(f.calls[0].body.messages[0].content, system, 'no instruction may be appended when it is not needed');
+});
+
 /* ── Fallback discipline ───────────────────────────────────────────── */
 
 const bothKeys = () => ({ [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' });
 const hostCalls = (f, host) => f.calls.filter((c) => c.host === host).length;
-const GEMINI_HOST = 'generativelanguage.googleapis.com';
-const GROQ_HOST = 'api.groq.com';
 
 await test('a 503 on the primary falls back and records why', async () => {
   resetBreakers(); clearCache();
