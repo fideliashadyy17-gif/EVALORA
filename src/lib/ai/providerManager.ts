@@ -38,6 +38,7 @@ import {
   PROVIDERS,
   PROVIDER_ENDPOINTS,
   isProviderId,
+  suggestedModelFrom,
   type ProviderId,
   type ProviderSpec,
   type WireFormat,
@@ -319,6 +320,17 @@ const redact = (value: string): string => {
   return out;
 };
 
+/**
+ * A retired model id answers 404 and names its own replacement. Surface that as
+ * an actionable instruction rather than leaving an operator with "HTTP 404" to
+ * decode at the worst possible moment.
+ */
+function retirementHint(body: string, current: string): string {
+  const suggested = suggestedModelFrom(body);
+  if (!suggested || suggested === current) return "";
+  return ` — the configured model "${current}" is retired; Google now serves "${suggested}"`;
+}
+
 const SAFE_REASON = (body: string): string => {
   // Only a short, printable explanation — never the prompt, never a key.
   const trimmed = redact(body).replace(/\s+/g, " ").trim();
@@ -577,7 +589,7 @@ export async function generateWithProviders(
             provider: spec.id,
             kind,
             status: response.status,
-            message: `${spec.label} refused the request (HTTP ${response.status}): ${SAFE_REASON(raw)}`,
+            message: `${spec.label} refused the request (HTTP ${response.status}): ${SAFE_REASON(raw)}${retirementHint(raw, model)}`,
             ...(Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfterMs: retryAfter * 1000 } : {}),
           };
           attempts.push({ provider: spec.id, model, ok: false, ms, failure });

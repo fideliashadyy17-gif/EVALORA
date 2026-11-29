@@ -35,7 +35,7 @@ export interface CoreProviderConfig {
 const CORE_DEFAULTS: Record<ProviderId, string> = {
   openai: "gpt-4o-mini",
   anthropic: "claude-sonnet-4-5",
-  gemini: "gemini-2.5-flash",
+  gemini: "gemini-3.8-flash",
 };
 
 const CORE_KEYS: Record<ProviderId, string[]> = {

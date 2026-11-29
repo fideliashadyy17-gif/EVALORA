@@ -92,7 +92,7 @@ export const PROVIDERS: Record<ProviderId, ProviderSpec> = {
     commercialUseOnFreeTier: true,
     trainsOnFreeTier: true,
     keys: ["AI_CORE_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"],
-    models: { planner: "gemini-2.5-flash", generator: "gemini-2.5-flash" },
+    models: { planner: "gemini-3.8-flash", generator: "gemini-3.8-flash" },
     source: "https://ai.google.dev/gemini-api/docs/rate-limits",
     note:
       "Free tier is rate-limited and Google states free-tier prompts may be used to improve their products. Send demo or synthetic data; do not send identifiable student work on the free tier.",
@@ -189,6 +189,23 @@ export const PROVIDER_ENDPOINTS: Record<ProviderId, string> = {
   arena: "https://api.arena.ai/v1/chat/completions",
   ollama: "", // resolved from AI_CORE_LOCAL_BASE_URL at call time
 };
+
+/**
+ * The model id a 404 body asked us to use instead, if it named one.
+ *
+ * Google retires model ids and answers 404 with a message like "This model
+ * models/gemini-2.5-flash is no longer available to new users. Please update
+ * your code to use models/gemini-3.8-flash". That sentence is a free, exact
+ * instruction for repairing the deployment — throwing it away and showing a
+ * bare 404 is what turns a five-minute fix into a hunt. We read it at request
+ * time so a retirement that happens after this commit still reports its own
+ * remedy in the error, rather than silently looking like an outage.
+ */
+export function suggestedModelFrom(body: string): string | null {
+  if (!body) return null;
+  const match = /use\s+models\/([A-Za-z0-9._-]+)/i.exec(body);
+  return match ? match[1] : null;
+}
 
 export const isProviderId = (value: string): value is ProviderId =>
   Object.prototype.hasOwnProperty.call(PROVIDERS, value);
