@@ -175,7 +175,14 @@ export const PROVIDERS: Record<ProviderId, ProviderSpec> = {
     // verifying a setting — there is no stable counterparty to verify.
     studentDataAuthorized: false,
     keys: ["AI_CORE_OPENROUTER_API_KEY", "OPENROUTER_API_KEY"],
-    models: { planner: "openai/gpt-oss-20b:free", generator: "openai/gpt-oss-20b:free" },
+    // Chosen from the catalogue the build itself printed, not from a blog post.
+    // The first pin, `openai/gpt-oss-20b:free`, was rejected by OpenRouter with
+    // "This model is unavailable for free. The paid version is available now" —
+    // which is precisely the case the price check exists for: the id looked
+    // right, ended in `:free`, and would have billed. Gemma 4 31B is a listed
+    // text model with $0 in and $0 out at the time of writing, and the gate
+    // re-checks that price on every build rather than trusting this comment.
+    models: { planner: "google/gemma-4-31b-it:free", generator: "google/gemma-4-31b-it:free" },
     // The `:free` suffix is a promise about price, and this flag makes it a
     // precondition rather than a convention: if the pinned id ever loses its
     // `:free` tag, the provider stops being reachable instead of silently
