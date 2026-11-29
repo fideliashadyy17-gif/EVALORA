@@ -377,7 +377,19 @@ if (!geminiKey) {
   const recoveryTries = [];
   for (let i = 1; i <= 2; i += 1) {
     try {
-      recovered = await manager.generateWithProviders(probe({ only: ["gemini"], user: `${PROMPT_E} (attempt ${i})`, retries: 0 }));
+      recovered = await manager.generateWithProviders(
+        probe({
+          only: ["gemini"],
+          user: `${PROMPT_E} (attempt ${i})`,
+          retries: 0,
+          // A ceiling, not a race. Gemini answered in 30,904 ms on one build
+          // machine while this probe's default timeout was 30,000 ms, so a
+          // working provider was recorded as a timeout. If Gemini really is
+          // down, waiting longer costs seconds; if it is merely slow, a shorter
+          // timeout invents a failure.
+          timeoutMs: Number(process.env.AI_CORE_PROBE_TIMEOUT_MS ?? 90_000) || 90_000,
+        }),
+      );
     } catch (err) {
       recovered = { thrown: String(err?.message ?? err) };
     }
