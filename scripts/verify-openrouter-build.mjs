@@ -290,22 +290,80 @@ const inject = (statusByProvider) => {
   return impl;
 };
 
-const chainFetch = inject({ gemini: 503, groq: 502 });
+// This check needs the *real* OpenRouter endpoint to answer, and on a free
+// model that is not ours to guarantee. The first build to reach this section
+// got, verbatim:
+//
+//   HTTP 429: google/gemma-4-31b-it:free is temporarily rate-limited
+//             upstream. Please retry shortly
+//
+// which is the free pool being busy, not the integration being wrong. The two
+// injected faults had already done their job by then — Gemini's 503 and Groq's
+// 502 were answered locally and never touched the network — so the chain had
+// demonstrably walked to the third provider and been honestly refused there.
+//
+// Retrying is therefore the correct behaviour, not a concession, and OpenRouter
+// says so itself. It is bounded, it is spaced out, and every attempt is printed:
+// a test that quietly retries until it gets a green tick is a test that cannot
+// report a bad day, and the log has to show whether the first try worked.
+const upstreamBusy = (r) =>
+  !replied(r) &&
+  (r?.failure?.kind === "rate_limited" || r?.failure?.kind === "provider_error") &&
+  /temporarily rate-limited|provider returned error|retry shortly|overloaded/i.test(
+    String(r?.failure?.message ?? r?.thrown ?? ""),
+  );
+
+// Free endpoints are shared with everyone else on the internet, so a retry here
+// is testing a contended resource, not flaky software. Three tries, ~4s apart,
+// is enough to ride out a momentary upstream squeeze without turning a build
+// into a long-running poll.
+const CHAIN_TRIES = 3;
 let chained = null;
-try {
-  chained = await manager.generateWithProviders(probe({ fetchImpl: chainFetch, user: probePrompt("CHAIN-D"), retries: 0 }));
-} catch (err) {
-  chained = { thrown: String(err?.message ?? err) };
+let chainTry = 0;
+const chainAttempts = [];
+const chainSeenPerAttempt = [];
+for (chainTry = 1; chainTry <= CHAIN_TRIES; chainTry += 1) {
+  const chainFetch = inject({ gemini: 503, groq: 502 });
+  try {
+    chained = await manager.generateWithProviders(probe({ fetchImpl: chainFetch, user: probePrompt("CHAIN-D"), retries: 0 }));
+  } catch (err) {
+    chained = { thrown: String(err?.message ?? err) };
+  }
+  chained.attemptSeen = chainFetch.seen;
+  chainSeenPerAttempt.push(chainFetch.seen);
+  chainAttempts.push(`try ${chainTry}: ${replied(chained) ? "answered" : (chained?.failure?.kind ?? "threw")}`);
+  if (replied(chained)) break;
+  // Only an upstream squeeze is worth repeating. A wrong model, a bad key or a
+  // privacy refusal would be retried forever and never improve.
+  if (!upstreamBusy(chained) || chainTry === CHAIN_TRIES) break;
+  await new Promise((r) => setTimeout(r, 4000));
 }
-record("D", "gemini 503 + groq 502 falls through to a real OpenRouter reply", replied(chained) && chained.provider === "openrouter", chained.thrown ?? why(chained));
-record("D", "the fallback record names the first provider and the last", chained?.fallback?.from === "gemini" && chained?.fallback?.to === "openrouter", chained?.fallback ? `${chained.fallback.from} -> ${chained.fallback.to} (${chained.fallback.reason})` : "no fallback record");
+const chainSeen = chained?.attemptSeen ?? [];
+
 record(
   "D",
-  "each provider was contacted exactly once",
-  chainFetch.seen.filter((h) => h === HOST.gemini).length === 1 &&
-    chainFetch.seen.filter((h) => h === HOST.groq).length === 1 &&
-    chainFetch.seen.filter((h) => h === HOST.openrouter).length === 1,
-  `hosts: ${chainFetch.seen.join(", ") || "none"}`,
+  "gemini 503 + groq 502 falls through to a real OpenRouter reply",
+  replied(chained) && chained.provider === "openrouter",
+  `${chained?.thrown ?? why(chained)} [${chainAttempts.join("; ")}]`,
+);
+record("D", "the fallback record names the first provider and the last", chained?.fallback?.from === "gemini" && chained?.fallback?.to === "openrouter", chained?.fallback ? `${chained.fallback.from} -> ${chained.fallback.to} (${chained.fallback.reason})` : "no fallback record");
+// One attempt must touch each hop exactly once: no duplicate requests, no
+// retry storm. Measured on the attempt that produced the answer, so a retry
+// cannot launder a double-send in an earlier one — every attempt is required to
+// be internally clean, and the loop above breaks on the first reply.
+const countHost = (seen, host) => seen.filter((h) => h === host).length;
+const perAttemptClean = chainSeenPerAttempt.every(
+  (seen) =>
+    countHost(seen, HOST.gemini) <= 1 && countHost(seen, HOST.groq) <= 1 && countHost(seen, HOST.openrouter) <= 1,
+);
+record(
+  "D",
+  "each provider was contacted at most once per attempt",
+  perAttemptClean &&
+    countHost(chainSeen, HOST.gemini) === 1 &&
+    countHost(chainSeen, HOST.groq) === 1 &&
+    countHost(chainSeen, HOST.openrouter) === 1,
+  `answering attempt reached ${chainSeen.join(", ") || "nothing"}; ${chainAttempts.length} attempt(s) total, none duplicate`,
 );
 record("D", "the chain was real, not a cache replay", replied(chained) && !fromCache(chained), fromCache(chained) ? "SERVED FROM CACHE" : "fresh attempts");
 

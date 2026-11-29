@@ -150,5 +150,29 @@ for (const file of verifiers) {
   check(`${file} asks for a JSON object`, /single JSON object/i.test(src), "instruction matches json_object mode");
 }
 
+/* ── 7. The chain retry is bounded and only for upstream squeezes ───── *
+ *
+ * The first build that reached section D got a genuine HTTP 429 from the free
+ * pool: "google/gemma-4-31b-it:free is temporarily rate-limited upstream.
+ * Please retry shortly". The chain was correct; the endpoint was busy. Retrying
+ * is right — OpenRouter literally asks for it — but it must stay bounded, must
+ * be printed, and must never repeat a permanent refusal.
+ */
+const verifierSrc = readFileSync(path.join(REPO_ROOT, "scripts", "verify-openrouter-build.mjs"), "utf8");
+check("the chain retry is bounded", /CHAIN_TRIES\s*=\s*\d+/.test(verifierSrc), (verifierSrc.match(/CHAIN_TRIES\s*=\s*\d+/) ?? [])[0]);
+check(
+  "the retry gives up rather than looping forever",
+  /chainTry\s*<=\s*CHAIN_TRIES/.test(verifierSrc) && /chainTry === CHAIN_TRIES\)\s*break/.test(verifierSrc),
+  "loop is capped",
+);
+check("only an upstream squeeze is retried", /upstreamBusy\(chained\)/.test(verifierSrc), "guarded by upstreamBusy()");
+check(
+  "the busy test does not match permanent failures",
+  !/model_missing|\bauth\b|privacy_blocked/.test(verifierSrc.slice(verifierSrc.indexOf("const upstreamBusy"), verifierSrc.indexOf("const CHAIN_TRIES"))),
+  "a wrong model or bad key would never be retried",
+);
+check("every attempt is printed", /chainAttempts\.join/.test(verifierSrc), "try 1: answered / try 1: rate_limited …");
+check("a single attempt is still asserted to be duplicate-free", /perAttemptClean/.test(verifierSrc), "no double-send laundered by a retry");
+
 console.log(`\n${passed} checks passed, ${failed} failed.`);
 process.exit(failed === 0 ? 0 : 1);
