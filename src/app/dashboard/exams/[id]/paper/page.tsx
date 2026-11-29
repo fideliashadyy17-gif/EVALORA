@@ -1,5 +1,7 @@
 import { PrintButton } from "@/components/ExportTools";
 import { RichContent } from "@/components/RichContent";
+import { FormulaSheetContents } from "@/components/formulas/FormulaSheetContents";
+import { parseFormulaSheet } from "@/lib/examFormulas";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import type { ExamRubricLink } from "@/lib/grading";
@@ -50,6 +52,9 @@ export default async function PrintableExam({
   if (quizError || !quiz) notFound();
   const examSettings = (exam.settings ?? {}) as Record<string, unknown>;
   const quizSettings = ((quiz.settings as Record<string, unknown> | null) ?? {});
+  // The same exam-bound, enabled sheet that candidates receive, not the
+  // library or another exam's sheet. Print-to-PDF uses the same KaTeX view.
+  const formulaSheet = parseFormulaSheet(examSettings.formula_sheet, id);
   const [{ data: orgRow }, { data: tplRow }, identity] = await Promise.all([
     db.from("organizations").select("name, logo_url").eq("id", org.id).maybeSingle(),
     typeof examSettings.exam_paper_template_id === "string" && examSettings.exam_paper_template_id
@@ -239,6 +244,10 @@ export default async function PrintableExam({
               </div>
             )}
           </header>
+          {formulaSheet && <section aria-label="Formula sheet" className="mt-6 print:break-inside-avoid">
+            <h2 className="mb-3 text-lg font-bold">{formulaSheet.title}</h2>
+            <FormulaSheetContents groups={formulaSheet.groups} />
+          </section>}
           <section aria-label="Examination questions">
             {questions.map((q, i) => {
               const sec = (q as unknown as { question_meta?: { paper_section?: string | null } }).question_meta?.paper_section;

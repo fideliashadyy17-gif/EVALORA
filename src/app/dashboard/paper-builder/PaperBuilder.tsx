@@ -5,7 +5,9 @@ import type { RichDoc } from "@/lib/content";
 import { Badge, Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { searchPaperBank } from "./actions";
+import { QUESTION_TYPES } from "@/lib/brand";
 import { saveQuiz } from "../quizzes/actions";
 import { QuestionAssessmentPanel, type GradingSystemOption } from "@/components/grading/QuestionAssessmentPanel";
 import type { QuestionAssessment } from "@/lib/questionAssessment";
@@ -34,6 +36,7 @@ export function PaperBuilder({
   bank,
   templates,
   gradingSystems = [],
+  subjects = [], classes = [], programmes = [],
 }: {
   initial?: {
     id?: string;
@@ -55,10 +58,14 @@ export function PaperBuilder({
     instructions: string;
     template_id: string;
     assessment_of?: Record<string, QuestionAssessment | null>;
+    points_of?: Record<string, number>;
   };
   bank: BankQ[];
   templates: { id: string; name: string; is_default: boolean }[];
   gradingSystems?: GradingSystemOption[];
+  subjects?: { id: string; name: string }[];
+  classes?: { id: string; name: string }[];
+  programmes?: { key: string; name: string }[];
 }) {
   const router = useRouter();
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -95,19 +102,47 @@ export function PaperBuilder({
   const [subject, setSubject] = useState(initial?.subject ?? "");
   const [instructions, setInstructions] = useState(initial?.instructions ?? "");
   const [templateId, setTemplateId] = useState(initial?.template_id ?? "");
-  const [filter, setFilter] = useState("");
-  const [topicFilter, setTopicFilter] = useState("");
-  const [typeFilter, setTypeFilter] = useState("");
+  const [filters, setFilters] = useState({ search: "", topic: "", subject: "", classId: "", curriculum: "", type: "", difficulty: "" });
+  const [appliedFilters, setAppliedFilters] = useState(filters);
+  const [bankPage, setBankPage] = useState(1);
+  const [bankRows, setBankRows] = useState<BankQ[]>([]);
+  const [bankTotal, setBankTotal] = useState(0);
+  const [bankBusy, setBankBusy] = useState(true);
+  const [bankError, setBankError] = useState<string | null>(null);
+  // Cache selected and staged questions across pages without loading the bank.
+  const [known, setKnown] = useState<BankQ[]>(bank);
   const [pending, setPending] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const mode = initial?.id ? "edit" : "create";
 
-  const byId = useMemo(() => new Map(bank.map((q) => [q.id, q])), [bank]);
-  const available = bank.filter(
-    (q) => q.status === "published" && !selected.includes(q.id) && q.prompt.toLowerCase().includes(filter.toLowerCase()) &&
-      (!topicFilter || q.topic === topicFilter) && (!typeFilter || q.type === typeFilter),
-  );
-  const totalPoints = selected.reduce((s, id) => s + Number(byId.get(id)?.points ?? 0), 0);
+  useEffect(() => {
+    let cancelled = false;
+    setBankBusy(true);
+    setBankError(null);
+    searchPaperBank({ mode, page: bankPage, ...appliedFilters }).then((result) => {
+      if (cancelled) return;
+      if (result.error || !result.rows) { setBankError(result.error ?? "Search failed."); setBankRows([]); }
+      else {
+        setBankRows(result.rows);
+        setBankTotal(result.total ?? 0);
+        setKnown((previous) => {
+          const byId = new Map(previous.map((row) => [row.id, row]));
+          for (const row of result.rows ?? []) byId.set(row.id, row);
+          return [...byId.values()];
+        });
+      }
+      setBankBusy(false);
+    }).catch(() => { if (!cancelled) { setBankError("Search failed. Your paper has not changed."); setBankBusy(false); } });
+    return () => { cancelled = true; };
+  }, [mode, bankPage, appliedFilters]);
+
+  const byId = useMemo(() => new Map(known.map((q) => [q.id, q])), [known]);
+  const available = bankRows.filter((q) => !selected.includes(q.id));
+  // Paper-specific marks override bank defaults; changing selection or order
+  // must not make totals or preview disagree with the saved paper.
+  const pointsFor = (id: string) => initial?.points_of?.[id] ?? Number(byId.get(id)?.points ?? 0);
+  const totalPoints = selected.reduce((s, id) => s + pointsFor(id), 0);
 
   /** Which section a selected paper question belongs to. Safe for ids that
    *  are missing from the loaded bank (large banks page; a missing row must
@@ -147,7 +182,7 @@ export function PaperBuilder({
         questions: selected.filter((id) => sectionFor(id) === s.id).length,
         marks: selected
           .filter((id) => sectionFor(id) === s.id)
-          .reduce((sum, id) => sum + Number(byId.get(id)?.points ?? 0), 0),
+          .reduce((sum, id) => sum + pointsFor(id), 0),
       })),
       section_of: sectionOf,
       assessment_of: assessmentOf,
@@ -308,7 +343,7 @@ export function PaperBuilder({
                     <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-evergreen-700 text-xs font-bold text-white">{i + 1}</span>
                     <div className="min-w-0 flex-1">
                       <div className="line-clamp-2 text-sm font-medium text-ink"><RichContent doc={q.prompt_doc ?? null} text={q.prompt} /></div>
-                      <p className="text-xs text-ink-soft">{q.type.replace(/_/g, " ")} · {q.points} marks</p>
+                      <p className="text-xs text-ink-soft">{q.type.replace(/_/g, " ")} · {pointsFor(id)} marks</p>
                       <label className="mt-1 flex items-center gap-2 text-xs font-medium text-evergreen-900">
                         Section
                         <Select
@@ -342,22 +377,31 @@ export function PaperBuilder({
 
         <Card className="p-6">
           <h2 className="font-display text-lg font-semibold text-evergreen-950">Question bank</h2>
-          <Input className="mt-3" placeholder="Search loaded questions…" aria-label="Search loaded questions" value={filter} onChange={(e) => setFilter(e.target.value)} />
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
-            <Select aria-label="Filter loaded questions by topic" value={topicFilter} onChange={(e) => setTopicFilter(e.target.value)}><option value="">All topics</option>{[...new Set(bank.flatMap((q) => q.topic ? [q.topic] : []))].sort().map((topic) => <option key={topic} value={topic}>{topic}</option>)}</Select>
-            <Select aria-label="Filter loaded questions by type" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}><option value="">All types</option>{[...new Set(bank.map((q) => q.type))].sort().map((type) => <option key={type} value={type}>{type.replace(/_/g, " ")}</option>)}</Select>
-          </div>
-          <p className="mt-2 text-xs text-ink-soft">Searching {bank.length} loaded questions. The new-paper builder loads at most 300 recent published questions.</p>
-          <div className="mt-3 flex flex-wrap items-center gap-2"><Button type="button" variant="outline" disabled={pending.length === 0} onClick={() => { setSelected((prev) => [...prev, ...pending.filter((id) => !prev.includes(id))]); setPending([]); }}>Add selected ({pending.length})</Button></div>
+          <form className="mt-3 space-y-2" onSubmit={(event) => { event.preventDefault(); setBankPage(1); setAppliedFilters({ ...filters }); }}>
+            <Input placeholder="Search the complete bank…" aria-label="Search question prompts" value={filters.search} onChange={(e) => setFilters({ ...filters, search: e.target.value })} />
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Select aria-label="Subject" value={filters.subject} onChange={(e) => setFilters({ ...filters, subject: e.target.value })}><option value="">All subjects</option>{subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>
+              <Input aria-label="Topic" placeholder="Topic" value={filters.topic} onChange={(e) => setFilters({ ...filters, topic: e.target.value })} />
+              <Select aria-label="Class" value={filters.classId} onChange={(e) => setFilters({ ...filters, classId: e.target.value })}><option value="">All classes</option>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>
+              <Select aria-label="Programme" value={filters.curriculum} onChange={(e) => setFilters({ ...filters, curriculum: e.target.value })}><option value="">All programmes</option>{programmes.map((item) => <option key={item.key} value={item.key}>{item.name}</option>)}</Select>
+              <Select aria-label="Question type" value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })}><option value="">All types</option>{QUESTION_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</Select>
+              <Select aria-label="Difficulty" value={filters.difficulty} onChange={(e) => setFilters({ ...filters, difficulty: e.target.value })}><option value="">All difficulties</option>{["easy", "medium", "hard", "competition"].map((item) => <option key={item} value={item}>{item}</option>)}</Select>
+            </div>
+            <Button type="submit" variant="outline">Search bank</Button>
+          </form>
+          <div className="mt-3 flex flex-wrap items-center gap-2"><Button type="button" variant="outline" disabled={pending.length === 0} onClick={() => { setSelected((prev) => [...prev, ...pending.filter((id) => !prev.includes(id))]); setPending([]); }}>Add selected ({pending.length})</Button><span className="text-xs text-ink-soft">Selections stay checked across pages.</span></div>
+          {bankError && <p role="alert" className="mt-2 text-sm text-red-700">{bankError}</p>}
+          {bankBusy && <p role="status" className="mt-2 text-sm text-ink-soft">Loading questions…</p>}
           <div className="mt-3 max-h-[520px] space-y-2 overflow-y-auto scroll-slim">
-            {available.length === 0 && <p className="text-sm text-ink-soft">No loaded published questions match these filters.</p>}
+            {!bankBusy && !bankError && available.length === 0 && <p className="text-sm text-ink-soft">No available questions on this page.</p>}
             {available.map((q) => (
               <label key={q.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-evergreen-900/10 bg-white p-3 hover:border-evergreen-600/50">
-                <input type="checkbox" className="mt-1 h-5 w-5 accent-evergreen-700" checked={pending.includes(q.id)} onChange={(e) => setPending((prev) => e.target.checked ? [...prev, q.id] : prev.filter((id) => id !== q.id))} aria-label={`Select question: ${q.prompt.slice(0, 100)}`} />
-                <span className="min-w-0 flex-1"><span className="line-clamp-2 text-sm font-medium text-ink"><RichContent doc={q.prompt_doc ?? null} text={q.prompt} /></span><span className="mt-1 block text-xs text-ink-soft">{q.type.replace(/_/g, " ")} · {q.points} marks{q.topic ? ` · ${q.topic}` : ""}</span></span>
+                <input type="checkbox" className="mt-1 h-5 w-5 accent-evergreen-700" checked={pending.includes(q.id)} onChange={(e) => setPending((prev) => e.target.checked ? [...prev, q.id] : prev.filter ( (id) => id !== q.id))} aria-label={`Select question: ${q.prompt.slice(0, 100)}`} />
+                <div className="min-w-0 flex-1"><div className="line-clamp-3 text-sm font-medium text-ink"><RichContent doc={q.prompt_doc ?? null} text={q.prompt} /></div><span className="mt-1 block text-xs text-ink-soft">{q.type.replace(/_/g, " ")} · {q.points} marks{q.topic ? ` · ${q.topic}` : ""}</span></div>
               </label>
             ))}
           </div>
+          <div className="mt-3 flex items-center gap-3 text-sm"><Button type="button" variant="outline" disabled={bankBusy || bankPage <= 1} onClick={() => setBankPage((p) => p - 1)}>Previous</Button><span>Page {bankPage} · {bankTotal} results</span><Button type="button" variant="outline" disabled={bankBusy || bankPage * 20 >= bankTotal} onClick={() => setBankPage((p) => p + 1)}>Next</Button></div>
         </Card>
       </div>
 
@@ -383,7 +427,7 @@ export function PaperBuilder({
               <div key={s.id} className="mt-4">
                 <p className="font-bold">{s.title}</p>
                 {s.instructions && <p className="text-sm text-ink-soft">{s.instructions}</p>}
-                <ol className="mt-2 space-y-3">{selected.filter((id) => sectionFor(id) === s.id).map((id) => { const q = byId.get(id); return <li key={id} className="text-sm"><span className="font-semibold">{selected.indexOf(id) + 1}. </span>{q ? <RichContent doc={q.prompt_doc ?? null} text={q.prompt} /> : "Question not loaded"}{q && <span className="text-xs text-ink-soft">{q.points} marks</span>}</li>; })}</ol>
+                <ol className="mt-2 space-y-3">{selected.filter((id) => sectionFor(id) === s.id).map((id) => { const q = byId.get(id); return <li key={id} className="text-sm"><span className="font-semibold">{selected.indexOf(id) + 1}. </span>{q ? <RichContent doc={q.prompt_doc ?? null} text={q.prompt} /> : "Question not loaded"}{q && <span className="text-xs text-ink-soft">{pointsFor(id)} marks</span>}</li>; })}</ol>
               </div>
             ))}
           </div>

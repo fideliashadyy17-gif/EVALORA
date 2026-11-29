@@ -10,6 +10,8 @@ import {Module} from 'node:module';
 import path from 'node:path';
 import ts from 'typescript';
 import React from 'react';
+import { parseFormulaSheet } from '../src/lib/examFormulas.ts';
+import { renderMathAndFormatting } from '../src/lib/mathRender.ts';
 import {renderToStaticMarkup} from 'react-dom/server';
 // Test-harness fallback: newly introduced platform modules (i18n, exam
 // content language, entitlement/module helpers) resolve with safe stubs when
@@ -20,9 +22,21 @@ const __FB_REQ={"@/lib/scoreAdjustmentsServer":{computeAttemptScoreWithAdjustmen
 const __FB_BASE=Module._load;
 Module._load=function(request){if(typeof request==="string"&&request in __FB_REQ){return __FB_REQ[request];}return __FB_BASE.apply(this,arguments);};
 const file=path.resolve('scripts/__paper_page.cjs');let ctx, exam, quiz, count, prepared, conditions, candidates;
-function setup(){ctx={org:{id:'org-a',name:'School'},allowed:true};exam={id:'exam-a',quiz_id:'quiz-a',title:'Final exam',instructions:'Answer carefully',duration_minutes:60};quiz={id:'quiz-a'};count=1;conditions=[];candidates=[{id:'c1',full_name:'Ada Lovelace',access_code:'AD1'},{id:'c2',full_name:'Bo Chen',access_code:null}];prepared=[{quiz_question_id:'qq',type:'single_choice',prompt:'2+2?',points:2,options:[{id:'x',label:'4'}]}];}
+function setup(){ctx={org:{id:'org-a',name:'School'},allowed:true};exam={id:'exam-a',quiz_id:'quiz-a',title:'Final exam',instructions:'Answer carefully',duration_minutes:60,settings:{formula_sheet:{version:1,exam_id:'exam-a',enabled:true,title:'Approved formulas',groups:[{title:'Mechanics',items:[{latex:'v=\\frac{d}{t}',note:'Velocity'}, {latex:'\\begin{pmatrix}1 & 2 \\\\ 3 & 4\\end{pmatrix}'}]}]}}};quiz={id:'quiz-a'};count=1;conditions=[];candidates=[{id:'c1',full_name:'Ada Lovelace',access_code:'AD1'},{id:'c2',full_name:'Bo Chen',access_code:null}];prepared=[{quiz_question_id:'qq',type:'single_choice',prompt:'2+2?',points:2,options:[{id:'x',label:'4'}]}];}
 const db={from(table){let filters=[];let head=false;const q={select(_s,opts){head=!!opts?.head;return q;},eq(k,v){filters.push([k,v]);return q;},then(resolve){conditions.push({table,filters,head});const data=table==='exam_candidates'?(head?null:candidates):table==='exam_rubric_links'?[]:undefined;return Promise.resolve({count,error:null,data}).then(resolve);},async maybeSingle(){conditions.push({table,filters});const obj=table==='exams'?exam:quiz;const orgFilter=filters.find(([k])=>k==='organization_id')?.[1];return {data:orgFilter==='org-a'?obj:null,error:null};}};return q;}};
-const original=Module._load;Module._load=function(req,parent){if(parent?.filename===file){
+const formulaFile=path.resolve('scripts/__formula_sheet_contents.cjs');
+const mathTextFile=path.resolve('scripts/__formula_math_text.cjs');
+function loadComponent(filename, source) {
+  const mod=new Module(filename); mod.filename=filename; mod.paths=Module._nodeModulePaths(path.dirname(filename));
+  mod._compile(ts.transpileModule(readFileSync(source,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,filename);
+  return mod.exports;
+}
+const original=Module._load;Module._load=function(req,parent){
+ if(parent?.filename===formulaFile && req==='@/components/MathText')return loadComponent(mathTextFile,'src/components/MathText.tsx');
+ if(parent?.filename===mathTextFile && req==='@/lib/mathRender')return {renderMathAndFormatting};
+ if(parent?.filename===file && req==='@/components/formulas/FormulaSheetContents')return loadComponent(formulaFile,'src/components/formulas/FormulaSheetContents.tsx');
+ if(parent?.filename===file && req==='@/lib/examFormulas')return {parseFormulaSheet};
+ if(parent?.filename===file){
  if(req==='@/lib/auth')return {requireUser:async()=>ctx,activeOrg:c=>c.org,can:c=>c.allowed,CREATOR_ROLES:[]};
  if(req==='@/lib/operationalAccess')return {canOperate:async(c)=>Boolean(c?.allowed)};
  if(req==='@/lib/supabase/server')return {createClient:async()=>db};
@@ -43,7 +57,13 @@ const original=Module._load;Module._load=function(req,parent){if(parent?.filenam
 const m=new Module(file);m.filename=file;m.paths=Module._nodeModulePaths(path.dirname(file));m._compile(ts.transpileModule(readFileSync('src/app/dashboard/exams/[id]/paper/page.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,file);Module._load=original;
 async function render(mode){return renderToStaticMarkup(await m.exports.default({params:Promise.resolve({id:'exam-a'}),searchParams:Promise.resolve(mode?{mode}:{})}));}
 let n=0;async function test(name,fn){setup();await fn();n++;console.log('  ✓ '+name);}
-await test('authorized staff see printable cover, instructions and questions',async()=>{const html=await render();if(process.env.PAPER_TEST_HTML)writeFileSync(process.env.PAPER_TEST_HTML,html);for(const text of ['Final exam','School','Answer carefully','Candidate name','Question 1','2+2?','Print / PDF'])assert.ok(html.includes(text),text);assert.ok(conditions.filter(x=>x.table==='exams'||x.table==='quizzes').every(x=>x.filters.some(([k,v])=>k==='organization_id'&&v==='org-a')));});
+await test('authorized staff see printable cover, instructions and questions',async()=>{const html=await render();if(process.env.PAPER_TEST_HTML)writeFileSync(process.env.PAPER_TEST_HTML,html);for(const text of ['Final exam','School','Answer carefully','Candidate name','Question 1','2+2?','Print / PDF','Approved formulas','Velocity','katex'])assert.ok(html.includes(text),text);assert.ok(conditions.filter(x=>x.table==='exams'||x.table==='quizzes').every(x=>x.filters.some(([k,v])=>k==='organization_id'&&v==='org-a')));});
+await test('disabled or wrongly bound formula sheets are not printed',async()=>{
+  exam.settings.formula_sheet.enabled=false;
+  assert.doesNotMatch(await render(),/Approved formulas/);
+  exam.settings.formula_sheet.enabled=true;exam.settings.formula_sheet.exam_id='foreign';
+  assert.doesNotMatch(await render(),/Approved formulas/);
+});
 await test('non-creator and absent tenant are rejected',async()=>{ctx.allowed=false;await assert.rejects(render(),/NOT_FOUND/);ctx.allowed=true;ctx.org=null;await assert.rejects(render(),/NOT_FOUND/);});
 await test('foreign tenant exam and quiz cannot load',async()=>{ctx.org.id='org-b';await assert.rejects(render(),/NOT_FOUND/);ctx.org.id='org-a';quiz=null;await assert.rejects(render(),/NOT_FOUND/);});
 await test('unprintable or truncated paper does not expose print control',async()=>{count=2;prepared=[];const old=db.from;db.from=function(table){const q=old(table);if(table==='quiz_questions'){q.then=(resolve)=>Promise.resolve({count:3,error:null}).then(resolve);}return q;};try{const html=await render();assert.ok(html.includes('complete paper could not be loaded'));assert.ok(!html.includes('Print / PDF'));}finally{db.from=old;}});

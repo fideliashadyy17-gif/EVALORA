@@ -41,7 +41,8 @@ const server = { online: false, answers: {}, status: "in_progress", submits: 0, 
 
 const responseState = () => ({
   server_now: new Date().toISOString(),
-  exam: { id: "exam", title: "Mock Examination", description: null, instructions: null, proctoring: false, require_screen_share: false, pass_mark_percent: 50 },
+  exam: { id: "exam", title: "Mock Examination", description: null, instructions: null, proctoring: false, require_screen_share: false, pass_mark_percent: 50,
+    formula_sheet: { version: 1, exam_id: "exam", title: "Approved formulas", groups: [{ title: "Mechanics", items: [{ latex: "v=\\frac{d}{t}", note: "Velocity" }, { latex: "\\begin{pmatrix}1 & 2 \\\\ 3 & 4\\end{pmatrix}" }] }] } },
   candidate: { name: "Test Candidate", ref: null },
   attempt: { id: aid, status: server.status, deadline: new Date(Date.now() + 3_600_000).toISOString(), flagged: [], score: null, max_score: null, results_published: false },
   questions: qids.map((id, i) => ({
@@ -111,6 +112,20 @@ try {
   await page.goto(`http://127.0.0.1:3101/take-exam/${aid}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
   await page.getByText("Mock Examination").waitFor({ timeout: 120_000 });
   await page.getByText("0 of 2 answers confirmed by the server.").waitFor({ timeout: 30_000 });
+
+  // Real candidate view with fraction + matrix from a synthetic state response.
+  await page.getByTestId("formulas-button").click();
+  const formulaPanel = page.getByTestId("formula-panel");
+  await formulaPanel.waitFor();
+  assert.match(await formulaPanel.innerText(), /Approved formulas/);
+  assert.match(await formulaPanel.innerText(), /Velocity/);
+  assert.ok(await formulaPanel.locator(".katex").count() >= 2, "fraction and matrix render for the candidate");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const bounds = await formulaPanel.boundingBox();
+  assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390, "formula panel fits a phone viewport");
+  await page.keyboard.press("Escape");
+  await formulaPanel.waitFor({ state: "detached" });
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   // ── 1. A typed answer is dirty, and the paper says so ────────────────────
   await editor().fill("draft value");

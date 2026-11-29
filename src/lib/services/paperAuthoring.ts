@@ -113,14 +113,27 @@ export async function savePaperForActor(
     }
   }
 
+  // Fail closed before ANY paper writes. A failed or incomplete ownership
+  // read must never turn an existing paper into a shorter one.
+  if (new Set(q.question_ids).size !== q.question_ids.length) return { error: "A question may only appear once in this paper." };
+  const owned: { id: string; config: Record<string, unknown> | null }[] = [];
+  for (let offset = 0; offset < q.question_ids.length; offset += 200) {
+    const { data, error } = await supabase.from("questions").select("id, config").eq("organization_id", orgId).in("id", q.question_ids.slice(offset, offset + 200));
+    if (error || !data) return { error: "Question ownership could not be verified. Your paper was not changed." };
+    owned.push(...data as { id: string; config: Record<string, unknown> | null }[]);
+  }
+  if (owned.length !== q.question_ids.length) return { error: "A selected question is unavailable in this organization. Your paper was not changed." };
+  const desired = q.question_ids;
+
   let preservedSettings: Record<string, unknown> = {};
   if (q.id) {
-    const { data: existing } = await supabase
+    const { data: existing, error: existingError } = await supabase
       .from("quizzes")
       .select("settings")
       .eq("id", q.id)
       .eq("organization_id", orgId)
       .maybeSingle();
+    if (existingError || !existing) return { error: "The paper could not be loaded. No changes were made." };
     preservedSettings = ((existing?.settings as Record<string, unknown>) ?? {}) as Record<string, unknown>;
   }
 
@@ -160,19 +173,13 @@ export async function savePaperForActor(
     quizId = data.id as string;
   }
 
-  // Verify the questions belong to this org.
-  const { data: owned } = q.question_ids.length
-    ? await supabase.from("questions").select("id, config").eq("organization_id", orgId).in("id", q.question_ids)
-    : { data: [] as { id: string; config: Record<string, unknown> | null }[] };
-  const ownedIds = new Set(((owned ?? []) as { id: string }[]).map((r) => r.id));
-  const desired = q.question_ids.filter((id) => ownedIds.has(id));
-
   // Skip membership writes when the set and order are already correct.
-  const { data: currentRows } = await supabase
+  const { data: currentRows, error: currentError } = await supabase
     .from("quiz_questions")
     .select("question_id")
     .eq("quiz_id", quizId!)
     .order("position", { ascending: true });
+  if (currentError || !currentRows) return { error: "Paper settings were saved, but existing questions could not be verified. Reload before trying again." };
   const current = (currentRows ?? []).map((r: { question_id: string }) => r.question_id);
   const membershipUnchanged = current.length === desired.length && current.every((id, index) => id === desired[index]);
 

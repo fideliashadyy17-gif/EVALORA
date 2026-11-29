@@ -140,8 +140,9 @@ check("migration never deletes questions", !/delete from public\.questions/i.tes
 
 // ── Regression: edit loads large banks, saves safely, prints all types ──
 const editPage = readFileSync("src/app/dashboard/paper-builder/[id]/page.tsx", "utf8");
-check("edit bank is paged, not capped at 300", editPage.includes(".range(") && !editPage.includes(".limit(300)"));
-check("edit page surfaces bank load failures", editPage.includes("question bank could not be loaded"));
+const bankAction = readFileSync("src/app/dashboard/paper-builder/actions.ts", "utf8");
+check("bank search is paged, not capped at 300", bankAction.includes(".range(") && !editPage.includes(".limit(300)") && bankAction.includes('eq("organization_id", org.id)'));
+check("edit page surfaces question load failures", editPage.includes("paper questions could not be loaded"));
 
 const builderSrc = readFileSync("src/app/dashboard/paper-builder/PaperBuilder.tsx", "utf8");
 check("builder never force-unwraps missing bank rows", !builderSrc.includes("byId.get(id)!") && builderSrc.includes("sectionFor("));

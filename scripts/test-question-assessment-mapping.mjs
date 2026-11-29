@@ -359,6 +359,16 @@ check(foreignRes.ok === true, "foreign assessment keys ignored");
 const legacyRes = await quizActions.saveQuiz({ ...basePayload, id: quizId });
 check(legacyRes.ok === true, "save without assessment_of still works (existing integrations)");
 
+// Ownership must be verified before any settings or membership mutation.
+db.tables.questions.push({ id: "foreign-question", organization_id: "org-foreign", config: {} });
+db.log.length = 0;
+const foreignQuestionResult = await quizActions.saveQuiz({ ...basePayload, id: quizId, question_ids: ["q1", "foreign-question"] });
+check(Boolean(foreignQuestionResult.error) && foreignQuestionResult.error.includes("unavailable"), "foreign question is rejected, not silently removed");
+check(db.log.length === 0, "foreign question causes no paper writes");
+const duplicateQuestionResult = await quizActions.saveQuiz({ ...basePayload, id: quizId, question_ids: ["q1", "q1"] });
+check(Boolean(duplicateQuestionResult.error), "duplicate question IDs are rejected before writes");
+check(db.log.length === 0, "duplicate question IDs cause no paper writes");
+
 // ── 3. Paper Builder panel workflow (real components) ────────────────────
 const uiStub = {
   Badge: ({ children, tone }) => React.createElement("span", { "data-tone": tone }, children),
@@ -374,7 +384,7 @@ function loadTsx(srcPath, outFile, stubFor) {
   if (compiledCache.has(outFile)) return compiledCache.get(outFile);
   const orig = Module._load;
   Module._load = function (req) {
-    if (req.startsWith("@/") || req.startsWith("../") || req === "next/navigation" || req === "lucide-react") {
+    if (req.startsWith("@/") || req.startsWith("../") || req === "./actions" || req === "next/navigation" || req === "lucide-react") {
       const stub = stubFor(req);
       if (stub !== undefined) {
         if (stub && stub.__tsx) return loadTsx(stub.__tsx, stub.outFile, stubFor);
@@ -399,6 +409,8 @@ const captured = { saves: [], pushes: [] };
 const routerStub = { push: (u) => captured.pushes.push(u), refresh: () => {}, back: () => {} };
 const pbStubFor = (req) => {
   if (req === "@/components/ui") return uiStub;
+  if (req === "./actions") return { searchPaperBank: async () => ({ rows: [], total: 0 }) };
+  if (req === "@/lib/brand") return { QUESTION_TYPES: [] };
   if (req === "@/components/RichContent") return { RichContent: ({ text }) => React.createElement("span", null, text) };
   if (req === "../quizzes/actions") return { saveQuiz: async (payload) => { captured.saves.push(payload); return { ok: true, id: "paper-1" }; } };
   if (req === "next/navigation") return { useRouter: () => routerStub };
@@ -625,6 +637,8 @@ const Badges = loadTsx(
   badgesFile,
   (req) => {
     if (req === "@/components/ui") return uiStub;
+  if (req === "./actions") return { searchPaperBank: async () => ({ rows: [], total: 0 }) };
+  if (req === "@/lib/brand") return { QUESTION_TYPES: [] };
     if (req === "@/lib/questionAssessment") return realQuestionAssessment;
     return undefined;
   },
@@ -646,7 +660,7 @@ check(examPage.includes("assessmentByQuestion"), "exam page indexes assessment p
 check((examPage.match(/<QuestionAssessmentBadges/g) ?? []).length >= 2, "badges rendered in BOTH marking queue and moderation list");
 
 const paperEditPage = readFileSync("src/app/dashboard/paper-builder/[id]/page.tsx", "utf8");
-check(paperEditPage.includes("quiz_questions(question_id, position, assessment)"), "edit page reloads saved mappings");
+check(paperEditPage.includes("quiz_questions(question_id, position, assessment, points)"), "edit page reloads saved mappings");
 check(paperEditPage.includes("parseQuestionAssessment"), "edit page parses stored snapshots");
 check(paperEditPage.includes("grading_systems"), "edit page loads org grading systems for the mapping UI");
 

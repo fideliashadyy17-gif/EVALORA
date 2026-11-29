@@ -186,10 +186,14 @@ export function ExamFormulaSheetCard({
                     className="max-w-xs"
                     aria-label={`Group ${gi + 1} title`}
                   />
+                  <div className="ml-auto flex gap-1">
+                    <button type="button" className="rounded border border-evergreen-900/20 px-2 py-1 text-sm disabled:opacity-30" aria-label={`Move group ${gi + 1} up`} disabled={editing !== null || gi === 0} onClick={() => setGroups((prev) => { const next = [...prev]; [next[gi - 1], next[gi]] = [next[gi], next[gi - 1]]; return next; })}>↑</button>
+                    <button type="button" className="rounded border border-evergreen-900/20 px-2 py-1 text-sm disabled:opacity-30" aria-label={`Move group ${gi + 1} down`} disabled={editing !== null || gi === groups.length - 1} onClick={() => setGroups((prev) => { const next = [...prev]; [next[gi + 1], next[gi]] = [next[gi], next[gi + 1]]; return next; })}>↓</button>
+                  </div>
                   <Button
                     type="button"
                     variant="outline"
-                    className="ml-auto text-xs"
+                    className="text-xs"
                     onClick={() => { if (editing) return; setGroups((prev) => prev.filter((_, i) => i !== gi)); }}
                     disabled={editing !== null}
                   >

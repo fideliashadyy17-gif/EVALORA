@@ -17,14 +17,10 @@ export default async function NewPaperPage() {
   const { capabilities } = await getCapabilities(supabase, ctx, org.id);
   if (!capabilities.question_paper_builder) notFound();
 
-  const [{ data: bank }, { data: templates }, { data: gradingSystems }] = await Promise.all([
-    supabase
-      .from("questions")
-      .select("id, type, prompt, prompt_doc, points, status, topic, config")
-      .eq("organization_id", org.id)
-      .eq("status", "published")
-      .order("created_at", { ascending: false })
-      .limit(300),
+  const [{ data: subjects }, { data: classes }, { data: programmes }, { data: templates }, { data: gradingSystems }] = await Promise.all([
+    supabase.from("subjects").select("id,name").eq("organization_id", org.id).order("name"),
+    supabase.from("classes").select("id,name").eq("organization_id", org.id).order("name"),
+    supabase.from("curriculum_programmes").select("key,name").eq("organization_id", org.id).order("name"),
     supabase
       .from("exam_paper_templates")
       .select("id, name, is_default")
@@ -48,18 +44,10 @@ export default async function NewPaperPage() {
         action={<ButtonLink href="/dashboard/paper-builder" variant="outline">All papers</ButtonLink>}
       />
       <PaperBuilder
-        bank={(bank ?? []).map((q) => ({
-          id: q.id,
-          type: q.type,
-          prompt: q.prompt,
-          prompt_doc: q.prompt_doc,
-          points: Number(q.points),
-          status: q.status,
-          topic: q.topic,
-          paper_section: typeof (q.config as Record<string, unknown> | null)?.paper_section === "string"
-            ? String((q.config as Record<string, unknown>).paper_section)
-            : null,
-        }))}
+        bank={[]}
+        subjects={subjects ?? []}
+        classes={classes ?? []}
+        programmes={programmes ?? []}
         templates={(templates ?? []).map((t) => ({ id: t.id, name: t.name, is_default: Boolean(t.is_default) }))}
         gradingSystems={(gradingSystems ?? []).map((gs) => ({
           id: gs.id,
