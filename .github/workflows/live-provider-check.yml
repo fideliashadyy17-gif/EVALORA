@@ -1,0 +1,126 @@
+name: Live provider check
+
+# Proves a configured AI provider actually answers, using a synthetic prompt.
+#
+# This is a separate workflow from `live-ai-verification` because they answer
+# different questions. That one asks "is production healthy?" and needs a
+# Supabase service-role key. This one asks "does the provider key work, and is
+# the privacy and paid gate intact?" and needs only a provider key. Coupling
+# them meant a missing Supabase secret hid the provider result.
+#
+# The job is meaningful with no key: it reports `unavailable` and exits 2. That
+# is the honest state, not a failure to be silenced.
+
+on:
+  workflow_dispatch:
+    inputs:
+      providers:
+        description: "Comma-separated providers to consider (empty = all configured)."
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths:
+      - "src/lib/ai/providers.ts"
+      - "src/lib/ai/providerManager.ts"
+      - "src/lib/ai/agents/roles.ts"
+      - "scripts/live-provider-check.mjs"
+      - ".github/workflows/live-provider-check.yml"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Run the live provider check
+        # Exit codes: 0 verified, 1 assertions failed, 2 no key (unavailable).
+        # 2 is NOT treated as success, and NOT treated as an error to be hidden:
+        # the summary says which of the three happened.
+        env:
+          AI_CORE_GEMINI_API_KEY: ${{ secrets.AI_CORE_GEMINI_API_KEY }}
+          AI_CORE_GROQ_API_KEY: ${{ secrets.AI_CORE_GROQ_API_KEY }}
+          AI_CORE_ALLOW_PAID: ${{ vars.AI_CORE_ALLOW_PAID }}
+        run: |
+          set +e
+          node scripts/live-provider-check.mjs
+          code=$?
+          echo "EXIT_CODE=$code" >> "$GITHUB_ENV"
+          exit 0
+
+      - name: Publish the result
+        if: always()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "### Live provider check"
+            echo ""
+            if [ -f provider-live-check.json ]; then
+              node --input-type=commonjs - <<'NODE'
+              const report = require("./provider-live-check.json");
+              const s = report.summary ?? {};
+              const lines = [];
+              lines.push(`**${s.passed ?? 0}/${s.total ?? 0} checks passed**, ${s.failed ?? 0} failed.`);
+              lines.push("");
+              lines.push(`**Conclusion:** \`${report.conclusion ?? "inconclusive"}\``);
+              lines.push("");
+              const p = report.preflight ?? {};
+              lines.push(`Providers configured in this job: ${(p.configured ?? []).length ? p.configured.join(", ") : "none"}`);
+              lines.push("");
+              lines.push("| Area | Passed | Failed |");
+              lines.push("|---|---|---|");
+              for (const [area, counts] of Object.entries(s.by_area ?? {})) {
+                lines.push(`| ${area} | ${counts.passed} | ${counts.failed} |`);
+              }
+              lines.push("");
+              lines.push("| Check | Result | Detail |");
+              lines.push("|---|---|---|");
+              for (const c of report.checks ?? []) {
+                lines.push(`| [${c.area}] ${c.name} | ${c.passed ? "PASS" : "**FAIL**"} | ${String(c.detail ?? "").slice(0, 160)} |`);
+              }
+              require("node:fs").writeFileSync("provider-comment.md", lines.join("\n") + "\n");
+              NODE
+              cat provider-comment.md
+            else
+              echo "No report was produced." > provider-comment.md
+            fi
+            echo ""
+            echo "_Run: ${RUN_URL}_"
+          } >> provider-comment.md
+          cat provider-comment.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish as a comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [ -f provider-comment.md ] || exit 0
+          EXISTING=$(gh issue list --search "in:title Live provider check" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body-file provider-comment.md || echo "::warning::could not comment"
+          else
+            gh issue create --title "Live provider check" --body-file provider-comment.md || echo "::warning::could not create issue"
+          fi
+
+      - name: Fail unless verified
+        # A missing key is a legitimate state and is surfaced as such, but it is
+        # not a pass: the badge must not claim the provider works when nothing
+        # was proven.
+        run: |
+          if [ "${EXIT_CODE:-1}" != "0" ]; then
+            echo "::error::live provider check did not verify (exit ${EXIT_CODE:-unknown}); see the report above"
+            exit 1
+          fi

@@ -33,6 +33,7 @@
  *     short reason. They never carry the key, and never carry the prompt.
  */
 
+import { providerMayReceive } from "./agents/roles";
 import {
   PROVIDERS,
   PROVIDER_ENDPOINTS,
@@ -54,7 +55,8 @@ export type FailureKind =
   | "model_missing"        // 404 on the model id
   | "provider_error"       // 5xx or unparseable body
   | "circuit_open"         // breaker tripped earlier
-  | "paid_not_approved";   // would cost money, nobody approved it
+  | "paid_not_approved"    // would cost money, nobody approved it
+  | "privacy_blocked";     // carries student data; provider excluded by policy
 
 export interface ProviderFailure {
   provider: ProviderId;
@@ -107,6 +109,18 @@ export interface ProviderRequest {
   sleep?: (ms: number) => Promise<void>;
   /** Restrict to these providers (tests, or an org preference). */
   only?: ProviderId[];
+  /**
+   * Whether this request carries identifiable student data.
+   *
+   * Callers must set this from what they actually hold — not from a guess about
+   * the prompt's contents. When it is true, providers that reserve training
+   * rights on their free tier are removed from the order entirely, so the data
+   * never leaves the building rather than leaving and being argued about later.
+   *
+   * Defaults to true. A caller that forgets the flag loses a feature; it does
+   * not leak a child's marks. Fail closed.
+   */
+  containsStudentData?: boolean;
 }
 
 /* ── Configuration ──────────────────────────────────────────────────── */
@@ -461,10 +475,41 @@ export async function generateWithProviders(
   const timeoutMs = request.timeoutMs ?? 30_000;
   const maxRetries = request.retries ?? 2;
 
-  const { order, skippedPaid } = resolveOrder(env, {
+  const resolve = resolveOrder(env, {
     allowPaid: request.allowPaid ?? paidAllowed(env),
     only: request.only,
   });
+
+  // Privacy filter, applied before any order is built. A provider that may use
+  // free-tier traffic to train is excluded outright when the request carries
+  // student data: there is no "send it but hope" path.
+  const containsStudentData = request.containsStudentData ?? true;
+  const privacyBlocked: ProviderSpec[] = [];
+  const order = resolve.order.filter((spec) => {
+    const allowed = providerMayReceive(spec, { containsStudentData });
+    if (!allowed) privacyBlocked.push(spec);
+    return allowed;
+  });
+  const skippedPaid = resolve.skippedPaid;
+
+  // Privacy removed every candidate. This is a policy refusal, not a missing
+  // key, and it must read as one: the data did not leave the server.
+  if (!order.length && privacyBlocked.length) {
+    return {
+      ok: false,
+      text: "",
+      provider: null,
+      model: null,
+      attempts: [],
+      failure: {
+        provider: privacyBlocked[0].id,
+        kind: "privacy_blocked",
+        message:
+          `This request carries student data, and ${privacyBlocked.map((s) => s.label).join(", ")} may use free-tier ` +
+          "traffic to improve their models. Nothing was sent. The deterministic router handled it instead, on this server.",
+      },
+    };
+  }
 
   // Nothing configured: say so plainly, with the paid providers that were
   // skipped for the right reason, so an administrator can see why.

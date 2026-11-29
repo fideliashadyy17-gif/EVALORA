@@ -241,6 +241,9 @@ export async function runAssistant(input: {
         subjectScope: subjectScopeGate(admin, org.id, ctx.user.id),
         context: [renderContextForModel(context, 3000), pageContextText].join("\n\n"),
         facts: factsFromPage(pageContext),
+        // Declared by the page context, which is the only place that knows
+        // whether a real student's name reached the prompt.
+        containsStudentData: pageContext?.containsStudentData,
       });
       strategy = plan.plan.strategy;
       note = plan.plan.note;
@@ -285,6 +288,9 @@ export async function runAssistant(input: {
         subjectScope: subjectScopeGate(admin, org.id, ctx.user.id),
         context: [renderContextForModel(context, 3000), pageContextText].join("\n\n"),
         facts: factsFromPage(pageContext),
+        // Declared by the page context, which is the only place that knows
+        // whether a real student's name reached the prompt.
+        containsStudentData: pageContext?.containsStudentData,
       });
       strategy = plan.plan.strategy;
       note = plan.plan.note;

@@ -29,8 +29,16 @@ function load(file) {
   return m.exports;
 }
 const providersMod = load('src/lib/ai/providers.ts');
+// The manager enforces the privacy rule through `providerMayReceive`, which
+// lives with the agent roles. That module is pure, but it pulls the providers
+// registry; stub the import so this suite keeps testing the manager alone.
+const rolesMod = {
+  providerMayReceive: (spec, sensitivity) =>
+    !(sensitivity?.containsStudentData && spec.trainsOnFreeTier),
+};
 Module._load = function (request, parent) {
   if (request === './providers' && parent?.filename?.endsWith('providerManager.ts')) return providersMod;
+  if (request === './agents/roles' && parent?.filename?.endsWith('providerManager.ts')) return rolesMod;
   return original.apply(this, arguments);
 };
 const mgr = load('src/lib/ai/providerManager.ts');
@@ -85,7 +93,11 @@ const groqOk = (text) => json(200, { choices: [{ message: { content: text } }] }
 const openaiOk = (text) => json(200, { choices: [{ message: { content: text } }] });
 
 const baseRequest = (over = {}) => ({
-  system: 'sys', user: 'usr', sleep: async () => {}, now: () => 1_000_000, ...over,
+  system: 'sys', user: 'usr', sleep: async () => {}, now: () => 1_000_000,
+  // Explicitly synthetic. The manager defaults to "contains student data", so
+  // every provider-mechanics test must opt in to Gemini being eligible.
+  containsStudentData: false,
+  ...over,
 });
 
 /* ── Selection and the paid gate ───────────────────────────────────── */
@@ -376,3 +388,56 @@ await test('providerKey checks presence without exposing the value', async () =>
 });
 
 console.log(`\n${count} provider-manager checks passed (no network, no credential).`);
+
+/* ── Privacy enforcement (appended) ────────────────────────────────── */
+
+await test('student data is NEVER sent to a provider that trains on free traffic', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({
+    'generativelanguage.googleapis.com': () => geminiOk('should never be called'),
+    'api.groq.com': () => groqOk('groq answer'),
+  });
+  const env = { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' };
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, containsStudentData: true }), env);
+  eq(f.calls.filter((c) => c.host === 'generativelanguage.googleapis.com').length, 0,
+     'Gemini must not receive student data');
+  eq(r.ok, true);
+  eq(r.provider, 'groq', 'the non-training provider answers instead');
+});
+
+await test('with only a training provider, student data is refused and nothing is sent', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ 'generativelanguage.googleapis.com': () => geminiOk('leak') });
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, containsStudentData: true }), { [GEMINI_KEY]: 'g' });
+  eq(f.calls.length, 0, 'no request may leave the process');
+  eq(r.ok, false);
+  eq(r.failure.kind, 'privacy_blocked');
+  ok(/Nothing was sent/i.test(r.failure.message), 'the refusal must say nothing was sent');
+});
+
+await test('synthetic data may use Gemini freely', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ 'generativelanguage.googleapis.com': () => geminiOk('{"ok":true}') });
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, containsStudentData: false }), { [GEMINI_KEY]: 'g' });
+  eq(r.ok, true);
+  eq(r.provider, 'gemini');
+});
+
+await test('the flag fails closed: omitting it is treated as student data', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({
+    'generativelanguage.googleapis.com': () => geminiOk('leak'),
+    'api.groq.com': () => groqOk('ok'),
+  });
+  // Deliberately NOT via baseRequest: this asserts the behaviour when a caller
+  // simply forgets the flag.
+  const r = await generateWithProviders(
+    { system: 'sys', user: 'usr', sleep: async () => {}, now: () => 1_000_000, fetchImpl: f },
+    { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' },
+  );
+  eq(f.calls.filter((c) => c.host === 'generativelanguage.googleapis.com').length, 0,
+     'an unspecified sensitivity must not default to permissive');
+  eq(r.provider, 'groq');
+});
+
+console.log(`\n(privacy) ${count} provider-manager checks passed in total.`);

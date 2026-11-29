@@ -76,6 +76,16 @@ export interface AssistantPageContext {
   summary: string;
   /** Anything that could not be resolved, said rather than omitted. */
   notes: string[];
+  /**
+   * Whether `summary` carries identifiable student data.
+   *
+   * True when the page resolved a student's record — the summary then includes
+   * their full name, which is personal data. The assistant passes this to the
+   * provider manager, which excludes any provider that reserves training rights
+   * on its free tier. Declared here, next to the query that produces the name,
+   * because this is the only place that knows for certain.
+   */
+  containsStudentData: boolean;
 }
 
 const ROUTE_ALIASES: Record<string, string> = {
@@ -262,6 +272,8 @@ export async function loadAssistantPageContext(
     permissions: input.permissions,
     summary: "",
     notes,
+    // Only the resolved student's own record puts a name in the summary.
+    containsStudentData: Boolean(studentRow.data?.full_name),
   };
 
   context.summary = describeContext(context);

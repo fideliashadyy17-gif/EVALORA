@@ -140,6 +140,15 @@ export interface ModelCallOptions {
   maxChars?: number;
   /** "planner" for tool planning, "generator" for exam content. */
   purpose?: "planner" | "generator";
+  /**
+   * Whether the request carries identifiable student data — names, marks,
+   * answers, attendance, scripts.
+   *
+   * Required, not optional, so a new call site cannot forget it: the type error
+   * is cheaper than a leaked child's marks. The manager fails closed anyway, but
+   * an explicit decision at each caller is what makes the guard meaningful.
+   */
+  containsStudentData?: boolean;
 }
 
 export class CoreModelError extends Error {
@@ -211,7 +220,13 @@ export async function callModel(
 
   const manager = options.manager ?? generateWithProviders;
   const result = await manager(
-    { system: input.system, user: input.user, purpose: options.purpose ?? "planner" },
+    {
+      system: input.system,
+      user: input.user,
+      purpose: options.purpose ?? "planner",
+      // Undefined stays undefined: the manager treats "unknown" as student data.
+      containsStudentData: options.containsStudentData,
+    },
     env,
   );
 
