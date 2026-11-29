@@ -18,7 +18,7 @@ import "server-only";
  * rejected before anything is written.
  */
 
-import { callModel, extractJsonObject, CoreModelError, resolveCoreProvider } from "./provider";
+import { callModel, extractJsonObject, CoreModelError, resolveCoreProvider, aiProviderStatus } from "./provider";
 import { disciplinePromptBlock, resolveDiscipline, teacherBriefBlock } from "./disciplines";
 import type { MarkingTransport } from "../ai-marking";
 import type { AiOrganizationContext } from "./context";
@@ -254,14 +254,35 @@ export async function modelExamPlan(
   } = {},
 ): Promise<ModelPlanResult> {
   const env = options.env ?? process.env;
-  if (!resolveCoreProvider(env, options.preferred ?? null)) {
+  // Ask the manager, not the legacy resolver: `resolveCoreProvider` knows only
+  // OpenAI, Anthropic and Gemini, so a GROQ-only deployment would be refused here
+  // even though the manager can serve it. The legacy check remains as a fast path
+  // for the injected-transport tests, which never reach the manager.
+  const anyProvider = options.transport
+    ? Boolean(resolveCoreProvider(env, options.preferred ?? null))
+    : aiProviderStatus(env).active.length > 0;
+  if (!anyProvider) {
     throw new CoreModelError(
       "unconfigured",
       "No model credential is configured, so the model cannot author this paper.",
     );
   }
   const { system, user } = buildExamPrompt(spec, context);
-  const reply = await callModel({ system, user }, { env, preferred: options.preferred, transport: options.transport, maxChars: 200_000 });
+  const reply = await callModel(
+    { system, user },
+    {
+      env,
+      preferred: options.preferred,
+      transport: options.transport,
+      maxChars: 200_000,
+      purpose: "generator",
+      // Exam authoring carries the syllabus, brief and class context — not a
+      // student's record, marks or answers. Declared false so a free provider
+      // that trains on traffic can author a paper; the moment a caller passes
+      // student work through here, it must set this true.
+      containsStudentData: false,
+    },
+  );
   const raw = extractJsonObject(reply.text);
   const { plan, dropped } = parseModelPlan(raw, spec);
   if (plan.questions.length < Math.max(2, Math.ceil(spec.questionCount * 0.6))) {

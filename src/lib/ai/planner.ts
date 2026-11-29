@@ -57,6 +57,15 @@ export interface PlannerDeps {
    * "take the register" work without the teacher restating what is on screen.
    */
   facts?: PageFacts;
+  /**
+   * Whether the prompt carries identifiable student data.
+   *
+   * The planner does not guess this from the prompt's contents — a regex for
+   * names would be wrong in both directions. The caller that assembled the
+   * context knows, so it decides. Undefined reaches the manager as undefined,
+   * which it treats as student data and therefore fails closed.
+   */
+  containsStudentData?: boolean;
 }
 
 /**
@@ -147,7 +156,12 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
           `Instruction: ${instruction.slice(0, 4000)}\n\n` +
           (deps.context ? `<retrieved>\n${deps.context}\n</retrieved>` : ""),
       },
-      { env: deps.env, preferred: { provider: provider.provider, model: provider.model }, transport: deps.modelTransport },
+      {
+        env: deps.env,
+        preferred: { provider: provider.provider, model: provider.model },
+        transport: deps.modelTransport,
+        containsStudentData: deps.containsStudentData,
+      },
     );
     const parsed = extractJsonObject(reply.text) as Record<string, unknown>;
     if (typeof parsed?.refusal === "string" && !Array.isArray(parsed.steps)) {
