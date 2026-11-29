@@ -65,41 +65,45 @@ jobs:
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          # Build the comment OUTSIDE any redirect. An earlier version wrapped
+          # this whole block in `{ ... } >> provider-comment.md` and then ran
+          # `cat provider-comment.md` inside it, which appends the file to itself
+          # while reading it.
+          if [ ! -f provider-live-check.json ]; then
+            echo "No report was produced." > provider-comment.md
+            exit 0
+          fi
+          node --input-type=commonjs - > provider-comment.md <<'NODE'
+          const report = require("./provider-live-check.json");
+          const s = report.summary ?? {};
+          const lines = [];
+          lines.push("### Live provider check");
+          lines.push("");
+          lines.push(`**${s.passed ?? 0}/${s.total ?? 0} checks passed**, ${s.failed ?? 0} failed.`);
+          lines.push("");
+          lines.push(`**Conclusion:** \`${report.conclusion ?? "inconclusive"}\``);
+          lines.push("");
+          const p = report.preflight ?? {};
+          lines.push(`Providers configured in this job: ${(p.configured ?? []).length ? p.configured.join(", ") : "none"}`);
+          lines.push("");
+          lines.push("| Area | Passed | Failed |");
+          lines.push("|---|---|---|");
+          for (const [area, counts] of Object.entries(s.by_area ?? {})) {
+            lines.push(`| ${area} | ${counts.passed} | ${counts.failed} |`);
+          }
+          lines.push("");
+          lines.push("| Check | Result | Detail |");
+          lines.push("|---|---|---|");
+          for (const c of report.checks ?? []) {
+            lines.push(`| [${c.area}] ${c.name} | ${c.passed ? "PASS" : "**FAIL**"} | ${String(c.detail ?? "").slice(0, 160)} |`);
+          }
+          console.log(lines.join("\n"));
+          NODE
           {
-            echo "### Live provider check"
-            echo ""
-            if [ -f provider-live-check.json ]; then
-              node --input-type=commonjs - <<'NODE'
-              const report = require("./provider-live-check.json");
-              const s = report.summary ?? {};
-              const lines = [];
-              lines.push(`**${s.passed ?? 0}/${s.total ?? 0} checks passed**, ${s.failed ?? 0} failed.`);
-              lines.push("");
-              lines.push(`**Conclusion:** \`${report.conclusion ?? "inconclusive"}\``);
-              lines.push("");
-              const p = report.preflight ?? {};
-              lines.push(`Providers configured in this job: ${(p.configured ?? []).length ? p.configured.join(", ") : "none"}`);
-              lines.push("");
-              lines.push("| Area | Passed | Failed |");
-              lines.push("|---|---|---|");
-              for (const [area, counts] of Object.entries(s.by_area ?? {})) {
-                lines.push(`| ${area} | ${counts.passed} | ${counts.failed} |`);
-              }
-              lines.push("");
-              lines.push("| Check | Result | Detail |");
-              lines.push("|---|---|---|");
-              for (const c of report.checks ?? []) {
-                lines.push(`| [${c.area}] ${c.name} | ${c.passed ? "PASS" : "**FAIL**"} | ${String(c.detail ?? "").slice(0, 160)} |`);
-              }
-              require("node:fs").writeFileSync("provider-comment.md", lines.join("\n") + "\n");
-              NODE
-              cat provider-comment.md
-            else
-              echo "No report was produced." > provider-comment.md
-            fi
             echo ""
             echo "_Run: ${RUN_URL}_"
           } >> provider-comment.md
+          cat provider-comment.md
           cat provider-comment.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish as a comment
