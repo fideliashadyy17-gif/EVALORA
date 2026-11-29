@@ -138,7 +138,12 @@ try {
     purpose: "planner",
     containsStudentData: false,
     timeoutMs: probeTimeoutMs,
-    retries: 0,
+    // Same retry policy as production. The manager treats 503 "high demand"
+    // and 429 as transient; a probe that disabled retries would fail on a
+    // blip that real traffic rides out, and report a working integration as
+    // broken. Measuring the degraded path is not the same as measuring the
+    // path users take.
+    retries: Number(process.env.AI_CORE_PROBE_RETRIES ?? 2),
     // allowPaid intentionally unset: free tier only. A paid provider cannot
     // answer this and the run cannot spend money.
   });
