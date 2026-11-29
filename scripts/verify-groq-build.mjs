@@ -157,9 +157,12 @@ record("key", "GROQ_API_KEY is present in the runtime environment", true, `prese
 // otherwise would be a false declaration that the privacy gate then has to
 // special-case. Test D declares student data explicitly and checks the count of
 // outbound sockets instead.
+//
+// There is deliberately no default `user`: every caller must pass its own
+// distinct prompt, so a shared string cannot reintroduce the cache problem
+// described above. Omitting it is a visible failure, not a silent cache hit.
 const probe = (over = {}) => ({
   system: "You are a connectivity probe for a school management system. Answer with one word only.",
-  user: PROMPT,
   purpose: "planner",
   containsStudentData: false,
   timeoutMs: Number(process.env.AI_CORE_PROBE_TIMEOUT_MS ?? 30_000) || 30_000,
