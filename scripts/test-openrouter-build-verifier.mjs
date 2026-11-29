@@ -242,5 +242,40 @@ check(
   "one contact per free model is the feature working",
 );
 
+/* ── 9. A timeout must be longer than the provider is known to take ─── *
+ *
+ * Production build dpl_HHdQ9MQYa8P3ND83Epw18rqQ6nBJ failed C with
+ *
+ *   gemini is still reachable after adding a third provider
+ *   timeout — Google Gemini did not answer within 30000ms
+ *
+ * while that same build's Gemini gate recorded "reply after 30904ms". The
+ * probe's ceiling was below the provider's own observed latency, so a healthy
+ * provider was reported unreachable — and a check that cannot pass is worse
+ * than no check.
+ */
+const v2 = readFileSync(path.join(REPO_ROOT, "scripts", "verify-openrouter-build.mjs"), "utf8");
+check(
+  "the isolated-provider probe uses a ceiling above Gemini's observed latency",
+  /timeoutMs: Number\(process\.env\.AI_CORE_PROBE_TIMEOUT_MS \?\? 90_000\)/.test(v2),
+  "90s default; 30,904ms was observed once",
+);
+check(
+  "the isolated-provider probe retries a transient failure",
+  /const \{ result: r, log \} = await withBusyRetry\(askProviderAlone\)/.test(v2),
+  "one slow sample is not evidence about reachability",
+);
+check(
+  "the reachability check still requires the right provider to answer",
+  /replied\(r\) && r\.provider === id/.test(v2),
+  "not loosened to 'somebody answered'",
+);
+const groqSrc2 = readFileSync(path.join(REPO_ROOT, "scripts", "verify-groq-build.mjs"), "utf8");
+check(
+  "the Groq recovery probe got the same ceiling",
+  /attempt \$\{i\}\)[\s\S]{0,400}timeoutMs: Number\(process\.env\.AI_CORE_PROBE_TIMEOUT_MS \?\? 90_000\)/.test(groqSrc2),
+  "the same trap existed there",
+);
+
 console.log(`\n${passed} checks passed, ${failed} failed.`);
 process.exit(failed === 0 ? 0 : 1);

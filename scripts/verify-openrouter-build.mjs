@@ -328,13 +328,43 @@ for (const [id, key, label] of [
     record("C", `${id} is still reachable`, false, `no ${id} key in this environment; regression cannot be demonstrated`);
     continue;
   }
-  let r = null;
-  try {
-    r = await manager.generateWithProviders(probe({ only: [id], user: probePrompt(label), retries: 0 }));
-  } catch (err) {
-    r = { thrown: String(err?.message ?? err) };
-  }
-  record("C", `${id} is still reachable after adding a third provider`, replied(r) && r.provider === id, r.thrown ?? why(r));
+  // Same rule as every other live section: a slow provider is provider weather,
+  // and one sample is not evidence either way. This check failed once with
+  //
+  //   ✗ [C] gemini is still reachable after adding a third provider
+  //         timeout — Google Gemini did not answer within 30000ms
+  //
+  // in the same build whose Gemini gate had just recorded "reply after
+  // 30904ms". The probe's own timeout was shorter than Gemini's latency on that
+  // machine, so a working provider was recorded as unreachable — a check that
+  // cannot pass is worse than no check, because it trains you to ignore red.
+  //
+  // Two changes: the probe gets a timeout that is a real ceiling rather than a
+  // race, and a transient failure gets the bounded retry the rest of the script
+  // already uses.
+  const askProviderAlone = async () => {
+    let result = null;
+    try {
+      result = await manager.generateWithProviders(
+        probe({
+          only: [id],
+          user: probePrompt(label),
+          retries: 0,
+          timeoutMs: Number(process.env.AI_CORE_PROBE_TIMEOUT_MS ?? 90_000) || 90_000,
+        }),
+      );
+    } catch (err) {
+      result = { thrown: String(err?.message ?? err) };
+    }
+    return { result, seen: [] };
+  };
+  const { result: r, log } = await withBusyRetry(askProviderAlone);
+  record(
+    "C",
+    `${id} is still reachable after adding a third provider`,
+    replied(r) && r.provider === id,
+    r.thrown ?? `${why(r)} [tries: ${log.map((e) => (replied(e.result) ? "answered" : e.result?.failure?.kind ?? "threw")).join("; ")}]`,
+  );
 }
 
 /* ── D. Controlled failure chain ───────────────────────────────────── */
