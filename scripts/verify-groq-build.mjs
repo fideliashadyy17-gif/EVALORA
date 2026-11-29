@@ -88,10 +88,23 @@ const redact = typeof manager.redact === "function" ? manager.redact : (s) => St
 // The manager asks every OpenAI-compatible provider for `json_object` output,
 // so the probe asks for JSON the way the application does. A prose prompt here
 // would test a request shape production never sends.
-const PROMPT =
-  'Reply with the JSON object {"status":"PONG"}. This is an automated connectivity check for a school management system. Do not explain.';
-const PROMPT_B =
-  'Reply with the JSON object {"status":"PONG2"}. Automated connectivity check. Do not explain.';
+//
+// Every probe gets a *distinct* prompt, and that is not cosmetic. The manager
+// caches by request content, and the Gemini proof runs immediately before this
+// one on the same build machine using the same short strings. A reused prompt
+// is answered from cache in 0 ms with no socket at all, which silently turns a
+// connectivity check, a forced-failure check and a recovery check into three
+// reads of one cached reply. That is exactly how this proof first reported a
+// "fallback" that never happened: 0 outbound requests, no fallback record, and
+// a green-looking answer. Each prompt names its own purpose so a cache hit is
+// impossible and the log says what each call was for.
+const probePrompt = (label) =>
+  `Reply with the JSON object {"status":"${label}"}. Automated connectivity check (${label}) for a school management system. Do not explain.`;
+const PROMPT_A = probePrompt('GROQ-A');
+const PROMPT_B = probePrompt('PRIMARY-B');
+const PROMPT_C = probePrompt('FALLBACK-C');
+const PROMPT_C2 = probePrompt('NOFALLBACK-C2');
+const PROMPT_E = probePrompt('RECOVERY-E');
 
 const checks = [];
 const record = (area, name, passed, detail) => {
@@ -155,6 +168,12 @@ const probe = (over = {}) => ({
 });
 
 const replied = (r) => r?.ok === true && typeof r?.text === "string" && r.text.trim().length > 0;
+
+// A cache hit is a real answer from a previous call in this process, not
+// evidence of a socket. Surfaced as its own check rather than folded in, so
+// "proved with the network" and "proved with a memo" can never read the same.
+const fromCache = (r) => (r?.attempts ?? []).some((a) => a?.model === "cache");
+
 const why = (r) => (r?.ok ? `${String(r.text).slice(0, 60)} after ${r.attempts?.[0]?.ms ?? "?"}ms` : `${r?.failure?.kind ?? "unknown"} — ${r?.failure?.message ?? "no detail"}`);
 
 /* ── model list: never trust a pinned id ───────────────────────────── */
@@ -186,7 +205,7 @@ try {
 
 let groqAnswer = null;
 try {
-  groqAnswer = await manager.generateWithProviders(probe({ only: ["groq"], user: PROMPT, retries: 0 }));
+  groqAnswer = await manager.generateWithProviders(probe({ only: ["groq"], user: PROMPT_A, retries: 0 }));
 } catch (err) {
   groqAnswer = { thrown: String(err?.message ?? err) };
 }
@@ -196,6 +215,12 @@ record(
   "the answer came from groq, not a fallback",
   String(groqAnswer?.provider ?? "").toLowerCase() === "groq",
   `provider: ${groqAnswer?.provider ?? "none"}, model: ${groqAnswer?.model ?? "none"}`,
+);
+record(
+  "A",
+  "the Groq connectivity check was a real network call, not a cache replay",
+  replied(groqAnswer) && !fromCache(groqAnswer),
+  fromCache(groqAnswer) ? "SERVED FROM CACHE — this proves nothing" : "no cached attempt in the record",
 );
 
 /* ── B. Gemini is primary ──────────────────────────────────────────── */
@@ -217,6 +242,7 @@ if (!geminiKey) {
     primary = { thrown: String(err?.message ?? err) };
   }
   record("B", "a synthetic prompt is answered by gemini", String(primary?.provider ?? "") === "gemini", primary.thrown ?? why(primary));
+  record("B", "the primary check was a real network call", replied(primary) && !fromCache(primary), fromCache(primary) ? "SERVED FROM CACHE" : "no cached attempt");
 }
 
 /* ── C. Controlled fallback injection ──────────────────────────────── */
@@ -250,11 +276,17 @@ const injection = (statusForGemini) => {
 const transientFetch = injection(503);
 let fell = null;
 try {
-  fell = await manager.generateWithProviders(probe({ fetchImpl: transientFetch, user: PROMPT, retries: 0 }));
+  fell = await manager.generateWithProviders(probe({ fetchImpl: transientFetch, user: PROMPT_C, retries: 0 }));
 } catch (err) {
   fell = { thrown: String(err?.message ?? err) };
 }
 record("C", "an injected 503 on gemini falls back to a real groq reply", replied(fell) && fell.provider === "groq", fell.thrown ?? why(fell));
+record(
+  "C",
+  "the fallback actually used the network on both sides",
+  !fromCache(fell) && transientFetch.seen.length >= 2,
+  fromCache(fell) ? "SERVED FROM CACHE — the fault was never injected" : `${transientFetch.seen.length} socket(s) opened`,
+);
 record(
   "C",
   "the fallback is recorded with a classified reason and no content",
@@ -272,7 +304,7 @@ record(
 const permanentFetch = injection(401);
 let blockedFallback = null;
 try {
-  blockedFallback = await manager.generateWithProviders(probe({ fetchImpl: permanentFetch, user: PROMPT_B, retries: 0 }));
+  blockedFallback = await manager.generateWithProviders(probe({ fetchImpl: permanentFetch, user: PROMPT_C2, retries: 0 }));
 } catch (err) {
   blockedFallback = { thrown: String(err?.message ?? err) };
 }
@@ -295,7 +327,7 @@ countingFetch.calls = [];
 let privateRun = null;
 try {
   privateRun = await manager.generateWithProviders(
-    probe({ fetchImpl: countingFetch, containsStudentData: true, user: PROMPT, retries: 0 }),
+    probe({ fetchImpl: countingFetch, containsStudentData: true, user: probePrompt("PRIVACY-D"), retries: 0 }),
   );
 } catch (err) {
   privateRun = { thrown: String(err?.message ?? err) };
@@ -320,11 +352,12 @@ if (!geminiKey) {
 } else {
   let recovered = null;
   try {
-    recovered = await manager.generateWithProviders(probe({ user: PROMPT, retries: 0 }));
+    recovered = await manager.generateWithProviders(probe({ user: PROMPT_E, retries: 0 }));
   } catch (err) {
     recovered = { thrown: String(err?.message ?? err) };
   }
   record("E", "gemini answers again after the injected faults", replied(recovered) && recovered.provider === "gemini", recovered.thrown ?? why(recovered));
+  record("E", "recovery was a real network call, not a cache replay", replied(recovered) && !fromCache(recovered), fromCache(recovered) ? "SERVED FROM CACHE" : "no cached attempt");
   const order = manager.resolveOrder(process.env, { allowPaid: false }).order.map((s) => s.id);
   record("E", "groq is still second in the order", order.indexOf("groq") === 1, `order: ${order.join(" -> ")}`);
 }
