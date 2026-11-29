@@ -150,29 +150,73 @@ for (const file of verifiers) {
   check(`${file} asks for a JSON object`, /single JSON object/i.test(src), "instruction matches json_object mode");
 }
 
-/* ── 7. The chain retry is bounded and only for upstream squeezes ───── *
+/* ── 7. The busy-retry policy is narrow, bounded, and does not blind itself ──
  *
- * The first build that reached section D got a genuine HTTP 429 from the free
- * pool: "google/gemma-4-31b-it:free is temporarily rate-limited upstream.
- * Please retry shortly". The chain was correct; the endpoint was busy. Retrying
- * is right — OpenRouter literally asks for it — but it must stay bounded, must
- * be printed, and must never repeat a permanent refusal.
+ * Two builds taught this. The first got a genuine HTTP 429 from the free pool —
+ * "temporarily rate-limited upstream, please retry shortly" — and the verifier
+ * called it a failure of the integration. The second retried, but the manager's
+ * circuit breaker counted each 429 and paused OpenRouter for 60 s, so every
+ * later check reported `circuit_open` without touching the network at all. The
+ * retry had quietly disabled the rest of the report.
  */
 const verifierSrc = readFileSync(path.join(REPO_ROOT, "scripts", "verify-openrouter-build.mjs"), "utf8");
-check("the chain retry is bounded", /CHAIN_TRIES\s*=\s*\d+/.test(verifierSrc), (verifierSrc.match(/CHAIN_TRIES\s*=\s*\d+/) ?? [])[0]);
-check(
-  "the retry gives up rather than looping forever",
-  /chainTry\s*<=\s*CHAIN_TRIES/.test(verifierSrc) && /chainTry === CHAIN_TRIES\)\s*break/.test(verifierSrc),
-  "loop is capped",
+const policySrc = verifierSrc.slice(
+  verifierSrc.indexOf("const upstreamBusy"),
+  verifierSrc.indexOf("const fromCache") > verifierSrc.indexOf("const upstreamBusy")
+    ? verifierSrc.indexOf("/* ── B. OpenRouter alone")
+    : verifierSrc.length,
 );
-check("only an upstream squeeze is retried", /upstreamBusy\(chained\)/.test(verifierSrc), "guarded by upstreamBusy()");
+const withBusySrc = verifierSrc.slice(verifierSrc.indexOf("const withBusyRetry"), verifierSrc.indexOf("/* ── B. OpenRouter alone"));
+
+check("a busy free endpoint is retried", /withBusyRetry/.test(verifierSrc), "shared by both live sections");
+check("the retry is bounded", /tries = \d+/.test(withBusySrc), (withBusySrc.match(/tries = \d+/) ?? [])[0]);
 check(
-  "the busy test does not match permanent failures",
-  !/model_missing|\bauth\b|privacy_blocked/.test(verifierSrc.slice(verifierSrc.indexOf("const upstreamBusy"), verifierSrc.indexOf("const CHAIN_TRIES"))),
-  "a wrong model or bad key would never be retried",
+  "it gives up rather than looping forever",
+  /i <= tries/.test(withBusySrc) && /i === tries\) return/.test(withBusySrc),
+  "loop is capped and returns on the last try",
 );
-check("every attempt is printed", /chainAttempts\.join/.test(verifierSrc), "try 1: answered / try 1: rate_limited …");
-check("a single attempt is still asserted to be duplicate-free", /perAttemptClean/.test(verifierSrc), "no double-send laundered by a retry");
+check("only an upstream squeeze is repeated", /!upstreamBusy\(result\) \|\| i === tries\) return/.test(withBusySrc), "guarded by upstreamBusy()");
+
+// The exact wording OpenRouter used when this went wrong, checked directly
+// against the predicate's own regex rather than against the file as a whole.
+const busyPattern = new RegExp((policySrc.match(/\/temporarily rate-limited[^/]*\//) ?? [""])[0].slice(1, -1), "i");
+check(
+  "the busy pattern matches the wording OpenRouter actually used",
+  busyPattern.test("google/gemma-4-31b-it:free is temporarily rate-limited upstream. Please retry shortly"),
+  "temporarily rate-limited upstream",
+);
+for (const permanent of [
+  'OpenRouter refused the request (HTTP 404): model_missing',
+  'invalid api key',
+  'privacy_blocked: student data may not leave',
+  'payment_required',
+]) {
+  check(`the busy pattern does not match a permanent failure — "${permanent.slice(0, 28)}…"`, !busyPattern.test(permanent), "not retried");
+}
+
+/**
+ * The breaker interaction, which is the part that actually broke. A retry that
+ * leaves the provider paused turns every subsequent check into a read of
+ * `circuit_open` instead of proof about the integration.
+ */
+check(
+  "a retry clears the breaker it may have tripped",
+  /manager\.resetBreakers\(\)/.test(withBusySrc),
+  "otherwise 3 x 429 pauses the provider for 60s, long after the build ends",
+);
+check(
+  "the auth check starts from a clean breaker",
+  /manager\.resetBreakers\(\);\s*\n\s*\n?\s*\/\/[^\n]*\n?\s*const authFetch/.test(verifierSrc) ||
+    (verifierSrc.indexOf("const authFetch") > verifierSrc.lastIndexOf("manager.resetBreakers()", verifierSrc.indexOf("const authFetch")) &&
+      verifierSrc.lastIndexOf("manager.resetBreakers()", verifierSrc.indexOf("const authFetch")) > 0),
+  "a paused provider would report circuit_open without ever reading its injected 401",
+);
+check(
+  "duplicate sends are counted across attempts, not on the last one",
+  /const contacts = \(host\) => chainLog\.reduce/.test(verifierSrc),
+  "a cache replay on retry skips fetch entirely, so the last attempt's host list is incomplete",
+);
+check("every attempt is reported", /\[tries: \$\{directTries\}\]/.test(verifierSrc), "try 1: rate_limited; try 2: answered");
 
 console.log(`\n${passed} checks passed, ${failed} failed.`);
 process.exit(failed === 0 ? 0 : 1);
