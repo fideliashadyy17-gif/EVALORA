@@ -310,9 +310,9 @@ record(
 );
 record(
   "B",
-  "the model actually used is the free one that was verified",
-  String(direct?.model ?? "") === pinned,
-  `used: ${direct?.model ?? "none"}; pinned: ${pinned}`,
+  "the model actually used is a free one that was verified",
+  candidates.includes(String(direct?.model ?? "")),
+  `used: ${direct?.model ?? "none"}; any of: ${candidates.join(", ")}`,
 );
 
 /* ── C. The chain, and the two older providers still work ──────────── */
@@ -422,11 +422,19 @@ record("D", "the fallback record names the first provider and the last", chained
 // retry storm. Measured on the attempt that produced the answer, so a retry
 // cannot launder a double-send in an earlier one — every attempt is required to
 // be internally clean, and the loop above breaks on the first reply.
+// "No double-send" now means: no *model* was tried twice. OpenRouter may be
+// contacted once per configured free model — that is the failover doing its job,
+// not a duplicate. Counting it as a duplicate would make a busy free pool look
+// like a broken chain, which is the mistake this check made once already.
+const openrouterModelsTried = chainLog.flatMap((e) =>
+  e.result?.attempts?.filter((a) => a.provider === "openrouter" && a.model !== "-").map((a) => a.model) ?? [],
+);
+const noModelRepeated = openrouterModelsTried.length === new Set(openrouterModelsTried).size;
 record(
   "D",
-  "no provider was contacted twice across the whole chain",
-  contacts(HOST.gemini) <= 1 && contacts(HOST.groq) <= 1 && openrouterContacts <= 1,
-  `gemini=${contacts(HOST.gemini)}, groq=${contacts(HOST.groq)}, openrouter=${openrouterContacts} over ${chainLog.length} attempt(s); last reached ${chainSeen.join(", ") || "nothing"}`,
+  "no provider or model was tried twice across the whole chain",
+  contacts(HOST.gemini) <= 1 && contacts(HOST.groq) <= 1 && noModelRepeated && openrouterContacts <= candidates.length,
+  `gemini=${contacts(HOST.gemini)}, groq=${contacts(HOST.groq)}, openrouter=${openrouterContacts} (max ${candidates.length}, one per free model); models tried: ${openrouterModelsTried.join(", ") || "none"}`,
 );
 record(
   "D",
