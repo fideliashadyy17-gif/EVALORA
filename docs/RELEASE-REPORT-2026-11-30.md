@@ -271,3 +271,52 @@ preserved as ancestors — nothing was rewritten.
    `APP_URL=https://evalora-edu.online node scripts/verify-math-authoring-browser.mjs`
    — but the `/dev/*` harness is gated to 404 in production by design, so those flows
    require a signed-in session on the real dashboard.
+
+---
+
+## 12. Follow-up release — the two teacher-reported Question Editor defects
+
+Added after the first report, on the same branch. PR **#171**, commit `54021ad`,
+merge `52729d2`, production deployment **`dpl_Vk8eEih3dYriHGSVMReVcW5DSuda`**.
+
+### 12.1 Production truth, re-checked immediately before this release
+
+| Fact | Value |
+|---|---|
+| `origin/main` before merge | `b47dee5e4f44b12236e3afb142bda200b6917f52` |
+| Deployment serving `evalora-edu.online` | `dpl_Cb3gyV736ALawgyRenXjNia2CfUr` — READY, PROMOTED, region `cdg1` |
+| Aliases | `evalora-edu.online`, `ois.`, `www.`, `*.evalora-edu.online`, `evalora-six.vercel.app` |
+| Earlier live build contained #168/#169/#170 | yes — the live CSS carried `.rce-shell{min-height…}` from #169 and the production HTML/CSS pair matched `b47dee5` |
+| `/api/health` | `{"ok":true,"status":"healthy"}` |
+| `/api/health?probe=livekit` | env + token signing + Cloud API + candidate/supervisor signalling all `ok` |
+| `/api/ai/v1` | `status:"ready"`, `model.provider:"gemini"`, `configured:true`, 47 tools |
+| PR #164 | still OPEN / DRAFT at `345314c`, gate FAILED — **not merged, not touched** |
+
+### 12.2 What the two defects were
+
+| # | Reported | Root cause | Fix |
+|---|---|---|---|
+| 20 | **The writing area was excessively wide; a teacher had to scroll the whole page sideways.** Measured 999 px of page overflow on a phone and 777 px on a laptop; the editor itself was **1323 px wide at every viewport**, including 390 px. | Not a scrollbar problem — a track-sizing problem in two places. (a) The design summary was `truncate` (`white-space: nowrap`); a nowrap line's **min-content** width is the entire string (**1281 px**), and that propagated into the form's `xl:grid-cols-[1fr_360px]` row, whose `1fr` has an automatic minimum → the column resolved to **1373 px**. (b) Below `xl` the row was a bare `grid`, i.e. one implicit `auto` track sized to **max-content**, so a 482 px card sat inside a 358 px area. Proven by isolation, not inference: setting `white-space: normal` on that one paragraph alone moved the page 2057 → 1280 px and the editor 1323 → 510 px. | The summary **wraps** (`min-w-0 flex-1 [overflow-wrap:anywhere]`) instead of truncating. Track sizing is stated explicitly at both breakpoints — `grid-cols-[minmax(0,1fr)]` and `xl:grid-cols-[minmax(0,1fr)_360px]` — with `min-w-0` on the card. Defence in depth: `.rce-shell`/`.rce-editor`/`.tiptap` get `min-width:0; max-width:100%`, document text wraps anywhere, and wide tables scroll inside `.tableWrapper` only (a diagram node scrolls inside its own box). The horizontal scrollbar was **not** hidden anywhere. |
+| 21 | **Clicking a palette symbol inserted it somewhere else.** `\frac{x}{2}` + a power key put `x^{□}` outside the fraction; `abcd` with the caret at index 2 wrapped the entire field. | A slot is an `<input>`; an input cannot hold a nested structure, so the author's caret inside a slot existed only in the DOM and nothing recorded it. `insert()` therefore appended to the end of the formula. Compounding it, `onFocus` called `select()`, so clicking a filled slot selected all of it and the next keystroke destroyed the work — "put the caret between two characters" was literally impossible. | The caret now lives in the model: `SlotNode.caret`, `setSlotCaret`, `insertAtCaret` (clamped, selection-replacing, newline-collapsing), `insertNodesAtCaret`, per-instance `selectionRef` fed by `onSelect`/`onMouseUp`/`onKeyUp`, and focus restored after a palette interaction. Escape / Tab-past-the-last-slot leaves the structure. Two extra defects fell out of the same work: `hasUnfinishedText()` now blocks saving a structure nested inside an unfilled slot (#22), and palette literals gained a display `face` so half-fragments like `\left(` no longer render red KaTeX errors (#23 — all 165 keys now render clean). |
+
+### 12.3 Verification (real Chromium, production build)
+
+- `scripts/verify-question-editor-browser.mjs` — **55 checks passed**: page overflow `0 px` at 1440/1280/1024/390 with an empty editor, a three-paragraph question and an 8-column table; surface 668/508/636/306 px; caret insertion between `b` and `c` → `\left(abx^{□}cd\right)` with focus retained and prose untouched; selection replaced, not appended; a second editor instance receives the insert while the first is unchanged; 165/165 keypad keys with **zero** KaTeX errors; save → reopen → 2 editable slots, byte-identical LaTeX.
+- `scripts/test-math-input-model.mjs` — **2152 checks**. `scripts/verify-math-authoring-browser.mjs` — **52 checks**.
+- Full gate: `tsc` **0 errors**, `eslint` **0 errors** (64 warnings, pre-existing), `next build` green, `npm test -- --all` **226 suites / 0 failed / 0 skipped / 11 237 checks**, `test-assessment-lockdown-browser` **52**, `test-shared-browser-sequential-browser` **6**, `test-cron-sweep-routes` **7**, `test-post-commit-audit` **10**.
+- Evidence (all from real browser runs, no mockups): `artifacts/question-editor-audit/` — `before/`, `fit-{desktop-wide-1440,laptop-1280,small-laptop-1024,phone-390}.png`, `form-long-text-*.png`, `form-big-table-*.png`, `table-contained-*.png`, `01-symbol-inserted-at-caret.png`, `insertion-at-caret.png`, `equation-committed.png`, `reopened-fraction.png`, `no-katex-errors.png`, plus `report.json` with every assertion.
+
+### 12.4 After merge
+
+- PR #171 checks: `Vercel` pass, `build-windows` pass (2m48s), `screenshots` pass (2m58s), *Vercel Preview Comments* pass.
+- Deployment `dpl_Vk8eEih3dYriHGSVMReVcW5DSuda` — **READY, PROMOTED**, all seven aliases assigned, commit `52729d2`, region `cdg1`.
+- Live CSS re-fetched from `https://evalora-edu.online` after promotion and confirmed to contain the new rules: `.rce-shell{…min-width:0;max-width:100%…}` and `.rce-editor .tiptap .tableWrapper{max-width:100%;overflow-x:auto}`; `/api/health` and `/api/ai/v1` re-checked healthy on the new build.
+- If a later **docs-only** deployment takes the production alias, the application
+  code is still exactly `52729d2` — such a deployment changes no application file.
+- `/dev/question-form` correctly remains unavailable in production (harness gated to 404 by design), so the audit harness cannot be reached by a public visitor.
+
+### 12.5 Remaining limitations
+
+1. The authenticated dashboard flow (signed in on the real org, saving a draft question, viewing the examination preview, the candidate paper and the PDF) was exercised against a **local production build with the shipping components and a mock PostgREST**, not against the production Supabase tenant: no credentials are held for this sandbox and none may be invented, and no real student/published-exam data may be touched. The signed-in equivalents are reproducible with `APP_URL=https://evalora-edu.online node scripts/verify-math-authoring-browser.mjs`.
+2. Vercel preview URLs are SSO-protected; the live verification was therefore done on the production alias through static-asset and API probes rather than an anonymous preview crawl.
+3. The production `/dev/*` harness is unavailable by design, so screenshots were taken from the local production build of the same commit.
