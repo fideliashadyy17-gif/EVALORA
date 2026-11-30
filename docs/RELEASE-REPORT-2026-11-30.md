@@ -311,6 +311,8 @@ merge `52729d2`, production deployment **`dpl_Vk8eEih3dYriHGSVMReVcW5DSuda`**.
 - PR #171 checks: `Vercel` pass, `build-windows` pass (2m48s), `screenshots` pass (2m58s), *Vercel Preview Comments* pass.
 - Deployment `dpl_Vk8eEih3dYriHGSVMReVcW5DSuda` — **READY, PROMOTED**, all seven aliases assigned, commit `52729d2`, region `cdg1`.
 - Live CSS re-fetched from `https://evalora-edu.online` after promotion and confirmed to contain the new rules: `.rce-shell{…min-width:0;max-width:100%…}` and `.rce-editor .tiptap .tableWrapper{max-width:100%;overflow-x:auto}`; `/api/health` and `/api/ai/v1` re-checked healthy on the new build.
+- If a later **docs-only** deployment takes the production alias, the application
+  code is still exactly `52729d2` — such a deployment changes no application file.
 - `/dev/question-form` correctly remains unavailable in production (harness gated to 404 by design), so the audit harness cannot be reached by a public visitor.
 
 ### 12.5 Remaining limitations
