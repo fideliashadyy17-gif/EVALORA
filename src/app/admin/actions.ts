@@ -1,6 +1,7 @@
 "use server";
 
 import { requireSuperAdmin } from "@/lib/auth";
+import { audit as sharedAudit } from "@/lib/admin";
 import { FEATURE_DEFAULTS, type FeatureKey } from "@/lib/platform";
 import { questionPublishError } from "@/lib/questionValidation";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
@@ -9,13 +10,27 @@ import { redirect } from "next/navigation";
 import { requestFormatter } from "@/lib/formattingRequest";
 import { sendNotification } from "@/lib/notificationDelivery";
 
-async function audit(action: string, entity: string, entityId: string, orgId?: string | null, metadata?: Record<string, unknown>) {
+/**
+ * Local shim over the shared, never-throw `audit()`.
+ *
+ * This module used to carry its own copy that inserted directly and let the
+ * driver error escape. Every caller audits AFTER its mutation has committed, so
+ * a failed audit insert turned a successful payment approval or plan change
+ * into an error page — the change was applied and the operator was told it was
+ * not. The shared implementation logs and redacts instead of throwing, so a
+ * committed mutation stays committed and the audit gap is still visible in the
+ * server log.
+ */
+const audit = async (
+  action: string,
+  entity: string,
+  entityId: string,
+  orgId?: string | null,
+  metadata?: Record<string, unknown>,
+) => {
   const ctx = await requireSuperAdmin();
-  const admin = createAdminClient();
-  await admin.from("audit_logs").insert({
-    actor_id: ctx.user.id, organization_id: orgId ?? null, action, entity, entity_id: entityId, metadata: metadata ?? {},
-  });
-}
+  await sharedAudit(ctx, action, entity, entityId, orgId, metadata);
+};
 
 /** Signed URL for a private payment proof (Super Admin review). */
 export async function getProofUrl(path: string) {
