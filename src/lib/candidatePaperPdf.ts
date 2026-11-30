@@ -11,6 +11,7 @@ import { join, resolve, sep } from "node:path";
 import { normaliseAssessDiagram, type AssessDiagramSpec } from "./assessDiagram.ts";
 import { normaliseVideoEmbed, videoEmbedSummary } from "./videoEmbed.ts";
 import { optionLetter as optionLetterFromModule } from "./candidatePaper.ts";
+import { docIsEmpty } from "./content.ts";
 import { latexToUnicode } from "./latexToUnicode.ts";
 import { renderMathProse } from "./mathProse.ts";
 import { embedPaperFonts } from "./pdfFonts.ts";
@@ -3222,6 +3223,39 @@ class PaperLayout {
         );
       }
       this.y -= 3;
+    }
+
+    // Composition sheet: every section, in the order the candidate saw it,
+    // with its writing. The sections are drawn one after another rather than
+    // side by side — A4 portrait has no room for two columns of handwriting,
+    // and a column that continues on the next page is unreadable. The heading
+    // still says which section it is, so the structure is preserved exactly.
+    if (q.mathWorkspace && q.mathWorkspaceAnswer) {
+      for (const section of q.mathWorkspace.sections) {
+        const doc = q.mathWorkspaceAnswer.sections[section.id];
+        this.ensure(24);
+        this.drawWrapped(`${section.label}${section.marks > 0 ? `   [${section.marks}]` : ""}`, {
+          x: MARGIN_X + 4,
+          maxWidth: CONTENT_W - 8,
+          font: this.fontBold,
+          size: 8.6,
+          color: C_EVERGREEN_DARK,
+          gapAfter: 2,
+        });
+        if (doc && !docIsEmpty(doc)) {
+          await this.drawRichDoc(doc, MARGIN_X + 4, 8.9);
+        } else {
+          this.drawWrapped("No answer written in this section.", {
+            x: MARGIN_X + 10,
+            maxWidth: CONTENT_W - 14,
+            font: this.fontItalic,
+            size: 8.4,
+            color: C_MUTED,
+            gapAfter: 4,
+          });
+        }
+        this.y -= 4;
+      }
     }
 
     // Candidate's Submitted Answer Panel

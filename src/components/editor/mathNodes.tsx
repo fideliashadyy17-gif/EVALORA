@@ -3,6 +3,7 @@
 import { renderLatex } from "@/lib/content";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
+import { InputRule } from "@tiptap/core";
 
 /**
  * Mathematical nodes for the unified editor. A math node stores LaTeX source
@@ -83,6 +84,32 @@ function makeMathNode(name: "mathInline" | "mathBlock") {
 
     addNodeView() {
       return ReactNodeViewRenderer(MathNodeView);
+    },
+
+    /**
+     * Typing `$…$` becomes a real equation.
+     *
+     * This is the one way a candidate can enter mathematics without leaving the
+     * keyboard, and it is the difference between "the editor supports maths" and
+     * "a student writing a solution never has to stop typing". Without this rule
+     * the dollars stayed in the document as literal text: the paper then showed
+     * the candidate raw LaTeX, which the product must never do.
+     *
+     * The rule only fires on a CLOSED pair, so a lone `$` stays a dollar sign.
+     */
+    addInputRules() {
+      return [
+        new InputRule({
+          find: /\$([^$\n]+)\$$/,
+          handler: ({ state, range, match }) => {
+            const latex = (match[1] ?? "").trim();
+            if (!latex) return;
+            state.tr.replaceWith(range.from, range.to, this.type.create({ latex }));
+            // Let the node view take over from the typed text.
+            state.tr.setMeta("preventDispatch", false);
+          },
+        }),
+      ];
     },
 
     addStorage() {

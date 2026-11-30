@@ -78,6 +78,7 @@ export const QUESTION_TYPES = [
   { value: "ordering", label: "Ordering", auto: true },
   { value: "matching", label: "Matching", auto: true },
   { value: "dragdrop", label: "Drag and drop (zones, categories, ordering)", auto: true },
+  { value: "math_workspace", label: "Mathematical problem solving (composition sheet)", auto: false },
   { value: "poll", label: "Poll (no correct answer)", auto: false },
   { value: "open_ended", label: "Constructed response (manually marked)", auto: false },
   { value: "assess_parts", label: "Assess Prep multi-part (typed answers)", auto: true },

@@ -25,6 +25,7 @@ import { toLatex, mathInputProblems, type MathNode } from "@/lib/mathInput";
 import { latexToNodes } from "@/lib/mathReopen";
 import { MathBlock, MathInline } from "./mathNodes";
 import { VideoEmbed } from "./videoNodes";
+import { MathOp, emptyMathOp, type MathOpKind } from "./mathOpNode";
 import { parseVideoUrl, videoEmbedNode } from "@/lib/videoEmbed";
 import { DataTableBlock, GeometryBlock, GraphBlock, StatsBlock, emptyDiagramSpec, type DiagramKind, type DiagramSpec } from "./diagramNodes";
 import { DiagramEditorDialog } from "./DiagramEditorDialog";
@@ -121,6 +122,7 @@ const RCE_EXTENSIONS = [
   StatsBlock,
   DataTableBlock,
   VideoEmbed,
+  MathOp,
 ];
 
 export function RichContentEditor({
@@ -132,6 +134,7 @@ export function RichContentEditor({
   allowDiagrams = true,
   allowImages = true,
   allowLinks = true,
+  allowOperations = true,
   placeholder,
   minHeight,
   targetId: explicitTargetId,
@@ -148,6 +151,12 @@ export function RichContentEditor({
   allowDiagrams?: boolean;
   allowImages?: boolean;
   allowLinks?: boolean;
+  /**
+   * Traditional column calculations. On for a composition sheet and for a
+   * teacher authoring a Primary problem; off where a calculation block would
+   * make no sense (an option row, a short comment).
+   */
+  allowOperations?: boolean;
   placeholder?: string;
   minHeight?: string;
   /**
@@ -474,6 +483,11 @@ export function RichContentEditor({
           setVideoError(null);
           setShowVideoRow((current) => !current);
         }}
+        onInsertOp={allowOperations ? (kind: MathOpKind) => {
+          // Inserted at the live selection like any other block, then left
+          // selected so the candidate can start typing digits immediately.
+          ed.chain().focus().insertContent({ type: "mathOp", attrs: emptyMathOp(kind) }).run();
+        } : undefined}
         onToggleLink={() => {
           setShowLinkRow((current) => !current);
           setLinkUrl(String(ed.getAttributes("link").href ?? ""));

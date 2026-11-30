@@ -10,6 +10,7 @@ import { StatsView } from "./stats/StatsView";
 import { DataTableView } from "./stats/DataTableView";
 import { normaliseAssessDiagram } from "@/lib/assessDiagram";
 import { VideoEmbedPlayer } from "./VideoEmbedPlayer";
+import { MathOpGrid } from "./editor/mathOpNode";
 import { AssessDiagram } from "./AssessDiagram";
 import { docHasCorruptedMath, renderMathAndFormatting } from "@/lib/mathRender";
 
@@ -104,6 +105,11 @@ function renderNode(node: RichNode, key: string): React.ReactNode {
     // click-to-load, so reading a question never contacts the provider.
     case "videoEmbed":
       return <VideoEmbedPlayer key={key} attrs={node.attrs} className="rich-video" />;
+    // A traditional column calculation. Read-only everywhere it is rendered by
+    // `RichContent` — the marked paper, an exported copy, a teacher's review —
+    // using the same grid the candidate typed into.
+    case "mathOp":
+      return <MathOpGrid key={key} attrs={node.attrs} />;
     case "image": {
       const src = String(node.attrs?.src ?? "");
       if (!src) return null;

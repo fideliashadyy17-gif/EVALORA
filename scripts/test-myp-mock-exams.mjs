@@ -25,6 +25,9 @@ const LIB_FILES = [
   "assessDiagram",
   "assessParts", "scoring", "responseTools", "questionValidation",
   "dragDrop", "videoEmbed", "answerPresence", "criterionShares", "examResults",
+  // The composition-sheet model: `questionValidation` imports its publication
+  // rules, so it belongs in the bundle like any other library module.
+  "mathWorkspace", "mathOp",
 ].map((name) => `src/lib/${name}.ts`);
 
 const compile = (files) => {

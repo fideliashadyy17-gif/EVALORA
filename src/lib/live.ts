@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { responseWorkspaceFor } from "./responseTools";
 import { assessPartsFromConfig, assessPartSummary, publicAssessParts } from "./assessParts";
 import { publicDragDrop, type PublicDragDrop } from "./dragDrop";
+import { normaliseMathWorkspace, type MathWorkspaceDefinition } from "./mathWorkspace";
 import { normaliseCriterionShares } from "./criterionShares";
 import { criterionTitle } from "./examResults";
 
@@ -452,6 +453,12 @@ export type PublicQuestionView = Record<string, unknown> & {
    * The marking key has no field to travel in — see `publicDragDrop`.
    */
   dragdrop?: PublicDragDrop | null;
+  /**
+   * The response sheet: section headings, hints, sizes and which tools the
+   * candidate may use. Carries no answer and no marking key — a problem-solving
+   * question has neither, which is why it is marked by a teacher.
+   */
+  math_workspace?: MathWorkspaceDefinition | null;
 };
 
 export function publicQuestion(
@@ -570,6 +577,11 @@ export function publicQuestion(
     out.dragdrop = publicDragDrop(cfg.dragdrop, opts.seed ?? "");
     // Marking-scheme text may name answers; it is release-gated elsewhere and
     // is deliberately not sent with the question.
+  }
+  if (q.type === "math_workspace") {
+    // Candidate-safe by construction: the definition holds section headings,
+    // sizes and tool switches. There is no field for an expected answer.
+    out.math_workspace = normaliseMathWorkspace(cfg.math_workspace);
   }
   if (q.type === "matching") {
     const pairs = (cfg.pairs as { left: string; right: string }[]) ?? [];

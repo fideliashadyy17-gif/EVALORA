@@ -47,6 +47,28 @@ Module._load = function(request, parent) {
       };
       return { StructuredResponseEditor };
     }
+    if (request === './response/MathWorkspaceSheet') {
+      // Interaction-faithful stand-in: one textarea per section plus the submit
+      // button the sheet renders, so dirty/emit wiring can be checked without a
+      // full Tiptap + canvas stack.
+      const MathWorkspaceSheet = ({ definition, value, onChange, onSubmit, disabled, submitLabel }) => {
+        const sections = definition?.sections ?? [];
+        const [text, setText] = React.useState(() => Object.values(value?.sections ?? {})[0]?.content?.[0]?.content?.[0]?.text ?? '');
+        return React.createElement('div', { 'data-math-workspace': true },
+          React.createElement('textarea', { value: text, disabled: Boolean(disabled), 'aria-label': 'Section 1',
+            onChange: (event) => { setText(event.target.value); onChange?.({ sections: { [sections[0]?.id ?? 'solution']: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: event.target.value }] }] } } }); } }),
+          React.createElement('button', { type: 'button', disabled: Boolean(disabled), onClick: () => onSubmit?.({ sections: { [sections[0]?.id ?? 'solution']: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] } } }) }, submitLabel));
+      };
+      return { MathWorkspaceSheet };
+    }
+    if (request === '@/lib/mathWorkspace') {
+      // The real model: pure TypeScript with no imports of its own.
+      const outFile = path.resolve('scripts/__virtual_math_workspace.cjs');
+      const outJs = ts.transpileModule(readFileSync('src/lib/mathWorkspace.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+      const outModule = new Module(outFile); outModule.filename = outFile; outModule.paths = Module._nodeModulePaths(path.dirname(outFile));
+      outModule._compile(outJs, outFile);
+      return outModule.exports;
+    }
     if (request === '@/components/Calculator') {
       const CalculatorLauncher = () => React.createElement('button', { type: 'button', 'data-testid': 'calculator-launcher' }, 'Calculator');
       return { CalculatorLauncher };

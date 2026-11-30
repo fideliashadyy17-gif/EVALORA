@@ -1898,3 +1898,190 @@ html.assessment-protected img {
 .video-embed-poster-text span { font-size: 0.8125rem; opacity: 0.85; }
 .video-embed-notice { padding: 0.75rem; border-radius: 0.75rem; background: var(--color-evergreen-50); font-size: 0.875rem; }
 .video-embed-hint { font-size: 0.8125rem; color: var(--color-evergreen-700); }
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * Mathematical problem solving — the composition sheet
+ *
+ * One sheet, several sections. The grid columns come from the question
+ * (`--mw-cols`), so a Primary question is Data on top and Solution beside
+ * Operation, while a Secondary question is one continuous column. On a phone
+ * every section is full width: the grid collapses and nothing ever needs
+ * horizontal scrolling.
+ *
+ * The vertical rule between side-by-side sections is the Primary format's
+ * signature — it is a real border on the section, not a drawn line, so it
+ * moves with the column and survives any zoom or print scale.
+ * ───────────────────────────────────────────────────────────────────────── */
+.mw-root { display: grid; gap: 0.625rem; min-width: 0; max-width: 100%; }
+.mw-instructions { font-weight: 500; color: var(--color-evergreen-900); }
+.mw-meta { display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: space-between; font-size: 0.8125rem; color: var(--color-evergreen-700); }
+.mw-meta-text { min-width: 0; }
+
+.mw-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--color-evergreen-200);
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: var(--color-paper);
+}
+@media (min-width: 900px) {
+  .mw-sheet { grid-template-columns: var(--mw-cols, minmax(0, 1fr)); }
+}
+
+.mw-section {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 0.375rem;
+  min-width: 0;
+  padding: 0.75rem;
+  border-top: 1px solid var(--color-evergreen-200);
+}
+.mw-section:first-child { border-top: 0; }
+@media (min-width: 900px) {
+  .mw-section { border-top: 0; }
+  .mw-section + .mw-section { border-left: 1px solid var(--color-evergreen-200); }
+  /* The Primary rule: a stronger vertical divider between Solution and
+     Operation, drawn only when the question asks for it. */
+  .mw-sheet--divided .mw-section + .mw-section { border-left-width: 2px; border-left-color: var(--color-evergreen-500); }
+}
+.mw-section-head { display: flex; align-items: baseline; gap: 0.5rem; justify-content: space-between; min-width: 0; }
+.mw-section-title { font-weight: 600; font-size: 0.9375rem; letter-spacing: 0.01em; color: var(--color-evergreen-900); }
+.mw-section-marks { font-size: 0.75rem; color: var(--color-evergreen-700); font-variant-numeric: tabular-nums; }
+.mw-section-hint { font-size: 0.8125rem; color: var(--color-evergreen-700); }
+.mw-writing { min-width: 0; display: grid; }
+.mw-writing > * { min-width: 0; }
+.mw-empty { font-size: 0.875rem; color: var(--color-evergreen-700); font-style: italic; }
+.mw-actions { display: flex; justify-content: flex-end; }
+.mw-submit {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 40px; padding: 0.5rem 1rem; border-radius: 0.5rem;
+  border: 1px solid var(--color-evergreen-700); background: var(--color-evergreen-700);
+  color: #fff; font: inherit; cursor: pointer;
+}
+.mw-submit:disabled { opacity: 0.5; cursor: not-allowed; }
+.mw-submit:focus-visible { outline: 3px solid var(--color-evergreen-700); outline-offset: 2px; }
+
+/* The editor inside a section must not draw a second, competing frame: the
+   section already provides the border and the heading. */
+.mw-writing .rce-shell { border: 0; background: transparent; }
+.mw-writing .rce-shell:focus-within { box-shadow: none; }
+
+/* ── Teacher authoring ─────────────────────────────────────────────────── */
+.mwe-root { display: grid; gap: 0.875rem; min-width: 0; }
+.mwe-head { display: grid; gap: 0.75rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 768px) { .mwe-head { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.mwe-panel { display: grid; gap: 0.5rem; min-width: 0; padding: 0.75rem; border: 1px solid var(--color-evergreen-200); border-radius: 0.75rem; }
+.mwe-panel h4 { font-weight: 600; }
+.mwe-panel-head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between; }
+.mwe-count { display: inline-block; margin-left: 0.25rem; padding: 0 0.4rem; border-radius: 999px; background: var(--color-evergreen-50); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.mwe-hint { font-size: 0.8125rem; color: var(--color-evergreen-700); }
+.mwe-sections { display: grid; gap: 0.5rem; }
+.mwe-section { display: grid; gap: 0.375rem; padding: 0.5rem; border: 1px solid var(--color-evergreen-900/10); border-radius: 0.5rem; min-width: 0; }
+.mwe-section-row { display: flex; flex-wrap: wrap; gap: 0.375rem; align-items: center; min-width: 0; }
+.mwe-section-row > * { min-width: 0; }
+.mwe-section-row Input, .mwe-section-row input { flex: 1 1 8rem; }
+.mwe-section-row select { flex: 0 0 auto; }
+.mwe-index { width: 1.25rem; font-size: 0.75rem; text-align: center; color: var(--color-evergreen-700); font-variant-numeric: tabular-nums; }
+.mwe-number { display: inline-flex; gap: 0.25rem; align-items: center; font-size: 0.75rem; color: var(--color-evergreen-700); }
+.mwe-number input { width: 3.75rem !important; flex: 0 0 auto !important; }
+.mwe-section-actions { display: inline-flex; gap: 0.125rem; margin-left: auto; }
+.mwe-icon { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; min-height: 30px; border-radius: 0.375rem; border: 1px solid transparent; background: transparent; font: inherit; cursor: pointer; }
+.mwe-icon:hover:not(:disabled) { background: rgb(6 53 31 / 0.08); }
+.mwe-icon:disabled { opacity: 0.35; cursor: not-allowed; }
+.mwe-add { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
+.mwe-tools { display: grid; gap: 0.5rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 768px) { .mwe-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.mwe-tool { display: flex; gap: 0.5rem; align-items: flex-start; padding: 0.5rem; border-radius: 0.5rem; border: 1px solid var(--color-evergreen-900/10); font-size: 0.875rem; min-width: 0; }
+.mwe-tool.is-on { border-color: var(--color-evergreen-500); background: var(--color-evergreen-50); }
+.mwe-tool > span { display: grid; gap: 0.125rem; min-width: 0; }
+.mwe-tool-hint { font-size: 0.78rem; color: var(--color-evergreen-700); }
+.mwe-preview { display: grid; gap: 0.5rem; padding: 0.75rem; border-radius: 0.75rem; background: var(--color-evergreen-50); }
+.mwe-problems { display: grid; gap: 0.25rem; padding: 0.75rem; border-radius: 0.75rem; border: 1px solid rgb(180 83 9 / 0.4); background: rgb(254 243 199 / 0.5); font-size: 0.875rem; }
+.mwe-problems-title { font-weight: 600; }
+.mwe-ready { font-size: 0.875rem; color: var(--color-evergreen-700); }
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * Traditional column calculation (`mathOp`)
+ *
+ * A monospaced grid, right-aligned by place value. Every digit is a fixed-width
+ * cell so the columns line up by construction — the alignment is the point,
+ * and it must survive a save, a reload and the PDF.
+ * ───────────────────────────────────────────────────────────────────────── */
+.mo-wrap { display: grid; gap: 0.375rem; min-width: 0; }
+.mo-sheet {
+  display: inline-grid; gap: 0.125rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--color-evergreen-200);
+  border-radius: 0.5rem;
+  background: var(--color-paper);
+  font-family: var(--font-mono, ui-monospace, "SFMono-Regular", monospace);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.mo-line { display: flex; align-items: center; gap: 0.25rem; justify-content: flex-end; }
+.mo-row { display: inline-flex; }
+.mo-cell {
+  display: inline-block; width: 1.15rem; text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.mo-cell--blank { color: transparent; }
+.mo-cell--input {
+  width: 1.15rem; padding: 0; border: 0; border-bottom: 1px dashed rgb(6 53 31 / 0.25);
+  background: transparent; font: inherit; text-align: center; color: inherit;
+}
+.mo-cell--input:focus { outline: 2px solid var(--color-evergreen-600); outline-offset: -1px; background: var(--color-evergreen-50); }
+.mo-sign, .mo-times { width: 1.1rem; text-align: center; color: var(--color-evergreen-700); flex: 0 0 auto; }
+.mo-gutter { width: 1.1rem; flex: 0 0 auto; }
+.mo-line--carries { font-size: 0.75rem; color: var(--color-evergreen-700); min-height: 1rem; }
+.mo-rule { height: 0; border-top: 1.5px solid var(--color-evergreen-900); margin: 0.125rem 0 0.25rem; }
+.mo-rule--fraction { border-top-width: 1.5px; }
+.mo-line--answer { font-weight: 600; }
+.mo-remainder { font-size: 0.78rem; color: var(--color-evergreen-700); }
+.mo-toolbar { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.mo-tool {
+  display: inline-flex; align-items: center; gap: 0.25rem;
+  min-height: 28px; padding: 0.125rem 0.5rem; border-radius: 0.375rem;
+  border: 1px solid var(--color-evergreen-200); background: var(--color-paper);
+  font: inherit; font-size: 0.78rem; cursor: pointer;
+}
+.mo-tool:hover:not(:disabled) { background: var(--color-evergreen-50); }
+.mo-tool:disabled { opacity: 0.4; cursor: not-allowed; }
+.mo-menu {
+  display: grid; gap: 0.125rem; padding: 0.25rem;
+  border: 1px solid var(--color-evergreen-200); border-radius: 0.5rem;
+  background: var(--color-paper); box-shadow: var(--shadow-card);
+  width: max-content; max-width: 100%;
+}
+.mo-menu-item { padding: 0.25rem 0.5rem; border: 0; border-radius: 0.25rem; background: transparent; font: inherit; font-size: 0.8125rem; text-align: left; cursor: pointer; }
+.mo-menu-item:hover { background: var(--color-evergreen-50); }
+.mo-divide-extra { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.mo-field { display: inline-flex; gap: 0.25rem; align-items: center; font-size: 0.75rem; color: var(--color-evergreen-700); }
+.mo-field-input { width: 3.5rem; padding: 0.125rem 0.25rem; border: 1px solid var(--color-evergreen-200); border-radius: 0.25rem; font: inherit; font-size: 0.8125rem; }
+.rce-mathop-node.is-selected { outline: 2px solid var(--color-evergreen-600); outline-offset: 2px; border-radius: 0.5rem; }
+
+/* Print: the sheet keeps its divisions and never breaks a column in two. */
+@media print {
+  .mw-sheet { border-color: #000; }
+  .mw-section { break-inside: avoid; }
+  .mw-section + .mw-section { border-left: 1px solid #000; }
+  .mo-sheet { overflow: visible; }
+}
+
+/* One obvious column, no nested scroll. */
+.mw-submit--primary {
+  min-height: 44px;
+  padding: 0.625rem 1.75rem;
+  font-weight: 600;
+}
+.mw-actions { justify-content: center; }
+/* A section that is the only one on its row reads as the sheet itself: no
+   inner frame, no second toolbar competing for attention. */
+.mw-section:only-child .mw-writing { min-height: 0; }
+/* The authoring preview scrolls its own box rather than stretching the page. */
+.mwe-preview .mw-sheet { max-height: 70vh; overflow: auto; }

@@ -5,6 +5,8 @@ import { RichContent } from "@/components/RichContent";
 import { Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { QUESTION_TYPES } from "@/lib/brand";
 import { DragDropEditor, dragDropFromConfig, dragDropToConfig } from "./DragDropEditor";
+import { MathWorkspaceEditor, mathWorkspaceFromConfig, mathWorkspaceToConfig } from "./MathWorkspaceEditor";
+import { mathWorkspaceProblems, type MathWorkspaceDefinition } from "@/lib/mathWorkspace";
 import { dragDropProblems, type DragDropQuestion } from "@/lib/dragDrop";
 import { QuestionDesignPanel } from "@/components/QuestionDesignPanel";
 import {
@@ -304,6 +306,9 @@ export function QuestionForm({
   // The drag-and-drop builder keeps the stored `config.dragdrop` object as its
   // value, so what the teacher edits is exactly what the paper reads.
   const [dragDrop, setDragDrop] = useState<DragDropQuestion>(() => dragDropFromConfig(cfg.dragdrop));
+  const [mathWorkspace, setMathWorkspace] = useState<MathWorkspaceDefinition>(() => mathWorkspaceFromConfig(cfg.math_workspace));
+  // Remembered so switching away and back does not silently discard a layout.
+  const [mathWorkspaceConfig, setMathWorkspaceConfig] = useState<Record<string, unknown>>(() => mathWorkspaceToConfig(mathWorkspaceFromConfig(cfg.math_workspace)));
   const [options, setOptions] = useState<OptState[]>(() =>
     initial?.options?.length
       ? initial.options.map((o) => ({
@@ -372,6 +377,15 @@ export function QuestionForm({
         setBusy(false);
         return;
       }
+    }
+    if (type === "math_workspace") {
+      const problems = mathWorkspaceProblems(mathWorkspace);
+      if (problems.length) {
+        setError(problems[0].message);
+        setBusy(false);
+        return;
+      }
+      config.math_workspace = mathWorkspaceToConfig(mathWorkspace);
     }
     if (type === "dragdrop") {
       // Publication needs a complete, markable question; the same rules run on
@@ -1003,6 +1017,18 @@ export function QuestionForm({
             <Field label="Next-time hint (shown after results are published)" hint="The transferable takeaway, not the answer. Never shown during the paper.">
               <Textarea rows={2} value={nextTimeHint} onChange={(e) => setNextTimeHint(e.target.value)} placeholder="When two quantities scale together, find the factor from the value you know…" />
             </Field>
+          </div>
+        )}
+
+        {type === "math_workspace" && (
+          <div className="rounded-lg border border-evergreen-900/15 p-3">
+            <MathWorkspaceEditor
+              value={mathWorkspaceConfig}
+              onChange={(next) => {
+                setMathWorkspaceConfig(next);
+                setMathWorkspace(mathWorkspaceFromConfig(next));
+              }}
+            />
           </div>
         )}
 
