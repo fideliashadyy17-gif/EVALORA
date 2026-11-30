@@ -24,6 +24,12 @@ const QUESTION_TYPES = [
   "open_ended",
   "assess_parts",
   "slide",
+  "drag_and_drop",
+  "image_labeling",
+  "hotspot",
+  "table_completion",
+  "graph_based",
+  "document_based",
 ] as const;
 
 const OptionSchema = z.object({

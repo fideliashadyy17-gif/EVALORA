@@ -300,12 +300,18 @@ export function RichContentEditor({
     if (!editor || editor.isDestroyed) return;
     // CRITICAL: NEVER overwrite or reset editor content while the user has focus / is typing!
     if (editor.isFocused) return;
-    if (isInternalUpdateRef.current) {
+    if (!value) return;
+    const valueStr = JSON.stringify(value);
+    // The internal-update flag is only meaningful for OUR OWN echo. Consuming
+    // it blindly (the previous behaviour) swallowed the next unrelated
+    // controlled update — e.g. "Save & add another"'s reset to an empty doc —
+    // because the flag stayed true whenever the editor was focused when the
+    // echo arrived. A value that is not the last emitted echo is never one.
+    if (isInternalUpdateRef.current && valueStr === lastEmittedRef.current) {
       isInternalUpdateRef.current = false;
       return;
     }
-    if (!value) return;
-    const valueStr = JSON.stringify(value);
+    isInternalUpdateRef.current = false;
     if (valueStr === lastEmittedRef.current) return;
     try {
       const current = editor.getJSON();
@@ -375,12 +381,17 @@ export function RichContentEditor({
   }
 
   function commitMath(latex: string, display: boolean) {
-    // Remaining MathLive placeholders are editing slots, not final content.
-    // Remove only empty placeholders so the stored LaTeX remains valid for
-    // KaTeX and all participant-facing renderers.
-    const clean = latex.trim().replace(/\\placeholder\{\}/g, "");
-    if (!clean) return;
-    if (!applyMathNode(clean)) insertMathNode(clean, display);
+    const trimmed = latex.trim();
+    // Empty slots are editing positions, not content — never file a
+    // half-finished formula. The field keeps exactly what the teacher
+    // left it holding; the banner says what is missing.
+    if (/\\placeholder/.test(trimmed)) {
+      setSwitchMsg("Complete every empty slot first — or remove the half-finished structure. Your work is kept exactly as it is.");
+      return;
+    }
+    if (!trimmed) return;
+    setSwitchMsg(null);
+    if (!applyMathNode(trimmed)) insertMathNode(trimmed, display);
   }
 
   function switchMode(next: Mode) {

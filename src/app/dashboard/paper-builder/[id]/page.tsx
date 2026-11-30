@@ -12,8 +12,15 @@ import { parseQuestionAssessment } from "@/lib/questionAssessment";
 
 export const metadata: Metadata = { title: "Edit examination paper" };
 
-export default async function EditPaperPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EditPaperPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ authored?: string }>;
+}) {
   const { id } = await params;
+  const sp = await searchParams;
   const ctx = await requireUser();
   const org = activeOrg(ctx)!;
   if (!(await canOperate(ctx, org.id, "paper_builder.edit"))) notFound();
@@ -28,6 +35,15 @@ export default async function EditPaperPage({ params }: { params: Promise<{ id: 
     .eq("organization_id", org.id)
     .maybeSingle();
   if (!quiz) notFound();
+
+  // "Author in context": permission-gated, and the banner only reflects a
+  // question that actually exists in this workspace.
+  const canAuthor = await canOperate(ctx, org.id, "questions.create", "question_bank");
+  const authoredId = typeof sp.authored === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sp.authored) ? sp.authored : null;
+  const { data: authoredRow } = authoredId
+    ? await supabase.from("questions").select("id, status, prompt").eq("id", authoredId).eq("organization_id", org.id).maybeSingle()
+    : { data: null };
+  const authoredQuestion = authoredRow ? { id: authoredRow.id as string, status: authoredRow.status as string, prompt: String(authoredRow.prompt ?? "") } : null;
 
   const settings = (quiz.settings as Record<string, unknown>) ?? {};
   const questionRows = (quiz.quiz_questions as { question_id: string; position: number; assessment: unknown; points: number | null; section: string | null }[]) ?? [];
@@ -86,6 +102,9 @@ export default async function EditPaperPage({ params }: { params: Promise<{ id: 
         action={<ButtonLink href="/dashboard/paper-builder" variant="outline">All papers</ButtonLink>}
       />
       <PaperBuilder
+        draftPath={`/dashboard/paper-builder/${id}`}
+        authorHref={canAuthor ? `/dashboard/questions/new?returnTo=${encodeURIComponent(`/dashboard/paper-builder/${id}`)}` : null}
+        authoredQuestion={authoredQuestion}
         bank={(bank ?? []).map((q) => ({
           id: q.id,
           type: q.type,

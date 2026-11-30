@@ -9,7 +9,7 @@ import { QUESTION_TYPES } from "@/lib/brand";
 import { CheckCircle2, Clock3, FolderTree, Library } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { createCategory, deleteQuestion, setQuestionStatus } from "./actions";
+import { createCategory, deleteQuestion, duplicateQuestion, setQuestionStatus } from "./actions";
 import { ImportCsv } from "./ImportCsv";
 import { AssistantPanel } from "@/components/dashboard/AssistantPanel";
 
@@ -113,6 +113,9 @@ export default async function QuestionsPage({
       {sp.e === "not_found" && (
         <p className="mb-5 rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-900 ring-1 ring-red-600/30">That question no longer exists.</p>
       )}
+      {sp.e === "duplicate" && (
+        <p role="alert" className="mb-5 rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-900 ring-1 ring-red-600/30">The question could not be duplicated — check your plan&apos;s question limit, then try again.</p>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
         <div>
@@ -174,6 +177,12 @@ export default async function QuestionsPage({
                       <div className="flex flex-wrap items-center gap-2">
                         {perms.canEdit && (
                           <Link href={`/dashboard/questions/${q.id}`} className="text-sm font-medium text-evergreen-700 underline-offset-2 hover:underline">Edit</Link>
+                        )}
+                        {perms.canCreate && (
+                          <form action={duplicateQuestion}>
+                            <input type="hidden" name="id" value={q.id} />
+                            <button type="submit" className="text-sm font-medium text-evergreen-700 underline-offset-2 hover:underline">Duplicate</button>
+                          </form>
                         )}
                         {perms.canEdit && q.status !== "published" && (
                           <form action={setQuestionStatus}>

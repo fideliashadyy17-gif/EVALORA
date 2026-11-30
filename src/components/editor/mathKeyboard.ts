@@ -163,7 +163,7 @@ export const MATH_CATEGORIES: MathCategory[] = [
       k("\\iint", "\\iint #0\\,dA", "Double integral"),
       k("\\iiint", "\\iiint #0\\,dV", "Triple integral"),
       k("\\oint", "\\oint #0\\,ds", "Contour integral"),
-      k("\\left[#1\\right]_{a}^{b}", "\\left[#0\\right]_{#1}^{#2}", "Evaluation bar"),
+      k("\\left[\\square\\right]_{a}^{b}", "\\left[#0\\right]_{#1}^{#2}", "Evaluation bar"),
     ],
   },
   {

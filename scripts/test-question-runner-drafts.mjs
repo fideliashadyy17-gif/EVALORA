@@ -42,6 +42,11 @@ Module._load = function(request, parent) {
       };
       return { StructuredResponseEditor };
     }
+    if (request === '@/components/interactive/candidateFormats') {
+      // The six interactive formats render nothing here; these suite cases never select them.
+      const Stub = () => null;
+      return { DragDropInput: Stub, ImageLabelingInput: Stub, HotspotInput: Stub, TableCompletionInput: Stub, DocumentSource: Stub };
+    }
     if (request === '@/components/Calculator') {
       const CalculatorLauncher = () => React.createElement('button', { type: 'button', 'data-testid': 'calculator-launcher' }, 'Calculator');
       return { CalculatorLauncher };

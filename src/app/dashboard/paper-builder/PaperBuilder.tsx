@@ -4,9 +4,12 @@ import { RichContent } from "@/components/RichContent";
 import type { RichDoc } from "@/lib/content";
 import { Badge, Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { searchPaperBank } from "./actions";
+import { buildPaperDraft, parsePaperDraft, paperDraftKey, type PaperDraftBankRow } from "@/lib/paperDraft";
+import { parseQuestionAssessment } from "@/lib/questionAssessment";
 import { QUESTION_TYPES } from "@/lib/brand";
 import { saveQuiz } from "../quizzes/actions";
 import { QuestionAssessmentPanel, type GradingSystemOption } from "@/components/grading/QuestionAssessmentPanel";
@@ -36,6 +39,9 @@ export function PaperBuilder({
   templates,
   gradingSystems = [],
   subjects = [], classes = [], programmes = [],
+  authorHref = null,
+  authoredQuestion = null,
+  draftPath,
 }: {
   initial?: {
     id?: string;
@@ -67,6 +73,12 @@ export function PaperBuilder({
   subjects?: { id: string; name: string }[];
   classes?: { id: string; name: string }[];
   programmes?: { key: string; name: string }[];
+  /** Where "Author new question" sends the teacher; null hides the control. */
+  authorHref?: string | null;
+  /** The question just created through that flow, when `?authored=<id>` is present. */
+  authoredQuestion?: { id: string; status: string; prompt: string } | null;
+  /** Path of this builder page, used to key the browser draft stash. */
+  draftPath: string;
 }) {
   const router = useRouter();
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -118,6 +130,86 @@ export function PaperBuilder({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const mode = initial?.id ? "edit" : "create";
+  /** Browser-stashed unsaved draft for THIS paper path — the authoring round trip feeds off it. */
+  const draftKey = paperDraftKey(draftPath);
+  const [restoredDraft, setRestoredDraft] = useState(false);
+
+  // Restore exactly once on mount. A corrupt or foreign stash parses to null
+  // and is ignored wholesale — it can never merge with live state.
+  useEffect(() => {
+    try {
+      const parsed = parsePaperDraft(window.sessionStorage.getItem(draftKey));
+      if (!parsed) return;
+      setTitle(parsed.title);
+      setDescription(parsed.description);
+      setStatus(parsed.status);
+      setRandQ(parsed.randomize_questions);
+      setRandO(parsed.randomize_options);
+      setTpq(parsed.time_per_question_seconds);
+      setSelected(parsed.selected);
+      setSectionOf(parsed.section_of);
+      const mappedAssessment: Record<string, QuestionAssessment | null> = {};
+      for (const [questionId, value] of Object.entries(parsed.assessment_of)) {
+        mappedAssessment[questionId] = parseQuestionAssessment(value);
+      }
+      setAssessmentOf(mappedAssessment);
+      setSections(parsed.sections);
+      setCalculator(parsed.calculator);
+      setCalculatorMode(parsed.calculator_mode);
+      setAngleMode(parsed.calculator_angle_mode);
+      setPeriod(parsed.exam_period);
+      setAcademicYear(parsed.academic_year);
+      setGradeLabel(parsed.grade_label);
+      setSubject(parsed.subject);
+      setInstructions(parsed.instructions);
+      setTemplateId(parsed.template_id);
+      if (parsed.known.length) {
+        const restoredRows = parsed.known as unknown as BankQ[];
+        setKnown((prev) => {
+          const byId = new Map(restoredRows.map((row) => [row.id, row]));
+          for (const row of prev) byId.set(row.id, row);
+          return [...byId.values()];
+        });
+      }
+      setRestoredDraft(true);
+    } catch {
+      // sessionStorage unavailable (private mode) — the builder works without it.
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Persist the draft on every meaningful change, but never on the mount
+  // render itself (which would race the restore read above).
+  const firstPersist = useRef(true);
+  useEffect(() => {
+    if (firstPersist.current) { firstPersist.current = false; return; }
+    const draft = buildPaperDraft({
+      title, description, status: status as "draft" | "published" | "archived",
+      randomize_questions: randQ, randomize_options: randO, time_per_question_seconds: tpq,
+      selected,
+      section_of: sectionOf,
+      assessment_of: assessmentOf as Record<string, unknown>,
+      sections,
+      calculator, calculator_mode: calculatorMode, calculator_angle_mode: angleMode,
+      exam_period: period, academic_year: academicYear, grade_label: gradeLabel,
+      subject, instructions, template_id: templateId,
+      // Every root of a Tiptap document is type "doc" — the stash only keeps that structural guarantee.
+      known: known as unknown as PaperDraftBankRow[],
+    });
+    try {
+      window.sessionStorage.setItem(draftKey, JSON.stringify(draft));
+    } catch {
+      // Quota or privacy-mode failure: the builder still works, the stash just lags.
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [title, description, status, randQ, randO, tpq, selected, sectionOf, assessmentOf, sections,
+      calculator, calculatorMode, angleMode, period, academicYear, gradeLabel, subject, instructions,
+      templateId, known]);
+
+  function discardRestoredDraft() {
+    try { window.sessionStorage.removeItem(draftKey); } catch { /* ignore */ }
+    window.location.reload();
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -201,13 +293,37 @@ export function PaperBuilder({
     });
     setBusy(false);
     if (res.error) return setError(res.error);
+    // The paper is saved — the browser stash must not resurrect stale selections.
+    try { window.sessionStorage.removeItem(draftKey); } catch { /* ignore */ }
     router.push("/dashboard/paper-builder");
     router.refresh();
   }
 
   return (
     <div className="space-y-6">
-      {error && <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+      {error && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+      {restoredDraft && (
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-sky-700/30 bg-sky-50 px-4 py-3 text-sm text-sky-950">
+          <span className="font-semibold">Restored your unsaved draft.</span>
+          <span className="text-sky-900">Selections, marks, sections and instructions are exactly as you left them.</span>
+          <button type="button" onClick={discardRestoredDraft} className="ml-auto font-medium underline underline-offset-2 hover:text-sky-950">
+            Discard restored draft
+          </button>
+        </div>
+      )}
+      {authoredQuestion && (
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-700/30 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
+          <span className="font-semibold">Question saved{authoredQuestion.status === "published" ? " and published" : ` as ${authoredQuestion.status.replace(/_/g, " ")}`}.</span>
+          <span className="text-emerald-900">
+            {authoredQuestion.status === "published"
+              ? "It will appear in the bank below (newest first) — tick it to add it to this paper."
+              : "The bank only lists published questions. Review and publish it in the Question Bank — it becomes selectable here immediately."}
+          </span>
+          <Link href={`/dashboard/questions/${authoredQuestion.id}`} className="ml-auto font-medium underline underline-offset-2 hover:text-emerald-950">
+            Review the question
+          </Link>
+        </div>
+      )}
       <Card className="space-y-4 p-6">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Paper title">
@@ -392,6 +508,15 @@ export function PaperBuilder({
             </div>
             <Button type="submit" variant="outline">Search bank</Button>
           </form>
+          {authorHref && (
+            <p className="mt-2 text-xs text-ink-soft">
+              Need a question that doesn&apos;t exist yet?{" "}
+              <Link href={authorHref} className="font-semibold text-evergreen-800 underline underline-offset-2 hover:text-evergreen-950">
+                Author it now
+              </Link>{" "}
+              — the full editor opens and you come straight back here with this draft intact.
+            </p>
+          )}
           <div className="mt-3 flex flex-wrap items-center gap-2"><Button type="button" variant="outline" disabled={pending.length === 0} onClick={() => { setSelected((prev) => [...prev, ...pending.filter((id) => !prev.includes(id))]); setPending([]); }}>Add selected ({pending.length})</Button><span className="text-xs text-ink-soft">Selections stay checked across pages.</span></div>
           {bankError && <p role="alert" className="mt-2 text-sm text-red-700">{bankError}</p>}
           {bankBusy && <p role="status" className="mt-2 text-sm text-ink-soft">Loading questions…</p>}

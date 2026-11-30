@@ -14,7 +14,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { validateSheetDraft } from "@/lib/formulaLibrary";
 import { MathText } from "@/components/MathText";
-import { VisualFormulaEditor } from "./VisualFormulaEditor";
+import { FormulaSheetBuilder } from "./FormulaSheetBuilder";
 import { FormulaSheetContents } from "./FormulaSheetContents";
 import { Badge, Button, Field, Input } from "@/components/ui";
 import { updateExamFormulaSheet } from "@/app/dashboard/exams/actions";
@@ -56,6 +56,7 @@ export function ExamFormulaSheetCard({
   );
   const [subjectFilter, setSubjectFilter] = useState("");
   const [editing, setEditing] = useState<{ group: number; item: number | null; latex: string } | null>(null);
+  const [targetGroup, setTargetGroup] = useState(0);
   const [formError, setFormError] = useState("");
   const savedSnapshot = useRef(JSON.stringify({ enabled: sheet?.enabled ?? false, title: sheet?.title ?? "Formulas for this paper", groups: sheet?.groups ?? [] }));
   const submitting = useRef(false);
@@ -96,19 +97,32 @@ export function ExamFormulaSheetCard({
     setGroups((prev) => prev.map((group, gi) => (gi === g ? { ...group, items: group.items.filter((_, ix) => ix !== i) } : group)));
 
   const applyFormula = (latex: string) => {
-    if (!editing) return;
-    setGroups((prev) => prev.map((group, gi) => {
-      if (gi !== editing.group) return group;
-      const items = [...group.items];
-      if (editing.item === null) {
-        if (items.length < 12) items.push({ latex });
-      } else if (items[editing.item]) {
-        // A modified library formula is now a custom snapshot.
-        items[editing.item] = { ...items[editing.item], latex, source: undefined };
+    if (editing) {
+      // Update the formula being edited (a modified library formula becomes custom).
+      setGroups((prev) => prev.map((group, gi) => {
+        if (gi !== editing.group) return group;
+        const items = [...group.items];
+        if (editing.item === null) {
+          if (items.length < 12) items.push({ latex });
+        } else if (items[editing.item]) {
+          items[editing.item] = { ...items[editing.item], latex, source: undefined };
+        }
+        return { ...group, items };
+      }));
+      setEditing(null);
+      return;
+    }
+    // Append to the group the teacher chose on the builder.
+    setGroups((prev) => {
+      const index = Math.min(Math.max(targetGroup, 0), Math.max(prev.length - 1, 0));
+      if (prev.length === 0) {
+        return [{ title: "Group 1", items: [{ latex }] }];
       }
-      return { ...group, items };
-    }));
-    setEditing(null);
+      return prev.map((group, gi) => {
+        if (gi !== index || group.items.length >= 12) return group;
+        return { ...group, items: [...group.items, { latex }] };
+      });
+    });
   };
 
   const moveItem = (gi: number, ii: number, direction: -1 | 1) => setGroups((prev) => prev.map((group, index) => {
@@ -172,6 +186,18 @@ export function ExamFormulaSheetCard({
             <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} />
           </Field>
 
+          {/* The visual formula keyboard — directly on the page, always visible. */}
+          <FormulaSheetBuilder
+            initialLatex={editing?.latex ?? ""}
+            mode={editing ? "edit" : "add"}
+            groupOptions={groups.map((group, id) => ({ id, label: group.title }))}
+            targetGroup={Math.min(targetGroup, Math.max(groups.length - 1, 0))}
+            onTargetGroupChange={setTargetGroup}
+            groupFull={!editing && (groups[Math.min(targetGroup, Math.max(groups.length - 1, 0))]?.items.length ?? 0) >= 12}
+            onSubmit={applyFormula}
+            onCancel={() => setEditing(null)}
+          />
+
           {/* Group composer */}
           <div className="space-y-3">
             {groups.map((group, gi) => (
@@ -225,8 +251,8 @@ export function ExamFormulaSheetCard({
                     <li className="text-xs italic text-ink-soft">No formulas in this group yet.</li>
                   )}
                 </ul>
-                <Button type="button" variant="outline" className="mt-2 text-xs" disabled={editing !== null || group.items.length >= 12} onClick={() => setEditing({ group: gi, item: null, latex: "" })}>
-                  <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" /> Add formula visually
+                <Button type="button" variant="outline" className="mt-2 text-xs" disabled={editing !== null || group.items.length >= 12} onClick={() => setTargetGroup(gi)}>
+                  <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" /> Build formula for this group
                 </Button>
               </div>
             ))}
@@ -235,8 +261,6 @@ export function ExamFormulaSheetCard({
             </Button>
           </div>
 
-          {editing && <VisualFormulaEditor key={`${editing.group}-${editing.item ?? "new"}`} initial={editing.latex} onApply={applyFormula} onCancel={() => setEditing(null)} />}
-          {editing && <p className="text-xs text-amber-800">Apply or cancel the formula before saving the sheet.</p>}
           <section aria-label="Candidate formula sheet preview" className="rounded-xl border border-evergreen-900/15 bg-cream/50 p-4">
             <h3 className="font-display font-semibold text-evergreen-950">Candidate preview: {title || "Formulas for this paper"}</h3>
             <p className="mb-3 text-xs text-ink-soft">This uses the same layout and formula rendering as the candidate panel.</p>

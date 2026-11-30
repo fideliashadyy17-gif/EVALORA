@@ -2,6 +2,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { responseWorkspaceFor } from "./responseTools";
 import { assessPartsFromConfig, assessPartSummary, publicAssessParts } from "./assessParts";
 import { normaliseCriterionShares } from "./criterionShares";
+import {
+  parseDragDropConfig, publicDragDrop,
+  parseImageLabelingConfig, publicImageLabeling,
+  parseHotspotConfig, publicHotspot,
+  parseTableCompletionConfig, publicTableCompletion,
+  parseDocumentBasedConfig, publicDocumentBased,
+  revealSummaryForInteractive,
+} from "./interactiveFormats";
 import { criterionTitle } from "./examResults";
 
 export type LivePhase =
@@ -548,6 +556,35 @@ export function publicQuestion(
   if (q.type === "assess_parts") {
     out.assess_parts = publicAssessParts(assessPartsFromConfig(cfg));
   }
+  if (q.type === "drag_and_drop") {
+    // Items travel as an unorderable ids+labels bank; the zone each item
+    // belongs to is the answer key and never leaves the server.
+    const parsed = parseDragDropConfig(cfg.drag_drop);
+    out.drag_drop = parsed
+      ? publicDragDrop(parsed, opts.randomizeOptions
+          ? (arr) => seededShuffle(arr, `${opts.seed ?? ""}:${q.id}:dd`)
+          : (arr) => arr)
+      : null;
+  }
+  if (q.type === "image_labeling") {
+    const parsed = parseImageLabelingConfig(cfg.image_labeling);
+    out.image_labeling = parsed ? publicImageLabeling(parsed) : null;
+  }
+  if (q.type === "hotspot") {
+    const parsed = parseHotspotConfig(cfg.hotspot);
+    // Marker geometry (centre + radius) is the clickable surface itself, so
+    // it travels; which region(s) are correct never does.
+    out.hotspot = parsed ? publicHotspot(parsed) : null;
+  }
+  if (q.type === "table_completion") {
+    const parsed = parseTableCompletionConfig(cfg.table_completion);
+    // Blank cells travel as slot ids only; the accepted answers stay server-side.
+    out.table_completion = parsed ? publicTableCompletion(parsed) : null;
+  }
+  if (q.type === "document_based") {
+    const parsed = parseDocumentBasedConfig(cfg.document_based);
+    out.document_based = parsed ? publicDocumentBased(parsed) : null;
+  }
   if (q.type === "ordering") {
     out.options = seededShuffle(baseOptions, `${opts.seed ?? ""}:${q.id}:ord`);
   }
@@ -652,6 +689,8 @@ export function answerReveal(row: SessionQuestionRow): AnswerReveal {
     reveal.summary = reveal.correct_order;
   } else if (q.type === "matching") {
     reveal.summary = reveal.matching_pairs.map((p) => `${p.left} → ${p.right}`);
+  } else if (["drag_and_drop", "image_labeling", "hotspot", "table_completion", "graph_based", "document_based"].includes(q.type)) {
+    reveal.summary = revealSummaryForInteractive(q.type, cfg);
   } else if (q.type === "assess_parts") {
     reveal.summary = assessPartSummary(assessPartsFromConfig(cfg));
   } else if (q.type === "poll") {

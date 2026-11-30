@@ -295,7 +295,86 @@ export default async function PrintableExam({
                         ))}
                       </div>
                     )}
-                    {q.options.length === 0 && q.type !== "assess_parts" && q.type !== "ordering" && !(q.type === "matching" && (q.matching_lefts?.length ?? 0) > 0) && (
+                    {q.type === "drag_and_drop" && q.drag_drop && (
+                      <div className="mt-4 space-y-3">
+                        <ol className="flex flex-wrap gap-2">
+                          {q.drag_drop.items.map((item, idx) => (
+                            <li key={item.id} className="rounded border border-gray-600 px-2 py-1 text-sm">{String.fromCharCode(65 + idx)}. {item.label}</li>
+                          ))}
+                        </ol>
+                        <ul className="space-y-2">
+                          {q.drag_drop.zones.map((zone) => (
+                            <li key={zone.id} className="flex items-baseline gap-2">
+                              <span className="font-semibold">{zone.label}:</span>
+                              <span className="h-6 flex-1 border-b border-gray-400" />
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {q.type === "image_labeling" && q.image_labeling && (
+                      <figure className="mt-4">
+                        <div className="relative inline-block border border-gray-400">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={q.image_labeling.image_url} alt="Diagram to label" className="block max-h-96 max-w-full object-contain" />
+                          {q.image_labeling.markers.map((marker, idx) => (
+                            <span key={marker.id} className="absolute flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-black bg-white text-xs font-bold" style={{ left: `${marker.x}%`, top: `${marker.y}%` }}>{idx + 1}</span>
+                          ))}
+                        </div>
+                        <ol className="mt-2 grid grid-cols-2 gap-2">
+                          {q.image_labeling.markers.map((marker, idx) => (
+                            <li key={marker.id} className="flex items-baseline gap-2"><span className="font-semibold">{idx + 1}.</span><span className="h-6 flex-1 border-b border-gray-400" /></li>
+                          ))}
+                        </ol>
+                      </figure>
+                    )}
+                    {q.type === "hotspot" && q.hotspot && (
+                      <figure className="mt-4">
+                        <div className="relative inline-block border border-gray-400">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={q.hotspot.image_url} alt="Image with numbered regions" className="block max-h-96 max-w-full object-contain" />
+                          {q.hotspot.regions.map((region, idx) => (
+                            <span key={region.id} className="absolute flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-black bg-white/80 text-[10px] font-bold" style={{ left: `${region.x}%`, top: `${region.y}%` }}>{idx + 1}</span>
+                          ))}
+                        </div>
+                        <p className="mt-1 text-sm">Write the number{q.hotspot.multiple ? "s" : ""} of the correct region{q.hotspot.multiple ? "s" : ""}:</p>
+                        <div className="mt-1 h-7 border-b border-gray-400" />
+                      </figure>
+                    )}
+                    {q.type === "table_completion" && q.table_completion && (
+                      <table className="mt-4 w-full border-collapse text-sm">
+                        <thead>
+                          <tr>{q.table_completion.headers.map((header, idx) => <th key={idx} className="border border-gray-700 bg-gray-100 px-2 py-1 text-left">{header}</th>)}</tr>
+                        </thead>
+                        <tbody>
+                          {q.table_completion.rows.map((row, r) => (
+                            <tr key={r}>
+                              {row.map((cell, c) => cell.kind === "text"
+                                ? <td key={c} className="border border-gray-700 px-2 py-1 align-middle">{cell.text}</td>
+                                : <td key={c} className="border border-gray-700 px-2 py-4 align-middle" aria-label="Blank cell to complete" />)}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                    {q.type === "document_based" && q.document_based && (
+                      <div className="mt-4 space-y-3">
+                        {q.document_based.image_url && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={q.document_based.image_url} alt="Source document" className="max-h-96 max-w-full border border-gray-400 object-contain" />
+                        )}
+                        {q.document_based.document && (
+                          <div className="max-h-96 overflow-y-auto whitespace-pre-wrap border border-gray-400 bg-gray-50 p-3 text-sm">{q.document_based.document}</div>
+                        )}
+                        <div aria-label="Answer space" className="paper-answer">{Array.from({ length: 7 }, (_, line) => <div key={line} className="h-8 border-b border-gray-400" />)}</div>
+                      </div>
+                    )}
+                    {q.type === "graph_based" && (
+                      <div aria-label="Graphing space" className="paper-answer mt-4">
+                        <div className="grid h-64 grid-cols-1 border border-gray-500 [background-image:linear-gradient(to_right,#d1d5db_1px,transparent_1px),linear-gradient(to_bottom,#d1d5db_1px,transparent_1px)] [background-size:10%_10%]" />
+                      </div>
+                    )}
+                    {q.options.length === 0 && q.type !== "assess_parts" && q.type !== "ordering" && !["drag_and_drop", "image_labeling", "hotspot", "table_completion", "document_based", "graph_based"].includes(q.type) && !(q.type === "matching" && (q.matching_lefts?.length ?? 0) > 0) && (
                       <div aria-label="Answer space" className="paper-answer mt-5">{Array.from({length: q.type === "open_ended" ? 7 : 2}, (_, line) => <div key={line} className="h-8 border-b border-gray-400" />)}</div>
                     )}
                   </div>

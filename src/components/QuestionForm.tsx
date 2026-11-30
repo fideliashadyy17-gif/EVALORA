@@ -4,6 +4,14 @@ import { RichContentEditor, type UploadResult } from "@/components/editor/RichCo
 import { RichContent } from "@/components/RichContent";
 import { Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { QUESTION_TYPES } from "@/lib/brand";
+import {
+  DragDropEditor, ImageLabelingEditor, HotspotEditor, TableCompletionEditor,
+  DocumentBasedEditor, StructuredMarksEditor,
+  type DragZoneState, type DragItemState, type MarkerState, type RegionState,
+  type TableCellEditor, type StructuredMarkRuleState,
+} from "@/components/interactive/editors";
+import { normaliseStructuredRules } from "@/lib/scoring";
+import { presetForSubject, SUBJECT_PRESETS } from "@/lib/subjectToolPresets";
 import { QuestionDesignPanel } from "@/components/QuestionDesignPanel";
 import {
   DEFAULT_STUDIO_CONFIG,
@@ -30,7 +38,8 @@ import { emptyStemLeafSpec, normaliseStemLeafSpec } from "@/lib/stemLeafSpec";
 import { docIsEmpty, docToLabel, docToPlainText, emptyDoc, textToDoc, type RichDoc } from "@/lib/content";
 import { unsupportedRichContent } from "@/lib/editorCompatibility";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { withQueryParam } from "@/lib/returnTo";
 
 export interface QuestionFormOption {
   label: string;
@@ -149,12 +158,24 @@ function initialAssessPart(raw: unknown, index: number): AssessPartState {
  * three-mode mathematical editor; short-answer/ordering keep exact-text
  * fields because their scoring compares canonical strings.
  */
+/** Numbered section heading inside the authoring card — quiet, structural, cheap to scan. */
+function SectionHeading({ index, title, hint }: { index: string; title: string; hint?: string }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-evergreen-900/10 pb-2">
+      <span className="font-display text-[11px] font-bold tracking-[0.2em] text-evergreen-700">{index}</span>
+      <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-evergreen-900">{title}</h3>
+      {hint && <span className="text-[11px] text-ink-soft">{hint}</span>}
+    </div>
+  );
+}
+
 export function QuestionForm({
   initial,
   categories,
   save,
   uploadImage,
   successHref,
+  returnTo = null,
   organizationId,
   classOptions,
   subjectOptions,
@@ -166,6 +187,14 @@ export function QuestionForm({
   save: QuestionSaveFn;
   uploadImage?: (formData: FormData) => Promise<UploadResult>;
   successHref: string;
+  /**
+   * Optional validated internal path to return to after a successful save
+   * (e.g. the paper builder the teacher authorised from). The question id is
+   * appended as `?authored=<id>`. Ignored when "Save & add another" is used —
+   * that flow stays in the editor by design. Callers must validate with
+   * safeReturnTo; this component trusts it only for routing, never for data.
+   */
+  returnTo?: string | null;
   organizationId?: string;
   classOptions?: { id: string; name: string }[];
   subjectOptions?: { id: string; name: string }[];
@@ -214,6 +243,99 @@ export function QuestionForm({
   const [markingCriteria, setMarkingCriteria] = useState(String(cfg.marking_criteria ?? ""));
   const [assessParts, setAssessParts] = useState<AssessPartState[]>(() => (
     Array.isArray(cfg.parts) ? cfg.parts.slice(0, 12).map(initialAssessPart) : []
+  ));
+  const interactiveCfg = (key: string) => (cfg[key] && typeof cfg[key] === "object" && !Array.isArray(cfg[key]) ? cfg[key] as Record<string, unknown> : {});
+  const dragDropCfg = interactiveCfg("drag_drop");
+  const imageLabelingCfg = interactiveCfg("image_labeling");
+  const hotspotCfg = interactiveCfg("hotspot");
+  const tableCompletionCfg = interactiveCfg("table_completion");
+  const documentBasedCfg = interactiveCfg("document_based");
+  const [dragZones, setDragZones] = useState<DragZoneState[]>(() => (
+    Array.isArray(dragDropCfg.zones)
+      ? (dragDropCfg.zones as Record<string, unknown>[]).slice(0, 8).map((zone, index) => ({
+          clientKey: `zone-${index}-${String(zone.id ?? index)}`,
+          id: typeof zone.id === "string" ? zone.id : `zone-${index + 1}`,
+          label: typeof zone.label === "string" ? zone.label : "",
+        }))
+      : [{ clientKey: "zone-0", id: "zone-1", label: "" }]
+  ));
+  const [dragItems, setDragItems] = useState<DragItemState[]>(() => (
+    Array.isArray(dragDropCfg.items)
+      ? (dragDropCfg.items as Record<string, unknown>[]).slice(0, 24).map((item, index) => ({
+          clientKey: `item-${index}-${String(item.id ?? index)}`,
+          id: typeof item.id === "string" ? item.id : `item-${index + 1}`,
+          label: typeof item.label === "string" ? item.label : "",
+          zone: typeof item.zone === "string" ? item.zone : "",
+        }))
+      : [{ clientKey: "item-0", id: "item-1", label: "", zone: "" }]
+  ));
+  const [labelImageUrl, setLabelImageUrl] = useState(String(imageLabelingCfg.image_url ?? ""));
+  const [markers, setMarkers] = useState<MarkerState[]>(() => (
+    Array.isArray(imageLabelingCfg.markers)
+      ? (imageLabelingCfg.markers as Record<string, unknown>[]).slice(0, 30).map((marker, index) => ({
+          clientKey: `marker-${index}-${String(marker.id ?? index)}`,
+          id: typeof marker.id === "string" ? marker.id : `marker-${index + 1}`,
+          x: Number.isFinite(Number(marker.x)) ? Number(marker.x) : 50,
+          y: Number.isFinite(Number(marker.y)) ? Number(marker.y) : 50,
+          answer: typeof marker.answer === "string" ? marker.answer : "",
+        }))
+      : []
+  ));
+  const [hotspotImageUrl, setHotspotImageUrl] = useState(String(hotspotCfg.image_url ?? ""));
+  const [regions, setRegions] = useState<RegionState[]>(() => (
+    Array.isArray(hotspotCfg.regions)
+      ? (hotspotCfg.regions as Record<string, unknown>[]).slice(0, 20).map((region, index) => ({
+          clientKey: `region-${index}-${String(region.id ?? index)}`,
+          id: typeof region.id === "string" ? region.id : `region-${index + 1}`,
+          x: Number.isFinite(Number(region.x)) ? Number(region.x) : 50,
+          y: Number.isFinite(Number(region.y)) ? Number(region.y) : 50,
+          r: Number.isFinite(Number(region.r)) ? Number(region.r) : 8,
+        }))
+      : []
+  ));
+  const [hotspotCorrect, setHotspotCorrect] = useState<string[]>(
+    Array.isArray(hotspotCfg.correct) ? (hotspotCfg.correct as unknown[]).filter((v): v is string => typeof v === "string") : [],
+  );
+  const [hotspotMultiple, setHotspotMultiple] = useState(hotspotCfg.multiple === true);
+  const [hotspotRadius, setHotspotRadius] = useState(10);
+  const [tableHeaders, setTableHeaders] = useState<string[]>(() => (
+    Array.isArray(tableCompletionCfg.headers) && tableCompletionCfg.headers.length
+      ? (tableCompletionCfg.headers as unknown[]).slice(0, 10).map((header) => String(header ?? ""))
+      : ["Column 1", "Column 2"]
+  ));
+  const [completionRows, setCompletionRows] = useState<TableCellEditor[][]>(() => (
+    Array.isArray(tableCompletionCfg.rows) && tableCompletionCfg.rows.length
+      ? (tableCompletionCfg.rows as Record<string, unknown>[][]).slice(0, 30).map((row) =>
+          (Array.isArray(row) ? row : []).slice(0, 10).map((cell) => {
+            if (cell && typeof cell === "object" && (cell as Record<string, unknown>).kind === "blank") {
+              const answers = Array.isArray((cell as Record<string, unknown>).answers)
+                ? ((cell as Record<string, unknown>).answers as unknown[]).filter((a): a is string => typeof a === "string").join("\n")
+                : "";
+              return { kind: "blank" as const, text: "", answers };
+            }
+            return { kind: "text" as const, text: cell && typeof cell === "object" ? String((cell as Record<string, unknown>).text ?? "") : "", answers: "" };
+          }))
+      : [
+          [{ kind: "text" as const, text: "", answers: "" }, { kind: "blank" as const, text: "", answers: "" }],
+        ]
+  ));
+  const [docText, setDocText] = useState(String(documentBasedCfg.document ?? ""));
+  const [docImageUrl, setDocImageUrl] = useState(String(documentBasedCfg.image_url ?? ""));
+  const [structuredMarks, setStructuredMarks] = useState<StructuredMarkRuleState[]>(() => (
+    normaliseStructuredRules(cfg.structured_marks).map((rule) => ({
+      id: rule.id,
+      label: rule.label,
+      tool: rule.tool,
+      mode: rule.mode,
+      points: String(rule.points),
+      tolerance: rule.tolerance == null ? "" : String(rule.tolerance),
+      pointsList: Array.isArray(rule.expected?.points)
+        ? (rule.expected.points as Record<string, unknown>[]).map((point) => ({ x: String(point?.x ?? ""), y: String(point?.y ?? "") }))
+        : [],
+      segmentsList: Array.isArray(rule.expected?.segments)
+        ? (rule.expected.segments as Record<string, unknown>[]).map((segment) => ({ x1: String(segment?.x1 ?? ""), y1: String(segment?.y1 ?? ""), x2: String(segment?.x2 ?? ""), y2: String(segment?.y2 ?? "") }))
+        : [],
+    }))
   ));
   const rawTools = cfg.response_tools;
   const [toolMode, setToolMode] = useState<"auto" | "custom">(Array.isArray(rawTools) && rawTools.length ? "custom" : "auto");
@@ -315,7 +437,12 @@ export function QuestionForm({
         ],
   );
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  /** Preview width: candidates take examinations on laptops and phones. */
+  const [previewDevice, setPreviewDevice] = useState<"desktop" | "phone">("desktop");
   const [busy, setBusy] = useState(false);
+  /** Template usage is consumed by the first successful save; "Save & add another" must not count again. */
+  const templateIdRef = useRef<string | null>(initial?.template_id ?? null);
 
   const upload = uploadImage
     ? async (file: File): Promise<UploadResult> => {
@@ -325,6 +452,86 @@ export function QuestionForm({
         return uploadImage(fd);
       }
     : undefined;
+
+  /**
+   * Clear only the content of the question, keeping the classification an
+   * author sets once for a batch (type, status, marks, difficulty, subject,
+   * class, curriculum, topic metadata, media-independent sourcing, design).
+   */
+  function resetToBlankForNext() {
+    setPromptDoc(emptyDoc());
+    setExplanationDoc(emptyDoc());
+    setNumericAnswer("");
+    setTolerance("0");
+    setMediaUrl("");
+    setMediaType("image");
+    setMarkingCriteria("");
+    setAssessParts([]);
+    setDragZones([{ clientKey: "zone-0", id: "zone-1", label: "" }]);
+    setDragItems([{ clientKey: "item-0", id: "item-1", label: "", zone: "" }]);
+    setLabelImageUrl("");
+    setMarkers([]);
+    setHotspotImageUrl("");
+    setRegions([]);
+    setHotspotCorrect([]);
+    setHotspotMultiple(false);
+    setHotspotRadius(10);
+    setTableHeaders(["Column 1", "Column 2"]);
+    setCompletionRows([[{ kind: "text", text: "", answers: "" }, { kind: "blank", text: "", answers: "" }]]);
+    setDocText("");
+    setDocImageUrl("");
+    setStructuredMarks([]);
+    setToolMode("auto");
+    setResponseTools(["rich_text", "math", "table"]);
+    setGraphTitle("Your graph");
+    setGraphInstructions("");
+    setGraphAllowFunctions(true);
+    setGraphXMin("-10"); setGraphXMax("10"); setGraphYMin("-8"); setGraphYMax("8");
+    setGeometryTitle("Your construction");
+    setGeometryInstructions("");
+    setGeometryXMin("-6"); setGeometryXMax("6"); setGeometryYMin("-4"); setGeometryYMax("4");
+    setVennTitle("Your Venn diagram");
+    setVennInstructions("Write each region's count inside the region.");
+    setVennSets("2"); setVennLabels(["A", "B", "C"]); setVennUniversalLabel("ξ");
+    setVennFixSets(false); setVennItems("");
+    setProbabilityTreeTitle("Your probability tree");
+    setProbabilityTreeInstructions("");
+    setProbabilityTreeRootLabel("Start");
+    setProbabilityTreeAllowStructure(true);
+    setStemLeafTitle("Your stem-and-leaf diagram");
+    setStemLeafInstructions("");
+    setStemLeafLayout("standard");
+    setStemLeafStemLabel("Stem"); setStemLeafLeafLabel("Leaf");
+    setStemLeafLeftLeafLabel("Left leaves"); setStemLeafRightLeafLabel("Right leaves");
+    setStemLeafKey("Key: 4 | 7 means 47");
+    setNextTimeHint("");
+    setStatsTitle("Your statistics chart");
+    setStatsInstructions(""); setStatsChart("any"); setStatsValues("");
+    setTableTitle("Your data table");
+    setTableInstructions(""); setTableColumns("Item, Value"); setTableRows("\n\n\n"); setTableRowHeaders(false);
+    setResponseRequirement("any");
+    setResponseGuidance("");
+    setPairs([{ left: "", right: "" }, { left: "", right: "" }]);
+    setOptions([
+      { doc: emptyDoc(), label: "", is_correct: true },
+      { doc: emptyDoc(), label: "", is_correct: false },
+      { doc: emptyDoc(), label: "", is_correct: false },
+      { doc: emptyDoc(), label: "", is_correct: false },
+    ]);
+  }
+
+  // Cmd/Ctrl+Enter saves; Cmd/Ctrl+Shift+Enter saves and starts the next question.
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key !== "Enter") return;
+      event.preventDefault();
+      void submitRef.current(event.shiftKey);
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, []);
 
   function setOpt(i: number, patch: Partial<OptState>) {
     setOptions((prev) => prev.map((o, idx) => (idx === i ? { ...o, ...patch } : o)));
@@ -338,13 +545,14 @@ export function QuestionForm({
     setAssessParts((previous) => [...previous, initialAssessPart({}, previous.length)]);
   }
 
-  async function submit() {
+  async function submit(addAnother = false) {
     const originalDocs = [initial?.prompt_doc, initial?.explanation_doc, ...(initial?.options ?? []).map((option) => option.content_doc)];
     const unsupported = originalDocs.flatMap((doc) => unsupportedRichContent(doc));
     if (unsupported.length) {
       setError(`This question contains content this editor cannot safely edit (${[...new Set(unsupported)].join(", ")}). Saving is blocked to protect the original; use its original authoring workflow.`);
       return;
     }
+    setNotice(null);
     setBusy(true);
     setError(null);
     const prompt = docToPlainText(promptDoc);
@@ -360,10 +568,20 @@ export function QuestionForm({
     delete config.media_type;
     delete config.marking_criteria;
     delete config.next_time_hint;
-    if (type === "open_ended" || type === "assess_parts") {
+    if (type === "open_ended" || type === "assess_parts" || type === "graph_based" || type === "document_based") {
       delete config.response_tools;
       delete config.response_requirement;
       delete config.response_guidance;
+    }
+    // Interactive formats: drop stale configuration whenever it does not
+    // belong to the current type, then re-assemble from the editors.
+    delete config.drag_drop;
+    delete config.image_labeling;
+    delete config.hotspot;
+    delete config.table_completion;
+    delete config.document_based;
+    if (type !== "open_ended" && type !== "assess_parts" && type !== "graph_based" && type !== "document_based") {
+      delete config.structured_marks;
     }
     if (mediaUrl.trim()) {
       config.media_url = mediaUrl.trim();
@@ -377,6 +595,99 @@ export function QuestionForm({
         setBusy(false);
         return;
       }
+    }
+    if (type === "drag_and_drop") {
+      const zones = dragZones.map((zone) => ({ ...zone, label: zone.label.trim() })).filter((zone) => zone.label);
+      const items = dragItems
+        .map((item) => ({ ...item, label: item.label.trim() }))
+        .filter((item) => item.label);
+      const zoneIds = new Set(zones.map((zone) => zone.id));
+      if (zones.length < 2) { setError("Drag-and-drop needs at least two named zones."); setBusy(false); return; }
+      if (items.length < 2) { setError("Drag-and-drop needs at least two items."); setBusy(false); return; }
+      if (items.some((item) => !item.zone || !zoneIds.has(item.zone))) { setError("Every item needs a correct zone."); setBusy(false); return; }
+      config.drag_drop = {
+        zones: zones.map(({ id: zid, label }) => ({ id: zid, label })),
+        items: items.map(({ id: iid, label, zone }) => ({ id: iid, label, zone })),
+      };
+    }
+    if (type === "image_labeling") {
+      const url = labelImageUrl.trim();
+      const cleanMarkers = markers
+        .map((marker) => ({ ...marker, answer: marker.answer.trim(), x: Math.min(100, Math.max(0, marker.x)), y: Math.min(100, Math.max(0, marker.y)) }))
+        .filter((marker) => Number.isFinite(marker.x) && Number.isFinite(marker.y));
+      if (!/^https?:\/\//i.test(url)) { setError("Enter an http(s) image URL for image labeling."); setBusy(false); return; }
+      if (!cleanMarkers.length) { setError("Click the image to place at least one marker."); setBusy(false); return; }
+      if (cleanMarkers.some((marker) => !marker.answer)) { setError("Every marker needs an accepted label."); setBusy(false); return; }
+      config.image_labeling = {
+        image_url: url,
+        markers: cleanMarkers.map(({ id: mid, x, y, answer }) => ({ id: mid, x, y, answer })),
+      };
+    }
+    if (type === "hotspot") {
+      const url = hotspotImageUrl.trim();
+      const cleanRegions = regions
+        .map((region) => ({ ...region, x: Math.min(100, Math.max(0, region.x)), y: Math.min(100, Math.max(0, region.y)), r: Math.min(45, Math.max(2, region.r)) }))
+        .filter((region) => Number.isFinite(region.x) && Number.isFinite(region.y) && Number.isFinite(region.r));
+      if (!/^https?:\/\//i.test(url)) { setError("Enter an http(s) image URL for the hotspot."); setBusy(false); return; }
+      if (!cleanRegions.length) { setError("Click the image to place at least one region."); setBusy(false); return; }
+      const correctIds = hotspotCorrect.filter((id) => cleanRegions.some((region) => region.id === id));
+      if (hotspotMultiple ? correctIds.length < 1 : correctIds.length !== 1) { setError(hotspotMultiple ? "Mark at least one correct region." : "Mark exactly one correct region."); setBusy(false); return; }
+      config.hotspot = {
+        image_url: url,
+        regions: cleanRegions.map(({ id: rid, x, y, r }) => ({ id: rid, x, y, r })),
+        correct: correctIds,
+        multiple: hotspotMultiple,
+      };
+    }
+    if (type === "table_completion") {
+      const headers = tableHeaders.map((header) => header.trim());
+      if (!headers.length || headers.some((header) => !header)) { setError("Every column needs a heading."); setBusy(false); return; }
+      if (!completionRows.length) { setError("Add at least one row."); setBusy(false); return; }
+      let blanks = 0;
+      const rows = completionRows.map((row) => headers.map((_, c) => {
+        const cell = row[c] ?? { kind: "text" as const, text: "", answers: "" };
+        if (cell.kind === "blank") {
+          blanks++;
+          return { kind: "blank" as const, answers: cell.answers.split("\n").map((value) => value.trim()).filter(Boolean).slice(0, 8) };
+        }
+        return { kind: "text" as const, text: cell.text.slice(0, 200) };
+      }));
+      if (!blanks) { setError("Make at least one cell a fillable blank."); setBusy(false); return; }
+      if (rows.some((row) => row.some((cell) => cell.kind === "blank" && cell.answers.length === 0))) { setError("Every blank needs at least one accepted answer."); setBusy(false); return; }
+      config.table_completion = { headers: headers.map((header) => header.slice(0, 200)), rows };
+    }
+    if (type === "document_based") {
+      const document = docText.trim().slice(0, 20000);
+      const image = docImageUrl.trim();
+      if (image && !/^https?:\/\//i.test(image)) { setError("The source image must be an http(s) URL."); setBusy(false); return; }
+      if (!document && !image) { setError("Paste a source passage or provide a source image URL."); setBusy(false); return; }
+      config.document_based = { document, image_url: image || null };
+    }
+    if (type === "open_ended" || type === "assess_parts" || type === "graph_based" || type === "document_based") {
+      const rules = structuredMarks
+        .map((rule) => {
+          const points = Number(rule.points);
+          const tolerance = rule.tolerance.trim() === "" ? undefined : Number(rule.tolerance);
+          if (rule.mode === "graph_points") {
+            const pointsList = rule.pointsList
+              .map((point) => ({ x: Number(point.x), y: Number(point.y) }))
+              .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y));
+            return { id: rule.id, label: rule.label.trim() || "Expected points", tool: "graph", mode: "graph_points", points: Number.isFinite(points) && points > 0 ? points : 1, ...(tolerance !== undefined && Number.isFinite(tolerance) && tolerance >= 0 ? { tolerance } : {}), expected: { points: pointsList } };
+          }
+          if (rule.mode === "graph_segments") {
+            const segments = rule.segmentsList
+              .map((segment) => ({ x1: Number(segment.x1), y1: Number(segment.y1), x2: Number(segment.x2), y2: Number(segment.y2) }))
+              .filter((segment) => Object.values(segment).every(Number.isFinite));
+            return { id: rule.id, label: rule.label.trim() || "Expected line segments", tool: "graph", mode: "graph_segments", points: Number.isFinite(points) && points > 0 ? points : 1, ...(tolerance !== undefined && Number.isFinite(tolerance) && tolerance >= 0 ? { tolerance } : {}), expected: { segments } };
+          }
+          // Statistics / stem-leaf / data-table rules are preserved verbatim,
+          // not re-derived from the simplified graph editor.
+          const original = normaliseStructuredRules(cfg.structured_marks).find((candidate) => candidate.id === rule.id);
+          return original ?? null;
+        })
+        .filter((rule): rule is NonNullable<typeof rule> => Boolean(rule));
+      if (rules.length) config.structured_marks = rules;
+      else delete config.structured_marks;
     }
     if (type === "matching") {
       config.pairs = pairs.filter((p) => p.left.trim() && p.right.trim());
@@ -427,8 +738,8 @@ export function QuestionForm({
         };
       });
     }
-    if (type === "open_ended" || type === "assess_parts") {
-      if (type === "open_ended" && markingCriteria.trim()) config.marking_criteria = markingCriteria.trim();
+    if (type === "open_ended" || type === "assess_parts" || type === "graph_based" || type === "document_based") {
+      if ((type === "open_ended" || type === "graph_based" || type === "document_based") && markingCriteria.trim()) config.marking_criteria = markingCriteria.trim();
       // Automatic mode leaves the configuration absent, so the platform derives
       // tools from the question wording (graph language, geometry language…).
       if (toolMode === "custom") config.response_tools = responseTools;
@@ -600,8 +911,9 @@ export function QuestionForm({
       source_url: sourceUrl || null,
       config,
       options: finalOptions,
-      // Only a first save from a template counts as one use of it.
-      template_id: initial?.id ? null : (initial?.template_id ?? null),
+      // Only a first save from a template counts as one use of it; the ref is
+      // consumed (nulled) on the first successful save.
+      template_id: initial?.id ? null : templateIdRef.current,
       });
     } catch {
       setBusy(false);
@@ -610,12 +922,25 @@ export function QuestionForm({
     }
     setBusy(false);
     if (res.error) return setError(res.error);
-    router.push(successHref);
+    templateIdRef.current = null;
+    if (addAnother && !initial?.id) {
+      resetToBlankForNext();
+      setNotice("Question saved. The next one starts blank — class, subject, topic, marks, difficulty and design are kept.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      router.refresh();
+      return;
+    }
+    if (returnTo) {
+      router.push(withQueryParam(returnTo, "authored", res.id ?? ""));
+    } else {
+      router.push(successHref);
+    }
     router.refresh();
   }
 
   const isChoice = CHOICE_TYPES.includes(type);
-  const supportsResponseWorkspace = type === "open_ended" || type === "assess_parts";
+  const supportsResponseWorkspace = type === "open_ended" || type === "assess_parts" || type === "graph_based" || type === "document_based";
+  const supportsStructuredMarks = supportsResponseWorkspace;
   const letters = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
   // Question Studio configuration (Control Center → Question Studio). The
@@ -634,7 +959,9 @@ export function QuestionForm({
   return (
     <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
       <Card className="space-y-5 p-6">
-        {error && <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+        {error && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+        {notice && <p role="status" className="rounded-lg border border-emerald-700/30 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{notice}</p>}
+        <SectionHeading index="01" title="Question type & status" hint="Offered types come from Question Studio configuration." />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
             label="Question type"
@@ -667,6 +994,7 @@ export function QuestionForm({
           </Field>
         </div>
 
+        <SectionHeading index="02" title="The question" hint="Prose, math and images — candidates see exactly this." />
         <Field as="div" label="Question" hint="Text / Word mode for prose, Math mode for visual equations, LaTeX mode for source. Content can mix all three.">
           <RichContentEditor
             value={promptDoc}
@@ -689,6 +1017,7 @@ export function QuestionForm({
           </Field>
         </div>
 
+        <SectionHeading index="03" title="Answer & marking" hint="The block below changes with the question type." />
         {type === "numeric" && (
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Correct answer">
@@ -780,6 +1109,7 @@ export function QuestionForm({
           </div>
         )}
 
+        <SectionHeading index="04" title="Student composition tools" hint="Automatic reads the question itself — usually the right answer." />
         {supportsResponseWorkspace && (
           <div className="space-y-4 rounded-xl border border-evergreen-900/15 bg-cream/50 p-4">
             <div>
@@ -994,8 +1324,8 @@ export function QuestionForm({
               </Field>
             </div>
 
-            {type === "open_ended" && (
-              <Field label="Marking criteria (for markers — never shown to candidates before marking)" hint="Working steps and mark allocation for structured mathematical answers.">
+            {(type === "open_ended" || type === "graph_based" || type === "document_based") && (
+              <Field label="Marking criteria (for markers — never shown to candidates before marking)" hint="Working steps and mark allocation. Required unless at least one structured marking rule below covers the response.">
                 <Textarea rows={3} value={markingCriteria} onChange={(e) => setMarkingCriteria(e.target.value)} placeholder="1 mark: correct substitution… 2 marks: valid method… 1 mark: final answer with units." />
               </Field>
             )}
@@ -1004,6 +1334,44 @@ export function QuestionForm({
               <Textarea rows={2} value={nextTimeHint} onChange={(e) => setNextTimeHint(e.target.value)} placeholder="When two quantities scale together, find the factor from the value you know…" />
             </Field>
           </div>
+        )}
+
+        {supportsStructuredMarks && (
+          <div className="space-y-2">
+            {type === "graph_based" && (
+              <p className="rounded-lg border border-evergreen-900/15 bg-evergreen-50/60 px-3 py-2 text-sm text-evergreen-950">
+                This question expects a constructed graph. Candidates see the axes automatically; you can pre-set them under “Student composition environment” above, and mark the construction automatically below.
+              </p>
+            )}
+            <StructuredMarksEditor rules={structuredMarks} onChange={setStructuredMarks} />
+          </div>
+        )}
+
+        {type === "drag_and_drop" && (
+          <DragDropEditor zones={dragZones} items={dragItems} onZones={setDragZones} onItems={setDragItems} />
+        )}
+        {type === "image_labeling" && (
+          <ImageLabelingEditor imageUrl={labelImageUrl} markers={markers} onImageUrl={setLabelImageUrl} onMarkers={setMarkers} />
+        )}
+        {type === "hotspot" && (
+          <HotspotEditor
+            imageUrl={hotspotImageUrl}
+            regions={regions}
+            correct={hotspotCorrect}
+            multiple={hotspotMultiple}
+            radius={hotspotRadius}
+            onImageUrl={setHotspotImageUrl}
+            onRegions={setRegions}
+            onCorrect={setHotspotCorrect}
+            onMultiple={setHotspotMultiple}
+            onRadius={setHotspotRadius}
+          />
+        )}
+        {type === "table_completion" && (
+          <TableCompletionEditor headers={tableHeaders} rows={completionRows} onHeaders={setTableHeaders} onRows={setCompletionRows} />
+        )}
+        {type === "document_based" && (
+          <DocumentBasedEditor document={docText} imageUrl={docImageUrl} onDocument={setDocText} onImageUrl={setDocImageUrl} />
         )}
 
         {type === "matching" && (
@@ -1082,6 +1450,7 @@ export function QuestionForm({
           </div>
         )}
 
+        <SectionHeading index="05" title="Explanation, marks & classification" hint="What a candidate sees after answering — and how the bank files this question." />
         <Field as="div" label="Worked solution / explanation" hint="Shown after answering (live feedback) and in examination review where enabled. Full mathematical editor available.">
           <RichContentEditor
             value={explanationDoc}
@@ -1171,20 +1540,116 @@ export function QuestionForm({
           </div>
         )}
 
+        <SectionHeading index="06" title="Presentation" hint="Appearance travels with this question, never the platform default." />
         <QuestionDesignPanel design={design} onChange={setDesign} studioDefault={studio.design} />
 
-        <div className="flex gap-3">
-          <Button onClick={submit} disabled={busy} variant="gold" className="px-6">
+        {/* Sticky action bar: the primary action and the time-saving path stay
+            on screen no matter how far down a long form the author has scrolled. */}
+        <div className="sticky bottom-3 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-evergreen-900/10 bg-white/95 p-3 shadow-[0_8px_30px_-12px_rgba(6,58,41,0.45)] backdrop-blur">
+          <Button onClick={() => void submit()} disabled={busy} variant="gold" className="px-6">
             {busy ? "Saving…" : initial?.id ? "Save changes" : "Save question"}
           </Button>
+          {!initial?.id && (
+            <Button variant="outline" disabled={busy} onClick={() => void submit(true)} title="Save this question and keep class, subject, topic, marks, difficulty and design — for building a themed batch fast.">
+              Save & add another
+            </Button>
+          )}
           <Button variant="ghost" onClick={() => router.back()}>Cancel</Button>
+          <span className="ml-auto hidden text-[11px] leading-snug text-ink-soft lg:inline">
+            ⌘/Ctrl + Enter saves{!initial?.id && <> · ⌘/Ctrl + ⇧ + Enter saves &amp; adds another</>}
+          </span>
+        </div>
+      </Card>
+
+      <Card className="h-fit p-6">
+        <h2 className="font-display text-lg font-semibold text-evergreen-950">Subject workspace</h2>
+        <p className="mt-1 text-xs text-ink-soft">Tools and formats surface for the discipline you picked. Everything stays available — this is guidance, not a cage.</p>
+        <div className="mt-3 space-y-3">
+          {(() => {
+            const activePreset = presetForSubject(subjectOptions?.find((s) => s.id === subjectId)?.name ?? null);
+            const chosen = subjectId ? activePreset : null;
+            const shown = chosen ? [activePreset] : SUBJECT_PRESETS;
+            return shown.map((preset) => {
+              const active = chosen?.id === preset.id;
+              return (
+                <div
+                  key={preset.id}
+                  data-testid={`subject-preset-${preset.id}`}
+                  data-active={active ? "true" : "false"}
+                  className={`rounded-xl border p-3 ${active ? "border-evergreen-700 bg-evergreen-50/60 ring-1 ring-evergreen-600/40" : "border-evergreen-900/15 bg-cream/40"}`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-bold text-evergreen-950">{preset.label}{active ? " — for this question" : ""}</p>
+                    {!active && !subjectId && (
+                      <span className="text-[11px] font-medium uppercase tracking-wide text-ink-soft">discipline preset</span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-ink-soft">{preset.note}</p>
+                  <p className="mt-2 text-[10px] font-semibold uppercase tracking-wide text-evergreen-800">Formats that fit</p>
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    {preset.formats.map((format) => {
+                      const meta = QUESTION_TYPES.find((item) => item.value === format);
+                      if (!meta) return null;
+                      return (
+                        <button
+                          key={format}
+                          type="button"
+                          onClick={() => setType(format)}
+                          title={`Switch this question to ${meta.label}`}
+                          aria-label={`Switch to ${meta.label}`}
+                          className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${type === format ? "border-evergreen-700 bg-evergreen-700 text-white" : "border-evergreen-900/20 bg-white text-evergreen-900 hover:bg-evergreen-50"}`}
+                        >
+                          {meta.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-2 text-[10px] font-semibold uppercase tracking-wide text-evergreen-800">Candidate tools</p>
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    {preset.tools.map((tool) => (
+                      <span key={tool} className="rounded-md border border-evergreen-900/15 bg-white px-2 py-1 text-[11px] font-medium text-evergreen-900">
+                        {tool.replace(/_/g, " ")}
+                      </span>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    className="mt-2 text-xs font-semibold text-evergreen-800 underline underline-offset-2 hover:text-evergreen-950"
+                    onClick={() => {
+                      setToolMode("custom");
+                      setResponseTools((current) => [...new Set([...current, ...preset.tools])]);
+                    }}
+                  >
+                    Enable these tools for this question
+                  </button>
+                </div>
+              );
+            });
+          })()}
         </div>
       </Card>
 
       <Card className="h-fit p-6 xl:sticky xl:top-6">
-        <h2 className="font-display text-lg font-semibold text-evergreen-950">Participant preview</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-lg font-semibold text-evergreen-950">Participant preview</h2>
+          <div className="flex rounded-lg border border-evergreen-900/15 bg-cream/60 p-0.5" role="group" aria-label="Preview width">
+            {([["desktop", "Exam screen"], ["phone", "Candidate phone"]] as const).map(([device, label]) => (
+              <button
+                key={device}
+                type="button"
+                aria-pressed={previewDevice === device}
+                onClick={() => setPreviewDevice(device)}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${previewDevice === device ? "bg-evergreen-700 text-white shadow-sm" : "text-evergreen-900 hover:bg-white"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="mt-1 text-[11px] text-ink-soft">Rendered with the same renderer candidates receive in a live examination — narrow widths included.</p>
+        <div className={previewDevice === "phone" ? "mx-auto mt-4 max-w-[21rem]" : "mt-4"}>
         <div
-          className={`qs-card mt-4 ${designClassNames(design).card}`}
+          className={`qs-card transition-all duration-200 ${designClassNames(design).card}`}
           style={{ ...designCssVariables(design), textAlign: design.textAlign } as React.CSSProperties}
         >
           {design.showInstructionPanel && (
@@ -1224,11 +1689,58 @@ export function QuestionForm({
               ))}
             </div>
           )}
-          {(type === "open_ended") && (
+          {(type === "open_ended" || type === "graph_based" || type === "document_based") && (
             <div className="mt-3 rounded-lg border border-dashed border-evergreen-900/20 bg-white px-3 py-2 text-sm text-ink-soft">
-              <p>Write your full solution with the mathematics editor…</p>
-              {toolMode === "custom" && responseTools.includes("graph") && <p className="mt-1 text-xs">📈 Graph workspace included</p>}
+              {type === "document_based" && (docText.trim() || docImageUrl.trim()) && (
+                <div className="mb-2 max-h-32 overflow-y-auto whitespace-pre-wrap rounded border border-evergreen-900/10 bg-cream/60 p-2 text-xs text-ink">
+                  {docText.trim() || "Source image attached"}
+                </div>
+              )}
+              <p>{type === "graph_based" ? "Construct the answer on the graph workspace…" : "Write your full answer with the mathematics editor…"}</p>
+              {((toolMode === "custom" && responseTools.includes("graph")) || type === "graph_based") && <p className="mt-1 text-xs">📈 Graph workspace{type === "graph_based" ? " (required for this question type)" : " included"}</p>}
               {toolMode === "custom" && responseTools.includes("geometry") && <p className="mt-1 text-xs">△ Geometry workspace included</p>}
+            </div>
+          )}
+          {type === "drag_and_drop" && (
+            <div className="mt-3 space-y-2">
+              <div className="flex flex-wrap gap-1.5">
+                {dragItems.filter((item) => item.label.trim()).map((item) => (
+                  <span key={item.clientKey} className="rounded-md border border-evergreen-900/20 bg-white px-2 py-1 text-xs">{item.label}</span>
+                ))}
+              </div>
+              {dragZones.filter((zone) => zone.label.trim()).map((zone) => (
+                <div key={zone.clientKey} className="rounded-lg border border-dashed border-evergreen-900/25 bg-cream/60 px-2 py-1.5 text-xs text-ink-soft">{zone.label} — students drop items here</div>
+              ))}
+            </div>
+          )}
+          {type === "image_labeling" && labelImageUrl.trim() && (
+            <div className="relative mt-3 inline-block max-w-full">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={labelImageUrl.trim()} alt="Diagram preview" className="max-h-40 max-w-full rounded border border-evergreen-900/15 object-contain" />
+              {markers.map((marker, index) => (
+                <span key={marker.clientKey} className="absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-gold-400 text-[10px] font-extrabold" style={{ left: `${marker.x}%`, top: `${marker.y}%` }}>{index + 1}</span>
+              ))}
+            </div>
+          )}
+          {type === "hotspot" && hotspotImageUrl.trim() && (
+            <div className="relative mt-3 inline-block max-w-full">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={hotspotImageUrl.trim()} alt="Hotspot preview" className="max-h-40 max-w-full rounded border border-evergreen-900/15 object-contain" />
+              {regions.map((region, index) => (
+                <span key={region.clientKey} className={`absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border text-[10px] font-bold ${hotspotCorrect.includes(region.id) ? "border-evergreen-700 bg-evergreen-500/30" : "border-evergreen-900/40 bg-white/30"}`} style={{ left: `${region.x}%`, top: `${region.y}%`, width: `${region.r * 2}%`, minWidth: "1.25rem", aspectRatio: "1 / 1" }}>{index + 1}</span>
+              ))}
+            </div>
+          )}
+          {type === "table_completion" && (
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full border-collapse text-[11px]">
+                <thead><tr>{tableHeaders.map((header, index) => <th key={index} className="border border-evergreen-900/30 bg-evergreen-50 px-2 py-1 text-left">{header || `Column ${index + 1}`}</th>)}</tr></thead>
+                <tbody>{completionRows.slice(0, 4).map((row, r) => (
+                  <tr key={r}>{row.map((cell, c) => cell.kind === "text"
+                    ? <td key={c} className="border border-evergreen-900/30 px-2 py-1">{cell.text || "…"}</td>
+                    : <td key={c} className="border border-evergreen-900/30 bg-gold-100/40 px-2 py-1 text-center text-ink-soft">…</td>)}</tr>
+                ))}</tbody>
+              </table>
             </div>
           )}
           {type === "numeric" && (
@@ -1240,6 +1752,7 @@ export function QuestionForm({
               <RichContent doc={explanationDoc} />
             </div>
           )}
+        </div>
         </div>
         <p className="mt-3 text-xs text-ink-soft">
           Correctness is never shown in previews or sent to participant devices during live events or examinations.

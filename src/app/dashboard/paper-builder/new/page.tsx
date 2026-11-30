@@ -9,7 +9,8 @@ import { PaperBuilder } from "../PaperBuilder";
 
 export const metadata: Metadata = { title: "New examination paper" };
 
-export default async function NewPaperPage() {
+export default async function NewPaperPage({ searchParams }: { searchParams: Promise<{ authored?: string }> }) {
+  const sp = await searchParams;
   const ctx = await requireUser();
   const org = activeOrg(ctx)!;
   if (!(await canOperate(ctx, org.id, "paper_builder.create"))) notFound();
@@ -35,6 +36,13 @@ export default async function NewPaperPage() {
       .order("name"),
   ]);
 
+  const canAuthor = await canOperate(ctx, org.id, "questions.create", "question_bank");
+  const authoredId = typeof sp.authored === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sp.authored) ? sp.authored : null;
+  const { data: authoredRow } = authoredId
+    ? await supabase.from("questions").select("id, status, prompt").eq("id", authoredId).eq("organization_id", org.id).maybeSingle()
+    : { data: null };
+  const authoredQuestion = authoredRow ? { id: authoredRow.id as string, status: authoredRow.status as string, prompt: String(authoredRow.prompt ?? "") } : null;
+
   return (
     <>
       <PageTitle
@@ -44,6 +52,9 @@ export default async function NewPaperPage() {
         action={<ButtonLink href="/dashboard/paper-builder" variant="outline">All papers</ButtonLink>}
       />
       <PaperBuilder
+        draftPath="/dashboard/paper-builder/new"
+        authorHref={canAuthor ? `/dashboard/questions/new?returnTo=${encodeURIComponent("/dashboard/paper-builder/new")}` : null}
+        authoredQuestion={authoredQuestion}
         bank={[]}
         subjects={subjects ?? []}
         classes={classes ?? []}

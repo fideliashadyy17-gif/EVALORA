@@ -22,6 +22,12 @@ const PAPER_TYPES = new Set([
   "matching",
   "ordering",
   "assess_parts",
+  "drag_and_drop",
+  "image_labeling",
+  "hotspot",
+  "table_completion",
+  "graph_based",
+  "document_based",
 ]);
 
 /** The question as it prints: the candidate-safe payload plus paper extras. */
@@ -66,6 +72,10 @@ export function preparePrintableQuestions(rows: SessionQuestionRow[], organizati
       ) {
         item.matching_rights = [...item.matching_rights.slice(1), item.matching_rights[0]];
       }
+    } else if (item.type === "open_ended" || item.type === "document_based") {
+      item.answerLines = Math.max(item.answerLines ?? 0, 6);
+    } else if (item.type === "graph_based") {
+      item.answerLines = Math.max(item.answerLines ?? 0, 8);
     } else if (item.type === "ordering" && item.options.length) {
       item.answerLines = item.options.length;
       // The authored option order IS the correct sequence: if the seeded

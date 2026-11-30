@@ -20,6 +20,11 @@ assert.deepEqual(unsupportedRichContent({ type: "doc", content: [{ type: "assess
 const mathfield = readFileSync("src/components/editor/MathField.tsx", "utf8");
 assert.ok(mathfield.includes('template.replace(/#\\d+/g, "#?")'));
 const card = readFileSync("src/components/formulas/ExamFormulaSheetCard.tsx", "utf8");
-assert.ok(card.includes("VisualFormulaEditor") && card.includes("FormulaSheetContents"));
+// The exam formula sheet must be authored through the always-visible visual
+// keyboard (MathField + symbol palette); raw LaTeX is an advanced fallback,
+// never the primary path.
+assert.ok(card.includes("FormulaSheetBuilder") && card.includes("FormulaSheetContents"), "exam formula sheet card mounts the visual builder and the KaTeX preview");
+const builder = readFileSync("src/components/formulas/FormulaSheetBuilder.tsx", "utf8");
+assert.ok(builder.includes("MathField") && builder.includes("MATH_CATEGORIES"), "visual formula keyboard renders the MathField palette");
 assert.ok(readFileSync("src/app/take-exam/[attemptId]/FormulaPanel.tsx", "utf8").includes("FormulaSheetContents"));
 console.log("10 authoring-safety checks passed");

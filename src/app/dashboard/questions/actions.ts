@@ -10,6 +10,7 @@ import { getQuestionTemplate, recordTemplateUse } from "@/lib/questionTemplates"
 import { createHash } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { saveQuestionForActor } from "@/lib/services/questionAuthoring";
+import { duplicateQuestionForActor } from "@/lib/services/questionDuplicate";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -26,6 +27,8 @@ const QuestionSchema = z.object({
   type: z.enum([
     "single_choice", "multiple_select", "true_false", "short_answer",
     "numeric", "ordering", "matching", "poll", "open_ended", "assess_parts", "slide",
+    "drag_and_drop", "image_labeling", "hotspot", "table_completion",
+    "graph_based", "document_based",
   ]),
   prompt: z.string().min(1),
   prompt_doc: z.unknown().optional().nullable(),
@@ -73,6 +76,24 @@ export async function saveQuestion(raw: QuestionInput) {
   });
   if ("error" in result) return { error: result.error };
   return { ok: true, id: result.id };
+}
+
+/**
+ * Duplicate a bank question into a fresh draft owned by this workspace.
+ * Copies content, options, configuration and classification; never copies
+ * status (a duplicate starts as a draft) and never copies the legacy
+ * paper-section hint (a copy belongs to no paper until placed).
+ */
+export async function duplicateQuestion(formData: FormData) {
+  const ctx = await requireUser();
+  const org = activeOrg(ctx);
+  if (!org || !(await canOperate(ctx, org.id, "questions.create", "question_bank"))) redirect("/dashboard/questions");
+  const id = String(formData.get("id") ?? "");
+  const supabase = await createClient();
+  const result = await duplicateQuestionForActor(id, { ctx, organizationId: org.id, supabase });
+  revalidatePath("/dashboard/questions");
+  if ("error" in result) redirect(`/dashboard/questions?e=duplicate`);
+  redirect(`/dashboard/questions/${result.id}`);
 }
 
 export async function deleteQuestion(formData: FormData) {

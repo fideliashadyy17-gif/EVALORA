@@ -607,8 +607,10 @@ await check("the counter is wired to question creation in both save paths", () =
   assert.ok(insertBlock.indexOf("recordTemplateUse") < insertBlock.indexOf("update(payload)") || !insertBlock.includes("update(payload)"),
     "the count happens on the create branch only — editing must not inflate a template's usage");
   const formSource = read("src/components/QuestionForm.tsx");
-  assert.ok(formSource.includes("template_id: initial?.id ? null : (initial?.template_id ?? null)"),
-    "the editor only reports a template on a first save");
+  assert.ok(formSource.includes("template_id: initial?.id ? null : templateIdRef.current"),
+    "the editor only reports a template while the one-use ref is unspent (first save only)");
+  assert.ok(formSource.includes("templateIdRef.current = null"),
+    "a successful save consumes the template ref, so Save & add another cannot count a second use");
 });
 
 /* ══════════════ 5. Super Admin actions ══════════════ */

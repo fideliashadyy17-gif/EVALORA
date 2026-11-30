@@ -7,6 +7,7 @@ import { resolveQuestionStudioConfig } from "@/lib/questionStudio";
 import { getQuestionTemplate, templateContentForEditor } from "@/lib/questionTemplates";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { safeReturnTo } from "@/lib/returnTo";
 import { saveQuestion, uploadQuestionImage } from "../actions";
 
 export const metadata: Metadata = { title: "New question" };
@@ -14,7 +15,7 @@ export const metadata: Metadata = { title: "New question" };
 export default async function NewQuestionPage({
   searchParams,
 }: {
-  searchParams: Promise<{ template?: string }>;
+  searchParams: Promise<{ template?: string; returnTo?: string }>;
 }) {
   const ctx = await requireUser();
   const org = activeOrg(ctx)!;
@@ -29,6 +30,9 @@ export default async function NewQuestionPage({
   // longer offered to authors, although questions already created from them are
   // untouched.
   const template = sp.template ? await getQuestionTemplate(sp.template, org.id) : null;
+  // Validated internal path to return to after saving — used by the paper
+  // builder's "author in context" flow. Anything else is treated as absent.
+  const returnTo = safeReturnTo(sp.returnTo);
   const templateInitial = template && template.status === "active"
     ? { ...templateContentForEditor(template), template_id: template.id }
     : undefined;
@@ -72,7 +76,8 @@ export default async function NewQuestionPage({
         categories={categories ?? []}
         save={saveQuestion as unknown as QuestionSaveFn}
         uploadImage={uploadQuestionImage}
-        successHref="/dashboard/questions"
+        successHref={returnTo ?? "/dashboard/questions"}
+        returnTo={returnTo}
         subjectOptions={subjectOptions ?? []}
         initial={templateInitial ?? (defaultSubjectId ? { subject_id: defaultSubjectId } : undefined)}
         classOptions={classOptions ?? []}

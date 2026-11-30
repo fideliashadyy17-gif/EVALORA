@@ -718,6 +718,316 @@ await check("published candidate PDF includes score & genuine teacher feedback w
   }
 });
 
+/* ─── 4b. Interactive Formats: Presented Body & Candidate Work, Zero Keys ─ */
+
+function buildInteractiveRows() {
+  return [
+    {
+      position: 0,
+      points: 4,
+      section: "C",
+      questions: {
+        id: "q-uuid-7777-7777-7777-777777777777",
+        type: "drag_and_drop",
+        prompt: "Sort each substance into the correct state of matter.",
+        prompt_doc: null,
+        points: 4,
+        config: {
+          paper_section: "C",
+          myp_criterion: "A",
+          question_number: 7,
+          drag_drop: {
+            items: [
+              { id: "i1", label: "Mercury", zone: "solid-zone" },
+              { id: "i2", label: "Bromine", zone: "liquid-zone" },
+            ],
+            zones: [
+              { id: "solid-zone", label: "Solid" },
+              { id: "liquid-zone", label: "Liquid" },
+            ],
+          },
+        },
+        question_options: [],
+      },
+    },
+    {
+      position: 1,
+      points: 4,
+      section: "C",
+      questions: {
+        id: "q-uuid-8888-8888-8888-888888888888",
+        type: "image_labeling",
+        prompt: "Label the two marked structures of the animal cell.",
+        prompt_doc: null,
+        points: 4,
+        config: {
+          paper_section: "C",
+          myp_criterion: "B",
+          question_number: 8,
+          // Parser requires https question images; untrusted host cannot be
+          // fetched at render time either, so the visible fallback must render.
+          image_labeling: {
+            image_url: "https://untrusted.example.com/cell.png",
+            markers: [
+              { id: "m1", x: 20, y: 30, answer: "CANARY_MARKER_KEY_8821" },
+              { id: "m2", x: 70, y: 75, answer: "CANARY_MARKER_KEY_9902" },
+            ],
+          },
+        },
+        question_options: [],
+      },
+    },
+    {
+      position: 2,
+      points: 3,
+      section: "C",
+      questions: {
+        id: "q-uuid-9999-9999-9999-999999999999",
+        type: "hotspot",
+        prompt: "Tap the region showing the cell wall.",
+        prompt_doc: null,
+        points: 3,
+        config: {
+          paper_section: "C",
+          myp_criterion: "B",
+          question_number: 9,
+          hotspot: {
+            image_url: "https://untrusted.example.com/cell-hotspot.png",
+            regions: [
+              { id: "r1", x: 25, y: 30, r: 10 },
+              { id: "r2", x: 68, y: 62, r: 12 },
+            ],
+            correct: ["r2"],
+            multiple: false,
+          },
+        },
+        question_options: [],
+      },
+    },
+    {
+      position: 3,
+      points: 2,
+      section: "C",
+      questions: {
+        id: "q-uuid-1212-1212-1212-121212121212",
+        type: "table_completion",
+        prompt: "Complete the element symbols in the table.",
+        prompt_doc: null,
+        points: 2,
+        config: {
+          paper_section: "C",
+          myp_criterion: "A",
+          question_number: 10,
+          table_completion: {
+            headers: ["Metal", "Symbol"],
+            rows: [
+              [{ kind: "text", text: "Gold" }, { kind: "blank", answers: ["CANARY_CELL_KEY_5510"] }],
+              [{ kind: "text", text: "Silver" }, { kind: "blank", answers: ["CANARY_CELL_KEY_6621"] }],
+            ],
+          },
+        },
+        question_options: [],
+      },
+    },
+    {
+      position: 4,
+      points: 3,
+      section: "C",
+      questions: {
+        id: "q-uuid-1313-1313-1313-131313131313",
+        type: "document_based",
+        prompt: "Using the source, evaluate the council’s decision.",
+        prompt_doc: null,
+        points: 3,
+        config: {
+          paper_section: "C",
+          myp_criterion: "D",
+          question_number: 11,
+          document_based: {
+            document: "The delegation debated tariffs for eleven days before voting on the second reading.",
+            image_url: null,
+          },
+        },
+        question_options: [],
+      },
+    },
+    {
+      position: 5,
+      points: 4,
+      section: "C",
+      questions: {
+        id: "q-uuid-1414-1414-1414-141414141414",
+        type: "graph_based",
+        prompt: "Graph the relationship on the workspace.",
+        prompt_doc: null,
+        points: 4,
+        config: { paper_section: "C", myp_criterion: "C", question_number: 12 },
+        question_options: [],
+      },
+    },
+  ];
+}
+
+const interactiveAnswers = [
+  {
+    question_id: "q-uuid-7777-7777-7777-777777777777",
+    answer: { assignments: { i1: "liquid-zone", i2: "solid-zone" } }, // deliberately NOT the key
+    points_awarded: 0,
+    marker_note: null,
+    grading_note: null,
+  },
+  {
+    question_id: "q-uuid-8888-8888-8888-888888888888",
+    answer: { labels: { m1: "NucleusX", m2: "MitochondriaX" } },
+    points_awarded: 0,
+    marker_note: null,
+    grading_note: null,
+  },
+  {
+    question_id: "q-uuid-9999-9999-9999-999999999999",
+    answer: { region_ids: ["r1"] }, // selected r1; the key is r2
+    points_awarded: 0,
+    marker_note: null,
+    grading_note: null,
+  },
+  {
+    question_id: "q-uuid-1212-1212-1212-121212121212",
+    answer: { cells: { "0:1": "Au", "1:1": "Ag" } },
+    points_awarded: 0,
+    marker_note: null,
+    grading_note: null,
+  },
+  {
+    question_id: "q-uuid-1313-1313-1313-131313131313",
+    answer: { text: "The passage weighs tariffs against revenue." },
+    points_awarded: 0,
+    marker_note: null,
+    grading_note: null,
+  },
+  {
+    question_id: "q-uuid-1414-1414-1414-141414141414",
+    answer: {
+      text: "Plotted by hand",
+      graph: {
+        version: 1,
+        title: "Candidate plot",
+        domain: { xMin: -5, xMax: 5, yMin: -6, yMax: 6, showGrid: true, showAxes: true },
+        functions: [{ id: "f1", expression: "x + 1", label: "y = x + 1", color: "#0a5c36", style: "solid", width: 2, visible: true }],
+        points: [],
+        segments: [],
+        annotations: [],
+        strokes: [],
+        regions: [],
+      },
+    },
+    points_awarded: 0,
+    marker_note: null,
+    grading_note: null,
+  },
+];
+
+await check("interactive formats print their presented bodies and candidate work with zero keys in data, JSON or PDF", async () => {
+  const data = candidatePaper.buildCandidatePaperData({
+    attempt: {
+      id: ATTEMPT_ID_A,
+      status: "submitted",
+      started_at: "2026-11-27T08:00:00Z",
+      submitted_at: "2026-11-27T09:30:00Z",
+      score: 0,
+      max_score: 20,
+      first_name: "Mélina",
+      last_name: "OUSSOU",
+    },
+    exam: {
+      title: "MYP 4 (Grade 9) Biology — Interactive Formats Fixture (Version A)",
+      duration_minutes: 60,
+      settings: { results_published: false },
+    },
+    candidate: { full_name: "Mélina OUSSOU", first_name: "Mélina", last_name: "OUSSOU" },
+    organization: { name: "Oak International School", logo_url: null },
+    quizSettings: { subject: "Biology", curriculum: "MYP 4", grade_level: "Grade 9" },
+    className: "Grade 9 — MYP 4",
+    orderedRows: buildInteractiveRows(),
+    savedAnswers: interactiveAnswers,
+  });
+
+  const byType = new Map(data.questions.map((q) => [q.type, q]));
+
+  // Data model: presented bodies are carried, key material is not.
+  const dd = byType.get("drag_and_drop");
+  assert.equal(dd.interactive?.kind, "drag_and_drop");
+  assert.equal(dd.interactive.items.length, 2);
+  assert.equal(dd.interactive.zones.length, 2);
+  for (const item of dd.interactive.items) {
+    assert.equal("zone" in item, false, "presented items must not carry the item→zone key");
+  }
+  assert.deepEqual([...dd.interactive.items.map((i) => i.label)].sort(), ["Bromine", "Mercury"]);
+
+  assert.equal(byType.get("image_labeling").interactive?.kind, "image_labeling");
+  assert.equal(byType.get("hotspot").interactive?.kind, "hotspot");
+  assert.equal(byType.get("table_completion").interactive?.kind, "table_completion");
+  assert.equal(byType.get("document_based").interactive?.kind, "document_based");
+  assert.equal(byType.get("graph_based").interactive ?? null, null, "graph_based is a construction canvas — no presented block");
+  assert.equal(data.header.answeredCount, 6);
+
+  // No answer-key material anywhere in the data model.
+  const json = JSON.stringify(data.questions);
+  for (const needle of [
+    "CANARY_MARKER_KEY_8821",
+    "CANARY_MARKER_KEY_9902",
+    "CANARY_CELL_KEY_5510",
+    "CANARY_CELL_KEY_6621",
+  ]) {
+    assert.equal(json.includes(needle), false, `KEY MATERIAL in paper data model: ${needle}`);
+  }
+
+  const pdfBytes = await candidatePaperPdf.renderCandidateExamPaperPdf(data);
+  assert.ok(pdfBytes.byteLength > 4000);
+  const info = await extractPdfInfo(pdfBytes);
+
+  // The presented bodies render.
+  for (const needle of [
+    "Items presented to candidate",
+    "Mercury",
+    "Bromine",
+    "Zones:",
+    "Diagram presented",
+    "Image presented",
+    "select the correct region",
+    "image unavailable in print export",
+    "Numbered on the image: 1, 2",
+    "Table presented",
+    "The delegation debated",
+    "Plotted by hand",
+    "Candidate's Graph Construction",
+  ]) {
+    assert.ok(info.fullText.includes(needle), `missing presented body in PDF: ${needle}`);
+  }
+  // The candidate's own work renders (their answers, not the key).
+  for (const needle of [
+    "Mercury → Liquid",
+    "Marker 1: NucleusX",
+    "Marker 2: MitochondriaX",
+    "Region selected: 1",
+    "Row 1 · Col 2: Au",
+    "tariffs against revenue",
+  ]) {
+    assert.ok(info.fullText.includes(needle), `missing candidate work in PDF: ${needle}`);
+  }
+  assert.equal(info.fullText.includes("No answer submitted."), false);
+
+  // Zero key leakage into the rendered document.
+  for (const needle of [
+    "CANARY_MARKER_KEY_8821",
+    "CANARY_MARKER_KEY_9902",
+    "CANARY_CELL_KEY_5510",
+    "CANARY_CELL_KEY_6621",
+    ATTEMPT_ID_A,
+  ]) {
+    assert.equal(info.fullText.includes(needle), false, `FORBIDDEN LEAK DETECTED in interactive-formats PDF: ${needle}`);
+  }
+});
+
 /* ─── 5. Security, Read-Only Integrity, Tenant Isolation & UI Wiring ── */
 
 const src = (p) => readFileSync(p, "utf8");

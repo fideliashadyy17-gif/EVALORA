@@ -5,6 +5,7 @@
  * published question must be answerable and gradeable. The same rules are
  * enforced by the workspace and Super Admin save/status actions.
  */
+import { interactiveConfigIssues } from "./interactiveFormats";
 
 export interface PublishableQuestion {
   type: string;
@@ -159,6 +160,26 @@ export function questionPublishIssues(question: PublishableQuestion): string[] {
       responseWorkspaceIssues(config, issues);
       break;
     }
+    case "graph_based":
+    case "document_based": {
+      if (question.type === "document_based") {
+        issues.push(...interactiveConfigIssues("document_based", config));
+      }
+      // Auto-marking through structured construction rules, or an explicit
+      // human marking scheme — one of the two is mandatory for publishing.
+      const structured = Array.isArray(config.structured_marks) ? config.structured_marks : [];
+      if (structured.length === 0 && !String(config.marking_criteria ?? "").trim()) {
+        issues.push("either add at least one structured marking rule or write the marking criteria for the marker");
+      }
+      responseWorkspaceIssues(config, issues);
+      break;
+    }
+    case "drag_and_drop":
+    case "image_labeling":
+    case "hotspot":
+    case "table_completion":
+      issues.push(...interactiveConfigIssues(question.type, config));
+      break;
     case "slide":
       break;
     default:

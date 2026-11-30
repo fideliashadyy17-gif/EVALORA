@@ -19,7 +19,7 @@ import ts from "typescript";
 const LIB_FILES = [
   "content", "mathProse", "latexToUnicode", "mathExpr", "graphSpec", "geometrySpec", "statsSpec", "dataTableSpec", "vennSpec", "probabilityTreeSpec", "stemLeafSpec",
   "assessDiagram",
-  "assessParts", "scoring", "responseTools", "questionValidation",
+  "assessParts", "interactiveFormats", "scoring", "responseTools", "questionValidation",
 ].map((name) => `src/lib/${name}.ts`);
 
 const compile = (files) => {

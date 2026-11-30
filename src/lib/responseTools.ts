@@ -40,6 +40,7 @@ import {
   type ProbabilityTreeSpec,
 } from "./probabilityTreeSpec";
 import { emptyStemLeafSpec, normaliseStemLeafSpec, stemLeafHasWork, type StemLeafSpec } from "./stemLeafSpec";
+import { hasInteractiveWork } from "./interactiveFormats";
 
 export const RESPONSE_TOOLS = [
   { id: "rich_text", label: "Structured writing", hint: "Paragraphs, headings, lists, tables, step-by-step working." },
@@ -209,7 +210,11 @@ export function responseWorkspaceFor(question: {
   // explicit false always wins; otherwise config, then the caller's default
   // (the exam or quiz the question sits in), then off.
   const calculator = calculatorEnabledFor(question, { allowByDefault: Boolean(options.calculatorByDefault) });
-  const requirementRaw = typeof cfg.response_requirement === "string" ? cfg.response_requirement : "any";
+  // A graph-based question always wants the axes, even if the prompt is
+  // terse — the graph is the response, not an optional extra.
+  const requirementRaw = typeof cfg.response_requirement === "string"
+    ? cfg.response_requirement
+    : question.type === "graph_based" ? "graph" : "any";
   const requirement = (["any", "text", "graph", "geometry", "statistics", "data_table", "venn", "probability_tree", "stem_leaf"].includes(requirementRaw)
     ? requirementRaw
     : "any") as ResponseWorkspace["requirement"];
@@ -253,6 +258,7 @@ export function responseWorkspaceFor(question: {
 
   const configured = uniqueTools(cfg.response_tools);
   const tools = configured.length ? configured : inferResponseTools(question);
+  if (question.type === "graph_based" && !tools.includes("graph")) tools.push("graph");
   return {
     tools,
     calculator,
@@ -386,6 +392,12 @@ export const ANSWER_LIMITS = {
   vennRegions: 8,
   probabilityTreeNodes: 80,
   stemLeafRows: 60,
+  items: 24,
+  markers: 30,
+  targets: 8,
+  cells: 300,
+  answerText: 120,
+  cellText: 200,
 } as const;
 
 export interface AnswerValidation {
@@ -432,7 +444,7 @@ export function validateAnswerPayload(type: string, raw: unknown): AnswerValidat
     return { ok: false, answer: {}, error: "The answer is too large to store. Reduce the number of elements." };
   }
 
-  if (type !== "open_ended") {
+  if (type !== "open_ended" && type !== "graph_based" && type !== "document_based") {
     // Keep the historical permissive behaviour for objective answers, but
     // never accept values of a type the scorer would treat as malformed.
     const answer = { ...raw };
@@ -462,6 +474,34 @@ export function validateAnswerPayload(type: string, raw: unknown): AnswerValidat
     }
     if ("pairs" in answer && !(Array.isArray(answer.pairs) && answer.pairs.every((p) => isRecord(p) && typeof p.left === "string" && typeof p.right === "string"))) {
       return { ok: false, answer: {}, error: "Invalid pairs." };
+    }
+    if ("assignments" in answer) {
+      const assignments = answer.assignments;
+      if (!isRecord(assignments) || Object.keys(assignments).length > ANSWER_LIMITS.items ||
+          !Object.entries(assignments).every(([key, value]) => /^[A-Za-z0-9_-]{1,40}$/.test(key) && typeof value === "string" && value.length <= 60)) {
+        return { ok: false, answer: {}, error: "Invalid drop assignments." };
+      }
+    }
+    if ("labels" in answer) {
+      const labels = answer.labels;
+      if (!isRecord(labels) || Object.keys(labels).length > ANSWER_LIMITS.markers ||
+          !Object.entries(labels).every(([key, value]) => /^[A-Za-z0-9_-]{1,40}$/.test(key) && typeof value === "string" && value.length <= ANSWER_LIMITS.answerText)) {
+        return { ok: false, answer: {}, error: "Invalid marker labels." };
+      }
+    }
+    if ("region_ids" in answer) {
+      const regionIds = answer.region_ids;
+      if (!Array.isArray(regionIds) || regionIds.length > ANSWER_LIMITS.targets ||
+          !regionIds.every((value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(value))) {
+        return { ok: false, answer: {}, error: "Invalid hotspot selection." };
+      }
+    }
+    if ("cells" in answer) {
+      const cells = answer.cells;
+      if (!isRecord(cells) || Object.keys(cells).length > ANSWER_LIMITS.cells ||
+          !Object.entries(cells).every(([key, value]) => /^\d{1,2}:\d{1,2}$/.test(key) && typeof value === "string" && value.length <= ANSWER_LIMITS.cellText)) {
+        return { ok: false, answer: {}, error: "Invalid table cells." };
+      }
     }
     return { ok: true, answer };
   }
@@ -579,6 +619,8 @@ export function answerHasWork(answer: Record<string, unknown> | null | undefined
   // Assess-parts answers are a map of stable part id → typed value. They are
   // first-class candidate work even when the optional construction workspace is
   // also present, so marker summaries must not call them an empty response.
+  if (hasInteractiveWork("drag_and_drop", answer) || hasInteractiveWork("image_labeling", answer) ||
+      hasInteractiveWork("hotspot", answer) || hasInteractiveWork("table_completion", answer)) return true;
   if (isRecord(answer.parts) && Object.values(answer.parts).some((value) =>
     (typeof value === "string" && value.trim()) || (typeof value === "number" && Number.isFinite(value)))) return true;
   if (isRecord(answer.working) && Object.values(answer.working).some((value) => isRecord(value) && answerHasWork(value))) return true;
@@ -620,6 +662,10 @@ export function answerHasWork(answer: Record<string, unknown> | null | undefined
 export function describeAnswerComponents(answer: Record<string, unknown> | null | undefined): string[] {
   if (!answer) return ["No saved response"];
   const parts: string[] = [];
+  if (hasInteractiveWork("drag_and_drop", answer)) parts.push("drag-and-drop placements");
+  if (hasInteractiveWork("image_labeling", answer)) parts.push("image labels");
+  if (hasInteractiveWork("hotspot", answer)) parts.push("hotspot selection");
+  if (hasInteractiveWork("table_completion", answer)) parts.push("completed table");
   if (typeof answer.text === "string" && answer.text.trim()) parts.push("written answer");
   if (isRecord(answer.doc) && answerHasWork({ doc: answer.doc })) parts.push("formatted response");
   if (isRecord(answer.graph) && answerHasWork({ graph: answer.graph })) parts.push("graph construction");

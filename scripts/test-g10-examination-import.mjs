@@ -15,12 +15,19 @@ const load = (file) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'g10-import-'));
   const out = path.join(dir, path.basename(file, '.ts') + '.cjs');
   writeFileSync(out, source);
+  // The scorer and the publication rules both import ./interactiveFormats;
+  // transpile it into the same directory so the relative require resolves.
+  const interactive = ts.transpileModule(readFileSync('src/lib/interactiveFormats.ts', 'utf8'), {
+    compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022},
+  }).outputText;
+  // `.js` so the extensionless `./interactiveFormats` require resolves.
+  writeFileSync(path.join(dir, 'interactiveFormats.js'), interactive);
   return import(out);
 };
 const validation = await load('src/lib/questionValidation.ts');
 const scoring = await (async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'g10-import-'));
-  for (const [f, out] of [['src/lib/assessParts.ts', 'assessParts.js'], ['src/lib/scoring.ts', 'scoring.cjs']]) {
+  for (const [f, out] of [['src/lib/assessParts.ts', 'assessParts.js'], ['src/lib/interactiveFormats.ts', 'interactiveFormats.js'], ['src/lib/scoring.ts', 'scoring.cjs']]) {
     const source = ts.transpileModule(readFileSync(f, 'utf8'), {
       compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022},
     }).outputText;
