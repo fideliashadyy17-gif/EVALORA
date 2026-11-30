@@ -18,7 +18,7 @@
  * the formula library, or an examination's formula sheet.
  */
 
-import { literal, raw, slot, template, type MathNode } from "./mathInput.ts";
+import { grid, literal, raw, slot, template, type MathNode } from "./mathInput.ts";
 
 export interface PaletteEntry {
   /** Stable id, also used as the test handle. */
@@ -202,30 +202,23 @@ const partialDerivative = (): MathNode[] =>
     ]),
   ];
 
-const matrix = (rows: number, columns: number, style: "pmatrix" | "bmatrix" | "vmatrix" = "pmatrix"): MathNode[] => {
-  const cells: string[] = [];
-  for (let row = 0; row < Math.max(1, Math.min(4, rows)); row += 1) {
-    const line: string[] = [];
-    for (let col = 0; col < Math.max(1, Math.min(4, columns)); col += 1) line.push("\\square");
-    cells.push(line.join(" & "));
-  }
-  return [
-    raw(
-      `\\begin{${style}}${cells.join(" \\\\ ")}\\end{${style}}`,
-      style === "vmatrix" ? "Determinant" : "Matrix",
-      style === "vmatrix" ? "|matrix|" : "[matrix]",
-    ),
-  ];
-};
+/**
+ * A matrix, determinant or column vector as an editable grid.
+ *
+ * This used to be a `raw` node — one atomic LaTeX string containing four
+ * `\square` characters — so pressing "2×2 matrix" produced a formula with four
+ * placeholders a teacher could see and could not fill. The grid serialises to
+ * the identical `\begin{pmatrix}…\end{pmatrix}`, so nothing downstream changed.
+ */
+const matrix = (rows: number, columns: number, style: "pmatrix" | "bmatrix" | "vmatrix" = "pmatrix"): MathNode[] => [
+  grid(style, style === "vmatrix" ? "Determinant" : "Matrix", rows, columns),
+];
 
-const cases = (): MathNode[] =>
-  [
-    raw(
-      "\\begin{cases}\\square & \\text{if } x>0\\\\ \\square & \\text{otherwise}\\end{cases}",
-      "Piecewise function",
-      "{piecewise}",
-    ),
-  ];
+const cases = (): MathNode[] => [
+  grid("cases", "Piecewise function", 2, 1, {
+    rowSuffix: ["& \\text{if } x>0", "& \\text{otherwise}"],
+  }),
+];
 
 const symbol = (latex: string, title: string, plain?: string): PaletteEntry => ({
   id: `sym-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,

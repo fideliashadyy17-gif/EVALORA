@@ -63,7 +63,7 @@ export const FEATURE_INVENTORY: FeatureRecord[] = [
   {
     name: "Visual mathematics editor",
     purpose:
-      "MathLive visual input with a 20-category mathematical keyboard, KaTeX rendering and LaTeX validation for teachers and candidates.",
+      "A visual mathematics editor with 165 keys in 12 categories — click a structure and type into its slots. No LaTeX is needed from a teacher, and every formula renders identically while authoring, on the candidate's paper and in the printed PDF.",
     users: ["Teacher", "Candidate", "Student"],
     status: "live",
     evidence: "src/components/editor/MathField.tsx, mathKeyboard.ts, src/lib/mathRender.ts",
@@ -475,7 +475,7 @@ export const CAPABILITY_GROUPS = [
     blurb: "The studio behind every paper.",
     items: [
       { name: "11 question types", detail: "Choice, multi-select, true/false, short answer, numeric, ordering, matching, poll, constructed response, multi-part, slide" },
-      { name: "Visual mathematics", detail: "MathLive input, 20-category keyboard, KaTeX rendering and LaTeX validation" },
+      { name: "Visual mathematics", detail: "Click a fraction, root, matrix or integral and type into its boxes — 165 keys in 12 categories, no LaTeX required, rendered identically in the editor, the candidate's paper and the PDF" },
       { name: "Rich question content", detail: "Images, audio, video, tables, colours, alignment and explanations" },
       { name: "Categories & difficulty", detail: "Subjects, topics, tags, difficulty and points for every question" },
       { name: "Multi-part papers", detail: "Structured parts with their own marks, validated at assembly time" },

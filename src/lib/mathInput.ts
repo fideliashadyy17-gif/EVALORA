@@ -79,7 +79,30 @@ export interface RawNode {
   plain: string;
 }
 
-export type MathNode = LiteralNode | SlotNode | TemplateNode | RawNode;
+/**
+ * A grid of slots: a matrix, a determinant, a column vector, a piecewise brace.
+ *
+ * This exists because the alternative was `raw`: a matrix was a single atomic
+ * LaTeX blob of four `\square` placeholders that a teacher could not type into,
+ * so pressing "2×2 matrix" produced a formula that could never be finished. A
+ * grid is editable, and it serialises to the same `\begin{pmatrix}…\end{pmatrix}`
+ * that KaTeX already renders, so storage, the candidate's paper and the printed
+ * PDF are unchanged.
+ */
+export interface GridNode {
+  kind: "grid";
+  id: string;
+  /** `pmatrix` | `bmatrix` | `vmatrix` | `cases` — the KaTeX environment. */
+  environment: string;
+  title: string;
+  rows: SlotNode[][];
+  /** Text drawn after each row's cells, e.g. `& \text{if } x>0` in a case. */
+  rowSuffix?: string[];
+  /** Readable label for the plain-text projection. */
+  label?: string;
+}
+
+export type MathNode = LiteralNode | SlotNode | TemplateNode | RawNode | GridNode;
 
 /** Where a slot id came from, for the caret walk and for validation. */
 export interface SlotRef {
@@ -115,6 +138,40 @@ export const template = (
   title: string,
   parts: (LiteralNode | SlotNode)[],
 ): TemplateNode => ({ kind: "template", id: nextId("t"), template: name, title, parts });
+
+export const grid = (
+  environment: string,
+  title: string,
+  rows: number,
+  columns: number,
+  options: {
+    values?: string[][];
+    rowSuffix?: string[];
+    meaning?: SlotMeaning;
+    label?: string;
+  } = {},
+): GridNode => {
+  const height = Math.max(1, Math.min(6, rows));
+  const width = Math.max(1, Math.min(4, columns));
+  const built: SlotNode[][] = [];
+  for (let row = 0; row < height; row += 1) {
+    const line: SlotNode[] = [];
+    for (let column = 0; column < width; column += 1) {
+      const value = options.values?.[row]?.[column] ?? "";
+      line.push(slot(options.meaning ?? "expression", value));
+    }
+    built.push(line);
+  }
+  return {
+    kind: "grid",
+    id: nextId("g"),
+    environment,
+    title,
+    rows: built,
+    ...(options.rowSuffix ? { rowSuffix: options.rowSuffix } : {}),
+    ...(options.label ? { label: options.label } : {}),
+  };
+};
 
 export const raw = (latex: string, label: string, plain: string): RawNode => ({
   kind: "raw",
@@ -226,9 +283,38 @@ export function toLatex(nodes: MathNode[], options: { strict?: boolean } = {}): 
         out.push(value);
         return;
       }
-      case "template":
+      case "template": {
+        // Strict mode refuses a structure that still has an empty slot rather
+        // than emitting `\\frac{}{}`: the host uses this form to decide whether
+        // the document may be saved, and a half-typed structure must read as
+        // "not finished" instead of as a formula that happens to parse.
+        const unfinished = node.parts.some((part) => part.kind === "slot" && !part.value.trim());
+        if (strict && unfinished) return;
         node.parts.forEach(emit);
         return;
+      }
+      case "grid": {
+        // A cell is emitted as written; an empty cell becomes the fill-me-in
+        // mark exactly like a bare slot, so an unfinished matrix still renders
+        // (`\begin{pmatrix}\square&\square\end{pmatrix}`) instead of failing
+        // to parse. `strict` refuses to serialise it at all, which is what the
+        // host uses to keep an unfinished formula out of a saved paper.
+        const rows: string[] = [];
+        let blocked = false;
+        node.rows.forEach((row, rowIndex) => {
+          const cells = row.map((cell) => cell.value.trim());
+          if (cells.some((value) => value.length === 0)) {
+            if (strict) blocked = true;
+            rows.push(cells.map(() => "\\square").join(" & "));
+            return;
+          }
+          const suffix = node.rowSuffix?.[rowIndex] ?? "";
+          rows.push(`${cells.join(" & ")}${suffix}`);
+        });
+        if (blocked) return;
+        out.push(`\\begin{${node.environment}}${rows.join(" \\\\ ")}\\end{${node.environment}}`);
+        return;
+      }
     }
   };
   nodes.forEach(emit);
@@ -255,9 +341,44 @@ export function toPlainText(nodes: MathNode[]): string {
       case "slot":
         out.push(node.value.trim() || "□");
         return;
-      case "template":
+      case "template": {
+        // A fraction projects to `(a)/(b)`, not to its two slots run together.
+        // The module's contract says the plain projection is what a text-scored
+        // field reads and what `canonicalExpression` folds, so `x + 12` for
+        // `\frac{x+1}{2}` — which is what concatenating the parts produced —
+        // would silently change the answer a candidate was marked on.
+        const slotValues = node.parts
+          .filter((part): part is SlotNode => part.kind === "slot")
+          .map((part) => part.value.trim() || "□");
+        if (node.template === "frac" && slotValues.length >= 2) {
+          out.push(`(${slotValues[0]})/(${slotValues[1]})`);
+          return;
+        }
+        if (node.template === "recip" && slotValues.length >= 1) {
+          out.push(`1/(${slotValues[0]})`);
+          return;
+        }
+        if (node.template === "power" && slotValues.length >= 2) {
+          out.push(`(${slotValues[0]})^(${slotValues[1]})`);
+          return;
+        }
+        if (node.template === "sqrt" && slotValues.length >= 1) {
+          out.push(`√(${slotValues[0]})`);
+          return;
+        }
         node.parts.forEach(emit);
         return;
+      }
+      case "grid": {
+        // A grid projects to something a reader — and the scoring engine —
+        // can act on: rows of values separated by `;`, wrapped in straight
+        // brackets for a matrix and a brace for a piecewise function.
+        const lines = node.rows.map((row) => row.map((cell) => cell.value.trim() || "□").join(" "));
+        const open = node.environment === "cases" ? "{" : node.environment === "vmatrix" ? "|" : "[";
+        const close = node.environment === "cases" ? "}" : node.environment === "vmatrix" ? "|" : "]";
+        out.push(`${open}${lines.join("; ")}${close}`);
+        return;
+      }
     }
   };
   nodes.forEach(emit);
@@ -289,6 +410,20 @@ export function collectSlots(nodes: MathNode[]): SlotRef[] {
             });
           }
         }
+      } else if (node.kind === "grid") {
+        node.rows.forEach((row, rowIndex) => {
+          row.forEach((cell, columnIndex) => {
+            found.push({
+              id: cell.id,
+              template: node.environment,
+              // "1,2" rather than "row 1 column 2": this label is read aloud on
+              // every focus move, so it stays short.
+              title: `${node.title} ${rowIndex + 1},${columnIndex + 1}`,
+              meaning: cell.meaning,
+              value: cell.value,
+            });
+          });
+        });
       }
     }
   };
@@ -320,6 +455,12 @@ export function setSlotValue(nodes: MathNode[], id: string, value: string): Math
       return {
         ...node,
         parts: node.parts.map((part) => (part.kind === "slot" && part.id === id ? { ...part, value } : part)),
+      };
+    }
+    if (node.kind === "grid") {
+      return {
+        ...node,
+        rows: node.rows.map((row) => row.map((cell) => (cell.id === id ? { ...cell, value } : cell))),
       };
     }
     return node;
@@ -354,6 +495,12 @@ export function cloneNode(node: MathNode): MathNode {
         parts: node.parts.map((part) =>
           part.kind === "slot" ? { ...part, id: nextId("s") } : { ...part },
         ),
+      };
+    case "grid":
+      return {
+        ...node,
+        id: nextId("g"),
+        rows: node.rows.map((row) => row.map((cell) => ({ ...cell, id: nextId("s"), value: "" }))),
       };
   }
 }

@@ -427,6 +427,59 @@ function EditableNode({
     );
   }
 
+  // A grid: brackets around a real table of cells. Drawn with CSS grid so the
+  // tab order is left-to-right, top-to-bottom, which is how a teacher reads a
+  // matrix.
+  if (node.kind === "grid") {
+    const left = node.environment === "vmatrix" ? "|" : "[";
+    const right = node.environment === "vmatrix" ? "|" : "]";
+    return (
+      <span className="math-template group relative inline-flex items-center" data-template={node.environment}>
+        <span className="inline-flex items-center px-0.5 py-0.5" data-layout="grid">
+          <span className="text-[26px] leading-none text-evergreen-950" aria-hidden="true">{left}</span>
+          <span
+            className="mx-1 grid gap-x-1.5 gap-y-0.5"
+            style={{ gridTemplateColumns: `repeat(${node.rows[0]?.length ?? 1}, minmax(0, auto))` }}
+          >
+            {node.rows.map((row, rowIndex) =>
+              row.map((cell, columnIndex) => (
+                <span key={cell.id} className="inline-flex items-center">
+                  <Slot
+                    id={cell.id}
+                    value={cell.value}
+                    active={activeSlotId === cell.id}
+                    compact={compact}
+                    label={`${node.title} row ${rowIndex + 1} column ${columnIndex + 1}`}
+                    register={registerSlot}
+                    onFocus={onSlotFocus}
+                    onChange={onSlotChange}
+                    onKeyDown={onSlotKeyDown}
+                  />
+                  {node.rowSuffix?.[rowIndex] ? (
+                    <span
+                      className="ml-1 text-[11px] text-evergreen-900/70"
+                      dangerouslySetInnerHTML={{ __html: renderLatex(node.rowSuffix[rowIndex], false) }}
+                    />
+                  ) : null}
+                </span>
+              )),
+            )}
+          </span>
+          <span className="text-[26px] leading-none text-evergreen-950" aria-hidden="true">{right}</span>
+        </span>
+        <button
+          type="button"
+          aria-label={`Remove ${node.title}`}
+          title={`Remove ${node.title}`}
+          className="ml-1 inline-flex h-5 w-5 items-center justify-center rounded text-[10px] text-evergreen-900/35 hover:bg-red-50 hover:text-red-700 focus-visible:text-red-700"
+          onClick={onRemove}
+        >
+          ✕
+        </button>
+      </span>
+    );
+  }
+
   // A template: the whole structure is ONE unit with a remove affordance.
   //
   // The glyphs come from the structure's own name, never from its LaTeX. That
