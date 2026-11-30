@@ -90,6 +90,24 @@ check("route inventory accounts for all 199 page.tsx routes (97 admin, 65 dashbo
   assert.equal(allPages.length, 199);
 });
 
+check("the landing page counts the question types the registry actually offers", () => {
+  // The same drift, one layer down: the home page stated a question-type count
+  // as prose in two places, and both had fallen behind the registry — drag-and-
+  // drop and the composition sheet were authorable but never advertised. Reading
+  // the registry here means a new type fails this check instead of quietly
+  // leaving the marketing page wrong.
+  const landing = readFileSync("src/lib/landing.ts", "utf8");
+  const brand = readFileSync("src/lib/brand.ts", "utf8");
+  const registry = brand.slice(brand.indexOf("export const QUESTION_TYPES"));
+  const offered = (registry.slice(0, registry.indexOf("] as const")).match(/value: "/g) ?? []).length;
+  const stat = /\{ k: "Question types", v: "(\d+)" \}/.exec(landing);
+  assert.ok(stat, "the landing stats still advertise a question-type count");
+  assert.equal(Number(stat?.[1]), offered, `the home page advertises ${stat?.[1]} question types; the registry offers ${offered}`);
+  const capability = /\{ name: "(\d+) question types"/.exec(landing);
+  assert.ok(capability, "the capability list still advertises a question-type count");
+  assert.equal(Number(capability?.[1]), offered, `the capability list advertises ${capability?.[1]} question types; the registry offers ${offered}`);
+});
+
 check("the landing page advertises the census this suite just walked", () => {
   // src/lib/landing.ts sells three figures on the public home page: a
   // "Product routes" stat and two "Verified in /admin|/dashboard (N routes)"
