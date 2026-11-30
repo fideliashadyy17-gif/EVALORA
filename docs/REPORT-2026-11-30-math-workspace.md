@@ -179,8 +179,8 @@ only valid while no `math_workspace` question exists.
 | Gate | Result |
 |---|---|
 | `npx tsc --noEmit` | **0 errors** |
-| `npm run lint` | **0 errors, 67 warnings** (pre-existing style warnings; the two this feature introduced were removed) |
-| `npm test` | **221 suites passed, 0 failed, 10 skipped — 11 213 individual checks** |
+| `npm run lint` | **0 errors, 65 warnings** (pre-existing style warnings; the two this feature introduced were removed) |
+| `npm test` | **221 suites passed, 0 failed, 10 skipped — 11 214 individual checks** |
 | `scripts/test-math-workspace.mjs` | **55 checks passed** |
 | `scripts/test-math-workspace-browser.mjs` | **52 checks passed** (desktop 1440, laptop 1280, tablet 834 touch, phone 390 touch; zero page errors, zero horizontal overflow) |
 | `next build` (`NEXT_PUBLIC_SUPABASE_URL=…`, `EVALORA_DEV_HARNESS=1`) | **success** |
@@ -211,6 +211,27 @@ scroll); the primary submit had no prominence (new `.mw-submit--primary`).
 
 ---
 
+## 8b. Release trail
+
+| Item | Value |
+|---|---|
+| Implementation commit | `9939361` |
+| PR #174 | merged, merge commit `e0854d6` |
+| Follow-up commit (landing page census) | `94f0e63` |
+| PR #175 | merged, merge commit `097e326` |
+| First production deployment (#174) | `dpl_7ZDQ7kAtdzbyWD8pQPYUcFX6JzZG` — READY, PROMOTED |
+| Current production deployment (#175) | `dpl_55euCfWsevwGkuBFQfiuCEvxFw94` — READY, PROMOTED |
+| Production migration | `math_workspace_question_type` applied; constraint read back and confirmed |
+| Deployed-page check | `https://evalora-edu.online/?v=2` renders "13 Question types" and the capability line naming "drag-and-drop, mathematical problem solving" |
+
+### Follow-up found while verifying the deployed page
+
+The public home page stated the question-type count as prose in two places and
+both had drifted: eleven advertised while the registry offered thirteen
+(drag-and-drop had never been added either). Both figures now match the registry
+and `test-platform-redesign-audit.mjs` compares them against `brand.ts`, so the
+next new type fails a check instead of leaving the page quietly wrong.
+
 ## 9. What is verified, and what is not
 
 * **Verified locally:** TypeScript, lint, the full 221-suite run, the new unit
@@ -218,10 +239,12 @@ scroll); the primary submit had no prominence (new `.mw-submit--primary`).
 * **Mocked:** the harness runs against a stubbed Supabase connection; it
   exercises real components and real browser behaviour but never writes to the
   database.
-* **Verified in production:** the schema constraint now admits
-  `math_workspace`.
+* **Verified in production:** the schema constraint admits `math_workspace`,
+  the site is serving the new deployment, and the home page census reads 13.
 * **Not verified end-to-end in production:** no real school question has been
-  authored, sat, marked or exported as a PDF yet. That needs a real examination,
+  authored, sat, marked or exported as a PDF yet — the production check confirms
+  the deployment serves and the public page changed, not that a candidate flow
+  ran against live data. That needs a real examination,
   which this release deliberately does not create or modify.
 
 ## 10. Remaining limitations
