@@ -1,0 +1,172 @@
+# Session record — visual mathematics authoring + Gemini-only AI
+
+Branch `arena/a0611a5f-evalora`, branched from `main` @ `3a582f2`.
+Two pull requests, both merged and deployed to production.
+
+| | |
+|---|---|
+| PR #165 | Visual math authoring across three surfaces; Gemini as the sole AI provider |
+| PR #166 | Editable matrices and piecewise functions; correct plain-text projection; honest copy |
+| Production | https://evalora-edu.online — deployment `dpl_4hcrBArZaFte97VuZ6Xz88UBvv4v`, READY, `PROMOTED`, aliases assigned |
+| Commit | `bc7aa7c` on `main` |
+| Verification | `npm test` 217 suites / 0 failed / 11 213 checks; `tsc` clean; build clean; lint 0 errors (56 pre-existing warnings); 35 real-Chromium checks |
+
+---
+
+## 1. What was asked, and what was delivered
+
+### A. Formula Sheet — visual editor instead of raw LaTeX
+
+Delivered as one shared component mounted on **three** surfaces rather than a
+fix to the formula sheet alone, because the same "type LaTeX" wall existed in
+the Question Editor and the Formula Library.
+
+- `src/lib/mathInput.ts` — the document model: `literal`, `slot`, `template`,
+  `raw` and (added in PR #166) `grid` nodes, with `toLatex`, `toPlainText`,
+  `latexToNodes`, `collectSlots`, `setSlotValue`, `cloneNode`,
+  `mathInputProblems`.
+- `src/lib/mathPalette.ts` — **165 keys in 12 categories**, grouped into four
+  tabs (Common, Advanced, Specialist, Reference).
+- `src/components/math/MathInputEditor.tsx` — the editor. Every structure is
+  drawn as its shape; **no LaTeX scaffolding is ever shown**. Per-template
+  layouts: fractions and reciprocals (bar), roots (radical overlay), powers and
+  subscripts (superscript), groups and binomials (brackets), logarithms, sums
+  and integrals (stacked limits), limits, derivatives, evaluation bar, and the
+  matrix grid.
+- Persistence is unchanged: the Formula Library still posts `latex`, the exam
+  sheet still posts `groups_json`, the question editor writes `mathBlock` /
+  `mathInline` nodes carrying `latex`. Candidates and the PDF read the same
+  values they always did.
+
+### B. Question Editor — toolbar, information architecture, writing space
+
+`src/components/editor/EditorToolbar.tsx`: one compact **44 px, 10-control**
+primary row with **Insert equation on it** (previously buried in a menu and
+reachable only after horizontally scrolling), and the remaining controls
+grouped. The equation panel is now the visual editor, so no teacher types
+LaTeX on this surface either.
+
+### C. AI — Gemini only
+
+- Removed from the registry, env surface, CI workflows, live probes and tests:
+  **Groq and OpenRouter**, plus `verify-groq-build.mjs`,
+  `verify-openrouter-build.mjs` and their test suites.
+- Removed OpenRouter's `freeModelsOnly` / `:free` pricing rule with it — it
+  existed to keep that router on zero-cost models; Gemini has one credential
+  with a documented free tier, so the rule that still matters is the **paid
+  gate**, which is unchanged and still tested.
+- Removed `GROQ_API_KEY` and `OPENROUTER_API_KEY` from the Vercel project.
+- **Privacy attestation unchanged and still fails closed**: a request carrying
+  student data reaches no provider unless that provider does not train on free
+  traffic *and* is attested (`AI_CORE_GEMINI_STUDENT_DATA=1`).
+- The live probes were asking for `gemini-2.5-flash`, retired by Google, so a
+  working key reported "provider down". They now use `AI_CORE_GEMINI_MODEL`.
+
+---
+
+## 2. Defects found and fixed (root cause → fix → test)
+
+| # | Defect | Root cause | Fix | Pinned by |
+|---|---|---|---|---|
+| 1 | **Matrices and piecewise functions were unfinishable.** The matrix key inserted one atomic LaTeX blob of four `\square` characters. A teacher saw a matrix and could not type into it. | The palette modelled a matrix as a `raw` node — correct for *unrepresentable* structures, wrong for one that is a grid of editable values. | New `grid` node holding rows of real slots plus the KaTeX environment; drawn as a CSS grid between brackets. Serialises to the identical `\begin{pmatrix}…\end{pmatrix}`. | `test-math-input-model.mjs` — every palette key must mark exactly the empty slots it declares; every matrix key failed this before the fix. |
+| 2 | **`toLatex(..., {strict:true})` emitted `\frac{}{}`.** A save gate reading that form would let a paper out with visible empty boxes, because the output parses. | Strict mode skipped empty *slots* but not unfinished *structures*. | Strict mode refuses to serialise an unfinished template or grid. | Same suite. |
+| 3 | **`\frac{x+1}{2}` projected to plain text as `x + 12`.** That is the value a text-scored field and `canonicalExpression` read — a candidate would have been marked against the wrong answer. | `toPlainText` concatenated a template's parts. | Fractions, reciprocals, powers and roots project as `(a)/(b)`, `1/(b)`, `(a)^(b)`, `√(a)`. | Same suite. |
+| 4 | Insert-equation button rendered **white-on-white** (invisible). | Tailwind: the shared `btn` class sets `bg-white` and sat in the same cascade layer as `bg-evergreen-700`; the winner was stylesheet-order dependent. | Standalone class list / `!`-prefixed utilities. Do not mix `btn` with a background utility. | Browser check asserts the button is present and on the primary row; screenshot `05-question-editor.png`. |
+| 5 | Formula Sheet composer was **not reachable** for a group whose composer was already open, and the math commit click hijacked the toolbar's *Insert* menu. | Test addressed ambiguous global selectors. | Scope the commit to the panel containing `math-input-editor`; open the composer only when absent. | Browser check. |
+| 6 | Overflow audit failed on a **false positive**. | KaTeX renders a visually-hidden `.katex-mathml` copy that reports `scrollWidth > clientWidth` by design. | Count only real `overflow-x: auto\|scroll` containers, excluding `.katex-mathml` / `.katex-html`. | Browser check at 1280 / 1024 / 390 px. |
+| 7 | The `src/app/dev/*` acceptance harness was **publicly reachable** — unauthenticated pages existing to be poked at. | No gate. | `src/app/dev/layout.tsx` returns 404 unless `EVALORA_DEV_HARNESS=1`. Verified both ways against a production build (200 with the flag, 404 without). | Route-audit suite asserts the gate exists; manual curl both ways. |
+| 8 | Production builds of `main` were **failing** since PR #163 (`19/20 Groq checks passed`). | A build-time gate depended on a second provider's live key. | The gate went with the provider. | Deploy log for `dpl_HwvvBj4bx…` (READY) after the change. |
+| 9 | Site copy sold **"a 20-category keyboard"** (it is 12 / 165) and "LaTeX rendering" as the teacher experience. | Prose drifted from the code. | Rewritten, with the counts pinned by the new suite. | Live: `/features` in production. |
+| 10 | Three legitimately-drifting suites were red. | Stale assertions after the rewrite (a renamed binding, the harness routes, a hard-coded model id). | Repaired to assert behaviour, not spelling. | `npm test`. |
+
+---
+
+## 3. Verification — what is proven, and how
+
+**Real browser (not unit tests), production build, real Chromium:**
+
+```
+node scripts/verify-math-authoring-browser.mjs
+→ math-authoring-browser: 35 interaction checks passed.
+```
+
+Covers: chips create slots; typing lands in them; a fraction, root, integral,
+matrix grid and formula-sheet formula all serialise to the LaTeX that would be
+saved; a composed formula reaches `input[name="groups_json"]`; the toolbar does
+not scroll at 390/1024/1280 px; Insert equation is on the primary row and
+opens the panel; the console stays clean. Screenshots in
+`artifacts/math-authoring/`.
+
+**Headless, exhaustive:** `scripts/test-math-input-model.mjs` — **2 103
+checks** across all 165 palette keys (balanced LaTeX, no editing placeholders,
+declared slots, LaTeX-free plain text), palette reachability, the model
+contract, and round-tripping of 10 stored formulas.
+
+**Suite:** `npm test` — 217 suites, 0 failures, 11 213 checks. 8 browser suites
+are skipped locally (they need three servers on :3101–:3103); the harness above
+covers the authoring surfaces directly.
+
+**Live AI, verified for real:** the Vercel build runs
+`scripts/verify-gemini-build.mjs` against the live key —
+`5/5 checks passed. CONCLUSION: verified`, `provider: gemini, model:
+gemini-3.1-flash-lite`, with the privacy refusal (`privacy_blocked`) and the
+no-credential-material scan both confirmed. This is not a mock.
+
+**Live production:** `https://evalora-edu.online/api/health` → `{"ok":true,
+"status":"healthy"}`; `/api/ai/v1` → `"model":{"configured":true,
+"provider":"gemini"}`; `/features` renders the corrected copy.
+
+---
+
+## 4. What was *not* done, stated plainly
+
+- **No database migrations.** Nothing in this change touches schema, so there
+  were no destructive operations and no backup was needed.
+- **The candidate-side sitting of a real paper was not re-run end to end**
+  against production, because that needs a seeded candidate and would touch
+  live data. The persistence path was verified structurally (the same `latex`,
+  `groups_json` and `mathBlock` values that already flowed) and in the browser
+  against a production build; the 8 exam browser suites are available via
+  `npm test -- --all` with the three servers up.
+- **The other agent's branch (`arena/50c3d734-evalora`, PR #164) was not
+  modified.** Its files were read, never written. PR #164 is still open and its
+  own release gate is marked FAILED by its author.
+- **`AI_CORE_GEMINI_STUDENT_DATA` was not set.** The workspace assistant
+  therefore serves requests that carry a student's name from the deterministic
+  router rather than from Gemini. Turning it on is a legal decision (zero-
+  retention attestation + DPA), not an engineering one, so it was left as the
+  operator's call — the code path is tested and works the moment it is set.
+- **`GROQ_API_KEY` / `OPENROUTER_API_KEY` were deleted from Vercel**, which is
+  irreversible from this session. The code no longer reads them; confirm no
+  other deployment depends on them.
+- **Lint has 56 pre-existing warnings** (unused symbols). None are new; none are
+  errors.
+- **The sandbox cannot reach `*.vercel.app` or `evalora-edu.online` over its own
+  network** (TLS is reset); production was verified through the page-fetch tool,
+  and the Vercel connector was used for deployment state, build logs and env
+  management.
+
+---
+
+## 5. Files
+
+**Added** — `src/lib/mathInput.ts`, `src/lib/mathPalette.ts`,
+`src/components/math/MathInputEditor.tsx`,
+`src/components/editor/EditorToolbar.tsx`, `src/app/dev/{layout.tsx,
+harness-client.tsx, math-authoring, formula-sheet, question-editor, formulas}`,
+`scripts/verify-math-authoring-browser.mjs`,
+`scripts/test-math-input-model.mjs`, `artifacts/math-authoring/*`.
+
+**Rewritten** — `src/components/editor/RichContentEditor.tsx`,
+`src/components/formulas/FormulaLibraryClient.tsx`,
+`src/components/formulas/ExamFormulaSheetCard.tsx`.
+
+**Reduced to Gemini-only** — `src/lib/ai/providers.ts`,
+`src/lib/ai/providerManager.ts`, `src/lib/ai/agents/roles.ts`,
+`src/lib/ai/model.ts`, `src/lib/ai/provider.ts`, `package.json`,
+`.github/workflows/live-{ai-verification,provider-check}.yml`,
+`scripts/live-{ai-verification,provider-check}.mjs`, and the provider suites.
+
+**Deleted** — `scripts/verify-{groq,openrouter}-build.mjs`,
+`scripts/test-{groq,openrouter}-build-verifier.mjs`,
+`groq-build-proof.json`, `openrouter-build-proof.json`.
