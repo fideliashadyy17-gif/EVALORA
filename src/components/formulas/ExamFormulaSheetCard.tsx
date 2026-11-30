@@ -16,9 +16,10 @@ import { MathText } from "@/components/MathText";
 import { MathInputEditor } from "@/components/math/MathInputEditor";
 import { FORMULA_LIMITS } from "@/lib/formulaLibrary";
 import { toLatex, type MathNode } from "@/lib/mathInput";
+import { latexToNodes } from "@/lib/mathReopen";
 import { Badge, Button, Field, Input } from "@/components/ui";
 import { updateExamFormulaSheet } from "@/app/dashboard/exams/actions";
-import { Plus, Trash2, X } from "lucide-react";
+import { Pencil, Plus, Trash2, X } from "lucide-react";
 
 interface SheetItem {
   latex: string;
@@ -182,6 +183,32 @@ export function ExamFormulaSheetCard({
                         <MathText text={`$${item.latex}$`} />
                         {item.note && <span className="ml-2 text-xs text-ink-soft">{item.note}</span>}
                       </div>
+                      {/*
+                        Re-opening a saved formula is the difference between a
+                        sheet a teacher can maintain and one they have to retype.
+                        The stored LaTeX is parsed back into the same editable
+                        structures it was composed from (integral bounds, matrix
+                        cells, limit conditions), lifted out of the group, and
+                        put into this group's composer. "Add formula" then puts
+                        the corrected version back — so the round trip is real,
+                        not a preview.
+                      */}
+                      <button
+                        type="button"
+                        aria-label={`Reopen ${item.latex} for editing`}
+                        title="Reopen for editing"
+                        className="rounded p-1 text-evergreen-900 hover:bg-evergreen-50"
+                        onClick={() => {
+                          const reopened = latexToNodes(item.latex);
+                          setCustomTarget(gi);
+                          setCustomNodes(reopened);
+                          setCustomNote(item.note ?? "");
+                          setCustomProblems([]);
+                          removeItem(gi, ii);
+                        }}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
                       <button
                         type="button"
                         aria-label="Remove formula from this sheet"

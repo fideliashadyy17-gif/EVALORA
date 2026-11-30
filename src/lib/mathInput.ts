@@ -338,9 +338,16 @@ export function toPlainText(nodes: MathNode[]): string {
       case "raw":
         out.push(node.plain);
         return;
-      case "slot":
-        out.push(node.value.trim() || "□");
+      case "slot": {
+        // A reopened structure carries the author's text verbatim, including
+        // any LaTeX inside the slot (`\lim_{x\to 0}` puts `x \to 0` in the
+        // condition). A plain-text field must never read a backslash, so a
+        // slot that looks like LaTeX is projected the same way a literal is;
+        // a slot holding ordinary characters (`x^2`, `12.5`) is untouched.
+        const value = node.value.trim();
+        out.push(value ? (/\\[a-zA-Z]/.test(value) ? plainOf(value) : value) : "□");
         return;
+      }
       case "template": {
         // A fraction projects to `(a)/(b)`, not to its two slots run together.
         // The module's contract says the plain projection is what a text-scored
@@ -349,7 +356,11 @@ export function toPlainText(nodes: MathNode[]): string {
         // would silently change the answer a candidate was marked on.
         const slotValues = node.parts
           .filter((part): part is SlotNode => part.kind === "slot")
-          .map((part) => part.value.trim() || "□");
+          .map((part) => {
+            const value = part.value.trim();
+            if (!value) return "□";
+            return /\\[a-zA-Z]/.test(value) ? plainOf(value) : value;
+          });
         if (node.template === "frac" && slotValues.length >= 2) {
           out.push(`(${slotValues[0]})/(${slotValues[1]})`);
           return;
@@ -373,7 +384,15 @@ export function toPlainText(nodes: MathNode[]): string {
         // A grid projects to something a reader — and the scoring engine —
         // can act on: rows of values separated by `;`, wrapped in straight
         // brackets for a matrix and a brace for a piecewise function.
-        const lines = node.rows.map((row) => row.map((cell) => cell.value.trim() || "□").join(" "));
+        const lines = node.rows.map((row) =>
+          row
+            .map((cell) => {
+              const value = cell.value.trim();
+              if (!value) return "□";
+              return /\\[a-zA-Z]/.test(value) ? plainOf(value) : value;
+            })
+            .join(" "),
+        );
         const open = node.environment === "cases" ? "{" : node.environment === "vmatrix" ? "|" : "[";
         const close = node.environment === "cases" ? "}" : node.environment === "vmatrix" ? "|" : "]";
         out.push(`${open}${lines.join("; ")}${close}`);
@@ -505,98 +524,10 @@ export function cloneNode(node: MathNode): MathNode {
   }
 }
 
-/* ------------------------------------------------------------------ *
- * Legacy LaTeX ingestion
- * ------------------------------------------------------------------ */
-
-/**
- * Split stored LaTeX into literal runs on the structures we can represent.
- *
- * This is intentionally conservative. Anything it does not recognise becomes a
- * literal, which means the author can still edit the surrounding expression and
- * delete the fragment — it is never lost and never mis-parsed into a structure
- * that would render differently from what was saved.
- */
-export function latexToNodes(latex: string): MathNode[] {
-  const source = latex.trim();
-  if (!source) return [];
-  const nodes: MathNode[] = [];
-  let index = 0;
-  let literalBuffer = "";
-
-  const flush = (): void => {
-    if (literalBuffer) {
-      nodes.push(literal(literalBuffer));
-      literalBuffer = "";
-    }
-  };
-
-  /** Read a balanced `{...}` group starting at `open` (which must be "{"). */
-  const readGroup = (open: number): { body: string; end: number } | null => {
-    if (source[open] !== "{") return null;
-    let depth = 0;
-    for (let i = open; i < source.length; i += 1) {
-      const char = source[i];
-      if (char === "\\") {
-        i += 1;
-        continue;
-      }
-      if (char === "{") depth += 1;
-      else if (char === "}") {
-        depth -= 1;
-        if (depth === 0) return { body: source.slice(open + 1, i), end: i + 1 };
-      }
-    }
-    return null;
-  };
-
-  while (index < source.length) {
-    if (source.startsWith("\\frac", index) || source.startsWith("\\dfrac", index) || source.startsWith("\\tfrac", index)) {
-      const afterCommand = source.indexOf("{", index);
-      const numerator = afterCommand >= 0 ? readGroup(afterCommand) : null;
-      const denominatorStart = numerator ? source.indexOf("{", numerator.end) : -1;
-      const denominator = numerator && denominatorStart === numerator.end ? readGroup(denominatorStart) : null;
-      if (numerator && denominator) {
-        flush();
-        nodes.push(
-          template("frac", "Fraction", [
-            literal("\\frac{"),
-            slot("expression", numerator.body),
-            literal("}{"),
-            slot("expression", denominator.body),
-            literal("}"),
-          ]),
-        );
-        index = denominator.end;
-        continue;
-      }
-    }
-    if (source.startsWith("\\sqrt", index)) {
-      const bracket = source.indexOf("[", index);
-      const brace = source.indexOf("{", index);
-      if (brace >= 0 && (bracket < 0 || brace < bracket)) {
-        const group = readGroup(brace);
-        if (group) {
-          flush();
-          nodes.push(
-            template("sqrt", "Square root", [
-              literal("\\sqrt{"),
-              slot("expression", group.body),
-              literal("}"),
-            ]),
-          );
-          index = group.end;
-          continue;
-        }
-      }
-    }
-    // Everything else (matrices, cases, chemical formulae) is kept verbatim.
-    literalBuffer += source[index];
-    index += 1;
-  }
-  flush();
-  return nodes;
-}
+/* Re-opening a saved formula lives in `mathReopen.ts`: the parser has to read
+   the palette's definitions, and the palette imports this module, so putting it
+   here would make the two files import each other. Consumers import
+   `latexToNodes` from `@/lib/mathReopen`; the model stays free of the keypad. */
 
 /* ------------------------------------------------------------------ *
  * Validation

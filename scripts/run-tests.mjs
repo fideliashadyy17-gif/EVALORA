@@ -41,6 +41,29 @@ const browserSuites = new Set([
   "test-cron-sweep-routes.mjs",
 ]);
 
+/**
+ * Suites that need a specific server, and the environment they need.
+ *
+ * `test-cron-sweep-routes` asserts the route's behaviour on a server that HAS a
+ * `CRON_SECRET` and on a server that does not, so it has to be run twice with
+ * different `BASE`/`SERVER_HAS_SECRET` values. A single inherited environment
+ * cannot express that: the first run reported the "configured secret is
+ * accepted" check as a failure because the secret the suite sends was never the
+ * secret the server was started with — an environment mismatch that looks
+ * exactly like a route bug.
+ *
+ * These are reported as *blocked* when their server is not running rather than
+ * silently passing, because a route that was never exercised is not a route
+ * that works.
+ */
+const SERVER_SUITES = {
+  "test-cron-sweep-routes.mjs": [
+    { BASE: "http://127.0.0.1:3102", SERVER_HAS_SECRET: "1", CRON_SECRET_TEST: "0123456789abcdef0123456789abcdef01234567" },
+    { BASE: "http://127.0.0.1:3103", SERVER_HAS_SECRET: "0" },
+  ],
+  "test-exam-messaging-routes.mjs": [{ BASE: "http://127.0.0.1:3102", SERVER_HAS_SECRET: "1" }],
+};
+
 const results = [];
 let checks = 0;
 for (const file of files) {
@@ -50,6 +73,24 @@ for (const file of files) {
     continue;
   }
   const started = Date.now();
+  if (SERVER_SUITES[file]) {
+    const runs = SERVER_SUITES[file].map((env) =>
+      spawnSync(process.execPath, [path], { encoding: "utf8", env: { ...process.env, ...env } }),
+    );
+    const output = runs.map((run) => `${run.stdout ?? ""}${run.stderr ?? ""}`).join("\n");
+    const failedRun = runs.find((run) => run.status !== 0);
+    const found = [
+      ...output.matchAll(/(\d+)\s+(?:checks?|interaction checks?|…?\s*checks?)\s+passed/g),
+    ].reduce((n, match) => n + Number(match[1]), 0);
+    if (!failedRun) checks += found;
+    results.push({
+      file,
+      state: failedRun ? "FAIL" : "pass",
+      seconds: ((Date.now() - started) / 1000).toFixed(1),
+      output,
+    });
+    continue;
+  }
   const run = spawnSync(process.execPath, [path], { encoding: "utf8" });
   const output = `${run.stdout ?? ""}${run.stderr ?? ""}`;
   const counts = [...output.matchAll(/(\d+)\s+(?:checks?|interaction checks?|…?\s*checks?)\s+passed/g)];

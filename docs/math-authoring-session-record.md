@@ -78,6 +78,7 @@ LaTeX on this surface either.
 | 8 | Production builds of `main` were **failing** since PR #163 (`19/20 Groq checks passed`). | A build-time gate depended on a second provider's live key. | The gate went with the provider. | Deploy log for `dpl_HwvvBj4bx…` (READY) after the change. |
 | 9 | Site copy sold **"a 20-category keyboard"** (it is 12 / 165) and "LaTeX rendering" as the teacher experience. | Prose drifted from the code. | Rewritten, with the counts pinned by the new suite. | Live: `/features` in production. |
 | 10 | Three legitimately-drifting suites were red. | Stale assertions after the rewrite (a renamed binding, the harness routes, a hard-coded model id). | Repaired to assert behaviour, not spelling. | `npm test`. |
+| 11 | **Re-opening a saved formula returned it uneditable.** Only `\frac` and `\sqrt` were parsed back into structures; an integral, a sum, a power, a matrix, a limit or any of the other 58 structures came back as one atomic run of characters. The formula looked correct and could not be corrected — a successful insertion is not sufficient. | `latexToNodes` was a two-case reader. The grammar the keypad writes is a closed one, but the parser was never brought up to it. | New `src/lib/mathReopen.ts` derives the grammar from the palette itself: every template shape a key can build becomes a pattern, grids are read structurally, and a candidate parse is accepted **only** when re-serialising it reproduces the source exactly. Anything else falls through to verbatim text (with a runs-only fallback for malformed sources), so the worst case is a fragment that stays uneditable — never one that silently changes. The examination Formula Sheet gained a reopen (pencil) affordance per saved formula. | `test-math-input-model.mjs`: all 64 fillable keys must re-open with every slot editable and byte-identical LaTeX, plus named cases for fraction, 2×2, 3×3, root, power, subscript, integral, sum, limit and piecewise brace. `verify-math-authoring-browser.mjs`: save → reopen → edit in a real Chromium (9 cells of a 3×3 matrix, integral bounds, sum index/limit/body, Formula Sheet pencil). |
 
 ---
 
@@ -87,7 +88,7 @@ LaTeX on this surface either.
 
 ```
 node scripts/verify-math-authoring-browser.mjs
-→ math-authoring-browser: 35 interaction checks passed.
+→ math-authoring-browser: 49 interaction checks passed.
 ```
 
 Covers: chips create slots; typing lands in them; a fraction, root, integral,
@@ -97,14 +98,15 @@ not scroll at 390/1024/1280 px; Insert equation is on the primary row and
 opens the panel; the console stays clean. Screenshots in
 `artifacts/math-authoring/`.
 
-**Headless, exhaustive:** `scripts/test-math-input-model.mjs` — **2 103
+**Headless, exhaustive:** `scripts/test-math-input-model.mjs` — **2 136
 checks** across all 165 palette keys (balanced LaTeX, no editing placeholders,
 declared slots, LaTeX-free plain text), palette reachability, the model
 contract, and round-tripping of 10 stored formulas.
 
-**Suite:** `npm test` — 217 suites, 0 failures, 11 213 checks. 8 browser suites
-are skipped locally (they need three servers on :3101–:3103); the harness above
-covers the authoring surfaces directly.
+**Suite:** `npm test` — 225 suites, 0 failures, 0 skipped, 11 237 checks with the
+three local servers running (`--all`). The eight browser suites that need
+servers on :3101–:3103 are reported as skipped, never as passed, when those
+servers are absent.
 
 **Live AI, verified for real:** the Vercel build runs
 `scripts/verify-gemini-build.mjs` against the live key —
