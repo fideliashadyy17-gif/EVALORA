@@ -27,13 +27,16 @@ function compile(src, name, deps = {}) {
 }
 
 const assessParts = compile('src/lib/assessParts.ts', 'scripts/__version_c_assess.cjs');
+const interactiveFormats = compile('src/lib/interactiveFormats.ts', 'scripts/__version_c_interactive.cjs');
 const scoring = compile('src/lib/scoring.ts', 'scripts/__version_c_scoring.cjs', {
   './assessParts': assessParts,
+  './interactiveFormats': interactiveFormats,
 });
 const criterionShares = compile('src/lib/criterionShares.ts', 'scripts/__version_c_crit_shares.cjs');
 const live = compile('src/lib/live.ts', 'scripts/__version_c_live.cjs', {
   './assessParts': assessParts,
   './criterionShares': criterionShares,
+  './interactiveFormats': interactiveFormats,
   './responseTools': {
     responseWorkspaceFor: () => ({
       calculator: { enabled: true },
@@ -193,10 +196,11 @@ test('individualized question randomization generates distinct, stable permutati
   const mockRows = Array.from({ length: 25 }, (_, i) => ({
     id: `qq-${i + 1}`,
     points: 1,
+    section: i < 20 ? 'A' : 'B',
     questions: {
       id: `q-${i + 1}`,
       type: 'single_choice',
-      config: { paper_section: i < 20 ? 'A' : 'B' },
+      config: {},
     },
   }));
 

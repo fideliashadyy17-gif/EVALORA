@@ -4,8 +4,13 @@ import { RichContent } from "@/components/RichContent";
 import type { RichDoc } from "@/lib/content";
 import { Badge, Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { searchPaperBank } from "./actions";
+import { buildPaperDraft, parsePaperDraft, paperDraftKey, type PaperDraftBankRow } from "@/lib/paperDraft";
+import { parseQuestionAssessment } from "@/lib/questionAssessment";
+import { QUESTION_TYPES } from "@/lib/brand";
 import { saveQuiz } from "../quizzes/actions";
 import { QuestionAssessmentPanel, type GradingSystemOption } from "@/components/grading/QuestionAssessmentPanel";
 import type { QuestionAssessment } from "@/lib/questionAssessment";
@@ -18,7 +23,6 @@ interface BankQ {
   points: number;
   status: string;
   topic: string | null;
-  paper_section?: string | null;
 }
 
 export interface PaperSectionDraft {
@@ -34,6 +38,10 @@ export function PaperBuilder({
   bank,
   templates,
   gradingSystems = [],
+  subjects = [], classes = [], programmes = [],
+  authorHref = null,
+  authoredQuestion = null,
+  draftPath,
 }: {
   initial?: {
     id?: string;
@@ -55,10 +63,22 @@ export function PaperBuilder({
     instructions: string;
     template_id: string;
     assessment_of?: Record<string, QuestionAssessment | null>;
+    points_of?: Record<string, number>;
+    /** Per-paper section assignment from quiz_questions.section (question id → section id). */
+    section_of?: Record<string, string>;
   };
   bank: BankQ[];
   templates: { id: string; name: string; is_default: boolean }[];
   gradingSystems?: GradingSystemOption[];
+  subjects?: { id: string; name: string }[];
+  classes?: { id: string; name: string }[];
+  programmes?: { key: string; name: string }[];
+  /** Where "Author new question" sends the teacher; null hides the control. */
+  authorHref?: string | null;
+  /** The question just created through that flow, when `?authored=<id>` is present. */
+  authoredQuestion?: { id: string; status: string; prompt: string } | null;
+  /** Path of this builder page, used to key the browser draft stash. */
+  draftPath: string;
 }) {
   const router = useRouter();
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -70,8 +90,10 @@ export function PaperBuilder({
   const [selected, setSelected] = useState<string[]>(initial?.question_ids ?? []);
   const [sectionOf, setSectionOf] = useState<Record<string, string>>(() => {
     const map: Record<string, string> = {};
-    for (const q of bank) {
-      if (q.paper_section === "A" || q.paper_section === "B") map[q.id] = q.paper_section;
+    if (initial?.section_of) {
+      for (const [questionId, section] of Object.entries(initial.section_of)) {
+        if (typeof section === "string" && section.trim()) map[questionId] = section.trim();
+      }
     }
     return map;
   });
@@ -95,15 +117,127 @@ export function PaperBuilder({
   const [subject, setSubject] = useState(initial?.subject ?? "");
   const [instructions, setInstructions] = useState(initial?.instructions ?? "");
   const [templateId, setTemplateId] = useState(initial?.template_id ?? "");
-  const [filter, setFilter] = useState("");
+  const [filters, setFilters] = useState({ search: "", topic: "", subject: "", classId: "", curriculum: "", type: "", difficulty: "" });
+  const [appliedFilters, setAppliedFilters] = useState(filters);
+  const [bankPage, setBankPage] = useState(1);
+  const [bankRows, setBankRows] = useState<BankQ[]>([]);
+  const [bankTotal, setBankTotal] = useState(0);
+  const [bankBusy, setBankBusy] = useState(true);
+  const [bankError, setBankError] = useState<string | null>(null);
+  // Cache selected and staged questions across pages without loading the bank.
+  const [known, setKnown] = useState<BankQ[]>(bank);
+  const [pending, setPending] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const mode = initial?.id ? "edit" : "create";
+  /** Browser-stashed unsaved draft for THIS paper path — the authoring round trip feeds off it. */
+  const draftKey = paperDraftKey(draftPath);
+  const [restoredDraft, setRestoredDraft] = useState(false);
 
-  const byId = useMemo(() => new Map(bank.map((q) => [q.id, q])), [bank]);
-  const available = bank.filter(
-    (q) => !selected.includes(q.id) && q.prompt.toLowerCase().includes(filter.toLowerCase()),
-  );
-  const totalPoints = selected.reduce((s, id) => s + Number(byId.get(id)?.points ?? 0), 0);
+  // Restore exactly once on mount. A corrupt or foreign stash parses to null
+  // and is ignored wholesale — it can never merge with live state.
+  useEffect(() => {
+    try {
+      const parsed = parsePaperDraft(window.sessionStorage.getItem(draftKey));
+      if (!parsed) return;
+      setTitle(parsed.title);
+      setDescription(parsed.description);
+      setStatus(parsed.status);
+      setRandQ(parsed.randomize_questions);
+      setRandO(parsed.randomize_options);
+      setTpq(parsed.time_per_question_seconds);
+      setSelected(parsed.selected);
+      setSectionOf(parsed.section_of);
+      const mappedAssessment: Record<string, QuestionAssessment | null> = {};
+      for (const [questionId, value] of Object.entries(parsed.assessment_of)) {
+        mappedAssessment[questionId] = parseQuestionAssessment(value);
+      }
+      setAssessmentOf(mappedAssessment);
+      setSections(parsed.sections);
+      setCalculator(parsed.calculator);
+      setCalculatorMode(parsed.calculator_mode);
+      setAngleMode(parsed.calculator_angle_mode);
+      setPeriod(parsed.exam_period);
+      setAcademicYear(parsed.academic_year);
+      setGradeLabel(parsed.grade_label);
+      setSubject(parsed.subject);
+      setInstructions(parsed.instructions);
+      setTemplateId(parsed.template_id);
+      if (parsed.known.length) {
+        const restoredRows = parsed.known as unknown as BankQ[];
+        setKnown((prev) => {
+          const byId = new Map(restoredRows.map((row) => [row.id, row]));
+          for (const row of prev) byId.set(row.id, row);
+          return [...byId.values()];
+        });
+      }
+      setRestoredDraft(true);
+    } catch {
+      // sessionStorage unavailable (private mode) — the builder works without it.
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Persist the draft on every meaningful change, but never on the mount
+  // render itself (which would race the restore read above).
+  const firstPersist = useRef(true);
+  useEffect(() => {
+    if (firstPersist.current) { firstPersist.current = false; return; }
+    const draft = buildPaperDraft({
+      title, description, status: status as "draft" | "published" | "archived",
+      randomize_questions: randQ, randomize_options: randO, time_per_question_seconds: tpq,
+      selected,
+      section_of: sectionOf,
+      assessment_of: assessmentOf as Record<string, unknown>,
+      sections,
+      calculator, calculator_mode: calculatorMode, calculator_angle_mode: angleMode,
+      exam_period: period, academic_year: academicYear, grade_label: gradeLabel,
+      subject, instructions, template_id: templateId,
+      // Every root of a Tiptap document is type "doc" — the stash only keeps that structural guarantee.
+      known: known as unknown as PaperDraftBankRow[],
+    });
+    try {
+      window.sessionStorage.setItem(draftKey, JSON.stringify(draft));
+    } catch {
+      // Quota or privacy-mode failure: the builder still works, the stash just lags.
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [title, description, status, randQ, randO, tpq, selected, sectionOf, assessmentOf, sections,
+      calculator, calculatorMode, angleMode, period, academicYear, gradeLabel, subject, instructions,
+      templateId, known]);
+
+  function discardRestoredDraft() {
+    try { window.sessionStorage.removeItem(draftKey); } catch { /* ignore */ }
+    window.location.reload();
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    setBankBusy(true);
+    setBankError(null);
+    searchPaperBank({ mode, page: bankPage, ...appliedFilters }).then((result) => {
+      if (cancelled) return;
+      if (result.error || !result.rows) { setBankError(result.error ?? "Search failed."); setBankRows([]); }
+      else {
+        setBankRows(result.rows);
+        setBankTotal(result.total ?? 0);
+        setKnown((previous) => {
+          const byId = new Map(previous.map((row) => [row.id, row]));
+          for (const row of result.rows ?? []) byId.set(row.id, row);
+          return [...byId.values()];
+        });
+      }
+      setBankBusy(false);
+    }).catch(() => { if (!cancelled) { setBankError("Search failed. Your paper has not changed."); setBankBusy(false); } });
+    return () => { cancelled = true; };
+  }, [mode, bankPage, appliedFilters]);
+
+  const byId = useMemo(() => new Map(known.map((q) => [q.id, q])), [known]);
+  const available = bankRows.filter((q) => !selected.includes(q.id));
+  // Paper-specific marks override bank defaults; changing selection or order
+  // must not make totals or preview disagree with the saved paper.
+  const pointsFor = (id: string) => initial?.points_of?.[id] ?? Number(byId.get(id)?.points ?? 0);
+  const totalPoints = selected.reduce((s, id) => s + pointsFor(id), 0);
 
   /** Which section a selected paper question belongs to. Safe for ids that
    *  are missing from the loaded bank (large banks page; a missing row must
@@ -143,7 +277,7 @@ export function PaperBuilder({
         questions: selected.filter((id) => sectionFor(id) === s.id).length,
         marks: selected
           .filter((id) => sectionFor(id) === s.id)
-          .reduce((sum, id) => sum + Number(byId.get(id)?.points ?? 0), 0),
+          .reduce((sum, id) => sum + pointsFor(id), 0),
       })),
       section_of: sectionOf,
       assessment_of: assessmentOf,
@@ -159,13 +293,37 @@ export function PaperBuilder({
     });
     setBusy(false);
     if (res.error) return setError(res.error);
+    // The paper is saved — the browser stash must not resurrect stale selections.
+    try { window.sessionStorage.removeItem(draftKey); } catch { /* ignore */ }
     router.push("/dashboard/paper-builder");
     router.refresh();
   }
 
   return (
     <div className="space-y-6">
-      {error && <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+      {error && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+      {restoredDraft && (
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-sky-700/30 bg-sky-50 px-4 py-3 text-sm text-sky-950">
+          <span className="font-semibold">Restored your unsaved draft.</span>
+          <span className="text-sky-900">Selections, marks, sections and instructions are exactly as you left them.</span>
+          <button type="button" onClick={discardRestoredDraft} className="ml-auto font-medium underline underline-offset-2 hover:text-sky-950">
+            Discard restored draft
+          </button>
+        </div>
+      )}
+      {authoredQuestion && (
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-700/30 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
+          <span className="font-semibold">Question saved{authoredQuestion.status === "published" ? " and published" : ` as ${authoredQuestion.status.replace(/_/g, " ")}`}.</span>
+          <span className="text-emerald-900">
+            {authoredQuestion.status === "published"
+              ? "It will appear in the bank below (newest first) — tick it to add it to this paper."
+              : "The bank only lists published questions. Review and publish it in the Question Bank — it becomes selectable here immediately."}
+          </span>
+          <Link href={`/dashboard/questions/${authoredQuestion.id}`} className="ml-auto font-medium underline underline-offset-2 hover:text-emerald-950">
+            Review the question
+          </Link>
+        </div>
+      )}
       <Card className="space-y-4 p-6">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Paper title">
@@ -304,7 +462,7 @@ export function PaperBuilder({
                     <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-evergreen-700 text-xs font-bold text-white">{i + 1}</span>
                     <div className="min-w-0 flex-1">
                       <div className="line-clamp-2 text-sm font-medium text-ink"><RichContent doc={q.prompt_doc ?? null} text={q.prompt} /></div>
-                      <p className="text-xs text-ink-soft">{q.type.replace(/_/g, " ")} · {q.points} marks</p>
+                      <p className="text-xs text-ink-soft">{q.type.replace(/_/g, " ")} · {pointsFor(id)} marks</p>
                       <label className="mt-1 flex items-center gap-2 text-xs font-medium text-evergreen-900">
                         Section
                         <Select
@@ -338,20 +496,40 @@ export function PaperBuilder({
 
         <Card className="p-6">
           <h2 className="font-display text-lg font-semibold text-evergreen-950">Question bank</h2>
-          <Input className="mt-3" placeholder="Filter questions…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <form className="mt-3 space-y-2" onSubmit={(event) => { event.preventDefault(); setBankPage(1); setAppliedFilters({ ...filters }); }}>
+            <Input placeholder="Search the complete bank…" aria-label="Search question prompts" value={filters.search} onChange={(e) => setFilters({ ...filters, search: e.target.value })} />
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Select aria-label="Subject" value={filters.subject} onChange={(e) => setFilters({ ...filters, subject: e.target.value })}><option value="">All subjects</option>{subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>
+              <Input aria-label="Topic" placeholder="Topic" value={filters.topic} onChange={(e) => setFilters({ ...filters, topic: e.target.value })} />
+              <Select aria-label="Class" value={filters.classId} onChange={(e) => setFilters({ ...filters, classId: e.target.value })}><option value="">All classes</option>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>
+              <Select aria-label="Programme" value={filters.curriculum} onChange={(e) => setFilters({ ...filters, curriculum: e.target.value })}><option value="">All programmes</option>{programmes.map((item) => <option key={item.key} value={item.key}>{item.name}</option>)}</Select>
+              <Select aria-label="Question type" value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })}><option value="">All types</option>{QUESTION_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</Select>
+              <Select aria-label="Difficulty" value={filters.difficulty} onChange={(e) => setFilters({ ...filters, difficulty: e.target.value })}><option value="">All difficulties</option>{["easy", "medium", "hard", "competition"].map((item) => <option key={item} value={item}>{item}</option>)}</Select>
+            </div>
+            <Button type="submit" variant="outline">Search bank</Button>
+          </form>
+          {authorHref && (
+            <p className="mt-2 text-xs text-ink-soft">
+              Need a question that doesn&apos;t exist yet?{" "}
+              <Link href={authorHref} className="font-semibold text-evergreen-800 underline underline-offset-2 hover:text-evergreen-950">
+                Author it now
+              </Link>{" "}
+              — the full editor opens and you come straight back here with this draft intact.
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-2"><Button type="button" variant="outline" disabled={pending.length === 0} onClick={() => { setSelected((prev) => [...prev, ...pending.filter((id) => !prev.includes(id))]); setPending([]); }}>Add selected ({pending.length})</Button><span className="text-xs text-ink-soft">Selections stay checked across pages.</span></div>
+          {bankError && <p role="alert" className="mt-2 text-sm text-red-700">{bankError}</p>}
+          {bankBusy && <p role="status" className="mt-2 text-sm text-ink-soft">Loading questions…</p>}
           <div className="mt-3 max-h-[520px] space-y-2 overflow-y-auto scroll-slim">
-            {available.length === 0 && <p className="text-sm text-ink-soft">No published questions available. Publish questions in the Question Bank first.</p>}
+            {!bankBusy && !bankError && available.length === 0 && <p className="text-sm text-ink-soft">No available questions on this page.</p>}
             {available.map((q) => (
-              <button
-                key={q.id}
-                onClick={() => setSelected((p) => [...p, q.id])}
-                className="block w-full rounded-xl border border-evergreen-900/10 bg-white p-3 text-left transition hover:border-evergreen-600/50 hover:shadow-[var(--shadow-card)]"
-              >
-                <span className="line-clamp-2 text-sm font-medium text-ink"><RichContent doc={q.prompt_doc ?? null} text={q.prompt} /></span>
-                <span className="mt-1 block text-xs text-ink-soft">{q.type.replace(/_/g, " ")} · {q.points} marks{q.topic ? ` · ${q.topic}` : ""} — click to add</span>
-              </button>
+              <label key={q.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-evergreen-900/10 bg-white p-3 hover:border-evergreen-600/50">
+                <input type="checkbox" className="mt-1 h-5 w-5 accent-evergreen-700" checked={pending.includes(q.id)} onChange={(e) => setPending((prev) => e.target.checked ? [...prev, q.id] : prev.filter ( (id) => id !== q.id))} aria-label={`Select question: ${q.prompt.slice(0, 100)}`} />
+                <div className="min-w-0 flex-1"><div className="line-clamp-3 text-sm font-medium text-ink"><RichContent doc={q.prompt_doc ?? null} text={q.prompt} /></div><span className="mt-1 block text-xs text-ink-soft">{q.type.replace(/_/g, " ")} · {q.points} marks{q.topic ? ` · ${q.topic}` : ""}</span></div>
+              </label>
             ))}
           </div>
+          <div className="mt-3 flex items-center gap-3 text-sm"><Button type="button" variant="outline" disabled={bankBusy || bankPage <= 1} onClick={() => setBankPage((p) => p - 1)}>Previous</Button><span>Page {bankPage} · {bankTotal} results</span><Button type="button" variant="outline" disabled={bankBusy || bankPage * 20 >= bankTotal} onClick={() => setBankPage((p) => p + 1)}>Next</Button></div>
         </Card>
       </div>
 
@@ -377,6 +555,7 @@ export function PaperBuilder({
               <div key={s.id} className="mt-4">
                 <p className="font-bold">{s.title}</p>
                 {s.instructions && <p className="text-sm text-ink-soft">{s.instructions}</p>}
+                <ol className="mt-2 space-y-3">{selected.filter((id) => sectionFor(id) === s.id).map((id) => { const q = byId.get(id); return <li key={id} className="text-sm"><span className="font-semibold">{selected.indexOf(id) + 1}. </span>{q ? <RichContent doc={q.prompt_doc ?? null} text={q.prompt} /> : "Question not loaded"}{q && <span className="text-xs text-ink-soft">{pointsFor(id)} marks</span>}</li>; })}</ol>
               </div>
             ))}
           </div>

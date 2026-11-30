@@ -34,7 +34,13 @@ export interface QuestionPayload {
     | "poll"
     | "open_ended"
     | "assess_parts"
-    | "slide";
+    | "slide"
+    | "drag_and_drop"
+    | "image_labeling"
+    | "hotspot"
+    | "table_completion"
+    | "graph_based"
+    | "document_based";
   prompt: string;
   prompt_doc?: unknown | null;
   explanation?: string;

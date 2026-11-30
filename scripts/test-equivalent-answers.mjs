@@ -27,7 +27,8 @@ function compile(src, name, deps = {}) {
 }
 
 const assessParts = compile("src/lib/assessParts.ts", "scripts/__virtual_assess_parts_equivalent.cjs");
-const { scoreAnswer } = compile("src/lib/scoring.ts", "scripts/__virtual_scoring_equivalent.cjs", { "./assessParts": assessParts });
+const interactiveFormats = compile("src/lib/interactiveFormats.ts", "scripts/__virtual_interactive_formats_equivalent.cjs");
+const { scoreAnswer } = compile("src/lib/scoring.ts", "scripts/__virtual_scoring_equivalent.cjs", { "./assessParts": assessParts, "./interactiveFormats": interactiveFormats });
 
 let checks = 0;
 const check = (name, fn) => { fn(); checks += 1; console.log(`✓ ${name}`); };

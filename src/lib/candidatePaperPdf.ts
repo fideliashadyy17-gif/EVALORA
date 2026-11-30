@@ -3155,6 +3155,12 @@ class PaperLayout {
       }
     }
 
+    // Interactive formats as the candidate met them — the item bank, the
+    // zones, the numbered markers, the region circles, the table with its
+    // blanks, the source document. The answer panel below carries what the
+    // candidate did with it; never the key.
+    await this.drawInteractivePresentation(q.interactive);
+
     // Candidate's Submitted Answer Panel
     await this.drawCandidateAnswerSection(q);
 
@@ -3202,6 +3208,180 @@ class PaperLayout {
 
   private extractRichDocInline(doc: RichDoc): string {
     return (doc.content ?? []).map((n) => this.inlineTextFromNode(n)).join(" ").trim();
+  }
+
+  /**
+   * The presented body of the interactive formats. This is what the candidate
+   * was given — so the evidence record never shows an answer with no question
+   * attached. Answer keys never reach this method: markers carry no answers,
+   * regions carry no correctness, blank cells carry no accepted values.
+   */
+  private async drawInteractivePresentation(
+    interactive: CandidatePaperQuestion["interactive"],
+  ): Promise<void> {
+    if (!interactive) return;
+    const x = MARGIN_X + 4;
+    const maxW = CONTENT_W - 8;
+
+    if (interactive.kind === "drag_and_drop") {
+      this.drawWrapped("Items presented to candidate:", {
+        x, maxWidth: maxW, font: this.fontBold, size: 8.2, color: C_MUTED, gapAfter: 2,
+      });
+      interactive.items.forEach((item, idx) => {
+        this.drawWrapped(`${String.fromCharCode(65 + idx)}.  ${formatProseWithMath(item.label)}`, {
+          x: x + 8, maxWidth: maxW - 8, size: 8.8, lineHeight: 12.6, color: C_INK,
+        });
+      });
+      this.drawWrapped(
+        `Zones:  ${interactive.zones.map((zone) => formatProseWithMath(zone.label)).join("   |   ")}`,
+        { x, maxWidth: maxW, font: this.fontItalic, size: 8.3, color: C_MUTED, lineHeight: 12, gapAfter: 4 },
+      );
+      this.y -= 2;
+      return;
+    }
+
+    if (interactive.kind === "image_labeling") {
+      this.drawWrapped("Diagram presented to candidate (numbered markers):", {
+        x, maxWidth: maxW, font: this.fontBold, size: 8.2, color: C_MUTED, gapAfter: 2,
+      });
+      await this.drawMarkedImage(
+        interactive.imageUrl,
+        x,
+        maxW,
+        interactive.markers.map((marker, idx) => ({ x: marker.x, y: marker.y, label: String(idx + 1) })),
+        "Diagram presented to candidate",
+      );
+      return;
+    }
+
+    if (interactive.kind === "hotspot") {
+      this.drawWrapped(
+        interactive.multiple
+          ? "Image presented to candidate — select every correct region:"
+          : "Image presented to candidate — select the correct region:",
+        { x, maxWidth: maxW, font: this.fontBold, size: 8.2, color: C_MUTED, gapAfter: 2 },
+      );
+      await this.drawMarkedImage(
+        interactive.imageUrl,
+        x,
+        maxW,
+        interactive.regions.map((region, idx) => ({ x: region.x, y: region.y, label: String(idx + 1), radius: region.r })),
+        "Image presented to candidate",
+      );
+      return;
+    }
+
+    if (interactive.kind === "table_completion") {
+      this.drawWrapped("Table presented to candidate (blank cells to complete):", {
+        x, maxWidth: maxW, font: this.fontBold, size: 8.2, color: C_MUTED, gapAfter: 2,
+      });
+      const headers = interactive.headers.length
+        ? interactive.headers.map((header) => formatProseWithMath(header))
+        : null;
+      const body = interactive.rows.map((row) =>
+        row.map((cell) => (cell.kind === "blank" ? "____________" : formatProseWithMath(cell.text))),
+      );
+      this.drawGridTable(headers, body, x, maxW);
+      this.y -= 2;
+      return;
+    }
+
+    if (interactive.kind === "document_based") {
+      this.drawWrapped("Source:", {
+        x, maxWidth: maxW, font: this.fontBold, size: 8.2, color: C_MUTED, gapAfter: 2,
+      });
+      if (interactive.imageUrl) {
+        await this.drawImageNode(
+          { type: "image", attrs: { src: interactive.imageUrl, alt: "Source document" } } as RichNode,
+          x,
+          maxW,
+        );
+      }
+      if (interactive.document) {
+        this.drawWrapped(interactive.document, {
+          x: x + 4, maxWidth: maxW - 8, size: 8.7, lineHeight: 12.6, color: C_INK, gapAfter: 4,
+        });
+      }
+      return;
+    }
+  }
+
+  /**
+   * Draw the presented diagram with numbered chips at marker/region positions.
+   * Falls back to a visible placeholder (never silently drops the figure) when
+   * the image cannot be embedded — and always leaves the numbering recoverable
+   * so marker references in the answer panel stay meaningful.
+   */
+  private async drawMarkedImage(
+    src: string | null,
+    x: number,
+    maxW: number,
+    marks: { x: number; y: number; label: string; radius?: number }[],
+    fallbackLabel: string,
+  ): Promise<void> {
+    const img = src ? await tryEmbedImage(this.pdf, src, this.imageCache) : null;
+    if (!img) {
+      const note = src
+        ? `[${fallbackLabel} — image unavailable in print export]`
+        : `[${fallbackLabel} — no image was provided]`;
+      const lines = this.wrap(note, maxW - 16, this.fontItalic, 8.2);
+      const boxH = lines.length * 12 + 10;
+      this.ensure(boxH + 4);
+      this.page.drawRectangle({
+        x, y: this.y - boxH, width: maxW, height: boxH,
+        color: C_CARD_BG, borderColor: C_RULE, borderWidth: 0.6,
+      });
+      let ty = this.y - 13;
+      for (const line of lines) {
+        this.page.drawText(line, { x: x + 8, y: ty, size: 8.2, font: this.fontItalic, color: C_MUTED });
+        ty -= 12;
+      }
+      this.y -= boxH + 4;
+      if (marks.length) {
+        this.drawWrapped(`Numbered on the image: ${marks.map((mark) => mark.label).join(", ")}.`, {
+          x: x + 2, maxWidth: maxW - 4, size: 8, font: this.fontItalic, color: C_MUTED, gapAfter: 2,
+        });
+      }
+      return;
+    }
+
+    const maxH = 220;
+    const targetW = Math.min(maxW - 4, 400);
+    const scale = Math.min(targetW / img.width, maxH / img.height, 1);
+    const w = img.width * scale;
+    const h = img.height * scale;
+    this.ensure(h + 8);
+    const drawX = x + (maxW - w) / 2;
+    const drawY = this.y - h - 2;
+    this.page.drawRectangle({
+      x: drawX - 2, y: drawY - 2, width: w + 4, height: h + 4,
+      color: C_WHITE, borderColor: C_RULE, borderWidth: 0.6,
+    });
+    this.page.drawImage(img, { x: drawX, y: drawY, width: w, height: h });
+
+    const clamp = (value: number) => Math.min(100, Math.max(0, value));
+    for (const mark of marks) {
+      const cx = drawX + (clamp(mark.x) / 100) * w;
+      const cy = drawY + (1 - clamp(mark.y) / 100) * h;
+      if (mark.radius !== undefined) {
+        const rr = Math.max(7, (clamp(mark.radius) / 100) * w);
+        this.page.drawCircle({
+          x: cx, y: cy, size: rr,
+          color: C_GOLD, opacity: 0.22,
+          borderColor: C_EVERGREEN_DARK, borderWidth: 1.1, borderOpacity: 0.85,
+        });
+      }
+      const chipR = 8;
+      this.page.drawCircle({
+        x: cx, y: cy, size: chipR,
+        color: C_GOLD, borderColor: C_EVERGREEN_DARK, borderWidth: 1,
+      });
+      const labelW = this.fontBold.widthOfTextAtSize(mark.label, 8);
+      this.page.drawText(mark.label, {
+        x: cx - labelW / 2, y: cy - 2.9, size: 8, font: this.fontBold, color: C_EVERGREEN_DARK,
+      });
+    }
+    this.y = drawY - 8;
   }
 
   private async drawCandidateAnswerSection(q: CandidatePaperQuestion): Promise<void> {

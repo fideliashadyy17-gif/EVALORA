@@ -12,8 +12,15 @@ import { parseQuestionAssessment } from "@/lib/questionAssessment";
 
 export const metadata: Metadata = { title: "Edit examination paper" };
 
-export default async function EditPaperPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EditPaperPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ authored?: string }>;
+}) {
   const { id } = await params;
+  const sp = await searchParams;
   const ctx = await requireUser();
   const org = activeOrg(ctx)!;
   if (!(await canOperate(ctx, org.id, "paper_builder.edit"))) notFound();
@@ -23,21 +30,34 @@ export default async function EditPaperPage({ params }: { params: Promise<{ id: 
 
   const { data: quiz } = await supabase
     .from("quizzes")
-    .select("*, quiz_questions(question_id, position, assessment)")
+    .select("*, quiz_questions(question_id, position, assessment, points, section)")
     .eq("id", id)
     .eq("organization_id", org.id)
     .maybeSingle();
   if (!quiz) notFound();
 
+  // "Author in context": permission-gated, and the banner only reflects a
+  // question that actually exists in this workspace.
+  const canAuthor = await canOperate(ctx, org.id, "questions.create", "question_bank");
+  const authoredId = typeof sp.authored === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sp.authored) ? sp.authored : null;
+  const { data: authoredRow } = authoredId
+    ? await supabase.from("questions").select("id, status, prompt").eq("id", authoredId).eq("organization_id", org.id).maybeSingle()
+    : { data: null };
+  const authoredQuestion = authoredRow ? { id: authoredRow.id as string, status: authoredRow.status as string, prompt: String(authoredRow.prompt ?? "") } : null;
+
   const settings = (quiz.settings as Record<string, unknown>) ?? {};
-  const questionRows = (quiz.quiz_questions as { question_id: string; position: number; assessment: unknown }[]) ?? [];
+  const questionRows = (quiz.quiz_questions as { question_id: string; position: number; assessment: unknown; points: number | null; section: string | null }[]) ?? [];
   const ordered = [...questionRows]
     .sort((a, b) => a.position - b.position)
     .map((r) => r.question_id);
   // Reopen → every saved mapping reappears on its question (null = unmapped).
   const assessmentOf: Record<string, ReturnType<typeof parseQuestionAssessment>> = {};
+  const pointsOf: Record<string, number> = {};
+  const sectionOf: Record<string, string> = {};
   for (const row of questionRows) {
     assessmentOf[row.question_id] = parseQuestionAssessment(row.assessment);
+    if (row.points !== null && row.points !== undefined) pointsOf[row.question_id] = Number(row.points);
+    if (typeof row.section === "string" && row.section.trim()) sectionOf[row.question_id] = row.section.trim();
   }
 
   const { data: gradingSystems } = await supabase
@@ -54,57 +74,24 @@ export default async function EditPaperPage({ params }: { params: Promise<{ id: 
     .order("is_default", { ascending: false })
     .order("created_at", { ascending: false });
 
-  // The bank must contain every published question AND every question already
-  // on this paper (drafts included). It is loaded in pages: a single capped
-  // SELECT silently dropped selected questions once a bank outgrew the cap,
-  // which crashed the editor the moment it opened.
-  type BankRow = {
-    id: string;
-    type: string;
-    prompt: string;
-    prompt_doc: RichDoc | null;
-    points: number | string;
-    status: string;
-    topic: string | null;
-    config: Record<string, unknown> | null;
-  };
+  // Only fetch questions already on the paper; published bank pages are
+  // fetched on demand. A failed read must not turn a paper into an empty one.
+  type BankRow = { id: string; type: string; prompt: string; prompt_doc: RichDoc | null; points: number | string; status: string; topic: string | null; config: Record<string, unknown> | null };
   const bankRows: BankRow[] = [];
   let bankError: string | null = null;
-  let fromRow = 0;
-  const pageSize = 500;
-  for (let guard = 0; guard < 100; guard += 1) {
-    const { data, error } = await supabase
-      .from("questions")
-      .select("id, type, prompt, prompt_doc, points, status, topic, config")
-      .eq("organization_id", org.id)
-      .or(`status.eq.published,id.in.(${ordered.length ? ordered.join(",") : "00000000-0000-0000-0000-000000000000"})`)
-      .order("created_at", { ascending: false })
-      .range(fromRow, fromRow + pageSize - 1);
-    if (error) {
-      bankError = error.message;
-      break;
-    }
-    const batch = (data ?? []) as BankRow[];
-    bankRows.push(...batch);
-    if (batch.length < pageSize) break;
-    fromRow += pageSize;
+  for (let offset = 0; offset < ordered.length; offset += 200) {
+    const { data, error } = await supabase.from("questions").select("id,type,prompt,prompt_doc,points,status,topic,config")
+      .eq("organization_id", org.id).in("id", ordered.slice(offset, offset + 200));
+    if (error) { bankError = error.message; break; }
+    bankRows.push(...((data ?? []) as BankRow[]));
   }
-  if (bankError) {
-    return (
-      <>
-        <PageTitle
-          eyebrow="Question Paper Builder · Edit paper"
-          title="Edit examination paper"
-          subtitle={quiz.title}
-          action={<ButtonLink href="/dashboard/paper-builder" variant="outline">All papers</ButtonLink>}
-        />
-        <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
-          The question bank could not be loaded: {bankError}. Your paper was not changed — go back and try again.
-        </p>
-      </>
-    );
-  }
+  if (bankError) return <p role="alert">The paper questions could not be loaded. Your paper was not changed — go back and try again.</p>;
   const bank = bankRows;
+  const [{ data: subjects }, { data: classes }, { data: programmes }] = await Promise.all([
+    supabase.from("subjects").select("id,name").eq("organization_id", org.id).order("name"),
+    supabase.from("classes").select("id,name").eq("organization_id", org.id).order("name"),
+    supabase.from("curriculum_programmes").select("key,name").eq("organization_id", org.id).order("name"),
+  ]);
 
   return (
     <>
@@ -115,6 +102,9 @@ export default async function EditPaperPage({ params }: { params: Promise<{ id: 
         action={<ButtonLink href="/dashboard/paper-builder" variant="outline">All papers</ButtonLink>}
       />
       <PaperBuilder
+        draftPath={`/dashboard/paper-builder/${id}`}
+        authorHref={canAuthor ? `/dashboard/questions/new?returnTo=${encodeURIComponent(`/dashboard/paper-builder/${id}`)}` : null}
+        authoredQuestion={authoredQuestion}
         bank={(bank ?? []).map((q) => ({
           id: q.id,
           type: q.type,
@@ -123,10 +113,10 @@ export default async function EditPaperPage({ params }: { params: Promise<{ id: 
           points: Number(q.points),
           status: q.status,
           topic: q.topic,
-          paper_section: typeof (q.config as Record<string, unknown> | null)?.paper_section === "string"
-            ? String((q.config as Record<string, unknown>).paper_section)
-            : null,
         }))}
+        subjects={subjects ?? []}
+        classes={classes ?? []}
+        programmes={programmes ?? []}
         templates={(templates ?? []).map((t) => ({ id: t.id, name: t.name, is_default: Boolean(t.is_default) }))}
         initial={{
           id: quiz.id,
@@ -148,6 +138,8 @@ export default async function EditPaperPage({ params }: { params: Promise<{ id: 
           instructions: typeof settings.instructions === "string" ? settings.instructions : "",
           template_id: typeof settings.exam_paper_template_id === "string" ? settings.exam_paper_template_id : "",
           assessment_of: assessmentOf,
+          points_of: pointsOf,
+          section_of: sectionOf,
         }}
         gradingSystems={(gradingSystems ?? []).map((gs) => ({
           id: gs.id,

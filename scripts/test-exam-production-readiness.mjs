@@ -73,11 +73,13 @@ const versionCSections = [
 const samplePaper = [
   ...Array.from({ length: 12 }, (_, i) => ({
     id: `secA-${i + 1}`,
-    questions: { config: { paper_section: "A" } },
+    section: "A",
+  questions: { config: {} },
   })),
   ...Array.from({ length: 4 }, (_, i) => ({
     id: `secB-${i + 1}`,
-    questions: { config: { paper_section: "B" } },
+    section: "B",
+  questions: { config: {} },
   })),
 ];
 

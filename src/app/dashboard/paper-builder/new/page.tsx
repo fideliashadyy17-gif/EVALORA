@@ -9,7 +9,8 @@ import { PaperBuilder } from "../PaperBuilder";
 
 export const metadata: Metadata = { title: "New examination paper" };
 
-export default async function NewPaperPage() {
+export default async function NewPaperPage({ searchParams }: { searchParams: Promise<{ authored?: string }> }) {
+  const sp = await searchParams;
   const ctx = await requireUser();
   const org = activeOrg(ctx)!;
   if (!(await canOperate(ctx, org.id, "paper_builder.create"))) notFound();
@@ -17,14 +18,10 @@ export default async function NewPaperPage() {
   const { capabilities } = await getCapabilities(supabase, ctx, org.id);
   if (!capabilities.question_paper_builder) notFound();
 
-  const [{ data: bank }, { data: templates }, { data: gradingSystems }] = await Promise.all([
-    supabase
-      .from("questions")
-      .select("id, type, prompt, prompt_doc, points, status, topic, config")
-      .eq("organization_id", org.id)
-      .eq("status", "published")
-      .order("created_at", { ascending: false })
-      .limit(300),
+  const [{ data: subjects }, { data: classes }, { data: programmes }, { data: templates }, { data: gradingSystems }] = await Promise.all([
+    supabase.from("subjects").select("id,name").eq("organization_id", org.id).order("name"),
+    supabase.from("classes").select("id,name").eq("organization_id", org.id).order("name"),
+    supabase.from("curriculum_programmes").select("key,name").eq("organization_id", org.id).order("name"),
     supabase
       .from("exam_paper_templates")
       .select("id, name, is_default")
@@ -39,6 +36,13 @@ export default async function NewPaperPage() {
       .order("name"),
   ]);
 
+  const canAuthor = await canOperate(ctx, org.id, "questions.create", "question_bank");
+  const authoredId = typeof sp.authored === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sp.authored) ? sp.authored : null;
+  const { data: authoredRow } = authoredId
+    ? await supabase.from("questions").select("id, status, prompt").eq("id", authoredId).eq("organization_id", org.id).maybeSingle()
+    : { data: null };
+  const authoredQuestion = authoredRow ? { id: authoredRow.id as string, status: authoredRow.status as string, prompt: String(authoredRow.prompt ?? "") } : null;
+
   return (
     <>
       <PageTitle
@@ -48,18 +52,13 @@ export default async function NewPaperPage() {
         action={<ButtonLink href="/dashboard/paper-builder" variant="outline">All papers</ButtonLink>}
       />
       <PaperBuilder
-        bank={(bank ?? []).map((q) => ({
-          id: q.id,
-          type: q.type,
-          prompt: q.prompt,
-          prompt_doc: q.prompt_doc,
-          points: Number(q.points),
-          status: q.status,
-          topic: q.topic,
-          paper_section: typeof (q.config as Record<string, unknown> | null)?.paper_section === "string"
-            ? String((q.config as Record<string, unknown>).paper_section)
-            : null,
-        }))}
+        draftPath="/dashboard/paper-builder/new"
+        authorHref={canAuthor ? `/dashboard/questions/new?returnTo=${encodeURIComponent("/dashboard/paper-builder/new")}` : null}
+        authoredQuestion={authoredQuestion}
+        bank={[]}
+        subjects={subjects ?? []}
+        classes={classes ?? []}
+        programmes={programmes ?? []}
         templates={(templates ?? []).map((t) => ({ id: t.id, name: t.name, is_default: Boolean(t.is_default) }))}
         gradingSystems={(gradingSystems ?? []).map((gs) => ({
           id: gs.id,

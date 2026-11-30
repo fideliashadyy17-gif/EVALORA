@@ -62,3 +62,36 @@ export async function archivePaper(formData: FormData) {
   revalidatePath("/dashboard/paper-builder");
   redirect("/dashboard/paper-builder");
 }
+
+/** Page through the complete published bank without exposing another tenant's records. */
+export async function searchPaperBank(input: {
+  mode: "create" | "edit"; page: number; search?: string; subject?: string;
+  classId?: string; curriculum?: string; topic?: string; type?: string; difficulty?: string;
+}) {
+  const { org, supabase } = await guardBuilder(input.mode === "edit" ? "paper_builder.edit" : "paper_builder.create");
+  const page = Number.isSafeInteger(input.page) && input.page >= 1 ? input.page : 1;
+  const pageSize = 20;
+  const term = (value: unknown) => typeof value === "string" ? value.trim().slice(0, 120) : "";
+  const uuid = (value: unknown) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(term(value));
+  if ((input.subject && !uuid(input.subject)) || (input.classId && !uuid(input.classId))) return { error: "Invalid filter." };
+  let query = supabase.from("questions")
+    .select("id,type,prompt,prompt_doc,points,status,topic,subtopic,subject_id,class_id,curriculum,difficulty,config", { count: "exact" })
+    .eq("organization_id", org.id).eq("status", "published");
+  // Literal user text, not PostgREST filter syntax or a wildcard pattern.
+  const literal = (value: string) => value.replace(/[\\%_]/g, "\\$&");
+  if (term(input.search)) query = query.ilike("prompt", `%${literal(term(input.search))}%`);
+  if (term(input.topic)) query = query.ilike("topic", `%${literal(term(input.topic))}%`);
+  if (input.subject) query = query.eq("subject_id", input.subject);
+  if (input.classId) query = query.eq("class_id", input.classId);
+  if (term(input.curriculum)) query = query.eq("curriculum", term(input.curriculum));
+  if (term(input.type)) query = query.eq("type", term(input.type));
+  if (term(input.difficulty)) query = query.eq("difficulty", term(input.difficulty));
+  const { data, error, count } = await query.order("created_at", { ascending: false }).order("id", { ascending: false }).range((page - 1) * pageSize, page * pageSize - 1);
+  if (error || count === null) return { error: "Question bank search failed. Try again; your paper has not changed." };
+  return {
+    total: count, page, pageSize,
+    rows: (data ?? []).map((q) => ({ id: q.id, type: q.type, prompt: q.prompt, prompt_doc: q.prompt_doc,
+      points: Number(q.points), status: q.status, topic: q.topic, subtopic: q.subtopic,
+      subject_id: q.subject_id, class_id: q.class_id, curriculum: q.curriculum, difficulty: q.difficulty })),
+  };
+}

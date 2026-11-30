@@ -1,6 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadMypResult } from "./mypResults";
 import { answerIsPresent } from "./answerPresence";
+import {
+  INTERACTIVE_LIMITS,
+  parseDragDropConfig,
+  parseImageLabelingConfig,
+  parseHotspotConfig,
+  parseTableCompletionConfig,
+} from "./interactiveFormats";
 import { assessDiagramSummary, type AssessDiagramSpec } from "./assessDiagram";
 import { assessPartsFromConfig, publicAssessParts } from "./assessParts";
 import { docIsEmpty, docToPlainText, textToDoc, type RichDoc, type RichNode } from "./content";
@@ -199,6 +206,43 @@ export interface CandidatePaperStructuredWork {
   probabilityTree?: ProbabilityTreeSpec;
 }
 
+/**
+ * The interactive formats as the candidate met them: the item bank, the zones,
+ * the numbered markers, the region circles, the table with blanks, the source
+ * document. Built exclusively from the candidate-safe public payload — the
+ * zone each item belongs to, the marker answers, which regions are correct and
+ * the accepted cell values never leave the server and never reach this type.
+ * `graph_based` carries no presentation block: it is a construction canvas, and
+ * the candidate's own submitted construction is printed from `answer.structuredWork`.
+ */
+export type CandidatePaperInteractive =
+  | {
+      kind: "drag_and_drop";
+      items: { id: string; label: string }[];
+      zones: { id: string; label: string }[];
+    }
+  | {
+      kind: "image_labeling";
+      imageUrl: string | null;
+      markers: { id: string; x: number; y: number }[];
+    }
+  | {
+      kind: "hotspot";
+      imageUrl: string | null;
+      regions: { id: string; x: number; y: number; r: number }[];
+      multiple: boolean;
+    }
+  | {
+      kind: "table_completion";
+      headers: string[];
+      rows: ({ kind: "text"; text: string } | { kind: "blank" })[][];
+    }
+  | {
+      kind: "document_based";
+      document: string | null;
+      imageUrl: string | null;
+    };
+
 export interface CandidatePaperAnswer {
   answered: boolean;
   /** Single/multi-choice selected option labels in candidate's order. */
@@ -239,6 +283,8 @@ export interface CandidatePaperQuestion {
     rightItems: string[];
     rows?: { label: string; criterion: string | null; left: string }[];
   } | null;
+  /** Presented interactive body (no keys), or null for non-interactive types. */
+  interactive: CandidatePaperInteractive | null;
   /** Candidate's actual submitted response (or `answered: false`). */
   answer: CandidatePaperAnswer;
   /** Populated ONLY when `resultsPublished === true`. */
@@ -270,6 +316,104 @@ export interface CandidatePaperData {
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   Boolean(v) && typeof v === "object" && !Array.isArray(v);
+
+const safeInteractiveId = (value: unknown): string | null =>
+  typeof value === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(value) ? value : null;
+
+const percentCoord = (value: unknown): number | null => {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+  if (!Number.isFinite(n)) return null;
+  return Math.min(100, Math.max(0, n));
+};
+
+/**
+ * Reconstruct the interactive body exactly as the candidate met it, from the
+ * candidate-safe payload `publicQuestion` produced (item order is the seeded
+ * presentation order, never the authored key order). Every field is bounds
+ * checked again because this feeds an official record: a malformed payload
+ * yields no block rather than a corrupting one. Answer keys never pass here.
+ */
+function presentedInteractive(
+  pub: Record<string, unknown>,
+  type: string,
+): CandidatePaperInteractive | null {
+  if (type === "drag_and_drop" && isRecord(pub.drag_drop)) {
+    const dd = pub.drag_drop;
+    const items = (Array.isArray(dd.items) ? dd.items : []).slice(0, INTERACTIVE_LIMITS.items).flatMap((entry) => {
+      if (!isRecord(entry)) return [];
+      const itemId = safeInteractiveId(entry.id);
+      const label = cleanStr(entry.label, INTERACTIVE_LIMITS.label);
+      return itemId && label ? [{ id: itemId, label }] : [];
+    });
+    const zones = (Array.isArray(dd.zones) ? dd.zones : []).slice(0, INTERACTIVE_LIMITS.zones).flatMap((entry) => {
+      if (!isRecord(entry)) return [];
+      const zoneId = safeInteractiveId(entry.id);
+      const label = cleanStr(entry.label, INTERACTIVE_LIMITS.label);
+      return zoneId && label ? [{ id: zoneId, label }] : [];
+    });
+    if (!items.length || !zones.length) return null;
+    return { kind: "drag_and_drop", items, zones };
+  }
+
+  if (type === "image_labeling" && isRecord(pub.image_labeling)) {
+    const il = pub.image_labeling;
+    const markers = (Array.isArray(il.markers) ? il.markers : []).slice(0, INTERACTIVE_LIMITS.markers).flatMap((entry) => {
+      if (!isRecord(entry)) return [];
+      const markerId = safeInteractiveId(entry.id);
+      const x = percentCoord(entry.x);
+      const y = percentCoord(entry.y);
+      return markerId && x !== null && y !== null ? [{ id: markerId, x, y }] : [];
+    });
+    const imageUrl = cleanStr(il.image_url, 2000);
+    if (!markers.length) return null;
+    return { kind: "image_labeling", imageUrl, markers };
+  }
+
+  if (type === "hotspot" && isRecord(pub.hotspot)) {
+    const hs = pub.hotspot;
+    const regions = (Array.isArray(hs.regions) ? hs.regions : []).slice(0, INTERACTIVE_LIMITS.regions).flatMap((entry) => {
+      if (!isRecord(entry)) return [];
+      const regionId = safeInteractiveId(entry.id);
+      const x = percentCoord(entry.x);
+      const y = percentCoord(entry.y);
+      const r = percentCoord(entry.r);
+      return regionId && x !== null && y !== null && r !== null ? [{ id: regionId, x, y, r }] : [];
+    });
+    const imageUrl = cleanStr(hs.image_url, 2000);
+    if (!regions.length) return null;
+    return { kind: "hotspot", imageUrl, regions, multiple: hs.multiple === true };
+  }
+
+  if (type === "table_completion" && isRecord(pub.table_completion)) {
+    const tc = pub.table_completion;
+    const headers = (Array.isArray(tc.headers) ? tc.headers : [])
+      .slice(0, INTERACTIVE_LIMITS.columns)
+      .map((header) => cleanStr(header, INTERACTIVE_LIMITS.cellText) ?? "");
+    const rows = (Array.isArray(tc.rows) ? tc.rows : [])
+      .slice(0, INTERACTIVE_LIMITS.rows)
+      .map((row) =>
+        (Array.isArray(row) ? row : []).slice(0, INTERACTIVE_LIMITS.columns).map((cell): { kind: "text"; text: string } | { kind: "blank" } => {
+          if (isRecord(cell) && cell.kind === "blank") return { kind: "blank" };
+          const text = isRecord(cell) ? cleanStr(cell.text, INTERACTIVE_LIMITS.cellText) ?? "" : "";
+          return { kind: "text", text };
+        }),
+      )
+      .filter((row) => row.length > 0);
+    if (!rows.length) return null;
+    return { kind: "table_completion", headers, rows };
+  }
+
+  if (type === "document_based" && isRecord(pub.document_based)) {
+    const db = pub.document_based;
+    const document = cleanStr(db.document, INTERACTIVE_LIMITS.document);
+    const imageUrl = cleanStr(db.image_url, 2000);
+    if (!document && !imageUrl) return null;
+    return { kind: "document_based", document, imageUrl };
+  }
+
+  // graph_based: a construction canvas — nothing to print here beyond the prompt.
+  return null;
+}
 
 function cleanStr(v: unknown, max = 400): string | null {
   if (typeof v !== "string") return null;
@@ -729,6 +873,50 @@ function buildCandidateAnswer(args: {
     }
   }
 
+  // Drag and drop placements (candidate-safe: item and zone labels only)
+  if (isRecord(rawAnswer.assignments)) {
+    const parsed = parseDragDropConfig(config.drag_drop);
+    const itemLabel = new Map((parsed?.items ?? []).map((item) => [item.id, item.label]));
+    const zoneLabel = new Map((parsed?.zones ?? []).map((zone) => [zone.id, zone.label]));
+    const lines = Object.entries(rawAnswer.assignments)
+      .filter(([, value]) => typeof value === "string")
+      .map(([itemId, zoneId]) => `${itemLabel.get(itemId) ?? itemId} → ${zoneLabel.get(String(zoneId)) ?? String(zoneId)}`);
+    if (lines.length) fallbackNotes.push(...lines);
+  }
+
+  // Image labeling answers (marker numbers are stable: they match the printed markers)
+  if (isRecord(rawAnswer.labels)) {
+    const parsed = parseImageLabelingConfig(config.image_labeling);
+    const markerIndex = new Map((parsed?.markers ?? []).map((marker, index) => [marker.id, index + 1]));
+    const lines = Object.entries(rawAnswer.labels)
+      .filter(([, value]) => typeof value === "string" && value.trim().length > 0)
+      .map(([markerId, value]) => `Marker ${markerIndex.get(markerId) ?? markerId}: ${String(value).trim()}`);
+    if (lines.length) fallbackNotes.push(...lines);
+  }
+
+  // Hotspot selection
+  if (Array.isArray(rawAnswer.region_ids) && rawAnswer.region_ids.length) {
+    const parsed = parseHotspotConfig(config.hotspot);
+    const regionIndex = new Map((parsed?.regions ?? []).map((region, index) => [region.id, index + 1]));
+    const picked = rawAnswer.region_ids
+      .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+      .map((value) => String(regionIndex.get(value) ?? value));
+    if (picked.length) fallbackNotes.push(`Region${picked.length > 1 ? "s" : ""} selected: ${picked.join(", ")}`);
+  }
+
+  // Table completion answers ("Row r · Col c → value")
+  if (isRecord(rawAnswer.cells)) {
+    const lines = Object.entries(rawAnswer.cells)
+      .filter(([, value]) => typeof value === "string" && value.trim().length > 0)
+      .map(([slot, value]) => {
+        const [r, c] = String(slot).split(":").map((n) => Number(n) + 1);
+        return Number.isFinite(r) && Number.isFinite(c)
+          ? `Row ${r} · Col ${c}: ${String(value).trim()}`
+          : `${slot}: ${String(value).trim()}`;
+      });
+    if (lines.length) fallbackNotes.push(...lines);
+  }
+
   // Structured mathematical constructions submitted at the top level
   structuredWork = extractStructuredWorkFromPayload(rawAnswer, starterStemLeaf);
 
@@ -995,6 +1183,8 @@ export function buildCandidatePaperData(input: {
       selectedByCandidate,
     }));
 
+    const interactive = presentedInteractive(pub, q.type);
+
     const matchingChoices =
       q.type === "matching" && Array.isArray(pub.matching_lefts)
         ? {
@@ -1081,7 +1271,9 @@ export function buildCandidatePaperData(input: {
       snapshotNumbering;
     const criterionRaw = cleanStr(cfg.myp_criterion, 8);
     const criterionLabel = criterionRaw ? `Criterion ${criterionRaw.toUpperCase()}` : null;
-    const sectionId = cleanStr(cfg.paper_section, 32);
+    // Sections are a per-paper assignment (quiz_questions.section), never the
+    // bank question's config.
+    const sectionId = typeof row.section === "string" && row.section.trim() ? row.section.trim().slice(0, 32) : null;
 
     // A stem sometimes opens with its own printed banner ("QUESTION 2 ·
     // CRITERION B: INVESTIGATING PATTERNS [10 marks]"). The paper's question bar
@@ -1104,6 +1296,7 @@ export function buildCandidatePaperData(input: {
       promptDoc,
       options,
       matchingChoices,
+      interactive,
       answer,
       awardedMarks,
       teacherFeedback,

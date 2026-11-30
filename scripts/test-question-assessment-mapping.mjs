@@ -116,6 +116,7 @@ const authStub = {
 const entitlementStub = {
   getEntitlementFor: async () => ({ limits: { max_quizzes: 100 }, planName: "Test", withinLimit: true }),
   isFeatureEnabledFor: () => false,
+  isPlanLimitError: () => false,
   planLimitMessage: () => "limit",
   withinLimit: () => true,
 };
@@ -209,7 +210,80 @@ function makeDb() {
     };
     return q;
   };
-  return { from, tables, log };
+  const failTxn = (message, code) => ({ data: null, error: { message, code, details: "" } });
+  // In-memory model of save_paper_txn: same ordering, checks and rollback as
+  // supabase/migrations/20261129095000_save_paper_txn.sql. Keep them in sync.
+  const rpc = async (fn, params) => {
+    if (fn !== "save_paper_txn") return failTxn(`unknown rpc ${fn}`, "P0001");
+    const snapshot = JSON.parse(JSON.stringify({ quizzes: tables.quizzes, quiz_questions: tables.quiz_questions }));
+    const {
+      p_organization_id: orgId,
+      p_actor_id: actorId,
+      p_quiz_id: quizIdParam,
+      p_quiz: quizPayload,
+      p_membership_unchanged: membershipUnchanged,
+      p_desired_question_ids: desired = [],
+      p_assessment_updates: assessmentUpdates = [],
+      p_section_updates: sectionUpdates = [],
+    } = params;
+    const restore = () => { tables.quizzes = snapshot.quizzes; tables.quiz_questions = snapshot.quiz_questions; };
+    // Fault injection: models a guard trigger aborting the transaction AFTER
+    // the early writes have been issued (the membership upsert fires the
+    // attempt-lock guard). Everything must roll back.
+    if (dbRef.injectTxnFailure) { const f = dbRef.injectTxnFailure; dbRef.injectTxnFailure = null; restore(); return failTxn(f.message, f.code); }
+    // 1. ownership / uniqueness — before any write
+    if (new Set(desired).size !== desired.length) { restore(); return failTxn("duplicate_question", "P0001"); }
+    if (desired.length) {
+      const found = tables.questions.filter((r) => r.organization_id === orgId && desired.includes(r.id)).length;
+      if (found !== desired.length) { restore(); return failTxn("questions_unavailable", "P0002"); }
+    }
+    // 2. quiz row
+    let quizId = quizIdParam;
+    if (quizId) {
+      const quiz = tables.quizzes.find((r) => r.id === quizId && r.organization_id === orgId);
+      if (!quiz) { restore(); return failTxn("paper_not_found", "P0002"); }
+      Object.assign(quiz, {
+        title: String(quizPayload.title ?? "").slice(0, 160),
+        description: quizPayload.description ?? null,
+        status: quizPayload.status,
+        settings: quizPayload.settings ?? quiz.settings ?? {},
+        updated_at: new Date().toISOString(),
+      });
+      log.push({ table: "quizzes", op: "update", patch: { title: quiz.title }, ids: [quizId] });
+    } else {
+      quizId = randomUUID();
+      tables.quizzes.push({ id: quizId, organization_id: orgId, title: quizPayload.title, description: quizPayload.description ?? null, status: quizPayload.status, settings: quizPayload.settings ?? {}, created_by: actorId, updated_at: new Date().toISOString() });
+      log.push({ table: "quizzes", op: "insert", ids: [quizId] });
+    }
+    // 3. membership
+    if (!membershipUnchanged) {
+      desired.forEach((qid, i) => {
+        const row = tables.quiz_questions.find((r) => r.quiz_id === quizId && r.question_id === qid);
+        if (row) { row.position = i; } else { tables.quiz_questions.push({ id: randomUUID(), quiz_id: quizId, question_id: qid, position: i, points: null, time_limit_seconds: null, assessment: null, section: null }); }
+      });
+      log.push({ table: "quiz_questions", op: "upsert", ids: desired });
+      const removed = tables.quiz_questions.filter((r) => r.quiz_id === quizId && !desired.includes(r.question_id));
+      tables.quiz_questions = tables.quiz_questions.filter((r) => r.quiz_id !== quizId || desired.includes(r.question_id));
+      if (removed.length) log.push({ table: "quiz_questions", op: "delete", ids: removed.map((r) => r.question_id) });
+    }
+    // 4. assessment updates
+    for (const u of assessmentUpdates ?? []) {
+      const row = tables.quiz_questions.find((r) => r.quiz_id === quizId && r.question_id === u.question_id);
+      if (!row) { restore(); return failTxn("paper_row_missing", "P0002"); }
+      row.assessment = u.assessment ?? null;
+      log.push({ table: "quiz_questions", op: "update", patch: { assessment: u.assessment ?? null }, ids: [u.question_id] });
+    }
+    // 5. section updates
+    for (const u of sectionUpdates ?? []) {
+      const row = tables.quiz_questions.find((r) => r.quiz_id === quizId && r.question_id === u.question_id);
+      if (!row) { restore(); return failTxn("paper_row_missing", "P0002"); }
+      row.section = u.section ?? null;
+      log.push({ table: "quiz_questions", op: "update", patch: { section: u.section ?? null }, ids: [u.question_id] });
+    }
+    return { data: quizId, error: null };
+  };
+  const dbRef = { from, tables, log, rpc, injectTxnFailure: null };
+  return dbRef;
 }
 
 const db = makeDb();
@@ -359,6 +433,27 @@ check(foreignRes.ok === true, "foreign assessment keys ignored");
 const legacyRes = await quizActions.saveQuiz({ ...basePayload, id: quizId });
 check(legacyRes.ok === true, "save without assessment_of still works (existing integrations)");
 
+// Ownership must be verified before any settings or membership mutation.
+db.tables.questions.push({ id: "foreign-question", organization_id: "org-foreign", config: {} });
+db.log.length = 0;
+const foreignQuestionResult = await quizActions.saveQuiz({ ...basePayload, id: quizId, question_ids: ["q1", "foreign-question"] });
+check(Boolean(foreignQuestionResult.error) && foreignQuestionResult.error.includes("unavailable"), "foreign question is rejected, not silently removed");
+check(db.log.length === 0, "foreign question causes no paper writes");
+const duplicateQuestionResult = await quizActions.saveQuiz({ ...basePayload, id: quizId, question_ids: ["q1", "q1"] });
+check(Boolean(duplicateQuestionResult.error), "duplicate question IDs are rejected before writes");
+check(db.log.length === 0, "duplicate question IDs cause no paper writes");
+
+// save_paper_txn is one transaction: when the attempt-lock guard aborts the
+// write, the quiz update and the membership upsert roll back with it.
+const lockedTitle = db.tables.quizzes.find((r) => r.id === quizId)?.title;
+const lockedIds = db.tables.quiz_questions.filter((r) => r.quiz_id === quizId).map((r) => r.question_id).join(",");
+db.log.length = 0;
+db.injectTxnFailure = { code: "55000", message: "assessment content is immutable after an attempt or live session uses this paper; duplicate it to create a new version" };
+const lockedRes = await quizActions.saveQuiz({ ...basePayload, id: quizId, title: "Title that must roll back", question_ids: ["q1", "q2"] });
+check(Boolean(lockedRes.error) && lockedRes.error.includes("Nothing was changed"), `attempt-locked save maps the guard to a nothing-changed message: ${lockedRes.error ?? "no error"}`);
+check(db.tables.quizzes.find((r) => r.id === quizId)?.title === lockedTitle, "attempt-lock rollback restores the quiz title too");
+check(db.tables.quiz_questions.filter((r) => r.quiz_id === quizId).map((r) => r.question_id).join(",") === lockedIds, "attempt-lock rollback restores membership too");
+
 // ── 3. Paper Builder panel workflow (real components) ────────────────────
 const uiStub = {
   Badge: ({ children, tone }) => React.createElement("span", { "data-tone": tone }, children),
@@ -374,7 +469,7 @@ function loadTsx(srcPath, outFile, stubFor) {
   if (compiledCache.has(outFile)) return compiledCache.get(outFile);
   const orig = Module._load;
   Module._load = function (req) {
-    if (req.startsWith("@/") || req.startsWith("../") || req === "next/navigation" || req === "lucide-react") {
+    if (req.startsWith("@/") || req.startsWith("../") || req === "./actions" || req === "next/navigation" || req === "lucide-react") {
       const stub = stubFor(req);
       if (stub !== undefined) {
         if (stub && stub.__tsx) return loadTsx(stub.__tsx, stub.outFile, stubFor);
@@ -399,6 +494,8 @@ const captured = { saves: [], pushes: [] };
 const routerStub = { push: (u) => captured.pushes.push(u), refresh: () => {}, back: () => {} };
 const pbStubFor = (req) => {
   if (req === "@/components/ui") return uiStub;
+  if (req === "./actions") return { searchPaperBank: async () => ({ rows: [], total: 0 }) };
+  if (req === "@/lib/brand") return { QUESTION_TYPES: [] };
   if (req === "@/components/RichContent") return { RichContent: ({ text }) => React.createElement("span", null, text) };
   if (req === "../quizzes/actions") return { saveQuiz: async (payload) => { captured.saves.push(payload); return { ok: true, id: "paper-1" }; } };
   if (req === "next/navigation") return { useRouter: () => routerStub };
@@ -625,6 +722,8 @@ const Badges = loadTsx(
   badgesFile,
   (req) => {
     if (req === "@/components/ui") return uiStub;
+  if (req === "./actions") return { searchPaperBank: async () => ({ rows: [], total: 0 }) };
+  if (req === "@/lib/brand") return { QUESTION_TYPES: [] };
     if (req === "@/lib/questionAssessment") return realQuestionAssessment;
     return undefined;
   },
@@ -646,7 +745,7 @@ check(examPage.includes("assessmentByQuestion"), "exam page indexes assessment p
 check((examPage.match(/<QuestionAssessmentBadges/g) ?? []).length >= 2, "badges rendered in BOTH marking queue and moderation list");
 
 const paperEditPage = readFileSync("src/app/dashboard/paper-builder/[id]/page.tsx", "utf8");
-check(paperEditPage.includes("quiz_questions(question_id, position, assessment)"), "edit page reloads saved mappings");
+check(paperEditPage.includes("quiz_questions(question_id, position, assessment, points, section)"), "edit page reloads saved mappings");
 check(paperEditPage.includes("parseQuestionAssessment"), "edit page parses stored snapshots");
 check(paperEditPage.includes("grading_systems"), "edit page loads org grading systems for the mapping UI");
 
@@ -676,5 +775,20 @@ check(pbSrc.includes("assessment-mapping-"), "panel testid per question");
 const migration = readFileSync("supabase/migrations/20261124210000_question_assessment_mapping.sql", "utf8");
 check(migration.includes("add column if not exists assessment jsonb"), "migration is additive");
 check(migration.includes("No existing column, row, constraint, policy or trigger is"), "migration states non-destructive scope");
+
+// ── 6. Atomic persistence contract (save_paper_txn) ─────────────────────
+const paperServiceAtomicSrc = readFileSync("src/lib/services/paperAuthoring.ts", "utf8");
+check(paperServiceAtomicSrc.includes('.rpc("save_paper_txn"'), "all paper writes go through the save_paper_txn transaction");
+check(!paperServiceAtomicSrc.includes('from("quiz_questions").upsert'), "no direct membership upsert outside the transaction");
+check(!paperServiceAtomicSrc.includes('from("quiz_questions").update'), "no direct mapping/section update outside the transaction");
+check(!paperServiceAtomicSrc.includes('from("quizzes").update') && !paperServiceAtomicSrc.includes('from("quizzes").insert'), "no direct quiz write outside the transaction");
+const txnMigration = readFileSync("supabase/migrations/20261129095000_save_paper_txn.sql", "utf8");
+check(txnMigration.includes("security definer"), "save_paper_txn is security definer with explicit checks");
+check(txnMigration.includes("auth.uid() is distinct from p_actor_id"), "save_paper_txn refuses to run under another identity");
+check(txnMigration.includes("public.access_has_permission(p_actor_id, p_organization_id, v_permission)"), "save_paper_txn re-checks the paper permission authoritatively");
+check(txnMigration.includes("questions_unavailable"), "save_paper_txn re-checks question ownership inside the transaction");
+check(txnMigration.includes("duplicate_question"), "save_paper_txn re-checks duplicate question ids inside the transaction");
+check(txnMigration.includes("grant execute on function public.save_paper_txn"), "save_paper_txn is granted only to authenticated");
+check(txnMigration.toLowerCase().includes("revoke all on function public.save_paper_txn"), "save_paper_txn is revoked from public and anon");
 
 console.log(`question-assessment-mapping: ${n} checks passed`);

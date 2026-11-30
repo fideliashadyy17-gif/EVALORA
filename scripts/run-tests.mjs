@@ -50,14 +50,27 @@ for (const file of files) {
     continue;
   }
   const started = Date.now();
-  const run = spawnSync(process.execPath, [path], { encoding: "utf8" });
-  const output = `${run.stdout ?? ""}${run.stderr ?? ""}`;
+  // HTTP suites need the fixture servers with *their* documented environment,
+  // matching .github/workflows/exam-browser.yml: :3102 runs with a CRON_SECRET
+  // and must be told its secret; :3103 runs without one.
+  const invocations =
+    file === "test-cron-sweep-routes.mjs" && all
+      ? [
+          { BASE: "http://127.0.0.1:3102", SERVER_HAS_SECRET: "1", CRON_SECRET_TEST: "0123456789abcdef0123456789abcdef01234567" },
+          { BASE: "http://127.0.0.1:3103", SERVER_HAS_SECRET: "0" },
+        ]
+      : [{}];
+  const runs = invocations.map((extra) =>
+    spawnSync(process.execPath, [path], { encoding: "utf8", env: { ...process.env, ...extra } }),
+  );
+  const output = runs.map((r) => `${r.stdout ?? ""}${r.stderr ?? ""}`).join("\n");
+  const status = runs.every((r) => r.status === 0) ? 0 : 1;
   const counts = [...output.matchAll(/(\d+)\s+(?:checks?|interaction checks?|…?\s*checks?)\s+passed/g)];
   const found = counts.reduce((n, match) => n + Number(match[1]), 0);
-  if (run.status === 0) checks += found;
+  if (status === 0) checks += found;
   results.push({
     file,
-    state: run.status === 0 ? "pass" : "FAIL",
+    state: status === 0 ? "pass" : "FAIL",
     seconds: ((Date.now() - started) / 1000).toFixed(1),
     output,
   });

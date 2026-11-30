@@ -84,10 +84,11 @@ function compile(src, name, stubs = {}) {
 }
 
 const assessParts = compile("src/lib/assessParts.ts", "scripts/__assess_parts_matching_letters.cjs");
+const interactiveFormats = compile("src/lib/interactiveFormats.ts", "scripts/__interactive_formats_matching_letters.cjs");
 const { scoreAnswer } = compile(
   "src/lib/scoring.ts",
   "scripts/__scoring_matching_letters.cjs",
-  { "./assessParts": assessParts },
+  { "./assessParts": assessParts, "./interactiveFormats": interactiveFormats },
 );
 const criterionShares = compile("src/lib/criterionShares.ts", "scripts/__criterion_shares_matching_letters.cjs");
 const live = compile("src/lib/live.ts", "scripts/__live_matching_letters.cjs", {
@@ -99,6 +100,7 @@ const live = compile("src/lib/live.ts", "scripts/__live_matching_letters.cjs", {
   },
   "./assessParts": assessParts,
   "./criterionShares": criterionShares,
+  "./interactiveFormats": interactiveFormats,
   "./examResults": { criterionTitle: (code) => code ? `Criterion ${code}` : null },
 });
 

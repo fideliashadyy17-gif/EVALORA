@@ -144,7 +144,7 @@ export async function loadExamScoreAdjustmentContext(
     const { data: qqRows } = await admin
       .from("quiz_questions")
       .select(
-        "question_id, position, points, assessment, question:questions(id, points, subject_id, config)",
+        "question_id, position, points, assessment, section, question:questions(id, points, subject_id, config)",
       )
       .eq("quiz_id", examRow.quiz_id)
       .order("position");
@@ -172,10 +172,10 @@ export async function loadExamScoreAdjustmentContext(
               ? mergedMeta.criterion
               : null,
         sectionId:
-          typeof mergedMeta.section_id === "string"
-            ? mergedMeta.section_id
-            : typeof mergedMeta.paper_section === "string"
-              ? mergedMeta.paper_section
+          typeof (row as { section?: unknown }).section === "string" && String((row as { section?: unknown }).section).trim()
+            ? String((row as { section?: unknown }).section).trim().slice(0, 32)
+            : typeof mergedMeta.section_id === "string"
+              ? mergedMeta.section_id
               : typeof mergedMeta.section === "string"
                 ? mergedMeta.section
                 : null,

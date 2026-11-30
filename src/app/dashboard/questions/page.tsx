@@ -5,10 +5,11 @@ import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
+import { QUESTION_TYPES } from "@/lib/brand";
 import { CheckCircle2, Clock3, FolderTree, Library } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { createCategory, deleteQuestion, setQuestionStatus } from "./actions";
+import { createCategory, deleteQuestion, duplicateQuestion, setQuestionStatus } from "./actions";
 import { ImportCsv } from "./ImportCsv";
 import { AssistantPanel } from "@/components/dashboard/AssistantPanel";
 
@@ -25,7 +26,7 @@ const STATUS_TONE: Record<string, "green" | "amber" | "gray"> = {
 export default async function QuestionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; status?: string; class?: string; curr?: string; e?: string; page?: string }>;
+  searchParams: Promise<{ q?: string; status?: string; class?: string; curr?: string; subject?: string; topic?: string; subtopic?: string; type?: string; difficulty?: string; category?: string; e?: string; page?: string }>;
 }) {
   const ctx = await requireUser();
   const org = activeOrg(ctx)!;
@@ -52,12 +53,19 @@ export default async function QuestionsPage({
   if (sp.status) query = query.eq("status", sp.status);
   if (sp.class) query = query.eq("class_id", sp.class);
   if (sp.curr) query = query.eq("curriculum", sp.curr);
+  if (sp.subject) query = query.eq("subject_id", sp.subject);
+  if (sp.topic) query = query.ilike("topic", `%${sp.topic}%`);
+  if (sp.subtopic) query = query.ilike("subtopic", `%${sp.subtopic}%`);
+  if (sp.type) query = query.eq("type", sp.type);
+  if (sp.difficulty) query = query.eq("difficulty", sp.difficulty);
+  if (sp.category) query = query.eq("category_id", sp.category);
   // Every read below is independent of the others. Issuing them together
   // removes two serialised Supabase round-trips from the module open path.
   const [
     { data: questions, count: questionTotal },
     { data: classList },
     { data: categories },
+    { data: subjects },
     { count: publishedCount },
     { count: reviewCount },
   ] = await Promise.all([
@@ -69,6 +77,7 @@ export default async function QuestionsPage({
       .order("grade_order")
       .order("name"),
     supabase.from("question_categories").select("*").eq("organization_id", org.id).order("name"),
+    supabase.from("subjects").select("id, name").eq("organization_id", org.id).order("name"),
     supabase.from("questions").select("id", { count: "exact", head: true }).eq("organization_id", org.id).eq("status", "published"),
     supabase.from("questions").select("id", { count: "exact", head: true }).eq("organization_id", org.id).in("status", ["pending_review", "draft"]),
   ]);
@@ -104,6 +113,9 @@ export default async function QuestionsPage({
       {sp.e === "not_found" && (
         <p className="mb-5 rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-900 ring-1 ring-red-600/30">That question no longer exists.</p>
       )}
+      {sp.e === "duplicate" && (
+        <p role="alert" className="mb-5 rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-900 ring-1 ring-red-600/30">The question could not be duplicated — check your plan&apos;s question limit, then try again.</p>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
         <div>
@@ -120,14 +132,21 @@ export default async function QuestionsPage({
               <option value="">All classes</option>
               {(classList ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
+            <Select name="subject" defaultValue={sp.subject ?? ""} aria-label="Filter by subject"><option value="">All subjects</option>{(subjects ?? []).map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}</Select>
+            <Input name="topic" defaultValue={sp.topic} placeholder="Topic" aria-label="Filter by topic" className="w-40" />
+            <Input name="subtopic" defaultValue={sp.subtopic} placeholder="Subtopic" aria-label="Filter by subtopic" className="w-40" />
+            <Input name="curr" defaultValue={sp.curr} placeholder="Programme" aria-label="Filter by programme" className="w-40" />
+            <Select name="type" defaultValue={sp.type ?? ""} aria-label="Filter by type"><option value="">All types</option>{QUESTION_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</Select>
+            <Select name="difficulty" defaultValue={sp.difficulty ?? ""} aria-label="Filter by difficulty"><option value="">All difficulties</option>{["easy", "medium", "hard", "competition"].map((difficulty) => <option key={difficulty} value={difficulty}>{difficulty}</option>)}</Select>
+            <Select name="category" defaultValue={sp.category ?? ""} aria-label="Filter by category"><option value="">All categories</option>{(categories ?? []).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</Select>
             <Button type="submit" variant="outline">Apply filters</Button>
             <Link href="/dashboard/questions" className="inline-flex min-h-11 items-center text-sm font-medium text-evergreen-800 underline underline-offset-2">Clear</Link>
           </form>
 
           {(questions ?? []).length === 0 ? (
             <EmptyState
-              title={sp.q || sp.status || sp.class ? "No questions match these filters" : "No questions yet"}
-              body={sp.q || sp.status || sp.class ? "Try another search or clear the filters. No question content has been changed." : "No questions exist in this workspace yet."}
+              title={sp.q || sp.status || sp.class || sp.curr || sp.subject || sp.topic || sp.subtopic || sp.type || sp.difficulty || sp.category ? "No questions match these filters" : "No questions yet"}
+              body={sp.q || sp.status || sp.class || sp.curr || sp.subject || sp.topic || sp.subtopic || sp.type || sp.difficulty || sp.category ? "Try another search or clear the filters. No question content has been changed." : "No questions exist in this workspace yet."}
               action={perms.canCreate ? <ButtonLink href="/dashboard/questions/new">Create a question</ButtonLink> : undefined}
             />
           ) : (
@@ -140,7 +159,8 @@ export default async function QuestionsPage({
                         <Badge tone="green">{q.type.replace(/_/g, " ")}</Badge>
                         <Badge tone={STATUS_TONE[q.status] ?? "gray"}>{q.status.replace(/_/g, " ")}</Badge>
                         <Badge tone="gold">{q.points} pt{Number(q.points) !== 1 ? "s" : ""}</Badge>
-                        {q.topic && <Badge tone="gray">{q.topic}</Badge>}
+                        {q.topic && <Badge tone="gray">{q.topic}{q.subtopic ? ` · ${q.subtopic}` : ""}</Badge>}
+                        {q.subject_id && <Badge tone="gray">{(subjects ?? []).find((subject) => subject.id === q.subject_id)?.name ?? "Subject"}</Badge>}
                       </div>
                       <div className="mt-2 line-clamp-2 font-medium text-ink">
                         <RichContent doc={(q as { prompt_doc?: import("@/lib/content").RichDoc | null }).prompt_doc ?? null} text={q.prompt} />
@@ -157,6 +177,12 @@ export default async function QuestionsPage({
                       <div className="flex flex-wrap items-center gap-2">
                         {perms.canEdit && (
                           <Link href={`/dashboard/questions/${q.id}`} className="text-sm font-medium text-evergreen-700 underline-offset-2 hover:underline">Edit</Link>
+                        )}
+                        {perms.canCreate && (
+                          <form action={duplicateQuestion}>
+                            <input type="hidden" name="id" value={q.id} />
+                            <button type="submit" className="text-sm font-medium text-evergreen-700 underline-offset-2 hover:underline">Duplicate</button>
+                          </form>
                         )}
                         {perms.canEdit && q.status !== "published" && (
                           <form action={setQuestionStatus}>
@@ -198,17 +224,20 @@ export default async function QuestionsPage({
             )}
           </Card>
           <Card className="p-5">
-            <h2 className="font-display text-lg font-semibold text-evergreen-950">Mathematics</h2>
+            <h2 className="font-display text-lg font-semibold text-evergreen-950">Browse subjects</h2>
+            <p className="mt-2 text-sm text-ink-soft">Browse your school’s configured subjects or see the unified bank.</p>
+            <ul className="mt-3 space-y-2"><li><Link href="/dashboard/questions" className="text-sm text-evergreen-700 underline">All questions</Link></li>{(subjects ?? []).map((subject) => <li key={subject.id}><Link href={`/dashboard/questions?subject=${encodeURIComponent(subject.id)}`} className="text-sm text-evergreen-700 underline">{subject.name}</Link></li>)}</ul>
+          </Card>
+          <Card className="p-5">
+            <h2 className="font-display text-lg font-semibold text-evergreen-950">Equations and diagrams</h2>
             <p className="mt-2 text-sm text-ink-soft">
-              Write LaTeX anywhere: <code className="rounded bg-cream px-1">$x^2$</code> inline,{" "}
-              <code className="rounded bg-cream px-1">{"$$\\frac{3}{4}$$"}</code> as a block. It renders for
-              participants exactly as in the editor preview.
+              Use the visual mathematics keyboard or insert editable graphs, geometry and tables in the question editor.
             </p>
           </Card>
         </div>
       </div>
       <AssistantPanel title="Question-bank assistant" />
-      <PageNavigation page={page} pageSize={pageSize} total={questionTotal ?? 0} pathname="/dashboard/questions" query={{ q: sp.q, status: sp.status, class: sp.class, curr: sp.curr }} label="questions" />
+      <PageNavigation page={page} pageSize={pageSize} total={questionTotal ?? 0} pathname="/dashboard/questions" query={{ q: sp.q, status: sp.status, class: sp.class, curr: sp.curr, subject: sp.subject, topic: sp.topic, subtopic: sp.subtopic, type: sp.type, difficulty: sp.difficulty, category: sp.category }} label="questions" />
     </>
   );
 }

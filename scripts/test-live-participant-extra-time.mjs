@@ -50,6 +50,7 @@ const live = compile("src/lib/live.ts", "scripts/__extra_time_live.cjs", {
   // inference is not part of the deadline rules.
   "./responseTools": { responseWorkspaceFor: () => ({ tools: [], calculator: { enabled: false, scientific: false } }) },
   "./assessParts": { assessPartsFromConfig: () => [] },
+  "./interactiveFormats": compile("src/lib/interactiveFormats.ts", "scripts/__extra_time_interactive.cjs"),
   "./examResults": compile("src/lib/examResults.ts", "scripts/__extra_time_results.cjs"),
   "./criterionShares": compile("src/lib/criterionShares.ts", "scripts/__extra_time_criterion_shares.cjs"),
 });

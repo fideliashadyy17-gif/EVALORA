@@ -218,6 +218,7 @@ const row = (overrides = {}) => ({
   position: 0,
   points: null,
   time_limit_seconds: null,
+  section: "A",
   questions: {
     id: "q-1",
     type: "single_choice",

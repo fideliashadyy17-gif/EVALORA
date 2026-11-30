@@ -1,6 +1,6 @@
 "use client";
 
-import { MathText } from "@/components/MathText";
+import { FormulaSheetContents } from "@/components/formulas/FormulaSheetContents";
 import type { FormulaSheet } from "@/lib/examFormulas";
 import { Sigma, X } from "lucide-react";
 import { useEffect, useRef } from "react";
@@ -83,23 +83,7 @@ export function FormulaPanel({ sheet, onClose }: { sheet: FormulaSheet; onClose:
         </div>
 
         <div className="overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
-          <div className="grid gap-4 sm:grid-cols-2">
-            {sheet.groups.map((group) => (
-              <section key={group.title} className="rounded-xl border border-evergreen-900/10 bg-white/70 p-3">
-                <h3 className="mb-2 font-display text-sm font-semibold text-evergreen-900">{group.title}</h3>
-                <div className="space-y-2.5">
-                  {group.items.map((item) => (
-                    <div key={item.latex} className="rounded-lg bg-evergreen-50/60 px-2.5 py-2">
-                      <div className="overflow-x-auto text-[0.95rem] leading-relaxed text-evergreen-950">
-                        <MathText text={`$${item.latex}$`} />
-                      </div>
-                      {item.note ? <p className="mt-1 text-xs leading-snug text-ink-soft">{item.note}</p> : null}
-                    </div>
-                  ))}
-                </div>
-              </section>
-            ))}
-          </div>
+          <FormulaSheetContents groups={sheet.groups} />
         </div>
       </div>
     </div>

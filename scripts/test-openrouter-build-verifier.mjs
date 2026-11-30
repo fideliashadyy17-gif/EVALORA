@@ -118,14 +118,16 @@ check(
 
 const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
 const build = pkg.scripts?.build ?? "";
-check("build runs the OpenRouter verifier", /verify-openrouter-build\.mjs/.test(build), "present in build");
+const buildGate = readFileSync(path.join(REPO_ROOT, "scripts/build-gate.mjs"), "utf8");
+check("build runs the provider gate", /scripts\/build-gate\.mjs\s*&&/.test(build), "gate wired into build");
+check("the gate runs the OpenRouter verifier", /verify-openrouter-build\.mjs/.test(buildGate), "present in the gate");
 check(
   "OpenRouter runs last, after gemini and groq",
-  build.indexOf("verify-gemini-build.mjs") < build.indexOf("verify-groq-build.mjs") &&
-    build.indexOf("verify-groq-build.mjs") < build.indexOf("verify-openrouter-build.mjs"),
+  buildGate.indexOf("verify-gemini-build.mjs") < buildGate.indexOf("verify-groq-build.mjs") &&
+    buildGate.indexOf("verify-groq-build.mjs") < buildGate.indexOf("verify-openrouter-build.mjs"),
   "gate order mirrors the provider order",
 );
-check("it runs before next build", build.indexOf("verify-openrouter-build.mjs") < build.indexOf("next build"));
+check("the gate runs before next build", build.indexOf("scripts/build-gate.mjs") < build.indexOf("next build"));
 check("verify:openrouter exists", typeof pkg.scripts?.["verify:openrouter"] === "string", pkg.scripts?.["verify:openrouter"]);
 
 /* ── 6. Every probe asks for one thing ──────────────────────────────── *
@@ -273,7 +275,7 @@ check(
 const groqSrc2 = readFileSync(path.join(REPO_ROOT, "scripts", "verify-groq-build.mjs"), "utf8");
 check(
   "the Groq recovery probe got the same ceiling",
-  /attempt \$\{i\}\)[\s\S]{0,400}timeoutMs: Number\(process\.env\.AI_CORE_PROBE_TIMEOUT_MS \?\? 90_000\)/.test(groqSrc2),
+  /attempt \$\{i\}\)[\s\S]{0,800}timeoutMs: Number\(process\.env\.AI_CORE_PROBE_TIMEOUT_MS \?\? 90_000\)/.test(groqSrc2),
   "the same trap existed there",
 );
 

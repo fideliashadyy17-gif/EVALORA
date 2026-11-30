@@ -136,6 +136,9 @@ export default async function AdminQuestions({
           <option value="numeric">Numeric</option><option value="ordering">Ordering</option>
           <option value="matching">Matching</option><option value="open_ended">Open ended</option>
           <option value="assess_parts">Assess parts</option><option value="slide">Slide</option>
+          <option value="drag_and_drop">Drag and drop</option><option value="image_labeling">Image labeling</option>
+          <option value="hotspot">Hotspot</option><option value="table_completion">Table completion</option>
+          <option value="graph_based">Graph-based</option><option value="document_based">Document-based</option>
         </Select>
         <div className="flex items-center gap-2 sm:col-span-2 xl:col-span-5">
           <Button type="submit" variant="outline">Apply filters</Button>

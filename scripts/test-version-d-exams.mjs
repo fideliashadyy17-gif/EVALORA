@@ -27,13 +27,16 @@ function compile(src, name, deps = {}) {
 }
 
 const assessParts = compile('src/lib/assessParts.ts', 'scripts/__version_d_assess.cjs');
+const interactiveFormats = compile('src/lib/interactiveFormats.ts', 'scripts/__version_d_interactive.cjs');
 const scoring = compile('src/lib/scoring.ts', 'scripts/__version_d_scoring.cjs', {
   './assessParts': assessParts,
+  './interactiveFormats': interactiveFormats,
 });
 const criterionShares = compile('src/lib/criterionShares.ts', 'scripts/__version_d_crit_shares.cjs');
 const live = compile('src/lib/live.ts', 'scripts/__version_d_live.cjs', {
   './assessParts': assessParts,
   './criterionShares': criterionShares,
+  './interactiveFormats': interactiveFormats,
   './responseTools': {
     responseWorkspaceFor: () => ({
       calculator: { enabled: true },

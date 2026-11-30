@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { bankChips, moveItem, normaliseMatchMode, placeChip, removeChip, toPairs } from "@/lib/matchDnd";
 import { responseWorkspaceFor, type ResponseWorkspace } from "@/lib/responseTools";
+import { DragDropInput, ImageLabelingInput, HotspotInput, TableCompletionInput, DocumentSource } from "@/components/interactive/candidateFormats";
 import type { PublicAssessPart } from "@/lib/assessParts";
 import { StructuredResponseEditor } from "@/components/response/StructuredResponseEditor";
 import { MathAnswerInput } from "@/components/MathAnswerInput";
@@ -15,6 +16,9 @@ import { CalculatorLauncher } from "@/components/Calculator";
 import { DEFAULT_EXAM_EXPERIENCE, type ExamExperience } from "@/lib/examExperience";
 
 const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
+const isStringMap = (value: unknown): value is Record<string, string> =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value)
+  && Object.entries(value as Record<string, unknown>).every(([key, v]) => /^[A-Za-z0-9_:.-]{1,60}$/.test(key) && typeof v === "string");
 const isPairs = (value: unknown): value is { left: string; right: string }[] => Array.isArray(value)
   && value.every((item) => item && typeof item === "object" && typeof item.left === "string" && typeof item.right === "string")
   && new Set(value.map((item) => item.left)).size === value.length;
@@ -65,6 +69,16 @@ export interface PublicQuestion {
   calculator?: boolean;
   /** Set by the server when optional premium workspaces were withheld. */
   premium_tools_limited?: boolean | null;
+  /** Candidate-safe drag-and-drop bank: items carry no zone mapping. */
+  drag_drop?: { items: { id: string; label: string }[]; zones: { id: string; label: string }[] } | null;
+  /** Candidate-safe image-labeling payload: markers carry no answers. */
+  image_labeling?: { image_url: string; markers: { id: string; x: number; y: number }[] } | null;
+  /** Candidate-safe hotspot payload: regions carry no correctness flag. */
+  hotspot?: { image_url: string; regions: { id: string; x: number; y: number; r: number }[]; multiple: boolean } | null;
+  /** Candidate-safe table-completion payload: blank cells carry only slot ids. */
+  table_completion?: { headers: string[]; rows: ({ kind: "text"; text: string } | { kind: "blank"; id: string })[][] } | null;
+  /** Source passage / image for document-based source work. */
+  document_based?: { document: string; image_url: string | null } | null;
   /** Assess Prep typed parts (keys never included) + curriculum metadata. */
   assess_parts?: PublicAssessPart[] | null;
   topic?: string | null;
@@ -154,7 +168,12 @@ export function QuestionRunner({
     (t === "multiple_select" && present(initial?.option_ids) && !isStringArray(initial?.option_ids)) ||
     (t === "ordering" && present(initial?.order) && !isStringArray(initial?.order)) ||
     (t === "matching" && present(initial?.pairs) && !isPairs(initial?.pairs)) ||
-    ((t === "short_answer" || t === "open_ended") && present(initial?.text) && typeof initial?.text !== "string") ||
+    ((t === "short_answer" || t === "open_ended" || t === "graph_based" || t === "document_based") && present(initial?.text) && typeof initial?.text !== "string") ||
+    ((t === "graph_based" || t === "document_based") && present(initial?.doc) && (typeof initial?.doc !== "object" || (initial?.doc as { type?: unknown })?.type !== "doc")) ||
+    (t === "drag_and_drop" && present(initial?.assignments) && !isStringMap(initial?.assignments)) ||
+    (t === "image_labeling" && present(initial?.labels) && !isStringMap(initial?.labels)) ||
+    (t === "hotspot" && present(initial?.region_ids) && !isStringArray(initial?.region_ids)) ||
+    (t === "table_completion" && present(initial?.cells) && !isStringMap(initial?.cells)) ||
     (t === "open_ended" && present(initial?.doc) && (typeof initial?.doc !== "object" || (initial?.doc as { type?: unknown })?.type !== "doc")) ||
     (t === "open_ended" && present(initial?.graph) && (typeof initial?.graph !== "object" || Array.isArray(initial?.graph))) ||
     (t === "open_ended" && present(initial?.geometry) && (typeof initial?.geometry !== "object" || Array.isArray(initial?.geometry))) ||
@@ -167,6 +186,18 @@ export function QuestionRunner({
   const [order, setOrder] = useState<string[]>(orderFromSaved);
   const [pairs, setPairs] = useState<Record<string, string>>(pairsFromSaved);
   const [selectedChip, setSelectedChip] = useState<string | null>(null);
+  const [dragAssignments, setDragAssignments] = useState<Record<string, string>>(() => (isStringMap(initial?.assignments) ? initial.assignments : {}));
+  const [labelAnswers, setLabelAnswers] = useState<Record<string, string>>(() => (isStringMap(initial?.labels) ? initial.labels : {}));
+  const [regionIds, setRegionIds] = useState<string[]>(() => (isStringArray(initial?.region_ids) ? initial.region_ids : []));
+  const [tableCells, setTableCells] = useState<Record<string, string>>(() => (isStringMap(initial?.cells) ? initial.cells : {}));
+  const dragAssignmentsRef = useRef(dragAssignments);
+  dragAssignmentsRef.current = dragAssignments;
+  const labelAnswersRef = useRef(labelAnswers);
+  labelAnswersRef.current = labelAnswers;
+  const regionIdsRef = useRef(regionIds);
+  regionIdsRef.current = regionIds;
+  const tableCellsRef = useRef(tableCells);
+  tableCellsRef.current = tableCells;
   const savedParts = (initial && typeof initial === "object" && (initial as { parts?: unknown }).parts && typeof (initial as { parts?: unknown }).parts === "object")
     ? ((initial as { parts: Record<string, unknown> }).parts) : {};
   const [partValues, setPartValues] = useState<Record<string, string>>(() =>
@@ -223,6 +254,18 @@ export function QuestionRunner({
     setNum(typeof saved?.value === "string" || typeof saved?.value === "number" ? String(saved.value) : "");
     setOrder(isStringArray(saved?.order) ? saved.order : activeQuestion.options.map((option) => option.label));
     setPairs(Object.fromEntries((isPairs(saved?.pairs) ? saved.pairs : []).map((pair) => [pair.left, pair.right])));
+    const restoredAssignments = isStringMap(saved?.assignments) ? saved.assignments : {};
+    setDragAssignments(restoredAssignments);
+    dragAssignmentsRef.current = restoredAssignments;
+    const restoredLabels = isStringMap(saved?.labels) ? saved.labels : {};
+    setLabelAnswers(restoredLabels);
+    labelAnswersRef.current = restoredLabels;
+    const restoredRegions = isStringArray(saved?.region_ids) ? saved.region_ids : [];
+    setRegionIds(restoredRegions);
+    regionIdsRef.current = restoredRegions;
+    const restoredCells = isStringMap(saved?.cells) ? saved.cells : {};
+    setTableCells(restoredCells);
+    tableCellsRef.current = restoredCells;
     setSelectedChip(null);
     const restoredParts = Object.fromEntries(Object.entries(
       (saved && typeof saved === "object" && !Array.isArray(saved) && (saved as { parts?: Record<string, unknown> }).parts) || {},
@@ -331,6 +374,22 @@ export function QuestionRunner({
     }
     if (t === "ordering") {
       return emit({ order: orderRef.current }) !== false;
+    }
+    if (t === "drag_and_drop") {
+      if (!Object.keys(dragAssignmentsRef.current).length && !latestInitialRef.current) return false;
+      return emit({ assignments: dragAssignmentsRef.current }) !== false;
+    }
+    if (t === "image_labeling") {
+      if (!Object.values(labelAnswersRef.current).some((v) => v.trim().length > 0) && !latestInitialRef.current) return false;
+      return emit({ labels: labelAnswersRef.current }) !== false;
+    }
+    if (t === "hotspot") {
+      if (!regionIdsRef.current.length && !latestInitialRef.current) return false;
+      return emit({ region_ids: regionIdsRef.current }) !== false;
+    }
+    if (t === "table_completion") {
+      if (!Object.values(tableCellsRef.current).some((v) => v.trim().length > 0) && !latestInitialRef.current) return false;
+      return emit({ cells: tableCellsRef.current }) !== false;
     }
     return false;
   };
@@ -858,27 +917,99 @@ export function QuestionRunner({
           </div>
         )}
 
-        {t === "open_ended" && (
-          <StructuredResponseEditor
-            workspace={question.response_workspace ?? responseWorkspaceFor(question)}
-            premium={experience.premiumMathInterface}
-            questionId={question.question_id}
-            fieldId="written"
-            initial={initial ?? null}
+        {(t === "open_ended" || t === "graph_based" || t === "document_based") && (
+          <div className="space-y-3">
+            {t === "graph_based" && (
+              <p className="rounded-lg border border-evergreen-900/15 bg-evergreen-50/60 px-3 py-2 text-sm text-evergreen-950">
+                Construct your answer on the graph workspace below — the axes, plotted values and labelled features are part of your response.
+              </p>
+            )}
+            {t === "document_based" && question.document_based && (
+              <DocumentSource config={question.document_based} />
+            )}
+            {t === "document_based" && !question.document_based && (
+              <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">The source document for this question could not be loaded. Please tell the organizer.</p>
+            )}
+            <StructuredResponseEditor
+              workspace={question.response_workspace ?? responseWorkspaceFor(question)}
+              premium={experience.premiumMathInterface}
+              questionId={question.question_id}
+              fieldId="written"
+              initial={initial ?? null}
+              disabled={disabled}
+              autosave={autosave}
+              submitLabel={submitLabel}
+              emit={(payload) => {
+                const accepted = emit(payload);
+                if (accepted !== false) structuredDirty.current = false;
+                return accepted;
+              }}
+              onDirtyChange={(dirty) => {
+                if (dirty) { structuredDirty.current = true; changed(); return; }
+                if (structuredDirty.current) { structuredDirty.current = false; onDirtyChange?.(false); }
+              }}
+            />
+          </div>
+        )}
+
+        {t === "drag_and_drop" && (question.drag_drop ? (
+          <DragDropInput
+            config={question.drag_drop}
+            value={dragAssignments}
             disabled={disabled}
-            autosave={autosave}
-            submitLabel={submitLabel}
-            emit={(payload) => {
-              const accepted = emit(payload);
-              if (accepted !== false) structuredDirty.current = false;
-              return accepted;
-            }}
-            onDirtyChange={(dirty) => {
-              if (dirty) { structuredDirty.current = true; changed(); return; }
-              if (structuredDirty.current) { structuredDirty.current = false; onDirtyChange?.(false); }
+            questionId={question.question_id}
+            onChange={(next) => {
+              changed();
+              setDragAssignments(next);
+              dragAssignmentsRef.current = next;
+              emit({ assignments: next });
             }}
           />
-        )}
+        ) : (
+          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">This drag-and-drop question is misconfigured. Please tell the organizer before answering.</p>
+        ))}
+
+        {t === "image_labeling" && (question.image_labeling ? (
+          <ImageLabelingInput
+            config={question.image_labeling}
+            value={labelAnswers}
+            disabled={disabled}
+            submitLabel={submitLabel}
+            onChange={(next) => { changed(); setLabelAnswers(next); labelAnswersRef.current = next; }}
+            onSubmit={() => emit({ labels: labelAnswersRef.current })}
+          />
+        ) : (
+          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">This image-labeling question is misconfigured. Please tell the organizer before answering.</p>
+        ))}
+
+        {t === "hotspot" && (question.hotspot ? (
+          <HotspotInput
+            config={question.hotspot}
+            value={regionIds}
+            disabled={disabled}
+            onChange={(next) => {
+              changed();
+              setRegionIds(next);
+              regionIdsRef.current = next;
+              emit({ region_ids: next });
+            }}
+          />
+        ) : (
+          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">This hotspot question is misconfigured. Please tell the organizer before answering.</p>
+        ))}
+
+        {t === "table_completion" && (question.table_completion ? (
+          <TableCompletionInput
+            config={question.table_completion}
+            value={tableCells}
+            disabled={disabled}
+            submitLabel={submitLabel}
+            onChange={(next) => { changed(); setTableCells(next); tableCellsRef.current = next; }}
+            onSubmit={() => emit({ cells: tableCellsRef.current })}
+          />
+        ) : (
+          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">This table-completion question is misconfigured. Please tell the organizer before answering.</p>
+        ))}
 
         {t === "slide" && (
           <Button disabled={disabled} onClick={() => emit({ acknowledged: true })}>

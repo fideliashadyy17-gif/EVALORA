@@ -17,12 +17,28 @@ import {
 } from "@/lib/rbac";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { requireSuperAdmin } from "@/lib/auth";
+import { audit as logAudit, redactSecrets } from "@/lib/admin";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+/** Next.js uses thrown errors for redirect() control flow — never swallow those. */
+const isNextControlFlow = (error: unknown): boolean => {
+  const digest = (error as { digest?: unknown } | null)?.digest;
+  return typeof digest === "string" && (digest.startsWith("NEXT_REDIRECT") || digest.startsWith("NEXT_NOT_FOUND"));
+};
+
+// Secondary accounting only. The mutation has already committed when this
+// runs, so an audit failure must never surface as a failed save. Delegate to
+// the shared never-throw audit(); keep the RBAC revalidation unconditional.
 async function audit(action: string, entity: string, entityId: string, organizationId: string | null, metadata: Record<string, unknown>) {
-  const ctx = await requireSuperAdmin();
-  const { error } = await createAdminClient().from("audit_logs").insert({ actor_id: ctx.user.id, action, entity, entity_id: entityId, organization_id: organizationId, metadata });
-  if (error) throw new Error("Audit persistence failed.");
+  try {
+    const ctx = await requireSuperAdmin();
+    await logAudit(ctx, action, entity, entityId, organizationId, metadata);
+  } catch (error) {
+    if (isNextControlFlow(error)) throw error;
+    console.error(
+      `[audit] unavailable action=${action} entity=${entity} entityId=${entityId} orgId=${organizationId ?? "none"} message=${redactSecrets(error instanceof Error ? error.message : String(error))}`,
+    );
+  }
   revalidatePath("/admin/rbac", "layout");
 }
 

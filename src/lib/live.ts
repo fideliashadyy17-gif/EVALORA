@@ -2,6 +2,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { responseWorkspaceFor } from "./responseTools";
 import { assessPartsFromConfig, assessPartSummary, publicAssessParts } from "./assessParts";
 import { normaliseCriterionShares } from "./criterionShares";
+import {
+  parseDragDropConfig, publicDragDrop,
+  parseImageLabelingConfig, publicImageLabeling,
+  parseHotspotConfig, publicHotspot,
+  parseTableCompletionConfig, publicTableCompletion,
+  parseDocumentBasedConfig, publicDocumentBased,
+  revealSummaryForInteractive,
+} from "./interactiveFormats";
 import { criterionTitle } from "./examResults";
 
 export type LivePhase =
@@ -300,16 +308,17 @@ function sectionDisablesRandomization(sec: string, sections?: unknown): boolean 
  * and keeps sections whose settings disable randomization in their authored order.
  * Guarantees no duplicate or missing questions.
  */
-export function randomizeQuestionRows<T extends { questions?: { config?: unknown } | null }>(
+export function randomizeQuestionRows<T extends { section?: string | null; questions?: { config?: unknown } | null }>(
   rows: T[],
   seed: string,
   sections?: unknown,
 ): T[] {
   if (!rows || rows.length <= 1) return rows ? [...rows] : [];
-  const hasSections = rows.some((r) => {
-    const cfg = r.questions?.config as Record<string, unknown> | null | undefined;
-    return typeof cfg?.paper_section === "string";
-  });
+  // Sections live on the paper↔question row (quiz_questions.section), never
+  // on the shared bank question.
+  const rowSection = (row: T): string | null =>
+    typeof row.section === "string" && row.section.trim() ? row.section.trim().slice(0, 32) : null;
+  const hasSections = rows.some((r) => rowSection(r) !== null);
   if (!hasSections) {
     return seededShuffle(rows, seed);
   }
@@ -318,8 +327,7 @@ export function randomizeQuestionRows<T extends { questions?: { config?: unknown
   const sectionOrder: string[] = [];
   const sectionGroups = new Map<string, T[]>();
   for (const row of rows) {
-    const cfg = row.questions?.config as Record<string, unknown> | null | undefined;
-    const sec = typeof cfg?.paper_section === "string" ? cfg.paper_section : "__default__";
+    const sec = rowSection(row) ?? "__default__";
     if (!sectionGroups.has(sec)) {
       sectionGroups.set(sec, []);
       sectionOrder.push(sec);
@@ -345,6 +353,8 @@ export interface SessionQuestionRow {
   position: number;
   points: number | null;
   time_limit_seconds: number | null;
+  /** Per-paper section assignment (quiz_questions.section). NULL = unsectioned. */
+  section?: string | null;
   questions: {
     id: string;
     type: string;
@@ -529,7 +539,7 @@ export function publicQuestion(
     question_span: Number.isFinite(Number(cfg.question_span)) && Number(cfg.question_span) > 0
       ? Math.min(20, Math.floor(Number(cfg.question_span)))
       : null,
-    paper_section: typeof cfg.paper_section === "string" ? cfg.paper_section : null,
+    paper_section: typeof row.section === "string" && row.section.trim() ? row.section.trim().slice(0, 32) : null,
     criterion: criterionShares ? null : typeof cfg.myp_criterion === "string" ? cfg.myp_criterion : null,
     criterion_label: typeof cfg.criterion_label === "string"
       ? cfg.criterion_label
@@ -545,6 +555,35 @@ export function publicQuestion(
   };
   if (q.type === "assess_parts") {
     out.assess_parts = publicAssessParts(assessPartsFromConfig(cfg));
+  }
+  if (q.type === "drag_and_drop") {
+    // Items travel as an unorderable ids+labels bank; the zone each item
+    // belongs to is the answer key and never leaves the server.
+    const parsed = parseDragDropConfig(cfg.drag_drop);
+    out.drag_drop = parsed
+      ? publicDragDrop(parsed, opts.randomizeOptions
+          ? (arr) => seededShuffle(arr, `${opts.seed ?? ""}:${q.id}:dd`)
+          : (arr) => arr)
+      : null;
+  }
+  if (q.type === "image_labeling") {
+    const parsed = parseImageLabelingConfig(cfg.image_labeling);
+    out.image_labeling = parsed ? publicImageLabeling(parsed) : null;
+  }
+  if (q.type === "hotspot") {
+    const parsed = parseHotspotConfig(cfg.hotspot);
+    // Marker geometry (centre + radius) is the clickable surface itself, so
+    // it travels; which region(s) are correct never does.
+    out.hotspot = parsed ? publicHotspot(parsed) : null;
+  }
+  if (q.type === "table_completion") {
+    const parsed = parseTableCompletionConfig(cfg.table_completion);
+    // Blank cells travel as slot ids only; the accepted answers stay server-side.
+    out.table_completion = parsed ? publicTableCompletion(parsed) : null;
+  }
+  if (q.type === "document_based") {
+    const parsed = parseDocumentBasedConfig(cfg.document_based);
+    out.document_based = parsed ? publicDocumentBased(parsed) : null;
   }
   if (q.type === "ordering") {
     out.options = seededShuffle(baseOptions, `${opts.seed ?? ""}:${q.id}:ord`);
@@ -650,6 +689,8 @@ export function answerReveal(row: SessionQuestionRow): AnswerReveal {
     reveal.summary = reveal.correct_order;
   } else if (q.type === "matching") {
     reveal.summary = reveal.matching_pairs.map((p) => `${p.left} → ${p.right}`);
+  } else if (["drag_and_drop", "image_labeling", "hotspot", "table_completion", "graph_based", "document_based"].includes(q.type)) {
+    reveal.summary = revealSummaryForInteractive(q.type, cfg);
   } else if (q.type === "assess_parts") {
     reveal.summary = assessPartSummary(assessPartsFromConfig(cfg));
   } else if (q.type === "poll") {

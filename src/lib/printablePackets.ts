@@ -53,6 +53,16 @@ export function answerLinesFor(type: string): number {
       return 4;
     case "assess_parts":
       return 8;
+    case "graph_based":
+      return 8;
+    case "document_based":
+      return 6;
+    case "table_completion":
+      return 4;
+    case "drag_and_drop":
+    case "image_labeling":
+    case "hotspot":
+      return 3;
     case "matching":
       return 5;
     case "ordering":

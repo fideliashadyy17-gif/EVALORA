@@ -10,7 +10,22 @@ import {
   publicAssessParts, scoreAssessParts, textAnswersMatch,
 } from "../src/lib/assessParts.ts";
 import { normaliseAssessDiagram } from "../src/lib/assessDiagram.ts";
-import { questionPublishIssues } from "../src/lib/questionValidation.ts";
+// questionValidation.ts imports ./interactiveFormats (extensionless, for the
+// bundler), which plain Node ESM cannot resolve — precompile both to CJS and
+// require them instead, the same approach the other suites use.
+import { execSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { mkdtempSync, rmSync } from "node:fs";
+import path from "node:path";
+import { tmpdir } from "node:os";
+const qdir = mkdtempSync(path.join(tmpdir(), "evalora-validation-"));
+execSync(
+  `npx tsc src/lib/questionValidation.ts src/lib/interactiveFormats.ts --outDir ${qdir} --module commonjs --target es2022 --esModuleInterop --skipLibCheck --moduleResolution node`,
+  { stdio: "inherit" },
+);
+const require2 = createRequire(import.meta.url);
+const { questionPublishIssues } = require2(path.join(qdir, "questionValidation.js"));
+rmSync(qdir, { recursive: true, force: true });
 
 let checks = 0;
 const check = (name, fn) => { fn(); checks += 1; console.log(`✓ ${name}`); };

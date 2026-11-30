@@ -25,6 +25,12 @@ export class ScoringError extends Error {
 }
 
 import { assessPartsFromConfig, canonicalExpression, parseStudentNumber, scoreAssessParts, textAnswersMatch } from "./assessParts";
+import {
+  parseDragDropConfig, scoreDragDrop,
+  parseImageLabelingConfig, scoreImageLabeling,
+  parseHotspotConfig, scoreHotspot,
+  parseTableCompletionConfig, scoreTableCompletion,
+} from "./interactiveFormats";
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 const validNumber = (v: unknown): number | null => {
@@ -133,9 +139,14 @@ export function scoreAnswer(
       const ratio = hits / cfg.pairs.length;
       return { isCorrect: ratio === 1, points: Math.round(ratio * max * 100) / 100 };
     }
-    case "open_ended": {
+    case "open_ended":
+    case "graph_based":
+    case "document_based": {
       // A constructed-response question with an explicit structured marking
       // rule is automatically gradeable; without one it remains for a human.
+      // graph_based additionally requires the graph construction evidence to
+      // exist — an empty canvas must not silently score 0 as if it were
+      // submitted wrong; it scores zero like any unanswered construct.
       const structured = scoreStructuredMarks(cfg.structured_marks, answer);
       if (!structured.length) return { isCorrect: null, points: 0 };
       const total = structured.reduce((sum, rule) => sum + rule.points, 0);
@@ -146,6 +157,34 @@ export function scoreAnswer(
         isCorrect: earned >= total - 1e-9,
         points: Math.round(earned * scale * 100) / 100,
       };
+    }
+    case "drag_and_drop": {
+      const parsed = parseDragDropConfig(cfg.drag_drop);
+      if (!parsed) throw new ScoringError();
+      const result = scoreDragDrop(parsed, answer, max);
+      if (!result) throw new ScoringError();
+      return result;
+    }
+    case "image_labeling": {
+      const parsed = parseImageLabelingConfig(cfg.image_labeling);
+      if (!parsed) throw new ScoringError();
+      const result = scoreImageLabeling(parsed, answer, max);
+      if (!result) throw new ScoringError();
+      return result;
+    }
+    case "hotspot": {
+      const parsed = parseHotspotConfig(cfg.hotspot);
+      if (!parsed) throw new ScoringError();
+      const result = scoreHotspot(parsed, answer, max);
+      if (!result) throw new ScoringError();
+      return result;
+    }
+    case "table_completion": {
+      const parsed = parseTableCompletionConfig(cfg.table_completion);
+      if (!parsed) throw new ScoringError();
+      const result = scoreTableCompletion(parsed, answer, max);
+      if (!result) throw new ScoringError();
+      return result;
     }
     case "poll":
     case "slide":
@@ -179,7 +218,7 @@ export function scoreAnswerDetailed(
   const perPart = question.type === "assess_parts"
     ? scoreAssessParts(assessPartsFromConfig(cfg), answer, null).perPart
     : [];
-  const structured = ["assess_parts", "open_ended"].includes(question.type)
+  const structured = ["assess_parts", "open_ended", "graph_based", "document_based"].includes(question.type)
     ? scoreStructuredMarks(cfg.structured_marks, answer)
     : [];
   return { ...result, perPart, structured };
