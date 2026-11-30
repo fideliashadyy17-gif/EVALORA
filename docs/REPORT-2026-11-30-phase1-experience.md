@@ -308,8 +308,13 @@ and `scripts/test-candidate-video-status.mjs` (icon stubs for the new header).
 
 ## 14. Commit and deployment
 
-Recorded in the final summary of this iteration (commit hashes, PR, deployment id
-and the production smoke check). Nothing in this phase changes the database.
+| Item | Value |
+|---|---|
+| Implementation commit | `f05a44f` |
+| PR #178 | MERGED → merge commit `247d3c9` |
+| Production deployment | `dpl_6SZD8QxMbVcbfRR8nbMy42iS95D4` — READY, PROMOTED |
+| Production smoke check | `https://evalora-edu.online/exam-access` renders the candidate check-in (server-timed session, autosave, resume-after-reconnect) served from the new build |
+| Database | no change in this phase |
 
 ## 15. Remaining risks
 
