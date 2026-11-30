@@ -96,6 +96,9 @@ export function EditorToolbar({
       onClick={() => setMenu((current) => (current === id ? null : id))}
       aria-expanded={menu === id}
       aria-haspopup="menu"
+      // The label is hidden below `sm`, so on a phone the trigger had no
+      // accessible name at all. It reads as "Insert" / "Format" everywhere now.
+      aria-label={label}
       title={label}
     >
       <Icon className="h-3.5 w-3.5" aria-hidden="true" />

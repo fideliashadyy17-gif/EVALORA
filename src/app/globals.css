@@ -215,6 +215,9 @@ body {
   border-color: var(--color-evergreen-600);
   box-shadow: 0 0 0 3px rgb(16 120 90 / 0.15);
 }
+/* The writing surface shows focus itself (the shell's `:focus-within` ring),
+   so the default UA ring is not drawn — it used to spill upwards across the
+   sticky toolbar and read as a stray box beside Bulleted list. */
 .rce-editor .tiptap {
   outline: none;
   padding: 0.75rem 0.9rem;

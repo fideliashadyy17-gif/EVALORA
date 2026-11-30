@@ -79,6 +79,8 @@ LaTeX on this surface either.
 | 9 | Site copy sold **"a 20-category keyboard"** (it is 12 / 165) and "LaTeX rendering" as the teacher experience. | Prose drifted from the code. | Rewritten, with the counts pinned by the new suite. | Live: `/features` in production. |
 | 10 | Three legitimately-drifting suites were red. | Stale assertions after the rewrite (a renamed binding, the harness routes, a hard-coded model id). | Repaired to assert behaviour, not spelling. | `npm test`. |
 | 11 | **Re-opening a saved formula returned it uneditable.** Only `\frac` and `\sqrt` were parsed back into structures; an integral, a sum, a power, a matrix, a limit or any of the other 58 structures came back as one atomic run of characters. The formula looked correct and could not be corrected — a successful insertion is not sufficient. | `latexToNodes` was a two-case reader. The grammar the keypad writes is a closed one, but the parser was never brought up to it. | New `src/lib/mathReopen.ts` derives the grammar from the palette itself: every template shape a key can build becomes a pattern, grids are read structurally, and a candidate parse is accepted **only** when re-serialising it reproduces the source exactly. Anything else falls through to verbatim text (with a runs-only fallback for malformed sources), so the worst case is a fragment that stays uneditable — never one that silently changes. The examination Formula Sheet gained a reopen (pencil) affordance per saved formula. | `test-math-input-model.mjs`: all 64 fillable keys must re-open with every slot editable and byte-identical LaTeX, plus named cases for fraction, 2×2, 3×3, root, power, subscript, integral, sum, limit and piecewise brace. `verify-math-authoring-browser.mjs`: save → reopen → edit in a real Chromium (9 cells of a 3×3 matrix, integral bounds, sum index/limit/body, Formula Sheet pencil). |
+| 12 | **The writing area was three lines tall.** `RichContentEditor` had no minimum height, so an empty prompt box rendered ~88 px — the place a question is actually written looked like a text input, not a writing surface. | The ProseMirror surface was sized entirely by its content. | The surface has a floor: `14rem` for a prompt, `4.5rem` for a compact option row, overridable by `minHeight`. Measured at 224 px in the browser suite. | `verify-math-authoring-browser.mjs` asserts the writing area is at least 180 px. |
+| 13 | **A stray focus ring bled across the toolbar**, and the Insert/Format triggers had **no accessible name** below `sm` (their labels are `hidden sm:inline`). | The UA focus ring was drawn on an element whose parent cannot clip (the toolbar is `sticky`, so `overflow: hidden` would break it); the menu triggers carried only `title`. | The writing surface never draws the UA ring — the shell's `:focus-within` ring is the focus cue; both triggers carry an `aria-label`. | Browser suite: `outlineStyle === "none"`, and all ten primary-row controls must expose a name. |
 
 ---
 
@@ -88,7 +90,7 @@ LaTeX on this surface either.
 
 ```
 node scripts/verify-math-authoring-browser.mjs
-→ math-authoring-browser: 49 interaction checks passed.
+→ math-authoring-browser: 52 interaction checks passed.
 ```
 
 Covers: chips create slots; typing lands in them; a fraction, root, integral,

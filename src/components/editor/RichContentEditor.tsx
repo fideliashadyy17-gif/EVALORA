@@ -201,15 +201,31 @@ export function RichContentEditor({
     setDiagramEdit({ pos, kind, spec: spec as DiagramSpec });
   };
 
+  /**
+   * The writing surface has a floor, not just a ceiling.
+   *
+   * Without one the editor shrank to the height of whatever was in it — an
+   * empty prompt box was about three lines tall, and the most-used surface in
+   * the product looked like a text input rather than the place a question is
+   * written. `compact` option rows keep a smaller floor. A caller can override
+   * either.
+   */
+  const surfaceMinHeight = minHeight ?? (compact ? "4.5rem" : "14rem");
+
   const editorProps = useMemo(
     () => ({
       attributes: {
         "aria-label": ariaLabel ?? "Content editor",
         ...(placeholder ? { "data-placeholder": placeholder } : {}),
-        ...(minHeight ? { style: `min-height:${minHeight}` } : {}),
+        style: `min-height:${surfaceMinHeight}`,
+        // Contain the caret's focus ring in the writing area. The shell cannot
+        // clip it (the toolbar is `sticky`, and `overflow: hidden` would kill
+        // the sticky positioning), and an un-offset ring bled over the
+        // toolbar's edge next to Bulleted list.
+        class: "tiptap",
       },
     }),
-    [ariaLabel, placeholder, minHeight],
+    [ariaLabel, placeholder, surfaceMinHeight],
   );
 
   const editor = useEditor({
