@@ -15,6 +15,8 @@ import { MathInputEditor } from "@/components/math/MathInputEditor";
 import { FormulaLibraryClient } from "@/components/formulas/FormulaLibraryClient";
 import { ExamFormulaSheetCard } from "@/components/formulas/ExamFormulaSheetCard";
 import { RichContentEditor } from "@/components/editor/RichContentEditor";
+import { QuestionForm } from "@/components/QuestionForm";
+import { DashboardChrome } from "@/components/dashboard/DashboardChrome";
 import { Card } from "@/components/ui";
 import { emptyDoc, type RichDoc } from "@/lib/content";
 import type { MathNode } from "@/lib/mathInput";
@@ -60,5 +62,32 @@ export function QuestionEditorHarness() {
     <Card className="p-4">
       <RichContentEditor value={doc} onChange={setDoc} ariaLabel="Question prompt" />
     </Card>
+  );
+}
+
+/**
+ * The REAL Question Editor page body: the shipping `QuestionForm` (prompt,
+ * options, explanation, design panel) inside the shipping dashboard chrome, so
+ * a browser check measures the same box model a teacher gets — including the
+ * 264px sidebar grid, the `min-w-0` content column and the `xl:` two-column
+ * form. The save action is a stub: nothing is persisted and no database is
+ * touched.
+ */
+export function QuestionFormHarness() {
+  return (
+    <DashboardChrome
+      orgName="Harness School"
+      orgSlug="harness"
+      orgRole="teacher"
+      userName="Teacher Harness"
+      notificationsEnabled={false}
+      isDemo
+    >
+      <QuestionForm
+        categories={[]}
+        save={async () => ({ ok: true, id: "harness" })}
+        successHref="/dev/question-editor"
+      />
+    </DashboardChrome>
   );
 }

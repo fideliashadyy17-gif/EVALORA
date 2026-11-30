@@ -69,6 +69,11 @@ const {
   collectSlots,
   emptySlotCount,
   setSlotValue,
+  setSlotCaret,
+  insertAtCaret,
+  insertNodesAtCaret,
+  findSlot,
+  hasUnfinishedText,
   removeNodeAt,
   mathInputProblems,
   literal,
@@ -387,5 +392,68 @@ ok(
   "the examination formula sheet still posts groups_json",
 );
 pass("all three authoring surfaces share one editor and keep their persistence contract");
+
+/* ── Symbol insertion targets the caret (defect: "the symbol went elsewhere") ──
+ *
+ * Reported: type an expression, put the caret between two characters, click a
+ * palette key — the structure appeared at the end of the formula instead of
+ * where the author was typing. A slot is an <input>, so it cannot hold a nested
+ * structure, and nothing recorded where inside the slot the caret was.
+ * `insertAtCaret` is the fix; these checks pin it.
+ */
+
+const parenDoc = () => [template("paren", "Brackets", [literal("\\left("), slot("expression"), literal("\\right)")])];
+const valueOf = (doc, id) => findSlot(doc, id).value;
+
+{
+  resetMathInputIds();
+  const doc = parenDoc();
+  const id = collectSlots(doc)[0].id;
+
+  const filled = setSlotValue(doc, id, "abcd");
+  const atTwo = setSlotCaret(filled, id, 2);
+  ok(findSlot(atTwo, id).caret === 2, "a slot records the caret index it was given");
+
+  const after = insertAtCaret(atTwo, id, "x^{\\square}");
+  ok(valueOf(after, id) === "abx^{\\square}cd", "a structure is inserted AT the caret, not appended", valueOf(after, id));
+  ok(findSlot(after, id).caret === 2 + "x^{\\square}".length, "the caret ends immediately after what was inserted");
+  ok(toLatex(after).includes("abx^{\\square}cd"), "the insertion survives serialisation");
+
+  ok(findSlot(setSlotCaret(filled, id, 999), id).caret === 4, "an out-of-range caret is clamped to the end of the slot");
+  ok(findSlot(setSlotCaret(filled, id, -5), id).caret === 0, "a negative caret is clamped to the start of the slot");
+
+  const replaced = insertAtCaret(atTwo, id, "Z", { selection: { start: 1, end: 3 } });
+  ok(valueOf(replaced, id) === "aZd", "a recorded selection is replaced in place", valueOf(replaced, id));
+
+  const fresh = parenDoc();
+  const freshId = collectSlots(fresh)[0].id;
+  ok(valueOf(insertAtCaret(fresh, freshId, "7"), freshId) === "7", "a slot with no recorded caret appends");
+
+  const untouched = insertAtCaret(atTwo, "does-not-exist", "Q");
+  ok(JSON.stringify(untouched) === JSON.stringify(atTwo), "insertion into an unknown slot changes nothing");
+
+  const p2 = parenDoc();
+  const pid = collectSlots(p2)[0].id;
+  const fracEntry = palette.ALL_PALETTE_ENTRIES.find((e) => e.id === "frac");
+  const withFrac = insertNodesAtCaret(p2, pid, fracEntry.build());
+  ok(
+    valueOf(withFrac, pid) === "\\frac{\\square}{\\square}",
+    "a palette structure is embedded in the expression as its LaTeX",
+    valueOf(withFrac, pid),
+  );
+  ok(collectSlots(withFrac).length === 1, "embedding does not duplicate the host slot");
+
+  ok(hasUnfinishedText(withFrac), "an unfinished embedded structure is detected");
+  ok(
+    mathInputProblems(withFrac).some((p) => /empty part/i.test(p)),
+    "an unfinished embedded structure is reported as a problem",
+    JSON.stringify(mathInputProblems(withFrac)),
+  );
+
+  const finishedDoc = [template("paren", "Brackets", [literal("\\left("), slot("expression", "2x+1"), literal("\\right)")])];
+  ok(!hasUnfinishedText(finishedDoc), "a formula with no empty embedded part is not flagged");
+  ok(!mathInputProblems(finishedDoc).some((p) => /empty part/i.test(p)), "a finished formula raises no unfinished-part problem");
+  pass("symbol insertion targets the caret inside the active slot, with a clamped, collision-free model");
+}
 
 console.log(`\n${checks} math-input model checks passed.`);

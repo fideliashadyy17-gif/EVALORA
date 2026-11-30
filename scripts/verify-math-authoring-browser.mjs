@@ -74,6 +74,13 @@ try {
   await page.screenshot({ path: `${SHOT_DIR}/01-fraction.png`, fullPage: true });
 
   // ── 3. Empty slots are refused, and the reason is stated ──────────────
+  //
+  // Leave the fraction's numerator first: a palette key now inserts at the
+  // caret INSIDE the slot the author is in (that is the reported defect this
+  // suite's sibling pins), so pressing Escape is how a teacher adds a
+  // structure after the one they just finished rather than inside it.
+  await slots.nth(1).click();
+  await page.keyboard.press("Escape");
   await page.click('[data-math-key="sqrt"]');
   await page.waitForSelector('[data-testid="math-problems"]');
   const problems = await page.innerText('[data-testid="math-problems"]');
