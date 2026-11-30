@@ -15,7 +15,7 @@ export default function FeaturesPage() {
         <h2>Quiz creation studio</h2>
         <ul>
           <li><strong>Ten question types:</strong> single &amp; multiple choice, true/false, short answer, numerical, ordering, matching, polls, open-ended and presentation slides.</li>
-          <li><strong>Real mathematics:</strong> LaTeX rendering with KaTeX — fractions, powers, roots, equations, matrices and symbols, inline or as display blocks.</li>
+          <li><strong>Real mathematics:</strong> a visual editor — click a fraction, power, root, matrix or integral and type into its slots, with a keypad of 165 keys in 12 categories. Nothing needs LaTeX, and what the teacher composes is what the candidate sees, printed and in the PDF.</li>
           <li><strong>Media-rich questions:</strong> attach images, audio or video to any question.</li>
           <li><strong>Question bank:</strong> categories, topics, tags, difficulty levels, explanations and points — reuse questions across quizzes and exams.</li>
           <li><strong>Reviewed imports:</strong> CSV question imports land in a pending-review state with a row-by-row error report. Nothing publishes itself.</li>

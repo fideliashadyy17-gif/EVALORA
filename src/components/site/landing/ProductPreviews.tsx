@@ -353,7 +353,7 @@ export function StudioPreview() {
                 </span>
               ))}
             </div>
-            <p className="mt-1 truncate px-0.5 text-[7.5px] text-evergreen-200/70">20 categories · no LaTeX needed</p>
+            <p className="mt-1 truncate px-0.5 text-[7.5px] text-evergreen-200/70">12 categories · 165 keys · no LaTeX needed</p>
           </div>
         </div>
       </div>
