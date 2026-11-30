@@ -17,14 +17,31 @@ import {
 } from "@/lib/rbac";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { requireSuperAdmin } from "@/lib/auth";
+import { audit as sharedAudit } from "@/lib/admin";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-async function audit(action: string, entity: string, entityId: string, organizationId: string | null, metadata: Record<string, unknown>) {
+/**
+ * Local shim over the shared, never-throw `audit()`.
+ *
+ * The previous copy threw `"Audit persistence failed."` when the insert
+ * failed — after the role assignment, revocation or custom-role edit had
+ * already committed. An operator saw a hard error for a change that had been
+ * applied, and the UI kept showing the stale role list because the
+ * `revalidatePath` below it never ran. The shared implementation logs a
+ * redacted diagnostic instead of throwing, so the committed change reaches the
+ * next render and the audit gap is still recorded server-side.
+ */
+const audit = async (
+  action: string,
+  entity: string,
+  entityId: string,
+  organizationId: string | null,
+  metadata: Record<string, unknown>,
+) => {
   const ctx = await requireSuperAdmin();
-  const { error } = await createAdminClient().from("audit_logs").insert({ actor_id: ctx.user.id, action, entity, entity_id: entityId, organization_id: organizationId, metadata });
-  if (error) throw new Error("Audit persistence failed.");
+  await sharedAudit(ctx, action, entity, entityId, organizationId, metadata);
   revalidatePath("/admin/rbac", "layout");
-}
+};
 
 /** -----------------------------------------------------------------------
  *  Permissions
