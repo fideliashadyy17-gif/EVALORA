@@ -105,7 +105,6 @@ jobs:
           # Free-tier providers. Absent is a valid state: the product then runs on
           # the deterministic router, and the report says so rather than failing.
           AI_CORE_GEMINI_API_KEY: ${{ secrets.AI_CORE_GEMINI_API_KEY }}
-          AI_CORE_GROQ_API_KEY: ${{ secrets.AI_CORE_GROQ_API_KEY }}
           AI_CORE_ALLOW_PAID: ${{ vars.AI_CORE_ALLOW_PAID }}
         run: node scripts/live-ai-verification.mjs
 

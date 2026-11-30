@@ -69,8 +69,9 @@ const ok = (c, m) => { if (!c) throw new Error(m); };
 /* ── Fixtures ───────────────────────────────────────────────────────── */
 
 const GEMINI_KEY = 'AI_CORE_GEMINI_API_KEY';
-const GROQ_KEY = 'AI_CORE_GROQ_API_KEY';
 const OPENAI_KEY = 'AI_CORE_OPENAI_API_KEY';
+/** The stub provider's key: the second free entry in the chain these tests use. */
+const STUB_KEY = 'AI_CORE_STUB2_API_KEY';
 
 /** A fetch that answers per provider host, and records what was called. */
 function fakeFetch(handlers) {
@@ -91,7 +92,10 @@ const json = (status, body, headers = {}) =>
     status, headers: { 'content-type': 'application/json', ...headers },
   });
 const geminiOk = (text) => json(200, { candidates: [{ content: { parts: [{ text }] } }] });
-const groqOk = (text) => json(200, { choices: [{ message: { content: text } }] });
+// The OpenAI wire format is still exercised (OpenAI and the self-hosted
+// endpoint use it), so these helpers stay. `groqOk` was renamed with the
+// provider that owned it.
+const openaiWireOk = (text) => json(200, { choices: [{ message: { content: text } }] });
 const openaiOk = (text) => json(200, { choices: [{ message: { content: text } }] });
 
 const baseRequest = (over = {}) => ({
@@ -105,7 +109,49 @@ const baseRequest = (over = {}) => ({
 // Hostnames are referenced by several suites below, so they are declared before
 // the first test rather than beside the block that happens to use them most.
 const GEMINI_HOST = 'generativelanguage.googleapis.com';
-const GROQ_HOST = 'api.groq.com';
+
+/**
+ * A second OpenAI-wire provider, for the multi-provider mechanics this suite
+ * exists to pin (fallback order, breakers, usage accounting).
+ *
+ * The registry used to carry two free providers (Gemini and Groq). Groq was
+ * retired on 2026-11-30 so EVALORA has one supported AI provider, which means
+ * `resolveOrder` no longer has a second free entry to fall back to. These tests
+ * are about the MECHANISM, not about Gemini's credentials, so a stub spec is
+ * installed into the registry for the duration of the suite. It is a real
+ * `ProviderSpec` consumed by the real manager: if the chain logic regressed,
+ * these still fail.
+ */
+const STUB_ID = 'stub2';
+const stubProvider = {
+  id: STUB_ID,
+  label: 'Second provider (test stub)',
+  wire: 'openai',
+  free: true,
+  limits: { rpm: 30, tpm: 8000, rpd: 1000, contextTokens: 8192 },
+  commercialUseOnFreeTier: true,
+  trainsOnFreeTier: false,
+  studentDataAuthorized: false,
+  keys: ['AI_CORE_STUB2_API_KEY'],
+  models: { planner: 'stub-model-a', generator: 'stub-model-a' },
+  // Two fallbacks so the "a busy pool is not a broken provider" mechanics keep
+  // their coverage now that the registry no longer carries a three-model
+  // provider of its own.
+  fallbackModels: ['stub-model-b', 'stub-model-c'],
+  source: 'https://example.invalid/stub',
+};
+providersMod.PROVIDERS[STUB_ID] = stubProvider;
+providersMod.PROVIDER_LIST.push(stubProvider);
+providersMod.FREE_PROVIDERS.push(STUB_ID);
+providersMod.PROVIDER_ENDPOINTS[STUB_ID] = 'https://api.groq.com/openai/v1/chat/completions';
+
+/** The stub's model list, in try-order. */
+const STUB_IDS = [stubProvider.models.planner, ...(stubProvider.fallbackModels ?? [])];
+// Second OpenAI-wire provider used to prove the multi-provider mechanics
+// (fallback, breakers, usage). Groq's registry entry was retired, so the tests
+// that need "another provider in the chain" use OpenAI-wire ids directly with
+// `only`, which does not require the provider to be in the free registry.
+const SECOND_HOST = 'api.groq.com';
 
 /* ── Selection and the paid gate ───────────────────────────────────── */
 
@@ -160,9 +206,9 @@ await test('free wins over paid even when both are configured', async () => {
 
 await test('priority is configurable and honoured', async () => {
   resetBreakers(); clearCache();
-  const env = { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q', AI_CORE_PROVIDER_PRIORITY: 'groq,gemini' };
-  eq(resolveOrder(env).order.map((s) => s.id), ['groq', 'gemini']);
-  eq(resolveOrder({ ...env, AI_CORE_PROVIDER_PRIORITY: 'gemini,groq' }).order.map((s) => s.id), ['gemini', 'groq']);
+  const env = { [GEMINI_KEY]: 'g', [STUB_KEY]: 'q', AI_CORE_PROVIDER_PRIORITY: `${STUB_ID},gemini` };
+  eq(resolveOrder(env).order.map((s) => s.id), [STUB_ID, 'gemini']);
+  eq(resolveOrder({ ...env, AI_CORE_PROVIDER_PRIORITY: `gemini,${STUB_ID}` }).order.map((s) => s.id), ['gemini', STUB_ID]);
 });
 
 /* ── Fallback ──────────────────────────────────────────────────────── */
@@ -171,12 +217,12 @@ await test('gemini 429 (transient) falls back to groq and succeeds', async () =>
   resetBreakers(); clearCache();
   const f = fakeFetch({
     'generativelanguage.googleapis.com': () => json(429, { error: 'rate limited, try again' }),
-    'api.groq.com': () => groqOk('groq answer'),
+    'api.groq.com': () => openaiWireOk('second answer'),
   });
-  const env = { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' };
+  const env = { [GEMINI_KEY]: 'g', [STUB_KEY]: 'q' };
   const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), env);
   eq(r.ok, true);
-  eq(r.provider, 'groq');
+  eq(r.provider, STUB_ID);
   eq(r.attempts.length, 2);
   eq(r.attempts[0].ok, false);
   eq(r.attempts[1].ok, true);
@@ -186,12 +232,12 @@ await test('a daily-quota 429 is terminal: no retry, straight to the next provid
   resetBreakers(); clearCache();
   const f = fakeFetch({
     'generativelanguage.googleapis.com': () => json(429, { error: 'You exceeded your current quota: per day limit' }),
-    'api.groq.com': () => groqOk('groq answer'),
+    'api.groq.com': () => openaiWireOk('second answer'),
   });
-  const env = { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' };
+  const env = { [GEMINI_KEY]: 'g', [STUB_KEY]: 'q' };
   const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 2 }), env);
   eq(r.ok, true);
-  eq(r.provider, 'groq');
+  eq(r.provider, STUB_ID);
   eq(f.calls.filter((c) => c.host === 'generativelanguage.googleapis.com').length, 1, 'quota must not be retried');
   eq(r.attempts[0].failure.kind, 'quota_exhausted');
 });
@@ -232,10 +278,13 @@ await test('every provider failing returns a structured failure, never throws', 
     'generativelanguage.googleapis.com': () => json(500, 'down'),
     'api.groq.com': () => json(500, 'down'),
   });
-  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' });
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), { [GEMINI_KEY]: 'g', [STUB_KEY]: 'q' });
   eq(r.ok, false);
   eq(r.text, '');
-  eq(r.attempts.length, 2);
+  // One Gemini attempt, then every model id the second provider offers: a 5xx
+  // is a capacity failure, and the manager is right to try a sibling model
+  // before declaring the whole chain dead.
+  eq(r.attempts.length, 1 + STUB_IDS.length);
   ok(r.failure.message.length > 0, 'a failure must explain itself');
 });
 
@@ -245,11 +294,11 @@ await test('a timeout is reported as a timeout and falls back', async () => {
     if (url.includes('googleapis')) {
       const e = new Error('aborted'); e.name = 'AbortError'; throw e;
     }
-    return groqOk('groq answer');
+    return openaiWireOk('groq answer');
   };
-  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' });
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), { [GEMINI_KEY]: 'g', [STUB_KEY]: 'q' });
   eq(r.ok, true);
-  eq(r.provider, 'groq');
+  eq(r.provider, STUB_ID);
   eq(r.attempts[0].failure.kind, 'timeout');
 });
 
@@ -303,14 +352,14 @@ await test('usage is recorded per call, with the provider that actually answered
   resetBreakers(); resetUsage(); clearCache();
   const f = fakeFetch({
     'generativelanguage.googleapis.com': () => json(429, { error: 'quota per day exceeded' }),
-    'api.groq.com': () => groqOk('ok'),
+    'api.groq.com': () => openaiWireOk('ok'),
   });
-  await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' });
+  await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), { [GEMINI_KEY]: 'g', [STUB_KEY]: 'q' });
   const usage = recentUsage();
   eq(usage.length, 2);
   eq(usage[0].provider, 'gemini');
   eq(usage[0].ok, false);
-  eq(usage[1].provider, 'groq');
+  eq(usage[1].provider, STUB_ID);
   eq(usage[1].ok, true);
   ok(usage[1].approxOutputTokens > 0, 'output tokens must be estimated');
 });
@@ -330,9 +379,9 @@ await test('an auth failure (401) ends the request: it is not retried and not ha
   resetBreakers(); clearCache();
   const f = fakeFetch({
     'generativelanguage.googleapis.com': () => json(401, { error: 'API key not valid' }),
-    'api.groq.com': () => groqOk('groq answer'),
+    'api.groq.com': () => openaiWireOk('second answer'),
   });
-  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 2 }), { [GEMINI_KEY]: 'bad', [GROQ_KEY]: 'q' });
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 2 }), { [GEMINI_KEY]: 'bad', [STUB_KEY]: 'q' });
   eq(f.calls.filter((c) => c.host === 'generativelanguage.googleapis.com').length, 1, 'a bad key must not be retried');
   eq(f.calls.filter((c) => c.host === 'api.groq.com').length, 0, 'a bad key must not be laundered through the fallback');
   eq(r.ok, false);
@@ -377,8 +426,10 @@ await test('every provider declares whether it is free and whether it trains on 
 });
 
 await test('free providers are exactly the ones with a permanent free tier permitting commercial use', async () => {
-  const free = providersMod.FREE_PROVIDERS.slice().sort();
-  eq(free, ['gemini', 'groq', 'ollama', 'openrouter']);
+  // Groq and OpenRouter were removed on 2026-11-30: EVALORA runs Gemini as its
+  // single supported AI provider. The stub exists only inside this suite.
+  const free = providersMod.FREE_PROVIDERS.filter((id) => id !== STUB_ID).sort();
+  eq(free, ['gemini', 'ollama']);
   for (const id of free) ok(providersMod.PROVIDERS[id].free, `${id} must be free`);
   ok(!free.includes('arena'), 'Arena bills per request and must not be classified free');
   ok(!free.includes('openai'), 'OpenAI has no permanent free tier');
@@ -396,9 +447,9 @@ await test('providerStatus reports configuration separately from activation', as
 });
 
 await test('providerKey checks presence without exposing the value', async () => {
-  eq(providerKey({ [GROQ_KEY]: 'abc' }, 'groq'), 'abc');
-  eq(providerKey({}, 'groq'), null);
-  eq(providerKey({ [GROQ_KEY]: '   ' }, 'groq'), null, 'whitespace is not a key');
+  eq(providerKey({ [STUB_KEY]: 'abc' }, STUB_ID), 'abc');
+  eq(providerKey({}, STUB_ID), null);
+  eq(providerKey({ [STUB_KEY]: '   ' }, STUB_ID), null, 'whitespace is not a key');
 });
 
 console.log(`\n${count} provider-manager checks passed (no network, no credential).`);
@@ -413,9 +464,9 @@ await test('student data reaches no external provider, even when two are configu
   resetBreakers(); clearCache();
   const f = fakeFetch({
     'generativelanguage.googleapis.com': () => geminiOk('should never be called'),
-    'api.groq.com': () => groqOk('groq answer'),
+    'api.groq.com': () => openaiWireOk('second answer'),
   });
-  const env = { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' };
+  const env = { [GEMINI_KEY]: 'g', [STUB_KEY]: 'q' };
   const r = await generateWithProviders(baseRequest({ fetchImpl: f, containsStudentData: true }), env);
   eq(f.calls.length, 0, 'no request may leave the process for student data');
   eq(r.ok, false);
@@ -428,12 +479,12 @@ await test('non-student data still falls back to the second provider normally', 
   resetBreakers(); clearCache();
   const f = fakeFetch({
     'generativelanguage.googleapis.com': () => json(503, { error: { message: 'unavailable' } }),
-    'api.groq.com': () => groqOk('fallback answer'),
+    'api.groq.com': () => openaiWireOk('fallback answer'),
   });
-  const env = { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' };
+  const env = { [GEMINI_KEY]: 'g', [STUB_KEY]: 'q' };
   const r = await generateWithProviders(baseRequest({ fetchImpl: f, containsStudentData: false }), env);
   eq(r.ok, true);
-  eq(r.provider, 'groq');
+  eq(r.provider, STUB_ID);
   eq(r.text, 'fallback answer');
 });
 
@@ -457,13 +508,13 @@ await test('synthetic data may use Gemini freely', async () => {
 
 await test('a named attestation authorizes that provider alone, and only when it does not train', async () => {
   resetBreakers(); clearCache();
-  const f = fakeFetch({ 'api.groq.com': () => groqOk('attested answer') });
+  const f = fakeFetch({ 'api.groq.com': () => openaiWireOk('attested answer') });
   const r = await generateWithProviders(
     baseRequest({ fetchImpl: f, containsStudentData: true }),
-    { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q', AI_CORE_GROQ_STUDENT_DATA: '1' },
+    { [GEMINI_KEY]: 'g', [STUB_KEY]: 'q', AI_CORE_STUB2_STUDENT_DATA: '1' },
   );
   eq(r.ok, true);
-  eq(r.provider, 'groq', 'the attested provider may answer');
+  eq(r.provider, STUB_ID, 'the attested provider may answer');
   eq(f.calls.filter((c) => c.host === 'generativelanguage.googleapis.com').length, 0,
      'the attestation must not authorize the provider it does not name');
 });
@@ -481,11 +532,11 @@ await test('an attestation cannot authorize a provider that trains on free-tier 
 
 await test('a value other than "1" authorizes nothing', async () => {
   resetBreakers(); clearCache();
-  const f = fakeFetch({ 'api.groq.com': () => groqOk('nope') });
+  const f = fakeFetch({ 'api.groq.com': () => openaiWireOk('nope') });
   for (const value of ['0', 'true', 'yes', '', ' 1x']) {
     const r = await generateWithProviders(
       baseRequest({ fetchImpl: f, containsStudentData: true }),
-      { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q', AI_CORE_GROQ_STUDENT_DATA: value },
+      { [GEMINI_KEY]: 'g', [STUB_KEY]: 'q', AI_CORE_GROQ_STUDENT_DATA: value },
     );
     eq(r.failure?.kind, 'privacy_blocked', `value ${JSON.stringify(value)} must not authorize Groq`);
   }
@@ -496,13 +547,13 @@ await test('the flag fails closed: omitting it is treated as student data', asyn
   resetBreakers(); clearCache();
   const f = fakeFetch({
     'generativelanguage.googleapis.com': () => geminiOk('leak'),
-    'api.groq.com': () => groqOk('ok'),
+    'api.groq.com': () => openaiWireOk('ok'),
   });
   // Deliberately NOT via baseRequest: this asserts the behaviour when a caller
   // simply forgets the flag.
   const r = await generateWithProviders(
     { system: 'sys', user: 'usr', sleep: async () => {}, now: () => 1_000_000, fetchImpl: f },
-    { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' },
+    { [GEMINI_KEY]: 'g', [STUB_KEY]: 'q' },
   );
   eq(f.calls.filter((c) => c.host === 'generativelanguage.googleapis.com').length, 0,
      'an unspecified sensitivity must not default to permissive');
@@ -513,124 +564,79 @@ await test('the flag fails closed: omitting it is treated as student data', asyn
   eq(r.failure.kind, 'privacy_blocked');
 });
 
-/* ── The free-only rule (OpenRouter) ───────────────────────────────── */
+/* ── Chain shape and the redactor for retired providers ───────────────── */
+//
+// The `freeModelsOnly` / `:free` pricing rule was removed with OpenRouter on
+// 2026-11-30. Gemini has one credential and a documented free tier; the rule it
+// needed was the paid gate, covered above. A `:free`-suffix test here would
+// assert behaviour for a provider that no longer exists.
 
-const OPENROUTER_KEY = 'OPENROUTER_API_KEY';
-const OPENROUTER_HOST = 'openrouter.ai';
+/** What the redactor must still catch, so a stale key cannot leak. */
+const RETIRED_OPENROUTER_SECRET_PREFIX = 'sk-or-v1-';
 
-const openrouterOk = (text) => json(200, { choices: [{ message: { content: text } }] });
-
-await test('a free-only provider with a :free model is reachable', async () => {
+await test('the chain resolves gemini first, then the second provider', async () => {
   resetBreakers(); clearCache();
-  const f = fakeFetch({ [OPENROUTER_HOST]: () => openrouterOk('{"ok":true}') });
-  const r = await generateWithProviders(
-    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
-    { [OPENROUTER_KEY]: 'or' },
-  );
-  eq(r.ok, true);
-  eq(r.provider, 'openrouter');
-  ok(/:free$/.test(f.calls[0].body.model), `model must be a free one, got ${f.calls[0].body.model}`);
+  const order = mgr.resolveOrder({ [GEMINI_KEY]: 'g', [STUB_KEY]: 'q' }, {});
+  eq(order.order.map((s) => s.id).slice(0, 2), ['gemini', STUB_ID]);
 });
 
-await test('a paid model override DISABLES the provider rather than spending money', async () => {
-  resetBreakers(); clearCache();
-  const f = fakeFetch({ [OPENROUTER_HOST]: () => openrouterOk('should never be called') });
-  // A plausible mistake: someone drops the :free suffix to "get the better model".
-  const r = await generateWithProviders(
-    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
-    { [OPENROUTER_KEY]: 'or', AI_CORE_OPENROUTER_MODEL: 'openai/gpt-oss-20b' },
-  );
-  eq(f.calls.length, 0, 'no request may be sent with a paid model');
-  eq(r.ok, false);
-});
-
-await test('a free override is honoured', async () => {
-  resetBreakers(); clearCache();
-  const f = fakeFetch({ [OPENROUTER_HOST]: () => openrouterOk('{"ok":true}') });
-  const r = await generateWithProviders(
-    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
-    { [OPENROUTER_KEY]: 'or', AI_CORE_OPENROUTER_MODEL: 'google/gemma-4-31b-it:free' },
-  );
-  eq(r.ok, true);
-  eq(f.calls[0].body.model, 'google/gemma-4-31b-it:free');
-});
-
-await test('the free-only rule never constrains a provider that does not set it', async () => {
-  resetBreakers(); clearCache();
-  const f = fakeFetch({ [GROQ_HOST]: () => groqOk('ok') });
-  const r = await generateWithProviders(
-    baseRequest({ fetchImpl: f, retries: 0 }),
-    { [GROQ_KEY]: 'q', AI_CORE_GROQ_MODEL: 'openai/gpt-oss-120b' },
-  );
-  eq(r.ok, true, 'Groq has a permanent free tier and needs no :free suffix');
-});
-
-await test('three providers resolve in the intended order', async () => {
-  resetBreakers(); clearCache();
-  const order = mgr.resolveOrder({ [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q', [OPENROUTER_KEY]: 'o' }, {});
-  eq(order.order.map((s) => s.id).slice(0, 3), ['gemini', 'groq', 'openrouter']);
-});
-
-await test('gemini -> groq -> openrouter: two eligible failures walk the whole chain', async () => {
+await test('gemini -> second provider: an eligible failure walks the chain', async () => {
   resetBreakers(); clearCache();
   const f = fakeFetch({
     [GEMINI_HOST]: () => json(503, 'busy'),
-    [GROQ_HOST]: () => json(502, 'bad gateway'),
-    [OPENROUTER_HOST]: () => openrouterOk('{"status":"CHAIN"}'),
+    [SECOND_HOST]: () => openaiWireOk('{"status":"CHAIN"}'),
   });
   const r = await generateWithProviders(
     baseRequest({ fetchImpl: f, retries: 0 }),
-    { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q', [OPENROUTER_KEY]: 'o' },
+    { [GEMINI_KEY]: 'g', [STUB_KEY]: 'q' },
   );
   eq(r.ok, true);
-  eq(r.provider, 'openrouter');
+  eq(r.provider, STUB_ID);
   eq(r.fallback.from, 'gemini');
-  eq(r.fallback.to, 'openrouter');
-  eq(r.attempts.length, 3);
-  eq(f.calls.filter((c) => c.host === OPENROUTER_HOST).length, 1, 'the last provider is called once');
+  eq(r.fallback.to, STUB_ID);
+  eq(r.attempts.length, 2);
+  eq(f.calls.filter((c) => c.host === SECOND_HOST).length, 1, 'the last provider is called once');
 });
 
 await test('a permanent error at the first hop stops the chain', async () => {
   resetBreakers(); clearCache();
   const f = fakeFetch({
     [GEMINI_HOST]: () => json(401, { error: 'bad key' }),
-    [GROQ_HOST]: () => groqOk('no'),
-    [OPENROUTER_HOST]: () => openrouterOk('no'),
+    [SECOND_HOST]: () => openaiWireOk('no'),
   });
   const r = await generateWithProviders(
     baseRequest({ fetchImpl: f, retries: 0 }),
-    { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q', [OPENROUTER_KEY]: 'o' },
+    { [GEMINI_KEY]: 'g', [STUB_KEY]: 'q' },
   );
   eq(r.failure.kind, 'auth');
   eq(f.calls.length, 1, 'only the failing provider may be contacted');
 });
 
-await test('OpenRouter never receives student data, even as the last resort', async () => {
+await test('neither provider receives student data when neither is attested', async () => {
   resetBreakers(); clearCache();
   const f = fakeFetch({
     [GEMINI_HOST]: () => json(503, 'busy'),
-    [GROQ_HOST]: () => json(502, 'bad gateway'),
-    [OPENROUTER_HOST]: () => openrouterOk('should never be called'),
+    [SECOND_HOST]: () => openaiWireOk('should never be called'),
   });
   const r = await generateWithProviders(
     baseRequest({ fetchImpl: f, containsStudentData: true, retries: 0 }),
-    { [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q', [OPENROUTER_KEY]: 'o' },
+    { [GEMINI_KEY]: 'g', [STUB_KEY]: 'q' },
   );
-  eq(f.calls.length, 0, 'a privacy refusal must not be laundered into a third provider');
+  eq(f.calls.length, 0, 'a privacy refusal must not be laundered into a second provider');
   eq(r.failure.kind, 'privacy_blocked');
 });
 
-await test('an OpenRouter key never appears in a failure message', async () => {
+await test('a retired-provider key never appears in a failure message', async () => {
   resetBreakers(); clearCache();
   // Built from parts on purpose. Written as a literal, this fixture is itself a
   // `sk-or-v1-...` string in the repository and GitHub's push protection blocks
-  // the branch — it cannot tell a fake key from a live one, and it should not
-  // have to. The redaction code under test sees the same value either way.
-  const SECRET = 'sk-or-v1-' + 'a'.repeat(64);
-  const f = fakeFetch({ [OPENROUTER_HOST]: () => json(500, `upstream blew up using ${SECRET}`) });
+  // the branch — it cannot tell a fake key from a live one. The redactor sees
+  // the same value either way.
+  const SECRET = RETIRED_OPENROUTER_SECRET_PREFIX + 'a'.repeat(64);
+  const f = fakeFetch({ [SECOND_HOST]: () => json(500, `upstream blew up using ${SECRET}`) });
   const r = await generateWithProviders(
-    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
-    { [OPENROUTER_KEY]: SECRET },
+    baseRequest({ fetchImpl: f, retries: 0, only: [STUB_ID] }),
+    { [STUB_KEY]: SECRET },
   );
   ok(!JSON.stringify(r).includes(SECRET), 'the key must be redacted from every surface');
   ok(/\[redacted\]/.test(r.failure.message), 'the redaction must be visible in the message');
@@ -646,10 +652,10 @@ await test('an OpenRouter key never appears in a failure message', async () => {
 
 await test('a OpenAI-compatible request always mentions JSON, whatever the prompt', async () => {
   resetBreakers(); clearCache();
-  const f = fakeFetch({ [GROQ_HOST]: () => groqOk('{"ok":true}') });
+  const f = fakeFetch({ [SECOND_HOST]: () => openaiWireOk('{"ok":true}') });
   await generateWithProviders(
     { system: 'sys', user: 'no magic word here', sleep: async () => {}, now: () => 1_000_000, containsStudentData: false, fetchImpl: f, retries: 0 },
-    { [GROQ_KEY]: 'q' },
+    { [STUB_KEY]: 'q' },
   );
   const body = f.calls[0].body;
   eq(body.response_format.type, 'json_object');
@@ -659,31 +665,31 @@ await test('a OpenAI-compatible request always mentions JSON, whatever the promp
 
 await test('a prompt that already mentions JSON is left byte-identical', async () => {
   resetBreakers(); clearCache();
-  const f = fakeFetch({ [GROQ_HOST]: () => groqOk('{"ok":true}') });
+  const f = fakeFetch({ [SECOND_HOST]: () => openaiWireOk('{"ok":true}') });
   const system = 'Return JSON only: {"steps":[]}.';
   await generateWithProviders(
     { system, user: 'go', sleep: async () => {}, now: () => 1_000_000, containsStudentData: false, fetchImpl: f, retries: 0 },
-    { [GROQ_KEY]: 'q' },
+    { [STUB_KEY]: 'q' },
   );
   eq(f.calls[0].body.messages[0].content, system, 'no instruction may be appended when it is not needed');
 });
 
 /* ── Fallback discipline ───────────────────────────────────────────── */
 
-const bothKeys = () => ({ [GEMINI_KEY]: 'g', [GROQ_KEY]: 'q' });
+const bothKeys = () => ({ [GEMINI_KEY]: 'g', [STUB_KEY]: 'q' });
 const hostCalls = (f, host) => f.calls.filter((c) => c.host === host).length;
 
 await test('a 503 on the primary falls back and records why', async () => {
   resetBreakers(); clearCache();
   const f = fakeFetch({
     [GEMINI_HOST]: () => json(503, 'overloaded'),
-    [GROQ_HOST]: () => groqOk('secondary answer'),
+    [SECOND_HOST]: () => openaiWireOk('secondary answer'),
   });
   const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), bothKeys());
   eq(r.ok, true);
-  eq(r.provider, 'groq');
+  eq(r.provider, STUB_ID);
   eq(r.fallback.from, 'gemini');
-  eq(r.fallback.to, 'groq');
+  eq(r.fallback.to, STUB_ID);
   eq(r.fallback.reason, 'provider_error');
   ok(!/secondary answer/.test(r.fallback.message), 'the record must not carry provider output');
 });
@@ -692,10 +698,10 @@ await test('a timeout falls back and is recorded as a timeout', async () => {
   resetBreakers(); clearCache();
   const f = fakeFetch({
     [GEMINI_HOST]: () => { const e = new Error('aborted'); e.name = 'AbortError'; throw e; },
-    [GROQ_HOST]: () => groqOk('after timeout'),
+    [SECOND_HOST]: () => openaiWireOk('after timeout'),
   });
   const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), bothKeys());
-  eq(r.provider, 'groq');
+  eq(r.provider, STUB_ID);
   eq(r.fallback.reason, 'timeout');
 });
 
@@ -703,10 +709,10 @@ await test('a network failure falls back', async () => {
   resetBreakers(); clearCache();
   const f = fakeFetch({
     [GEMINI_HOST]: () => { throw new TypeError('fetch failed'); },
-    [GROQ_HOST]: () => groqOk('after network error'),
+    [SECOND_HOST]: () => openaiWireOk('after network error'),
   });
   const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), bothKeys());
-  eq(r.provider, 'groq');
+  eq(r.provider, STUB_ID);
 });
 
 await test('no fallback record when the primary answers', async () => {
@@ -727,10 +733,10 @@ await test('a permanent failure never falls back', async () => {
   for (const [status, body, kind] of cases) {
     const f = fakeFetch({
       [GEMINI_HOST]: () => json(status, body),
-      [GROQ_HOST]: () => groqOk('should not be reached'),
+      [SECOND_HOST]: () => openaiWireOk('should not be reached'),
     });
     const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 2 }), bothKeys());
-    eq(hostCalls(f, GROQ_HOST), 0, `HTTP ${status} must not trigger fallback`);
+    eq(hostCalls(f, SECOND_HOST), 0, `HTTP ${status} must not trigger fallback`);
     eq(r.ok, false);
     eq(r.failure.kind, kind);
     eq(r.provider, null);
@@ -741,10 +747,10 @@ await test('a quota-exhausted primary still falls back: the request itself is va
   resetBreakers(); clearCache();
   const f = fakeFetch({
     [GEMINI_HOST]: () => json(429, { error: 'You exceeded your current quota: per day limit' }),
-    [GROQ_HOST]: () => groqOk('secondary'),
+    [SECOND_HOST]: () => openaiWireOk('secondary'),
   });
   const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 2 }), bothKeys());
-  eq(r.provider, 'groq');
+  eq(r.provider, STUB_ID);
   eq(r.fallback.reason, 'quota_exhausted');
   eq(hostCalls(f, GEMINI_HOST), 1, 'a daily quota must not be retried');
 });
@@ -753,25 +759,26 @@ await test('one request is never answered twice: the secondary is called once at
   resetBreakers(); clearCache();
   const f = fakeFetch({
     [GEMINI_HOST]: () => json(503, 'busy'),
-    [GROQ_HOST]: () => groqOk('once'),
+    [SECOND_HOST]: () => openaiWireOk('once'),
   });
   await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), bothKeys());
-  eq(hostCalls(f, GROQ_HOST), 1);
+  eq(hostCalls(f, SECOND_HOST), 1);
 });
 
 await test('when both providers fail the result is a controlled failure, not a throw', async () => {
   resetBreakers(); clearCache();
   const f = fakeFetch({
     [GEMINI_HOST]: () => json(503, 'busy'),
-    [GROQ_HOST]: () => json(502, 'bad gateway'),
+    [SECOND_HOST]: () => json(502, 'bad gateway'),
   });
   const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), bothKeys());
   eq(r.ok, false);
   eq(r.text, '');
   eq(r.provider, null);
-  eq(r.attempts.length, 2);
+  // Gemini once, then every model id on the second provider (see above).
+  eq(r.attempts.length, 1 + STUB_IDS.length);
   eq(r.attempts[0].provider, 'gemini');
-  eq(r.attempts[1].provider, 'groq');
+  eq(r.attempts[1].provider, STUB_ID);
   ok(r.failure.message.length > 0);
 });
 
@@ -780,11 +787,11 @@ await test('the fallback record never carries a key, a prompt or student text', 
   const SECRET = 'gsk_TESTONLY_do_not_log_1234567890';
   const f = fakeFetch({
     [GEMINI_HOST]: () => json(503, 'busy'),
-    [GROQ_HOST]: () => groqOk('answer'),
+    [SECOND_HOST]: () => openaiWireOk('answer'),
   });
   const r = await generateWithProviders(
     baseRequest({ fetchImpl: f, retries: 0, containsStudentData: false, user: 'STUDENT-NAME-AMINA' }),
-    { [GEMINI_KEY]: 'g', [GROQ_KEY]: SECRET },
+    { [GEMINI_KEY]: 'g', [STUB_KEY]: SECRET },
   );
   const serialized = JSON.stringify(r.fallback) + JSON.stringify(r.attempts);
   ok(!serialized.includes(SECRET), 'no key material');
@@ -794,89 +801,83 @@ await test('the fallback record never carries a key, a prompt or student text', 
 
 /* ── Model-averse: a busy free pool is not a broken provider ─────────── *
  *
- * Two production builds failed on the same sentence:
- *
- *   google/gemma-4-31b-it:free is temporarily rate-limited upstream.
- *   Please retry shortly.
- *
- * Capacity on a free model is pooled per model, so that says nothing about the
- * credential — and the third provider in the chain must not be reported broken
- * because one free pool is full. These tests use synthetic fetches only.
+ * Capacity is pooled per model, so "this model is temporarily rate-limited"
+ * says nothing about the credential, and a provider must not be reported broken
+ * because one pool is full. Gemini is the provider this matters for in
+ * production, and these tests use the stub because it lets them pin a known
+ * three-model list. Synthetic fetches only.
  */
 
-const OPENROUTER_IDS = [providersMod.PROVIDERS.openrouter.models.planner, ...(providersMod.PROVIDERS.openrouter.fallbackModels ?? [])];
-
-await test('a busy free model is retried on another free model on the same provider', async () => {
+await test('a busy free model is retried on another model on the same provider', async () => {
   resetBreakers(); clearCache();
   let n = 0;
   const f = fakeFetch({
-    [OPENROUTER_HOST]: () => (n++ === 0 ? json(429, 'temporarily rate-limited upstream') : openrouterOk('{"ok":true}')),
+    [SECOND_HOST]: () => (n++ === 0 ? json(429, 'temporarily rate-limited upstream') : openaiWireOk('{"ok":true}')),
   });
   const r = await generateWithProviders(
-    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
-    { [OPENROUTER_KEY]: 'or' },
+    baseRequest({ fetchImpl: f, retries: 0, only: [STUB_ID] }),
+    { [STUB_KEY]: 'q' },
   );
   eq(r.ok, true, 'the second model answered');
-  eq(r.provider, 'openrouter', 'still OpenRouter, not a different vendor');
+  eq(r.provider, STUB_ID, 'still the same provider, not a different vendor');
   eq(f.calls.length, 2, 'exactly two calls: the busy model, then the next');
-  eq(f.calls[0].body.model, OPENROUTER_IDS[0], 'first tried the primary');
-  eq(f.calls[1].body.model, OPENROUTER_IDS[1], 'then the first fallback');
+  eq(f.calls[0].body.model, STUB_IDS[0], 'first tried the primary');
+  eq(f.calls[1].body.model, STUB_IDS[1], 'then the first fallback');
 });
 
 await test('the model that answered is the one reported', async () => {
   resetBreakers(); clearCache();
   let n = 0;
   const f = fakeFetch({
-    [OPENROUTER_HOST]: () => (n++ === 0 ? json(429, 'temporarily rate-limited upstream') : openrouterOk('{"ok":true}')),
+    [SECOND_HOST]: () => (n++ === 0 ? json(429, 'temporarily rate-limited upstream') : openaiWireOk('{"ok":true}')),
   });
   const r = await generateWithProviders(
-    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
-    { [OPENROUTER_KEY]: 'or' },
+    baseRequest({ fetchImpl: f, retries: 0, only: [STUB_ID] }),
+    { [STUB_KEY]: 'q' },
   );
-  eq(r.model, OPENROUTER_IDS[1], `reported model must be the one that answered, got ${r.model}`);
+  eq(r.model, STUB_IDS[1], `reported model must be the one that answered, got ${r.model}`);
 });
 
 await test('walking the model list counts as ONE provider failure, not one per model', async () => {
   resetBreakers(); clearCache();
-  const f = fakeFetch({ [OPENROUTER_HOST]: () => json(429, 'temporarily rate-limited upstream') });
+  const f = fakeFetch({ [SECOND_HOST]: () => json(429, 'temporarily rate-limited upstream') });
   await generateWithProviders(
-    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
-    { [OPENROUTER_KEY]: 'or' },
+    baseRequest({ fetchImpl: f, retries: 0, only: [STUB_ID] }),
+    { [STUB_KEY]: 'q' },
   );
-  // Every free pool being busy does mean "this provider cannot serve right now",
-  // so it is fair for it to count toward the breaker and stop the next request
-  // from paying the same latency. What must not happen is counting once per
+  // Every pool being busy does mean "this provider cannot serve right now", so
+  // it counts toward the breaker. What must not happen is counting once per
   // model id: three busy pools would then trip a breaker that needs three
-  // separate episodes, which would be a different and much lower threshold.
-  const state = breakerFor('openrouter');
+  // separate episodes, which is a much lower threshold than intended.
+  const state = breakerFor(STUB_ID);
   eq(state.failures, 1, 'one request, one failure');
   eq(state.openedAt, null, 'one failure is below the threshold');
-  eq(f.calls.length, OPENROUTER_IDS.length, 'every model was given a fair chance');
+  eq(f.calls.length, STUB_IDS.length, 'every model was given a fair chance');
 });
 
-await test('every free model being busy tries each one once, then stops', async () => {
+await test('every model being busy tries each one once, then stops', async () => {
   resetBreakers(); clearCache();
   const f = fakeFetch({
-    // Gemini is down so the request actually reaches the third provider.
+    // Gemini is down so the request actually reaches the second provider.
     [GEMINI_HOST]: () => json(503, 'busy'),
-    [OPENROUTER_HOST]: () => json(429, 'temporarily rate-limited upstream'),
+    [SECOND_HOST]: () => json(429, 'temporarily rate-limited upstream'),
   });
   const r = await generateWithProviders(
     baseRequest({ fetchImpl: f, retries: 0 }),
-    { [GEMINI_KEY]: 'g', [OPENROUTER_KEY]: 'or' },
+    { [GEMINI_KEY]: 'g', [STUB_KEY]: 'q' },
   );
   eq(r.ok, false, 'no provider could answer');
-  const orCalls = f.calls.filter((c) => c.host === OPENROUTER_HOST);
-  eq(orCalls.length, OPENROUTER_IDS.length, 'each free model tried once, no repeats');
-  eq(orCalls.map((c) => c.body.model), OPENROUTER_IDS, 'tried in order, and only free ids');
+  const secondCalls = f.calls.filter((c) => c.host === SECOND_HOST);
+  eq(secondCalls.length, STUB_IDS.length, 'each model tried once, no repeats');
+  eq(secondCalls.map((c) => c.body.model), STUB_IDS, 'tried in order');
 });
 
 await test('a missing model does NOT walk the model list', async () => {
   resetBreakers(); clearCache();
-  const f = fakeFetch({ [OPENROUTER_HOST]: () => json(404, 'This model is unavailable') });
+  const f = fakeFetch({ [SECOND_HOST]: () => json(404, 'This model is unavailable') });
   const r = await generateWithProviders(
-    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
-    { [OPENROUTER_KEY]: 'or' },
+    baseRequest({ fetchImpl: f, retries: 0, only: [STUB_ID] }),
+    { [STUB_KEY]: 'q' },
   );
   eq(r.ok, false);
   eq(r.failure.kind, 'model_missing');
@@ -885,10 +886,10 @@ await test('a missing model does NOT walk the model list', async () => {
 
 await test('an auth failure does NOT walk the model list', async () => {
   resetBreakers(); clearCache();
-  const f = fakeFetch({ [OPENROUTER_HOST]: () => json(401, 'invalid api key') });
+  const f = fakeFetch({ [SECOND_HOST]: () => json(401, 'invalid api key') });
   const r = await generateWithProviders(
-    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
-    { [OPENROUTER_KEY]: 'or' },
+    baseRequest({ fetchImpl: f, retries: 0, only: [STUB_ID] }),
+    { [STUB_KEY]: 'q' },
   );
   eq(r.failure.kind, 'auth');
   eq(f.calls.length, 1, 'one attempt, no model rotation');
@@ -896,42 +897,26 @@ await test('an auth failure does NOT walk the model list', async () => {
 
 await test('an env override replaces the whole model list', async () => {
   resetBreakers(); clearCache();
-  const f = fakeFetch({ [OPENROUTER_HOST]: () => openrouterOk('{"ok":true}') });
+  const f = fakeFetch({ [SECOND_HOST]: () => openaiWireOk('{"ok":true}') });
   await generateWithProviders(
-    baseRequest({ fetchImpl: f, retries: 0, only: ['openrouter'] }),
-    { [OPENROUTER_KEY]: 'or', AI_CORE_OPENROUTER_MODEL: 'google/gemma-4-26b-a4b-it:free' },
+    baseRequest({ fetchImpl: f, retries: 0, only: [STUB_ID] }),
+    { [STUB_KEY]: 'q', AI_CORE_STUB2_MODEL: 'stub-model-pinned' },
   );
   eq(f.calls.length, 1, 'the operator pinned one model; the fallbacks are not appended');
-  eq(f.calls[0].body.model, 'google/gemma-4-26b-a4b-it:free');
+  eq(f.calls[0].body.model, 'stub-model-pinned');
 });
 
-await test('a paid model override removes the provider from the order', async () => {
-  // The dangerous shape: a free primary with a paid fallback would spend money
-  // exactly when the free pool is busy, which is when nobody is watching.
-  const { order } = resolveOrder({ [OPENROUTER_KEY]: 'o', AI_CORE_OPENROUTER_MODEL: 'openai/gpt-oss-20b' });
-  eq(order.map((sp) => sp.id), [], 'a paid override removes the provider from the order');
-});
-
-await test('a paid GENERATOR override also removes it — the order filter is not planner-only', async () => {
-  // Found by this test: freeOnlyModelsSatisfied defaulted to the planner model,
-  // so a paid id on the other purpose kept the provider in the order and only
-  // failed once a generator request arrived.
-  const { order } = resolveOrder({ [OPENROUTER_KEY]: 'o', AI_CORE_OPENROUTER_MODEL: 'openai/gpt-oss-20b' });
-  eq(order.map((sp) => sp.id), []);
-  eq(freeOnlyModelsSatisfied(providersMod.PROVIDERS.openrouter, { AI_CORE_OPENROUTER_MODEL: 'x/y' }, 'generator'), false);
-  eq(freeOnlyModelsSatisfied(providersMod.PROVIDERS.openrouter, {}, 'generator'), true);
-});
-
-await test('every configured OpenRouter model is a :free one', async () => {
-  const all = modelsFor(providersMod.PROVIDERS.openrouter, {});
-  eq(all.length >= 2, true, 'more than one model so a busy pool is survivable');
-  for (const id of all) ok(/:free$/.test(id), `${id} must be :free`);
-  eq(freeOnlyModelsSatisfied(providersMod.PROVIDERS.openrouter, {}), true);
+await test('a paid provider override cannot smuggle a paid call in', async () => {
+  // With OpenRouter gone there is no free-only pricing rule to test, but the
+  // property it protected still has to hold: a provider that bills is not
+  // reachable by configuration alone, whatever model is named.
+  const { order } = resolveOrder({ [OPENAI_KEY]: 'sk', AI_CORE_OPENAI_MODEL: 'gpt-expensive' });
+  eq(order.map((sp) => sp.id), [], 'a paid key with no approval stays out of the order');
 });
 
 await test('modelsFor deduplicates and keeps the primary first', async () => {
-  const all = modelsFor(providersMod.PROVIDERS.openrouter, {});
-  eq(all[0], providersMod.PROVIDERS.openrouter.models.planner, 'primary first');
+  const all = modelsFor(stubProvider, {});
+  eq(all[0], stubProvider.models.planner, 'primary first');
   eq(new Set(all).size, all.length, 'no duplicates');
 });
 

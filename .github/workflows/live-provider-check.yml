@@ -51,7 +51,6 @@ jobs:
         # the summary says which of the three happened.
         env:
           AI_CORE_GEMINI_API_KEY: ${{ secrets.AI_CORE_GEMINI_API_KEY }}
-          AI_CORE_GROQ_API_KEY: ${{ secrets.AI_CORE_GROQ_API_KEY }}
           AI_CORE_ALLOW_PAID: ${{ vars.AI_CORE_ALLOW_PAID }}
         run: |
           set +e

@@ -23,7 +23,17 @@ function check(label, fn) {
   passed += 1;
 }
 
-const allPages = walkPages("src/app");
+const walkedPages = walkPages("src/app");
+// The authoring harness under src/app/dev is a verification surface, not a
+// product route: `src/app/dev/layout.tsx` answers 404 unless EVALORA_DEV_HARNESS=1.
+// Assert it is still exactly that, then take it out of the product census.
+const harnessPages = walkedPages.filter((p) => p.startsWith("src/app/dev/"));
+assert.equal(harnessPages.length, 4, `expected 4 harness pages, found ${harnessPages.length}`);
+assert.ok(
+  readFileSync("src/app/dev/layout.tsx", "utf8").includes('process.env.EVALORA_DEV_HARNESS !== "1"'),
+  "the dev harness must stay gated behind an explicit opt-in",
+);
+const allPages = walkedPages.filter((p) => !p.startsWith("src/app/dev/"));
 const adminPages = allPages.filter((p) => p.startsWith("src/app/admin/"));
 const dashboardPages = allPages.filter((p) => p.startsWith("src/app/dashboard/"));
 const otherPages = allPages.filter(
@@ -71,6 +81,7 @@ check("route inventory accounts for all 199 page.tsx routes (97 admin, 65 dashbo
   // 37 = 36 + /maintenance, the public holding page the middleware rewrites to
   //      while platform_behavior.maintenance_mode is on.
   assert.equal(otherPages.length, 37, `expected 37 public/student/portal pages, found ${otherPages.length}`);
+  // 199 product routes; the four harness pages are counted separately at the top.
   assert.equal(allPages.length, 199);
 });
 

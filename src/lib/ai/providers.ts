@@ -23,8 +23,6 @@
 
 export type ProviderId =
   | "gemini"
-  | "groq"
-  | "openrouter"
   | "openai"
   | "anthropic"
   | "arena"
@@ -100,22 +98,10 @@ export interface ProviderSpec {
    * key or a malformed request is a fact about this call and moves on
    * immediately — trying other model ids would only disguise it.
    *
-   * Only meaningful together with `freeModelsOnly` here, where every listed
-   * model has to be `:free` as well.
+   * Kept for providers that pool capacity per model (Gemini does as well), so
+   * a busy free model can be answered by a sibling instead of failing.
    */
   fallbackModels?: string[];
-  /**
-   * True when the provider is only ever usable through a zero-cost model.
-   *
-   * OpenRouter is the reason this exists. Its catalogue mixes free
-   * (`:free`-suffixed, $0/M in and out) with paid models on the same key, so
-   * "use OpenRouter" is ambiguous in a way "use Groq" is not: the same
-   * credential can quietly start a bill. Rather than trust whoever edits the
-   * model id to pick a cheap one, a provider marked here is *unusable* unless
-   * every configured model id is a `:free` one, and the manager refuses the
-   * whole provider otherwise — see `freeOnlyModelsSatisfied`.
-   */
-  freeModelsOnly?: boolean;
   /** Where the claim can be re-checked. */
   source: string;
   /** Anything an operator must know before enabling it. */
@@ -125,9 +111,15 @@ export interface ProviderSpec {
 /**
  * The registry.
  *
- * Ordered by preference for EVALORA's workload: structured JSON planning and
- * curriculum-aware generation, low volume, high value per call. Gemini and Groq
- * lead because both have permanent free tiers that permit commercial use.
+ * Gemini is the single supported AI provider. The table still describes the
+ * paid providers (OpenAI, Anthropic, Arena) because they are *known* and
+ * explicitly refused without approval — keeping them visible is what makes the
+ * refusal auditable — and `ollama` for self-hosted deployments.
+ *
+ * Groq and OpenRouter were removed on 2026-11-30. Groq was a second free tier
+ * that doubled the paths needing verification for no functional gain, and
+ * OpenRouter routed student-facing prompts to an upstream vendor that varies
+ * per request, which cannot be named in a data-processing agreement.
  */
 export const PROVIDERS: Record<ProviderId, ProviderSpec> = {
   gemini: {
@@ -140,86 +132,13 @@ export const PROVIDERS: Record<ProviderId, ProviderSpec> = {
     trainsOnFreeTier: true,
     studentDataAuthorized: false,
     keys: ["AI_CORE_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"],
+    // The default, not the decision. `AI_CORE_GEMINI_MODEL` always wins (see
+    // `modelOverride`), and production pins `gemini-3.1-flash-lite` there, so a
+    // retirement or a free-tier change is a dashboard edit rather than a commit.
     models: { planner: "gemini-3.8-flash", generator: "gemini-3.8-flash" },
     source: "https://ai.google.dev/gemini-api/docs/rate-limits",
     note:
-      "Free tier is rate-limited and Google states free-tier prompts may be used to improve their products. Send demo or synthetic data; do not send identifiable student work on the free tier.",
-  },
-  groq: {
-    id: "groq",
-    label: "Groq",
-    wire: "openai",
-    free: true,
-    // Groq publishes per-model sample limits; the console is authoritative.
-    limits: { rpm: 30, tpm: 8_000, rpd: 1_000, contextTokens: 131_072 },
-    commercialUseOnFreeTier: true,
-    trainsOnFreeTier: false,
-    // Blocked until an operator confirms zero-data-retention in Groq's Data
-    // Controls. Groq's Services Agreement (§4.2) does forbid training on
-    // inputs and outputs, and nothing is retained by default, but ZDR is a
-    // console setting this code cannot read, and a data-processing agreement
-    // is not something a repository can assert on a school's behalf.
-    // Set AI_CORE_GROQ_STUDENT_DATA=1 once that has actually been done.
-    studentDataAuthorized: false,
-    keys: ["AI_CORE_GROQ_API_KEY", "GROQ_API_KEY"],
-    // llama-3.3-70b-versatile was shut down for free and developer tiers on
-    // 2026-08-16; naming it would have failed on the first request, exactly as
-    // Gemini's retired model did. gpt-oss-120b is Groq's documented successor.
-    models: { planner: "openai/gpt-oss-120b", generator: "openai/gpt-oss-120b" },
-    source: "https://console.groq.com/docs/your-data",
-    note:
-      "No credit card, permanent free plan (~30 rpm, 1,000 rpd, 8,000 tpm per model). Groq's Services Agreement bars training on inputs and outputs on every tier, and inference data is not retained by default (up to 30-day troubleshooting logs), with self-serve zero data retention in Data Controls. Data is processed in the US under a DPA. Trainable data: no. Student data: still blocked pending verified ZDR — see studentDataAuthorized.",
-  },
-  openrouter: {
-    id: "openrouter",
-    label: "OpenRouter",
-    wire: "openai",
-    // The free tier is real but rationed: 20 requests/minute and 50/day
-    // without purchased credits, 1,000/day once $10 has been bought at any
-    // point. It is a genuine last resort, not a substitute for Gemini.
-    free: true,
-    limits: { rpm: 20, tpm: null, rpd: 50, contextTokens: 131_072 },
-    commercialUseOnFreeTier: true,
-    // OpenRouter routes to upstream providers whose free endpoints may train on
-    // traffic, and the routing target varies between requests. There is no
-    // single contractual answer to "does this train on our data?", so the
-    // conservative answer is recorded and the registry never claims otherwise.
-    trainsOnFreeTier: true,
-    // Blocked outright. OpenRouter fans a request out to whichever upstream
-    // provider it selects, which means the recipient of a student's marks can
-    // vary between two identical calls. That is incompatible with naming a
-    // processor in a data-processing agreement, so it is not a matter of
-    // verifying a setting — there is no stable counterparty to verify.
-    studentDataAuthorized: false,
-    keys: ["AI_CORE_OPENROUTER_API_KEY", "OPENROUTER_API_KEY"],
-    // Chosen from the catalogue the build itself printed, not from a blog post.
-    // The first pin, `openai/gpt-oss-20b:free`, was rejected by OpenRouter with
-    // "This model is unavailable for free. The paid version is available now" —
-    // which is precisely the case the price check exists for: the id looked
-    // right, ended in `:free`, and would have billed. Gemma 4 31B is a listed
-    // text model with $0 in and $0 out at the time of writing, and the gate
-    // re-checks that price on every build rather than trusting this comment.
-    models: { planner: "google/gemma-4-31b-it:free", generator: "google/gemma-4-31b-it:free" },
-    // The single-model pin was a single point of failure. Two production builds
-    // in a row got the same answer from the same free pool:
-    //
-    //   google/gemma-4-31b-it:free is temporarily rate-limited upstream.
-    //   Please retry shortly.
-    //
-    // Capacity here is pooled per model, not per key, so a busy Gemma says
-    // nothing about whether this key works — and the third provider in the
-    // chain should not be reported broken because one free pool is full. These
-    // are the other listed text models from the catalogue the gate printed,
-    // all `:free`, all checked against the published price before use.
-    fallbackModels: ["nvidia/nemotron-3.5-lightning:free", "nvidia/nemotron-3-ultra-550b-a55b:free"],
-    // The `:free` suffix is a promise about price, and this flag makes it a
-    // precondition rather than a convention: if the pinned id ever loses its
-    // `:free` tag, the provider stops being reachable instead of silently
-    // spending credits.
-    freeModelsOnly: true,
-    source: "https://openrouter.ai/docs/api-reference/overview",
-    note:
-      "One OpenAI-compatible endpoint, many upstream providers, catalog changing weekly. Free models are the ':free' ones at $0/M; everything else on the same key bills per token. Free tier is 20 rpm and 50 requests/day without purchased credits. Data handling follows whichever upstream provider serves the request, so student data is never routed here.",
+      "The only AI provider EVALORA supports. Free tier is rate-limited and Google states free-tier prompts may be used to improve their products, so identifiable student data is only sent after the operator attests zero-retention processing (AI_CORE_GEMINI_STUDENT_DATA=1).",
   },
   openai: {
     id: "openai",
@@ -289,7 +208,7 @@ export const PROVIDER_LIST: ProviderSpec[] = Object.values(PROVIDERS);
 /** Where each wire format sends its requests. */
 export const WIRE_ENDPOINTS: Record<WireFormat, string> = {
   gemini: "https://generativelanguage.googleapis.com/v1beta/models",
-  openai: "https://api.groq.com/openai/v1/chat/completions",
+  openai: "https://api.openai.com/v1/chat/completions",
   anthropic: "https://api.anthropic.com/v1/messages",
 };
 
@@ -299,8 +218,7 @@ export const WIRE_ENDPOINTS: Record<WireFormat, string> = {
  */
 export const PROVIDER_ENDPOINTS: Record<ProviderId, string> = {
   gemini: "https://generativelanguage.googleapis.com/v1beta/models",
-  groq: "https://api.groq.com/openai/v1/chat/completions",
-  openrouter: "https://openrouter.ai/api/v1/chat/completions",
+
   openai: "https://api.openai.com/v1/chat/completions",
   anthropic: "https://api.anthropic.com/v1/messages",
   arena: "https://api.arena.ai/v1/chat/completions",

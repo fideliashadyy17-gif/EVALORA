@@ -86,9 +86,9 @@ const record = (area, name, passed, detail) => {
 const out = { started_at: new Date().toISOString(), checks, conclusion: null };
 
 /** Presence only. Never the value, never a prefix, never a hash. */
+// Gemini only: it is the single AI provider EVALORA ships.
 const KEYS = {
   gemini: ["AI_CORE_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"],
-  groq: ["AI_CORE_GROQ_API_KEY", "GROQ_API_KEY"],
 };
 const present = Object.fromEntries(
   Object.entries(KEYS).map(([id, names]) => [id, names.map((n) => process.env[n]).find((v) => v && v.trim()) ?? null]),

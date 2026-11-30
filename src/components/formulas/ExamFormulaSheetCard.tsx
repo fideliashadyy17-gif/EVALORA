@@ -13,6 +13,9 @@
 
 import { useMemo, useState } from "react";
 import { MathText } from "@/components/MathText";
+import { MathInputEditor } from "@/components/math/MathInputEditor";
+import { FORMULA_LIMITS } from "@/lib/formulaLibrary";
+import { toLatex, type MathNode } from "@/lib/mathInput";
 import { Badge, Button, Field, Input } from "@/components/ui";
 import { updateExamFormulaSheet } from "@/app/dashboard/exams/actions";
 import { Plus, Trash2, X } from "lucide-react";
@@ -52,7 +55,13 @@ export function ExamFormulaSheetCard({
     () => (sheet?.groups ?? []).map((g) => ({ title: g.title, items: [...g.items] })),
   );
   const [subjectFilter, setSubjectFilter] = useState("");
-  const [customLatex, setCustomLatex] = useState("");
+  /**
+   * The custom-formula composer used to be a bare `Custom LaTeX` text box: the
+   * teacher had to type `E = mc^{2}` and hope. It is now the shared visual
+   * editor, and the LaTeX is derived from the structured document on save.
+   */
+  const [customNodes, setCustomNodes] = useState<MathNode[]>([]);
+  const [customProblems, setCustomProblems] = useState<string[]>([]);
   const [customNote, setCustomNote] = useState("");
   const [customTarget, setCustomTarget] = useState(0);
 
@@ -81,18 +90,20 @@ export function ExamFormulaSheetCard({
     setGroups((prev) => prev.map((group, gi) => (gi === g ? { ...group, items: group.items.filter((_, ix) => ix !== i) } : group)));
 
   const addCustom = () => {
-    const latex = customLatex.trim();
+    if (customProblems.length) return;
+    const latex = toLatex(customNodes, { strict: true }).trim();
     if (!latex) return;
     setGroups((prev) => {
       const next = prev.map((g) => ({ ...g, items: [...g.items] }));
       if (!next[customTarget]) return prev;
       next[customTarget].items.push({
-        latex: latex.replace(/^\$|\$$/g, ""),
+        latex,
         ...(customNote.trim() ? { note: customNote.trim() } : {}),
       });
       return next;
     });
-    setCustomLatex("");
+    setCustomNodes([]);
+    setCustomProblems([]);
     setCustomNote("");
   };
 
@@ -185,37 +196,67 @@ export function ExamFormulaSheetCard({
                     <li className="text-xs italic text-ink-soft">No formulas in this group yet.</li>
                   )}
                 </ul>
-                {/* Custom entry */}
-                <div className="mt-2 flex flex-wrap items-end gap-2">
-                  <div className="min-w-[12rem] flex-1">
-                    <Input
-                      value={customTarget === gi ? customLatex : ""}
-                      onFocus={() => setCustomTarget(gi)}
-                      onChange={(e) => {
-                        setCustomTarget(gi);
-                        setCustomLatex(e.target.value);
-                      }}
-                      placeholder="Custom LaTeX, e.g. E = mc^{2}"
-                      maxLength={300}
-                      aria-label="Custom formula LaTeX"
-                    />
-                  </div>
-                  <Input
-                    value={customTarget === gi ? customNote : ""}
-                    onFocus={() => setCustomTarget(gi)}
-                    onChange={(e) => {
+                {/* Custom entry — the visual composer opens for ONE group at a
+                    time, otherwise a sheet with eight groups would stack eight
+                    keypads and bury the page. */}
+                {customTarget !== gi ? (
+                  <button
+                    type="button"
+                    className="mt-2 inline-flex items-center gap-1 rounded-md border border-evergreen-900/20 bg-white px-2.5 py-1 text-xs font-semibold text-evergreen-900 hover:bg-evergreen-50"
+                    onClick={() => {
                       setCustomTarget(gi);
-                      setCustomNote(e.target.value);
+                      setCustomNodes([]);
+                      setCustomProblems([]);
                     }}
-                    placeholder="Note (optional)"
-                    maxLength={240}
-                    className="max-w-[10rem]"
-                    aria-label="Custom formula note"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Write a formula for this group
+                  </button>
+                ) : (
+                <div className="mt-2 rounded-lg border border-evergreen-900/15 bg-white" data-testid="custom-formula-composer">
+                  <MathInputEditor
+                    value={customNodes}
+                    onChange={setCustomNodes}
+                    onProblemsChange={setCustomProblems}
+                    density="compact"
+                    previewSize="sm"
+                    maxLatex={FORMULA_LIMITS.latex}
+                    ariaLabel={`Custom formula for ${group.title}`}
+                    suggested={["frac", "sqrt", "power", "paren", "pi", "int"]}
                   />
-                  <Button type="button" variant="outline" className="text-xs" onClick={addCustom}>
-                    <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" /> Add
-                  </Button>
+                  <div className="flex flex-wrap items-end gap-2 border-t border-evergreen-900/10 px-2.5 py-2">
+                    <Input
+                      value={customNote}
+                      onChange={(event) => setCustomNote(event.target.value)}
+                      placeholder="Note shown under the formula (optional)"
+                      maxLength={FORMULA_LIMITS.note}
+                      className="min-w-[10rem] flex-1"
+                      aria-label="Custom formula note"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="text-xs"
+                      disabled={customProblems.length > 0 || customNodes.length === 0}
+                      onClick={addCustom}
+                    >
+                      <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" /> Add formula
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="text-xs"
+                      onClick={() => {
+                        setCustomNodes([]);
+                        setCustomProblems([]);
+                        setCustomNote("");
+                        setCustomTarget(-1);
+                      }}
+                    >
+                      Close
+                    </Button>
+                  </div>
                 </div>
+                )}
               </div>
             ))}
             <Button type="button" variant="outline" className="text-xs" onClick={addGroup}>

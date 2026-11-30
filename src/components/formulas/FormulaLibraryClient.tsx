@@ -3,46 +3,29 @@
 /**
  * Formula Library browser + editor.
  *
- * Subject → topic → chapter organization on the left; a compact scientific
- * editor on the right (LaTeX source with live rendering, quick-insert chips
- * for fractions, powers, roots, integrals, derivatives, symbols and units).
- * The stored value is LaTeX; candidates render it through MathText/KaTeX.
+ * Subject → topic → chapter organization on the left; a VISUAL mathematical
+ * editor on the right. The editor is the shared `MathInputEditor`: the author
+ * clicks structures (fraction, root, integral, matrix …) and types into real
+ * slots, and the composed formula is stored as LaTeX so candidates, printed
+ * papers and PDFs render it through the same KaTeX pipeline.
+ *
+ * The previous version offered a LaTeX textarea plus 24 shortcut chips that
+ * appended raw source to the end of the field. That is what the screenshot in
+ * the report shows, and it required the teacher to understand LaTeX. The
+ * source view still exists, one click away, for anyone who prefers it.
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { MathText } from "@/components/MathText";
-import type { FormulaLibraryEntry } from "@/lib/formulaLibrary";
-import { Button, Field, Input, Select, Textarea } from "@/components/ui";
+import { MathInputEditor } from "@/components/math/MathInputEditor";
+import { latexToNodes, toLatex, type MathNode } from "@/lib/mathInput";
+import { FORMULA_LIMITS, type FormulaLibraryEntry } from "@/lib/formulaLibrary";
+
+/** Schema cap for `formula_library.latex` (see FORMULA_LIMITS). */
+const FORMULA_LATEX_LIMIT = FORMULA_LIMITS.latex;
+import { Button, Field, Input, Select } from "@/components/ui";
 import { saveFormula as saveFormulaAction, deleteFormula as deleteFormulaAction } from "@/app/dashboard/formulas/actions";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
-
-/** Quick-insert chips: the structures an exam author reaches for constantly. */
-const QUICK_INSERTS: { label: string; latex: string; title: string }[] = [
-  { label: "a/b", latex: "\\frac{a}{b}", title: "Fraction" },
-  { label: "x²", latex: "x^{2}", title: "Power" },
-  { label: "√x", latex: "\\sqrt{x}", title: "Square root" },
-  { label: "∛x", latex: "\\sqrt[3]{x}", title: "Cube root" },
-  { label: "∫", latex: "\\int_{a}^{b} f(x)\\,dx", title: "Integral" },
-  { label: "d/dx", latex: "\\frac{d}{dx}", title: "Derivative" },
-  { label: "∂", latex: "\\frac{\\partial f}{\\partial x}", title: "Partial derivative" },
-  { label: "π", latex: "\\pi", title: "Pi" },
-  { label: "±", latex: "\\pm", title: "Plus-minus" },
-  { label: "×", latex: "\\times", title: "Multiplication sign" },
-  { label: "÷", latex: "\\div", title: "Division sign" },
-  { label: "≤", latex: "\\leq", title: "Less than or equal" },
-  { label: "≥", latex: "\\geq", title: "Greater than or equal" },
-  { label: "≠", latex: "\\neq", title: "Not equal" },
-  { label: "≈", latex: "\\approx", title: "Approximately" },
-  { label: "∞", latex: "\\infty", title: "Infinity" },
-  { label: "θ", latex: "\\theta", title: "Theta" },
-  { label: "Δ", latex: "\\Delta", title: "Delta" },
-  { label: "α", latex: "\\alpha", title: "Alpha" },
-  { label: "β", latex: "\\beta", title: "Beta" },
-  { label: "m/s²", latex: "\\mathrm{m/s^{2}}", title: "Unit — acceleration" },
-  { label: "N·m", latex: "\\mathrm{N\\cdot m}", title: "Unit — torque" },
-  { label: "J", latex: "\\mathrm{J}", title: "Unit — joule" },
-  { label: "mol/L", latex: "\\mathrm{mol/L}", title: "Unit — concentration" },
-];
 
 export function FormulaLibraryClient({
   subjects,
@@ -54,8 +37,23 @@ export function FormulaLibraryClient({
   canEdit: boolean;
 }) {
   const [editing, setEditing] = useState<Partial<FormulaLibraryEntry> | null>(null);
-  const [latex, setLatex] = useState("");
+  const [nodes, setNodes] = useState<MathNode[]>([]);
+  const [problems, setProblems] = useState<string[]>([]);
   const [filter, setFilter] = useState("");
+
+  /**
+   * The submitted `latex` field is derived from the structured document, so the
+   * stored value is always exactly what the preview shows. Keeping it in a ref
+   * would break progressive enhancement, so it is written into a hidden input
+   * on every change (see the form below).
+   */
+  const latex = useMemo(() => toLatex(nodes), [nodes]);
+
+  // Seed the editor whenever a different formula is opened.
+  useEffect(() => {
+    setNodes(latexToNodes(editing?.latex ?? ""));
+    setProblems([]);
+  }, [editing]);
 
   const visible = useMemo(() => {
     const needle = filter.trim().toLowerCase();
@@ -75,8 +73,6 @@ export function FormulaLibraryClient({
       .filter((g) => g.chapters.length > 0);
   }, [grouped, filter]);
 
-  const insertQuick = (snippet: string) => setLatex((cur) => (cur ? `${cur} ${snippet}` : snippet));
-
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
       <div>
@@ -95,7 +91,6 @@ export function FormulaLibraryClient({
               className="text-xs"
               onClick={() => {
                 setEditing({ topic: "", chapter: "", title: "", latex: "", note: "", subject_id: null });
-                setLatex("");
               }}
             >
               <Plus className="mr-1 h-4 w-4" aria-hidden="true" /> New formula
@@ -142,10 +137,7 @@ export function FormulaLibraryClient({
                                   type="button"
                                   aria-label={`Edit ${entry.title}`}
                                   className="rounded p-1.5 text-ink-soft hover:bg-cream hover:text-evergreen-900"
-                                  onClick={() => {
-                                    setEditing(entry);
-                                    setLatex(entry.latex);
-                                  }}
+                                  onClick={() => setEditing(entry)}
                                 >
                                   <Pencil className="h-3.5 w-3.5" />
                                 </button>
@@ -211,40 +203,39 @@ export function FormulaLibraryClient({
                   ))}
                 </Select>
               </Field>
-              <Field label="Formula (LaTeX)">
-                <Textarea
-                  name="latex"
-                  value={latex}
-                  onChange={(e) => setLatex(e.target.value)}
-                  rows={3}
-                  required
-                  maxLength={300}
-                  placeholder="x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}"
-                />
-              </Field>
-              <div className="flex flex-wrap gap-1">
-                {QUICK_INSERTS.map((chip) => (
-                  <button
-                    key={chip.title}
-                    type="button"
-                    title={chip.title}
-                    onClick={() => insertQuick(chip.latex)}
-                    className="rounded-md border border-evergreen-900/20 bg-white px-2 py-1 text-[11px] font-semibold text-evergreen-900 hover:bg-evergreen-50"
-                  >
-                    {chip.label}
-                  </button>
-                ))}
-              </div>
-              {latex.trim() && (
-                <div className="overflow-x-auto rounded-lg border border-evergreen-900/10 bg-white px-3 py-2 text-sm">
-                  <MathText text={`$${latex.trim()}$`} />
+              <div className="space-y-1.5">
+                <p className="text-[13px] font-medium text-evergreen-900" id="formula-editor-label">
+                  Formula
+                </p>
+                <div className="overflow-hidden rounded-xl border border-evergreen-900/20 bg-white">
+                  <MathInputEditor
+                    value={nodes}
+                    onChange={setNodes}
+                    onProblemsChange={setProblems}
+                    ariaLabel="Formula editor"
+                    maxLatex={FORMULA_LATEX_LIMIT}
+                    suggested={["frac", "sqrt", "nthroot", "power", "pi", "int"]}
+                  />
                 </div>
-              )}
+                <input type="hidden" name="latex" value={latex} />
+                <p className="text-[11px] text-ink-soft">
+                  {nodes.length === 0
+                    ? "Build the formula by clicking structures — nothing has to be typed as LaTeX."
+                    : problems.length
+                      ? "Complete every slot before saving."
+                      : "Ready to save."}
+                </p>
+              </div>
               <Field label="Note (optional)">
                 <Input name="note" defaultValue={editing.note ?? ""} maxLength={240} placeholder="Shown under the formula" />
               </Field>
               <div className="flex gap-2">
-                <Button type="submit" variant="primary" className="text-xs">Save formula</Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  className="text-xs"
+                  disabled={nodes.length === 0 || problems.length > 0}
+                >Save formula</Button>
                 <Button type="button" variant="outline" className="text-xs" onClick={() => setEditing(null)}>
                   <X className="mr-1 h-3.5 w-3.5" aria-hidden="true" /> Cancel
                 </Button>

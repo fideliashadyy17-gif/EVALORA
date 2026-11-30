@@ -127,7 +127,13 @@ ok(
 );
 const richEditorSource = readFileSync("src/components/editor/RichContentEditor.tsx", "utf8");
 const mathFieldSource = readFileSync("src/components/editor/MathField.tsx", "utf8");
-ok("mathematical keyboard stays mounted to avoid React/Tippy insertBefore crashes", richEditorSource.includes("hidden={!showKeyboard}"));
+// The mathematics panel must stay mounted and be hidden imperatively: Tippy
+// moves the BubbleMenu roots to <body>, so conditionally inserting a preceding
+// sibling makes React insert before a node that is no longer a child.
+ok(
+  "mathematical keyboard stays mounted to avoid React/Tippy insertBefore crashes",
+  /hidden=\{!showKeyboard(\s*\|\|[^}]*)?\}/.test(richEditorSource),
+);
 ok("BubbleMenus have a stable React insertion anchor", richEditorSource.includes("data-rce-bubble-menu-anchor"));
 ok("MathField can select the first structured placeholder", mathFieldSource.includes("moveToNextPlaceholder"));
 
