@@ -474,7 +474,7 @@ export const CAPABILITY_GROUPS = [
     title: "Authoring & question bank",
     blurb: "The studio behind every paper.",
     items: [
-      { name: "11 question types", detail: "Choice, multi-select, true/false, short answer, numeric, ordering, matching, poll, constructed response, multi-part, slide" },
+      { name: "13 question types", detail: "Choice, multi-select, true/false, short answer, numeric, ordering, matching, drag-and-drop, mathematical problem solving, poll, constructed response, multi-part, slide" },
       { name: "Visual mathematics", detail: "Click a fraction, root, matrix or integral and type into its boxes — 165 keys in 12 categories, no LaTeX required, rendered identically in the editor, the candidate's paper and the PDF" },
       { name: "Rich question content", detail: "Images, audio, video, tables, colours, alignment and explanations" },
       { name: "Categories & difficulty", detail: "Subjects, topics, tags, difficulty and points for every question" },
@@ -581,7 +581,7 @@ export const PROOF_PILLARS = [
 ];
 
 export const DEPLOYMENT_FACTS = [
-  { k: "Question types", v: "11" },
+  { k: "Question types", v: "13" },
   { k: "Organisation roles", v: "10" },
   { k: "Role workspaces", v: "4" },
   // Route census computed by scripts/test-platform-redesign-audit.mjs, which
