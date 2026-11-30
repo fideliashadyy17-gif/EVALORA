@@ -41,6 +41,16 @@ export interface LiteralNode {
   /** LaTeX this run serialises to. */
   text: string;
   /**
+   * Optional LaTeX used ONLY to draw this run in the visual editor.
+   *
+   * A structure's fixed glyphs are stored as balanced fragments of the whole
+   * formula, and a fragment can be invalid on its own: `\left(` with no
+   * `\right)` renders as a red KaTeX error, and the editor draws each literal
+   * independently. `face` lets such a run draw as a bare `(` while the stored
+   * and printed LaTeX keeps the sizing pair. Absent means "draw `text`".
+   */
+  face?: string;
+  /**
    * Plain-text equivalent for the scored-answer projection. Defaults to a
    * Unicode rendering of `text` (see `plainOf`), so a keypad entry never has to
    * supply it twice just to be readable.
@@ -56,6 +66,20 @@ export interface SlotNode {
   value: string;
   /** Insertion mode used if the author types into an empty slot. */
   mode?: "latex" | "plain";
+  /**
+   * Where the author's insertion point sits INSIDE this slot's text, as an
+   * index into `value`.
+   *
+   * Why this exists: a structure clicked on the keypad has to land where the
+   * caret is, not at the end of the document. The authoring surface rendered
+   * the slot as a real `<input>`, so it looked like an ordinary text field and
+   * a teacher quite reasonably put the caret between two characters and
+   * clicked `x²`. The key was appended after the whole formula instead, because
+   * nothing recorded where inside the slot the caret was. `<input>` cannot hold
+   * nested editable content, so the caret has to live in the model: every
+   * insertion is made in the TEXT of the active slot (`insertAtCaret`).
+   */
+  caret?: number;
 }
 
 export interface TemplateNode {
@@ -98,6 +122,12 @@ export interface GridNode {
   rows: SlotNode[][];
   /** Text drawn after each row's cells, e.g. `& \text{if } x>0` in a case. */
   rowSuffix?: string[];
+  /**
+   * What the editor DRAWS for each row suffix, when the stored LaTeX is only
+   * valid inside the grid's environment (`& \text{if } x>0` in a cases block).
+   * The stored value — and therefore the paper and the PDF — is unchanged.
+   */
+  rowSuffixFace?: string[];
   /** Readable label for the plain-text projection. */
   label?: string;
 }
@@ -124,14 +154,21 @@ export function resetMathInputIds(): void {
   counter = 0;
 }
 
-export const literal = (text: string, plain?: string): LiteralNode =>
-  plain === undefined ? { kind: "literal", text } : { kind: "literal", text, plain };
+export const literal = (text: string, plain?: string, face?: string): LiteralNode => {
+  const node: LiteralNode = { kind: "literal", text };
+  if (plain !== undefined) node.plain = plain;
+  if (face !== undefined) node.face = face;
+  return node;
+};
+
+/** The LaTeX a literal is DRAWN with (falls back to what it serialises to). */
+export const literalFace = (node: LiteralNode): string => node.face ?? node.text;
 
 export const slot = (
   meaning: SlotMeaning = "expression",
   value = "",
   mode: "latex" | "plain" = "latex",
-): SlotNode => ({ kind: "slot", id: nextId("s"), meaning, value, mode });
+): SlotNode => ({ kind: "slot", id: nextId("s"), meaning, value, mode, caret: value.length });
 
 export const template = (
   name: string,
@@ -147,6 +184,7 @@ export const grid = (
   options: {
     values?: string[][];
     rowSuffix?: string[];
+    rowSuffixFace?: string[];
     meaning?: SlotMeaning;
     label?: string;
   } = {},
@@ -169,6 +207,7 @@ export const grid = (
     title,
     rows: built,
     ...(options.rowSuffix ? { rowSuffix: options.rowSuffix } : {}),
+    ...(options.rowSuffixFace ? { rowSuffixFace: options.rowSuffixFace } : {}),
     ...(options.label ? { label: options.label } : {}),
   };
 };
@@ -486,6 +525,110 @@ export function setSlotValue(nodes: MathNode[], id: string, value: string): Math
   });
 }
 
+/** Read a slot by id, or null. Used by the caret walk and by the surface. */
+export function findSlot(nodes: MathNode[], id: string): SlotNode | null {
+  for (const node of nodes) {
+    if (node.kind === "slot" && node.id === id) return node;
+    if (node.kind === "template") {
+      for (const part of node.parts) if (part.kind === "slot" && part.id === id) return part;
+    }
+    if (node.kind === "grid") {
+      for (const row of node.rows) for (const cell of row) if (cell.id === id) return cell;
+    }
+  }
+  return null;
+}
+
+/** Record where the caret sits inside a slot. Returns new nodes. */
+export function setSlotCaret(nodes: MathNode[], id: string, caret: number): MathNode[] {
+  const patch = (target: SlotNode): SlotNode => {
+    const clamped = Math.max(0, Math.min(target.value.length, caret));
+    return { ...target, caret: clamped };
+  };
+  return nodes.map((node) => {
+    if (node.kind === "slot") return node.id === id ? patch(node) : node;
+    if (node.kind === "template") {
+      return { ...node, parts: node.parts.map((part) => (part.kind === "slot" && part.id === id ? patch(part) : part)) };
+    }
+    if (node.kind === "grid") {
+      return { ...node, rows: node.rows.map((row) => row.map((cell) => (cell.id === id ? patch(cell) : cell))) };
+    }
+    return node;
+  });
+}
+
+/** Where the caret is for a slot: the recorded index, else just after the text. */
+function caretOf(target: SlotNode): number {
+  const raw = typeof target.caret === "number" ? target.caret : target.value.length;
+  return Math.max(0, Math.min(target.value.length, raw));
+}
+
+/**
+ * Insert `text` into a slot at the caret that slot remembers.
+ *
+ * This is what makes "place the caret between two characters, click `x²`" put
+ * the structure where the author is looking. A slot that has a recorded
+ * selection replaces it — so highlighting `b` in `ab` and clicking a square
+ * gives `a□b²`-style replacement rather than an append.
+ */
+export function insertAtCaret(
+  nodes: MathNode[],
+  id: string,
+  text: string,
+  options: { selection?: { start: number; end: number } } = {},
+): MathNode[] {
+  const target = findSlot(nodes, id);
+  if (!target) return nodes;
+  const caret = caretOf(target);
+  const start = Math.max(0, Math.min(target.value.length, options.selection?.start ?? caret));
+  const end = Math.max(start, Math.min(target.value.length, options.selection?.end ?? start));
+  // A slot's text is LaTeX, and a newline is not whitespace to KaTeX: pasting
+  // or typing one mid-expression produced `abx^{...}` split across lines, which
+  // renders as a red parse error. Inside an expression a line break is a space.
+  const insert = text.replace(/[\r\n]+/g, " ");
+  const nextValue = `${target.value.slice(0, start)}${insert}${target.value.slice(end)}`;
+  const nextCaret = start + insert.length;
+  return nodes.map((node) => {
+    if (node.kind === "slot") {
+      return node.id === id ? { ...node, value: nextValue, caret: nextCaret } : node;
+    }
+    if (node.kind === "template") {
+      return {
+        ...node,
+        parts: node.parts.map((part) =>
+          part.kind === "slot" && part.id === id ? { ...part, value: nextValue, caret: nextCaret } : part,
+        ),
+      };
+    }
+    if (node.kind === "grid") {
+      return {
+        ...node,
+        rows: node.rows.map((row) =>
+          row.map((cell) => (cell.id === id ? { ...cell, value: nextValue, caret: nextCaret } : cell)),
+        ),
+      };
+    }
+    return node;
+  });
+}
+
+/**
+ * Add a structure to a slot's text at the caret. `fragment` is a small node
+ * document (a palette entry's `build()`); its slots are renumbered first so two
+ * fractions in the same formula never share slot ids — which would make typing
+ * into the second one edit the first.
+ *
+ * The fragment is embedded in the slot as LaTeX, which is what the formula is:
+ * a slot's content IS the author's expression string. Editing inside a
+ * NESTED structure is a separate step (reopen the formula), so typing never
+ * silently rewrites a structure above it.
+ */
+export function insertNodesAtCaret(nodes: MathNode[], id: string, fragment: MathNode[]): MathNode[] {
+  const latex = toLatex(fragment).trim();
+  if (!latex) return nodes;
+  return insertAtCaret(nodes, id, latex);
+}
+
 /**
  * Remove one top-level node. Keyed on array position rather than id because a
  * plain literal run has no id — and the caller always holds the node it wants
@@ -506,7 +649,7 @@ export function cloneNode(node: MathNode): MathNode {
     case "raw":
       return { ...node, id: nextId("r") };
     case "slot":
-      return { ...node, id: nextId("s"), value: "" };
+      return { ...node, id: nextId("s"), value: "", caret: 0 };
     case "template":
       return {
         ...node,
@@ -519,7 +662,7 @@ export function cloneNode(node: MathNode): MathNode {
       return {
         ...node,
         id: nextId("g"),
-        rows: node.rows.map((row) => row.map((cell) => ({ ...cell, id: nextId("s"), value: "" }))),
+        rows: node.rows.map((row) => row.map((cell) => ({ ...cell, id: nextId("s"), value: "", caret: 0 }))),
       };
   }
 }
@@ -538,6 +681,22 @@ export function cloneNode(node: MathNode): MathNode {
  * disable "Apply"/"Save" and to explain why, rather than silently saving a
  * formula that renders as `□`.
  */
+/**
+ * Markers that mean "this formula is not finished" once it is serialised.
+ *
+ * `\square` is what `toLatex` emits for an empty slot, and it can also arrive
+ * INSIDE a slot's text: clicking `x²` while the caret is within an expression
+ * inserts a structure whose exponent is still empty, and that text is stored as
+ * `x^{\square}`. The slot itself is non-empty, so counting slots alone would
+ * let a formula with a visible box in it be saved and printed.
+ */
+const UNFINISHED_MARKERS = /\\square|\\Box|\\placeholder|#\?/;
+
+/** True when any slot's own text still contains an unfinished marker. */
+export function hasUnfinishedText(nodes: MathNode[]): boolean {
+  return collectSlots(nodes).some((ref) => UNFINISHED_MARKERS.test(ref.value));
+}
+
 export function mathInputProblems(nodes: MathNode[], options: { maxLatex?: number } = {}): string[] {
   const problems: string[] = [];
   const empty = emptySlotCount(nodes);
@@ -545,6 +704,12 @@ export function mathInputProblems(nodes: MathNode[], options: { maxLatex?: numbe
     problems.push(
       empty === 1 ? "One slot is still empty." : `${empty} slots are still empty.`,
     );
+  }
+  if (hasUnfinishedText(nodes)) {
+    // Named "empty part" because the author sees a box, and "slot" because the
+    // rest of this module and the older suites speak in slots. Both are the
+    // same thing and the message has to be greppable in either vocabulary.
+    problems.push("A structure inserted inside an expression still has an empty part — one slot inside the expression is not filled.");
   }
   if (!nodes.length) problems.push("The formula is empty.");
   const latex = toLatex(nodes, { strict: true });

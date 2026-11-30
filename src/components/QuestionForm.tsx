@@ -601,8 +601,23 @@ export function QuestionForm({
     : [...SUPPORTED_DIFFICULTY_LEVELS];
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
-      <Card className="space-y-5 p-6">
+    /*
+      Track sizing is the whole of the overflow defect, at two breakpoints.
+      - Below `xl` this was a bare `grid`, i.e. ONE implicit `auto` column. An
+        auto track is sized to max-content, so a card whose content wanted 482px
+        made the column 482px inside a 358px area and the page scrolled
+        sideways. The explicit `minmax(0,1fr)` base track takes the container's
+        width instead.
+      - At `xl` the old `1fr` had an automatic minimum of its content's
+        min-content width (the Appearance summary line supplied 1281px), so the
+        writing area was ~1323px at a 1280px viewport. The `minmax(0, …)` floor
+        removes that minimum.
+
+      Both floors are stated rather than relied upon by accident, because a
+      single nowrap string anywhere in the form is enough to reintroduce it.
+    */
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <Card className="min-w-0 space-y-5 p-6">
         {error && <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field

@@ -91,12 +91,30 @@ export function QuestionDesignPanel({
 
   return (
     <section className="rounded-2xl border border-evergreen-900/12 bg-white">
+      {/*
+        Width note — this header used to set the width of the WHOLE question
+        form, and with it the question editor.
+
+        The summary line below is `truncate` (white-space: nowrap). A nowrap line
+        has a min-content width equal to the whole string, and `min-w-0` does not
+        help: `w-full` on an ancestor SPAN does not reset the min-content
+        contribution of its inline content. That 1281px min-content propagated up
+        through the form card into the `xl:grid-cols-[1fr_360px]` row, whose
+        `1fr` resolved to ~1373px — so the writing area was a fixed 1323px wide
+        at every viewport and a teacher had to scroll the page sideways to see
+        the end of their own sentence.
+
+        The summary now WRAPS instead of truncating (`min-w-0` + `break-words`
+        below), which removes the intrinsic width entirely and is also better
+        copy: on a narrow screen the author reads what the design is instead of
+        an ellipsis.
+      */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1 basis-56">
           <h2 className="font-display text-base font-semibold text-evergreen-950">Appearance</h2>
-          <p className="mt-0.5 truncate text-xs text-ink-soft">{describeDesign(design)}</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-ink-soft [overflow-wrap:anywhere]">{describeDesign(design)}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
           <Button
             type="button"
             variant="outline"

@@ -106,12 +106,26 @@ const nthRoot = (): MathNode[] =>
     ]),
   ];
 
-const delimited = (open: string, close: string, title: string, left: string, right: string): MathNode[] =>
+/**
+ * A bracket pair. `left`/`right` are the LaTeX that is STORED (`\left(` …
+ * `\right)` so the pair scales with its contents); `open`/`close` are the
+ * glyphs the editor DRAWS, because half of a `\left…\right` pair is not valid
+ * LaTeX on its own and each literal is rendered independently.
+ */
+const delimited = (
+  open: string,
+  close: string,
+  title: string,
+  left: string,
+  right: string,
+  leftFace = open,
+  rightFace = close,
+): MathNode[] =>
   [
     template("group", title, [
-      literal(left),
+      literal(left, open, leftFace),
       slot("expression"),
-      literal(right),
+      literal(right, close, rightFace),
     ]),
   ].map((node) => {
     if (node.kind === "template") {
@@ -126,9 +140,13 @@ const functionCall = (name: string, latex: string): MathNode[] =>
   [
     template(name, `${name}()`, [
       literal(latex),
-      literal("\\left("),
+      // `\left(` is half of a sizing pair, so it is invalid on its own and the
+      // editor draws each literal independently — it showed as a red KaTeX
+      // error beside a perfectly good slot. The `face` argument draws a plain
+      // bracket while the stored and printed LaTeX keeps the sizing pair.
+      literal("\\left(", "(", "("),
       slot("expression"),
-      literal("\\right)"),
+      literal("\\right)", ")", ")"),
     ]),
   ];
 
@@ -186,9 +204,9 @@ const derivative = (): MathNode[] =>
     template("derivative", "Derivative", [
       literal("\\frac{d}{d"),
       slot("expression", "x"),
-      literal("}\\left("),
+      literal("}\\left(", "}", "}"),
       slot("expression"),
-      literal("\\right)"),
+      literal("\\right)", ")", ")"),
     ]),
   ];
 
@@ -216,7 +234,11 @@ const matrix = (rows: number, columns: number, style: "pmatrix" | "bmatrix" | "v
 
 const cases = (): MathNode[] => [
   grid("cases", "Piecewise function", 2, 1, {
+    // Case rows are drawn as a suffix beside each cell. Stored as LaTeX for the
+    // paper; drawn as readable words, because `& \\text{if } x>0` is only valid
+    // inside a cases environment and renders as a red error on its own.
     rowSuffix: ["& \\text{if } x>0", "& \\text{otherwise}"],
+    rowSuffixFace: ["if x > 0", "otherwise"],
   }),
 ];
 
@@ -254,9 +276,9 @@ export const MATH_PALETTE: PaletteCategory[] = [
       structure("nthroot", "nth root", "\\sqrt[n]{\\square}", nthRoot),
       structure("power", "Power", "x^{\\square}", () => [literal("x"), ...power()]),
       structure("sub", "Subscript", "x_{\\square}", subscript),
-      structure("paren", "Parentheses", "\\left(\\square\\right)", () => delimited("(", ")", "Parentheses", "\\left(", "\\right)")),
-      structure("bracket", "Brackets", "\\left[\\square\\right]", () => delimited("[", "]", "Brackets", "\\left[", "\\right]")),
-      structure("absolute", "Absolute value", "\\left|\\square\\right|", () => delimited("|", "|", "Absolute value", "\\left|", "\\right|")),
+      structure("paren", "Parentheses", "\\left(\\square\\right)", () => delimited("(", ")", "Parentheses", "\\left(", "\\right)", "(", ")")),
+      structure("bracket", "Brackets", "\\left[\\square\\right]", () => delimited("[", "]", "Brackets", "\\left[", "\\right]", "[", "]")),
+      structure("absolute", "Absolute value", "\\left|\\square\\right|", () => delimited("|", "|", "Absolute value", "\\left|", "\\right|", "|", "|")),
       texSymbol("plus", "Plus", "+"),
       texSymbol("minus", "Minus", "-"),
       texSymbol("times", "Multiply", "\\times"),
@@ -281,22 +303,22 @@ export const MATH_PALETTE: PaletteCategory[] = [
       ]),
       structure("log", "Logarithm", "\\log_{\\square}\\square", () => [
         template("log", "Logarithm", [
-          literal("\\log_{"),
+          literal("\\log_{", "log", "log"),
           slot("expression"),
-          literal("}\\left("),
+          literal("}\\left(", "", ""),
           slot("expression"),
-          literal("\\right)"),
+          literal("\\right)", ")", ")"),
         ]),
       ]),
       structure("ln", "Natural logarithm", "\\ln\\square", () => functionCall("ln", "\\ln")),
       structure("log10", "Log base 10", "\\log\\square", () => functionCall("log10", "\\log")),
       structure("binom", "Binomial coefficient", "\\binom{n}{k}", () => [
         template("binom", "Binomial coefficient", [
-          literal("\\binom{"),
+          literal("\\binom{", "(", "("),
           slot("expression"),
-          literal("}{"),
+          literal("}{", ", ", ", "),
           slot("expression"),
-          literal("}"),
+          literal("}", ")", ")"),
         ]),
       ]),
       structure("factorial", "Factorial", "n!", () => [literal("!")]),
@@ -349,9 +371,9 @@ export const MATH_PALETTE: PaletteCategory[] = [
         template("secondderiv", "Second derivative", [
           literal("\\frac{d^{2}}{d"),
           slot("expression", "x"),
-          literal("^{2}}\\left("),
+          literal("^{2}}\\left(", "²", "²"),
           slot("expression"),
-          literal("\\right)"),
+          literal("\\right)", ")", ")"),
         ]),
       ]),
       structure("partial", "Partial derivative", "\\frac{\\partial}{\\partial x}", partialDerivative),
@@ -369,9 +391,9 @@ export const MATH_PALETTE: PaletteCategory[] = [
       structure("prod", "Product", "\\prod_{i=1}^{n}", product),
       structure("evalbar", "Evaluate between limits", "\\left[\\square\\right]_{a}^{b}", () => [
         template("evalbar", "Evaluation bar", [
-          literal("\\left["),
+          literal("\\left[", "[", "["),
           slot("expression"),
-          literal("\\right]_{"),
+          literal("\\right]_{", "]", "]"),
           slot("expression"),
           literal("}^{"),
           slot("expression"),
@@ -419,27 +441,27 @@ export const MATH_PALETTE: PaletteCategory[] = [
       texSymbol("congruent", "Congruent", "\\cong"),
       texSymbol("similar", "Similar", "\\sim"),
       structure("segment", "Line segment", "\\overline{AB}", () => [
-        template("segment", "Line segment", [literal("\\overline{"), slot("expression", "AB"), literal("}")]),
+        template("segment", "Line segment", [literal("\\overline{", "AB‾", "AB‾"), slot("expression", "AB"), literal("}", "", "")]),
       ]),
       structure("arc", "Arc", "\\widehat{AB}", () => [
-        template("arc", "Arc", [literal("\\widehat{"), slot("expression", "AB"), literal("}")]),
+        template("arc", "Arc", [literal("\\widehat{", "AB\u0302", "AB\u0302"), slot("expression", "AB"), literal("}", "", "")]),
       ]),
       structure("directed", "Directed segment", "\\overrightarrow{AB}", () => [
-        template("directed", "Directed segment", [literal("\\overrightarrow{"), slot("expression", "AB"), literal("}")]),
+        template("directed", "Directed segment", [literal("\\overrightarrow{", "AB\u20d7", "AB\u20d7"), slot("expression", "AB"), literal("}", "", "")]),
       ]),
       structure("vector", "Vector", "\\vec{a}", () => [
-        template("vector", "Vector", [literal("\\vec{"), slot("expression", "a"), literal("}")]),
+        template("vector", "Vector", [literal("\\vec{", "a\u20d7", "a\u20d7"), slot("expression", "a"), literal("}", "", "")]),
       ]),
       structure("magnitude", "Magnitude", "\\left|\\vec{a}\\right|", () => [
-        template("magnitude", "Magnitude", [literal("\\left|\\vec{"), slot("expression", "a"), literal("}\\right|")]),
+        template("magnitude", "Magnitude", [literal("\\left|\\vec{", "|", "|"), slot("expression", "a"), literal("}\\right|", "|", "|")]),
       ]),
       structure("dotproduct", "Dot product", "\\vec{a}\\cdot\\vec{b}", () => [
         template("dotproduct", "Dot product", [
-          literal("\\vec{"),
+          literal("\\vec{", "a\u20d7", "a\u20d7"),
           slot("expression", "a"),
-          literal("}\\cdot\\vec{"),
+          literal("}\\cdot\\vec{", " · b\u20d7", " · b\u20d7"),
           slot("expression", "b"),
-          literal("}"),
+          literal("}", "", ""),
         ]),
       ]),
       structure("circlearea", "Area of a circle", "\\pi r^2", () => [literal("\\pi r^{2}")]),
@@ -493,39 +515,39 @@ export const MATH_PALETTE: PaletteCategory[] = [
     hint: "Probability, averages and distributions.",
     entries: [
       structure("mean", "Mean", "\\bar{x}", () => [
-        template("mean", "Mean", [literal("\\bar{"), slot("expression", "x"), literal("}")]),
+        template("mean", "Mean", [literal("\\bar{", "x\u0304", "x\u0304"), slot("expression", "x"), literal("}", "", "")]),
       ]),
       structure("estimate", "Estimate", "\\hat{x}", () => [
-        template("estimate", "Estimate", [literal("\\hat{"), slot("expression", "x"), literal("}")]),
+        template("estimate", "Estimate", [literal("\\hat{", "x\u0302", "x\u0302"), slot("expression", "x"), literal("}", "", "")]),
       ]),
       structure("sd", "Standard deviation", "\\sigma", () => [literal("\\sigma")]),
       structure("variance", "Variance", "\\sigma^2", () => [literal("\\sigma^{2}")]),
       structure("probability", "Probability", "P(A)", () => functionCall("probability", "P")),
       structure("conditional", "Conditional probability", "P(A\\mid B)", () => [
         template("conditional", "Conditional probability", [
-          literal("P\\left("),
+          literal("P\\left(", "P(", "P("),
           slot("expression", "A"),
-          literal("\\mid "),
+          literal("\\mid ", "|", "|"),
           slot("expression", "B"),
-          literal("\\right)"),
+          literal("\\right)", ")", ")"),
         ]),
       ]),
       structure("combination", "Combination", "{}^{n}C_{r}", () => [
         template("combination", "Combination", [
-          literal("{}^{"),
+          literal("{}^{", "", ""),
           slot("expression", "n"),
-          literal("}C_{"),
+          literal("}C_{", "C", "C"),
           slot("expression", "r"),
-          literal("}"),
+          literal("}", "", ""),
         ]),
       ]),
       structure("permutation", "Permutation", "{}^{n}P_{r}", () => [
         template("permutation", "Permutation", [
-          literal("{}^{"),
+          literal("{}^{", "", ""),
           slot("expression", "n"),
-          literal("}P_{"),
+          literal("}P_{", "P", "P"),
           slot("expression", "r"),
-          literal("}"),
+          literal("}", "", ""),
         ]),
       ]),
       structure("expected", "Expected value", "E(X)", () => functionCall("expected", "E")),
@@ -566,7 +588,7 @@ export const MATH_PALETTE: PaletteCategory[] = [
     hint: "SI units, scientific notation and chemical formulae.",
     entries: [
       structure("sci", "Scientific notation", "\\times 10^{n}", () => [
-        template("sci", "Scientific notation", [literal("\\times 10^{"), slot("number", "n"), literal("}")]),
+        template("sci", "Scientific notation", [literal("\\times 10^{", "×10", "×10"), slot("number", "n"), literal("}", "", "")]),
       ]),
       structure("perSecond", "Metres per second", "\\text{m/s}", () => [
         template("unit-speed", "Metres per second", [literal("\\,\\text{m/s}", " m/s")]),
@@ -599,30 +621,30 @@ export const MATH_PALETTE: PaletteCategory[] = [
       structure("cases", "Piecewise function", "\\begin{cases}\\end{cases}", cases),
       structure("overbrace", "Overbrace", "\\overbrace{a+b}^{n}", () => [
         template("overbrace", "Overbrace", [
-          literal("\\overbrace{"),
+          literal("\\overbrace{", "⏞", "⏞"),
           slot("expression"),
-          literal("}^{"),
+          literal("}^{", "", ""),
           slot("expression"),
-          literal("}"),
+          literal("}", "", ""),
         ]),
       ]),
       structure("underbrace", "Underbrace", "\\underbrace{a+b}_{n}", () => [
         template("underbrace", "Underbrace", [
-          literal("\\underbrace{"),
+          literal("\\underbrace{", "⏟", "⏟"),
           slot("expression"),
-          literal("}_{"),
+          literal("}_{", "", ""),
           slot("expression"),
-          literal("}"),
+          literal("}", "", ""),
         ]),
       ]),
       structure("boxed", "Boxed answer", "\\boxed{x}", () => [
-        template("boxed", "Boxed answer", [literal("\\boxed{"), slot("expression"), literal("}")]),
+        template("boxed", "Boxed answer", [literal("\\boxed{", "▭ ", "▭ "), slot("expression"), literal("}", "", "")]),
       ]),
       structure("overline", "Overline", "\\overline{x}", () => [
-        template("overline", "Overline", [literal("\\overline{"), slot("expression"), literal("}")]),
+        template("overline", "Overline", [literal("\\overline{", "x‾", "x‾"), slot("expression"), literal("}", "", "")]),
       ]),
       structure("text", "Text inside mathematics", "\\text{…}", () => [
-        template("text", "Text", [literal("\\text{"), slot("expression"), literal("}")]),
+        template("text", "Text", [literal("\\text{", "text: ", "text: "), slot("expression"), literal("}", "", "")]),
       ]),
     ],
   },

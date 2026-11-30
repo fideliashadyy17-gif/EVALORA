@@ -205,12 +205,42 @@ body {
 .rich-content .katex { font-size: 1.06em; }
 
 /* ── Unified mathematical editor ───────────────────────────────────────── */
+/*
+ * The writing surface must never be able to widen the page.
+ *
+ * Reported symptom: "the question writing area is excessively wide; I must
+ * scroll right to see the end of it". The proximate cause was a `truncate`
+ * summary in the Appearance panel giving the form a 1281px min-content width
+ * (fixed in QuestionDesignPanel / QuestionForm). This block is the structural
+ * half of the fix: the editor is a self-contained column that cannot exceed
+ * the space it is given, whatever a future sibling or a pasted document does.
+ *
+ *   - `max-width: 100%` + `min-width: 0`: the shell never contributes an
+ *     intrinsic width of its own to the grid/flex parent above it.
+ *   - `overflow-wrap` on the document: a long unbroken run (a pasted URL, a
+ *     coefficient with no spaces) wraps instead of forcing a scrollbar.
+ *   - `overflow-x: clip` on the shell: the toolbar's sticky positioning needs
+ *     `overflow: visible`, so `clip` (which does NOT create a scroll container
+ *     and does not break `position: sticky` descendants) is the only clip that
+ *     can be used here. It stops a runaway node from escaping sideways while
+ *     leaving vertical overflow — popovers, bubble menus — alone.
+ *   - tables and diagrams keep their OWN horizontal scroller, so a wide table
+ *     scrolls inside its box and never drags the page with it.
+ */
 .rce-shell {
   border: 1px solid rgb(6 46 36 / 0.22);
   border-radius: 0.9rem;
   background: #fff;
   overflow: visible;
+  min-width: 0;
+  max-width: 100%;
 }
+.rce-shell,
+.rce-editor,
+.rce-editor .tiptap {
+  box-sizing: border-box;
+}
+.rce-editor { min-width: 0; max-width: 100%; }
 .rce-shell:focus-within {
   border-color: var(--color-evergreen-600);
   box-shadow: 0 0 0 3px rgb(16 120 90 / 0.15);
@@ -231,12 +261,39 @@ body {
 .rce-editor .tiptap span {
   cursor: text;
 }
+/* Text wraps rather than widening the surface. `anywhere` (not just
+   `break-word`) also lets a single long token — a pasted URL or a coefficient
+   written without spaces — break, which is the only way such a run can fit. */
+.rce-editor .tiptap p,
+.rce-editor .tiptap li,
+.rce-editor .tiptap td,
+.rce-editor .tiptap th,
+.rce-editor .tiptap h2,
+.rce-editor .tiptap h3 {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.rce-editor .tiptap {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 .rce-compact .tiptap { min-height: 2.9rem; padding: 0.5rem 0.7rem; }
 .rce-editor .tiptap p { margin: 0.35em 0; }
 .rce-editor .tiptap p:first-child { margin-top: 0; }
 .rce-editor .tiptap ul { list-style: disc; margin-left: 1.4em; }
 .rce-editor .tiptap ol { list-style: decimal; margin-left: 1.4em; }
-.rce-editor .tiptap table { border-collapse: collapse; margin: 0.6em 0; }
+/*
+ * A table wider than the column scrolls INSIDE the writing area. ProseMirror
+ * tables are real <table> elements with no scroll container of their own, so
+ * `.rce-table-wrap` is applied by the editor's node view; this is the fallback
+ * for a table rendered before (or without) that wrapper, and keeps a pasted
+ * 8-column values table from making the whole page scroll.
+ */
+.rce-editor .tiptap .tableWrapper {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.rce-editor .tiptap table { border-collapse: collapse; margin: 0.6em 0; max-width: 100%; }
 .rce-editor .tiptap th, .rce-editor .tiptap td {
   border: 1px solid rgb(6 46 36 / 0.3);
   padding: 0.35em 0.7em;
@@ -557,7 +614,14 @@ html.assessment-protected img {
   padding: 0.35rem;
   margin: 0.5rem 0;
   background: #fff;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
 }
+/* The generated SVG keeps its own scroller (.graph-scroll); inside the editor
+   it must also be allowed to shrink, or `min-width: 360px` on `.graph-svg`
+   would set this node's minimum width. */
+.rce-diagram-node .graph-svg { min-width: 0; }
 .rce-diagram-node:hover { border-color: var(--color-evergreen-500); }
 .rce-diagram-node.is-selected,
 .rce-diagram-node.ProseMirror-selectednode { outline: 2px solid var(--color-evergreen-600); }

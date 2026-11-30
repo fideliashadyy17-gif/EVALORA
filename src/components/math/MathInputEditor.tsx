@@ -25,14 +25,21 @@ import { renderLatex, validateLatex } from "@/lib/content";
 import {
   collectSlots,
   emptySlotCount,
+  findSlot,
+  insertAtCaret,
+  literalFace,
   mathInputProblems,
   removeNodeAt,
+  setSlotCaret,
   setSlotValue,
   toLatex,
   type MathNode,
 } from "@/lib/mathInput";
 import { latexToNodes } from "@/lib/mathReopen";
 import { MATH_PALETTE, MATH_PALETTE_GROUPS, paletteCategory, type PaletteEntry } from "@/lib/mathPalette";
+
+/** A slot whose text is LaTeX rather than plain digits/letters. */
+const SLOT_MATH = /\\[a-zA-Z]+|\^|_\{|\{|\}/;
 
 export interface MathInputEditorProps {
   /** Structured document. */
@@ -76,6 +83,15 @@ export function MathInputEditor({
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [activeSlotId, setActiveSlotId] = useState<string | null>(null);
   const slotRefs = useRef(new Map<string, HTMLInputElement>());
+  /**
+   * The last selection the author made inside each slot.
+   *
+   * A slot is an `<input>`, so it cannot contain a nested structure — but it
+   * can still hold a caret between two characters. Recording the selection here
+   * is what lets a keypress on the keypad land at that caret instead of being
+   * appended after the whole formula (the "the symbol went somewhere else" bug).
+   */
+  const selectionRef = useRef(new Map<string, { start: number; end: number }>());
   const uid = useId();
 
   const latex = useMemo(() => toLatex(value), [value]);
@@ -108,6 +124,30 @@ export function MathInputEditor({
   const insert = useCallback(
     (entry: PaletteEntry) => {
       const added = entry.build();
+      // Where is the author? If a slot holds the caret, the new structure goes
+      // into THAT slot's expression at THAT caret — not onto the end of the
+      // formula. This is the whole point: a teacher types `3 ` then clicks `x²`
+      // and expects `3 x^{□}`, not `…x²` after everything else.
+      if (activeSlotId && findSlot(value, activeSlotId)) {
+        const selection = selectionRef.current.get(activeSlotId);
+        const next = insertAtCaret(value, activeSlotId, toLatex(added).trim(), { selection });
+        onChange(next);
+        const caret = findSlot(next, activeSlotId)?.caret ?? 0;
+        // Re-render replaces the input's value; put the caret back where the
+        // insertion left it so the author keeps typing in the same place.
+        requestAnimationFrame(() => {
+          const el = slotRefs.current.get(activeSlotId);
+          if (!el) return;
+          el.focus();
+          try {
+            el.setSelectionRange(caret, caret);
+          } catch {
+            /* input of type=text always supports it; ignore exotic hosts */
+          }
+          selectionRef.current.set(activeSlotId, { start: caret, end: caret });
+        });
+        return;
+      }
       const next = [...value, ...added];
       onChange(next);
       // Put the caret in the first slot the author can actually type in, so a
@@ -121,29 +161,41 @@ export function MathInputEditor({
         requestAnimationFrame(() => slotRefs.current.get(first.id)?.focus());
       }
     },
-    [value, onChange],
+    [value, onChange, activeSlotId],
   );
 
+  /**
+   * Typing in a slot. The caret index is stored with the value so the model
+   * knows where the author is even while focus is on the keypad.
+   */
   const updateSlot = useCallback(
-    (id: string, nextValue: string) => {
-      onChange(setSlotValue(value, id, nextValue));
+    (id: string, nextValue: string, caret: number) => {
+      onChange(setSlotCaret(setSlotValue(value, id, nextValue), id, caret));
     },
     [value, onChange],
   );
 
+  const rememberSelection = useCallback((id: string, el: HTMLInputElement) => {
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? start;
+    selectionRef.current.set(id, { start, end });
+  }, []);
+
   /** Tab / Enter walks the slots in reading order. */
+  /** Move to the next/previous slot. Returns false when there is no next one. */
   const focusNextSlot = useCallback(
-    (currentId: string, direction: 1 | -1 = 1) => {
+    (currentId: string, direction: 1 | -1 = 1): boolean => {
       const index = slots.findIndex((ref) => ref.id === currentId);
-      if (index < 0) return;
+      if (index < 0) return false;
       for (let step = index + direction; step >= 0 && step < slots.length; step += direction) {
         const candidate = slotRefs.current.get(slots[step].id);
         if (candidate) {
           candidate.focus();
           candidate.select();
-          return;
+          return true;
         }
       }
+      return false;
     },
     [slots],
   );
@@ -208,11 +260,28 @@ export function MathInputEditor({
                 else slotRefs.current.delete(id);
               }}
               onSlotFocus={setActiveSlotId}
+              onSlotSelection={rememberSelection}
               onSlotChange={updateSlot}
               onSlotKeyDown={(id, event) => {
+                if (event.key === "Escape") {
+                  // Escape leaves the structure: the next key pressed on the
+                  // keypad adds a NEW top-level structure after this one
+                  // instead of nesting inside the slot the caret was in.
+                  event.preventDefault();
+                  setActiveSlotId(null);
+                  (event.currentTarget as HTMLInputElement).blur();
+                  return;
+                }
                 if (event.key === "Tab" || event.key === "Enter") {
                   event.preventDefault();
-                  focusNextSlot(id, event.shiftKey ? -1 : 1);
+                  // Tab walking off the last slot leaves the structure for the
+                  // same reason: a teacher who has finished the formula should
+                  // not have to hunt for a way to add something after it.
+                  const walked = focusNextSlot(id, event.shiftKey ? -1 : 1);
+                  if (!walked) {
+                    setActiveSlotId(null);
+                    (event.currentTarget as HTMLInputElement).blur();
+                  }
                 }
               }}
               onRemove={() => onChange(removeNodeAt(value, index))}
@@ -378,6 +447,7 @@ function EditableNode({
   activeSlotId,
   registerSlot,
   onSlotFocus,
+  onSlotSelection,
   onSlotChange,
   onSlotKeyDown,
   onRemove,
@@ -387,7 +457,8 @@ function EditableNode({
   activeSlotId: string | null;
   registerSlot: (id: string, el: HTMLInputElement | null) => void;
   onSlotFocus: (id: string) => void;
-  onSlotChange: (id: string, value: string) => void;
+  onSlotSelection: (id: string, el: HTMLInputElement) => void;
+  onSlotChange: (id: string, value: string, caret: number) => void;
   onSlotKeyDown: (id: string, event: React.KeyboardEvent<HTMLInputElement>) => void;
   onRemove: () => void;
 }) {
@@ -396,7 +467,9 @@ function EditableNode({
       <span className="math-literal group relative inline-flex items-center">
         <span
           className="inline-block text-[17px] text-evergreen-950"
-          dangerouslySetInnerHTML={{ __html: renderLatex(node.kind === "literal" ? node.text : node.latex, false) }}
+          dangerouslySetInnerHTML={{
+            __html: renderLatex(node.kind === "literal" ? literalFace(node) : node.latex, false),
+          }}
         />
         <button
           type="button"
@@ -421,6 +494,7 @@ function EditableNode({
         label="value"
         register={registerSlot}
         onFocus={onSlotFocus}
+        onSelection={onSlotSelection}
         onChange={onSlotChange}
         onKeyDown={onSlotKeyDown}
       />
@@ -452,13 +526,16 @@ function EditableNode({
                     label={`${node.title} row ${rowIndex + 1} column ${columnIndex + 1}`}
                     register={registerSlot}
                     onFocus={onSlotFocus}
+                    onSelection={onSlotSelection}
                     onChange={onSlotChange}
                     onKeyDown={onSlotKeyDown}
                   />
                   {node.rowSuffix?.[rowIndex] ? (
                     <span
                       className="ml-1 text-[11px] text-evergreen-900/70"
-                      dangerouslySetInnerHTML={{ __html: renderLatex(node.rowSuffix[rowIndex], false) }}
+                      dangerouslySetInnerHTML={{
+                        __html: renderLatex(node.rowSuffixFace?.[rowIndex] ?? node.rowSuffix[rowIndex], false),
+                      }}
                     />
                   ) : null}
                 </span>
@@ -487,7 +564,7 @@ function EditableNode({
   // not `\frac{` `}{` `}`.
   return (
     <span className="math-template group relative inline-flex items-center" data-template={node.template}>
-      <TemplateLayout node={node} compact={compact} activeSlotId={activeSlotId} register={registerSlot} onFocus={onSlotFocus} onChange={onSlotChange} onKeyDown={onSlotKeyDown} />
+      <TemplateLayout node={node} compact={compact} activeSlotId={activeSlotId} register={registerSlot} onFocus={onSlotFocus} onSelection={onSlotSelection} onChange={onSlotChange} onKeyDown={onSlotKeyDown} />
       <button
         type="button"
         aria-label={`Remove ${node.title}`}
@@ -508,6 +585,7 @@ function TemplateLayout({
   activeSlotId,
   register,
   onFocus,
+  onSelection,
   onChange,
   onKeyDown,
 }: {
@@ -516,7 +594,8 @@ function TemplateLayout({
   activeSlotId: string | null;
   register: (id: string, el: HTMLInputElement | null) => void;
   onFocus: (id: string) => void;
-  onChange: (id: string, value: string) => void;
+  onSelection: (id: string, el: HTMLInputElement) => void;
+  onChange: (id: string, value: string, caret: number) => void;
   onKeyDown: (id: string, event: React.KeyboardEvent<HTMLInputElement>) => void;
 }) {
   const slots = node.parts.filter((part): part is Extract<MathNode, { kind: "slot" }> => part.kind === "slot");
@@ -535,6 +614,7 @@ function TemplateLayout({
           label={`${node.title} slot ${index + 1}`}
           register={register}
           onFocus={onFocus}
+          onSelection={onSelection}
           onChange={onChange}
           onKeyDown={onKeyDown}
         />
@@ -550,7 +630,7 @@ function TemplateLayout({
       <span
         key={`g-${index}`}
         className={`inline-block ${className} text-evergreen-950`}
-        dangerouslySetInnerHTML={{ __html: renderLatex(part.text, false) }}
+        dangerouslySetInnerHTML={{ __html: renderLatex(literalFace(part), false) }}
       />
     );
   };
@@ -728,6 +808,7 @@ function Slot({
   label,
   register,
   onFocus,
+  onSelection,
   onChange,
   onKeyDown,
 }: {
@@ -738,19 +819,69 @@ function Slot({
   label: string;
   register: (id: string, el: HTMLInputElement | null) => void;
   onFocus: (id: string) => void;
-  onChange: (id: string, value: string) => void;
+  /** Reports where the caret/selection is inside this slot. */
+  onSelection: (id: string, el: HTMLInputElement) => void;
+  onChange: (id: string, value: string, caret: number) => void;
   onKeyDown: (id: string, event: React.KeyboardEvent<HTMLInputElement>) => void;
 }) {
+  /**
+   * A slot that contains a nested structure DISPLAYS that structure, not its
+   * LaTeX.
+   *
+   * Since a palette key inserts at the caret inside the slot the author is in,
+   * a slot can now hold `x^{\square}`. Showing the source in the input would
+   * contradict the whole point of this editor ("nothing needs LaTeX") at
+   * exactly the moment the teacher is looking. So while the slot is at rest,
+   * a slot whose text is LaTeX shows KaTeX output positioned over the input;
+   * as soon as it has focus the input is revealed so the text can be edited,
+   * and the caret behaves normally. Plain text slots are unchanged.
+   */
+  const looksLikeMath = SLOT_MATH.test(value);
+  const [editing, setEditing] = useState(false);
+  const showRender = looksLikeMath && !editing;
   const width = Math.max(1, Math.min(14, (value || "km").length + 1));
+  const shared = {
+    ref: (el: HTMLInputElement | null) => register(id, el),
+    value,
+    onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+      const el = event.currentTarget;
+      onChange(id, el.value, el.selectionStart ?? el.value.length);
+      onSelection(id, el);
+    },
+  };
   return (
+    <span className="relative mx-0.5 inline-flex items-center" data-slot-render={showRender ? id : undefined}>
+      {/* While the slot is at rest, the structure it contains is drawn as
+          mathematics OVER the (transparent) input, so a teacher who nested x²
+          inside an expression sees a power, not `x^{\square}`. The input itself
+          stays the interactive control — one element, one caret, no duplicated
+          state — and its text becomes visible again the moment it has focus. */}
+      {showRender ? (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center overflow-hidden rounded bg-white px-1 font-serif text-[15px] text-evergreen-950"
+          dangerouslySetInnerHTML={{ __html: renderLatex(`{${value}}`, false) }}
+        />
+      ) : null}
     <input
-      ref={(el) => register(id, el)}
-      value={value}
-      onChange={(event) => onChange(id, event.target.value)}
+      {...shared}
       onFocus={(event) => {
+        setEditing(true);
         onFocus(id);
-        event.currentTarget.select();
+        // Do NOT select the whole slot here. It used to, which meant the first
+        // click into a filled slot highlighted everything and the next
+        // keystroke destroyed the author's work — and it made "put the caret
+        // between two characters" impossible. The browser's own click handling
+        // places the caret where the author clicked; we only record it.
+        onSelection(id, event.currentTarget);
       }}
+      onBlur={() => setEditing(false)}
+      onSelect={(event) => {
+        onFocus(id);
+        onSelection(id, event.currentTarget);
+      }}
+      onMouseUp={(event) => onSelection(id, event.currentTarget)}
+      onKeyUp={(event) => onSelection(id, event.currentTarget)}
       onKeyDown={(event) => onKeyDown(id, event)}
       size={width}
       aria-label={label}
@@ -758,13 +889,14 @@ function Slot({
       spellCheck={false}
       autoComplete="off"
       placeholder="□"
-      className={`mx-0.5 rounded border bg-white text-center font-serif ${
+      className={`relative rounded border bg-white text-center font-serif ${
         compact ? "px-1 py-0.5 text-[13px]" : "px-1.5 py-1 text-[15px]"
-      } ${
+      } ${showRender ? "z-0 text-transparent caret-transparent" : ""} ${
         active
           ? "border-evergreen-600 ring-2 ring-evergreen-600/25"
           : "border-evergreen-900/25 focus:border-evergreen-600 focus:ring-2 focus:ring-evergreen-600/25"
       } placeholder:text-evergreen-900/30 focus:outline-none`}
     />
+    </span>
   );
 }
