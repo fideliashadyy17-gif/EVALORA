@@ -220,7 +220,8 @@ scroll); the primary submit had no prominence (new `.mw-submit--primary`).
 | Follow-up commit (landing page census) | `94f0e63` |
 | PR #175 | merged, merge commit `097e326` |
 | First production deployment (#174) | `dpl_7ZDQ7kAtdzbyWD8pQPYUcFX6JzZG` — READY, PROMOTED |
-| Current production deployment (#175) | `dpl_55euCfWsevwGkuBFQfiuCEvxFw94` — READY, PROMOTED |
+| Production deployment (#175) | `dpl_55euCfWsevwGkuBFQfiuCEvxFw94` — READY, PROMOTED |
+| PR #176 (this report) | merged, merge commit `e6d5e93` → `dpl_5EPCBNCh3mGnU9VX7AuLnDC3w5fh` READY/PROMOTED |
 | Production migration | `math_workspace_question_type` applied; constraint read back and confirmed |
 | Deployed-page check | `https://evalora-edu.online/?v=2` renders "13 Question types" and the capability line naming "drag-and-drop, mathematical problem solving" |
 
