@@ -142,11 +142,21 @@ export function MathWorkspaceSheet({
 
       <div
         className={cn("mw-sheet", definition.divider && "mw-sheet--divided")}
-        // The grid columns come from the definition; a phone collapses them to
-        // one column in CSS so nothing ever needs horizontal scrolling.
-        style={{ ["--mw-cols" as string]: sectionWidths(definition.sections) }}
+        // One CSS grid per composition row. Primary is DATA across the top and
+        // SOLUTION beside OPERATION beneath it; a single-section template is one
+        // row of one. Laying every section out as a direct child of one grid —
+        // what this used to do — made "three sections" mean "three columns",
+        // which is how the primary format lost its structure and gave each part
+        // a third of the sheet.
+        style={{ ["--mw-cols" as string]: "minmax(0, 1fr)" }}
       >
-        {definition.sections.map((section) => (
+        {sectionRows(definition.sections).map((row, rowIndex) => (
+        <div
+          key={`row-${rowIndex}`}
+          className="mw-row"
+          style={{ ["--mw-cols" as string]: sectionWidths(row) }}
+        >
+        {row.map((section) => (
           <section
             key={section.id}
             className={cn("mw-section", section.kind === "operation" && "mw-section--operation")}
@@ -185,6 +195,8 @@ export function MathWorkspaceSheet({
             </div>
           </section>
         ))}
+        </div>
+        ))}
       </div>
 
       {onSubmit ? (
@@ -211,6 +223,18 @@ function placeholderFor(section: MathWorkspaceSection): string {
     case "conclusion": return "State your final answer…";
     default: return "Write your reasoning…";
   }
+}
+
+/** Sections grouped into composition rows, in the order they were authored. */
+function sectionRows(sections: MathWorkspaceSection[]): MathWorkspaceSection[][] {
+  const rows: MathWorkspaceSection[][] = [];
+  for (const section of sections) {
+    const index = Math.max(0, Math.min(rows.length, Math.round(section.row) || 0));
+    while (rows.length <= index) rows.push([]);
+    rows[index].push(section);
+  }
+  // A page with a gap (row 0 and row 2 only) must not render an empty band.
+  return rows.filter((row) => row.length > 0);
 }
 
 /** `"1fr 1fr"` for two 50% sections, `"1fr"` for one full-width section. */

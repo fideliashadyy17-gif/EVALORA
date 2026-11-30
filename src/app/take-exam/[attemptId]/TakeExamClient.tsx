@@ -35,7 +35,7 @@ import { cn, mmss } from "@/lib/utils";
 import "@livekit/components-styles";
 import { LiveKitRoom, VideoTrack, useConnectionState, useLocalParticipant, useTracks } from "@livekit/components-react";
 import { Track } from "livekit-client";
-import { Flag, ShieldAlert, ShieldCheck, Sigma, X } from "lucide-react";
+import { ChevronDown, Flag, ShieldAlert, ShieldCheck, Sigma, Wrench, X } from "lucide-react";
 import { buildLockdownLaunchUrl, type ExamLockdownSettings } from "@/lib/lockdown";
 import { isSecureBrowserEnvironment, persistSecureBrowserState } from "@/lib/lockdownClient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -246,6 +246,10 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
   const [flagged, setFlagged] = useState<string[]>([]);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [queueState, setQueueState] = useState<ExamQueueState>({ pending: 0, syncing: false, error: null, durable: true });
+  // Phone/tablet only: the occasional controls (formula sheet, math keyboard,
+  // language, attribution) live behind this disclosure so the paper keeps the
+  // screen. Wide screens always show them.
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const queueRef = useRef<ExamSaveQueue | null>(null);
@@ -1196,65 +1200,52 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
           )}
         </div>
       )}
+      {/* The header is the paper's spine: identity on the left, the clock and
+          the honest save state on the right. Below 1024px it becomes two rows —
+          identity, then controls — instead of wrapping into the five rows the
+          old single flex container produced at 390px, which shrank the
+          examination title to 14px and pushed the clock and the save badge out
+          of the first screen. The title keeps a real minimum width and truncates
+          with the full name available in `title`, so a long paper name is
+          clipped, never unreadable. */}
+      {/* Two bands, on purpose.
+            * The sticky band is what a candidate must never lose: who this is,
+              the paper, the remaining time and the honest save state. It is
+              three short rows at most and 78px tall at every width, instead of
+              the 236px the previous single wrapping flex container grew to at
+              390px — where the clock and the save badge were pushed below the
+              fold by "Math keyboard", the language picker and the attribution.
+            * The tool band (formula sheet, math keyboard, language, calculator,
+              attribution, presence) scrolls away with the paper. Those are
+              occasional controls, not a control tower.
+          The title keeps `title` and `truncate`; it is never allowed to shrink to
+          a 4px sliver between two eager siblings, which is what the old
+          `flex-1` title did at 1024px. */}
       <header className="exam-header sticky top-0 z-40 border-b border-evergreen-900/15 bg-paper print:hidden">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
-          <Logo href={null} iconOnly />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <p className="truncate font-display text-lg font-semibold text-evergreen-950">{exam.title}</p>
-              {isLockdownRequired && isLockdownVerified && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 shrink-0">
-                  <ShieldCheck className="h-3 w-3" /> {t("exam.secureLockdown")}
-                </span>
-              )}
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-6">
+          <div className="flex min-w-0 flex-1 basis-full items-center gap-2.5 sm:basis-0">
+            <Logo href={null} iconOnly />
+            <div className="min-w-0">
+              <div className="flex min-w-0 items-center gap-2">
+                <p className="min-w-0 truncate font-display text-base font-semibold leading-tight text-evergreen-950 sm:text-lg" title={exam.title}>
+                  {exam.title}
+                </p>
+                {isLockdownRequired && isLockdownVerified && (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                    <ShieldCheck className="h-3 w-3" /> {t("exam.secureLockdown")}
+                  </span>
+                )}
+              </div>
+              <p className="truncate text-xs text-ink-soft">
+                {state.candidate.first_name || state.candidate.last_name
+                  ? `${state.candidate.first_name ?? ""} ${state.candidate.last_name ?? ""}`.trim()
+                  : state.candidate.name}
+                {state.candidate.ref ? ` · ${state.candidate.ref}` : ""}
+              </p>
             </div>
-            <p className="text-xs text-ink-soft">
-              {state.candidate.first_name || state.candidate.last_name
-                ? `${state.candidate.first_name ?? ""} ${state.candidate.last_name ?? ""}`.trim()
-                : state.candidate.name}
-              {state.candidate.ref ? ` · ${state.candidate.ref}` : ""}
-            </p>
           </div>
           {!submitted && (
-            <>
-              {/* The calculator lives in the sticky exam header, so it is on
-                  screen for the whole composition — not only beside one
-                  question, and never scrolled away on a long paper. */}
-              {questions.some((question) => question.calculator) && (
-                <CalculatorLauncher
-                  draggable={experience.floatingCalculator}
-                  storageKey={`evalora-calculator-${attemptId}`}
-                  mode={exam.calculator_mode ?? "scientific"}
-                  angleMode={exam.calculator_angle_mode ?? "deg"}
-                />
-              )}
-              {exam.formula_sheet && (
-                <Button
-                  variant="outline"
-                  className="text-xs"
-                  aria-expanded={formulasOpen}
-                  aria-controls="exam-formula-panel"
-                  data-testid="formulas-button"
-                  onClick={() => setFormulasOpen((open) => !open)}
-                >
-                  <Sigma className="mr-1 h-4 w-4" aria-hidden="true" />
-                  {t("exam.formulas")}
-                </Button>
-              )}
-              <Button
-                variant="outline"
-                className="text-xs"
-                aria-expanded={mathPaletteOpen}
-                data-testid="header-math-palette-button"
-                onMouseDown={(e) => e.preventDefault()}
-                onTouchStart={(e) => e.preventDefault()}
-                onClick={() => setMathPaletteOpen((open) => !open)}
-                title={t("exam.openMathKeyboard")}
-              >
-                <Sigma className="mr-1 h-4 w-4 text-evergreen-700" aria-hidden="true" />
-                {t("exam.mathKeyboard")}
-              </Button>
-              <LanguageSwitcher compact />
+            <div className="flex w-full items-center gap-2 sm:w-auto">
               <ExamCountdown
                 deadline={attempt.deadline}
                 serverOffsetMs={offset.current}
@@ -1291,13 +1282,14 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
                       ? queueState.syncing ? "Saving answers…" : "Save pending"
                       : savedIds.size > 0 ? "Saved to server" : "Ready to begin"}
               </div>
-            </>
+            </div>
           )}
-          <PlatformCredit
-            className="shrink-0 self-center text-[10px]"
-            data-testid="candidate-attribution"
-          />
-          <Badge tone={submitted ? "green" : "gold"}>{submitted ? attempt.status.replace(/_/g, " ") : "In progress"}</Badge>
+          {/* "In progress" was a badge stating the obvious on every screen of an
+              open paper, and it is what pushed the header onto a third row on a
+              phone. Only a submission state is news to a candidate. */}
+          {submitted && (
+            <Badge tone="green">{attempt.status.replace(/_/g, " ")}</Badge>
+          )}
           {submitted && (
             <Button
               variant="outline"
@@ -1308,14 +1300,89 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
               Finish &amp; exit for next student
             </Button>
           )}
-          <PresenceRail
-            roster={presence}
-            variant="exam"
-            title="Candidates"
-            loading={!presence && !presenceError}
-            error={presenceError}
-          />
         </div>
+        {!submitted && (
+          <>
+          {/* Below 1024px the tool band would be a second full-width row of
+              occasional controls inside a sticky header — 51px of permanent
+              screen for a formula sheet and a language picker. It collapses to
+              one 44px "Tools" row that expands on demand, and the sticky header
+              drops to the two bands a candidate actually monitors. */}
+          <div className="flex items-center justify-between border-t border-evergreen-900/10 bg-paper px-3 py-1 sm:px-6 lg:hidden print:hidden">
+            <button
+              type="button"
+              className="inline-flex min-h-6 items-center gap-1.5 rounded-md px-1 text-xs font-semibold text-evergreen-900"
+              aria-expanded={toolsOpen}
+              aria-controls="exam-tool-band"
+              onClick={() => setToolsOpen((open) => !open)}
+            >
+              <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
+              Tools
+              <ChevronDown className={cn("h-3.5 w-3.5 transition", toolsOpen && "rotate-180")} aria-hidden="true" />
+            </button>
+            <PresenceRail
+              roster={presence}
+              variant="exam"
+              title="Candidates"
+              loading={!presence && !presenceError}
+              error={presenceError}
+            />
+          </div>
+          <div
+            id="exam-tool-band"
+            className={cn(
+              "border-t border-evergreen-900/10 bg-paper/95 print:hidden",
+              toolsOpen ? "block" : "hidden lg:block",
+            )}
+          >
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-3 py-1.5 sm:px-6">
+              {questions.some((question) => question.calculator) && (
+                <CalculatorLauncher
+                  draggable={experience.floatingCalculator}
+                  storageKey={`evalora-calculator-${attemptId}`}
+                  mode={exam.calculator_mode ?? "scientific"}
+                  angleMode={exam.calculator_angle_mode ?? "deg"}
+                />
+              )}
+              {exam.formula_sheet && (
+                <Button
+                  variant="outline"
+                  className="hidden text-xs sm:inline-flex"
+                  aria-expanded={formulasOpen}
+                  aria-controls="exam-formula-panel"
+                  data-testid="formulas-button"
+                  onClick={() => setFormulasOpen((open) => !open)}
+                >
+                  <Sigma className="mr-1 h-4 w-4" aria-hidden="true" />
+                  {t("exam.formulas")}
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                className="text-xs"
+                aria-expanded={mathPaletteOpen}
+                data-testid="header-math-palette-button"
+                onMouseDown={(e) => e.preventDefault()}
+                onTouchStart={(e) => e.preventDefault()}
+                onClick={() => setMathPaletteOpen((open) => !open)}
+                title={t("exam.openMathKeyboard")}
+              >
+                <Sigma className="mr-1 h-4 w-4 text-evergreen-700" aria-hidden="true" />
+                {t("exam.mathKeyboard")}
+              </Button>
+              <LanguageSwitcher compact />
+              <PlatformCredit className="ml-auto shrink-0 text-[10px]" data-testid="candidate-attribution" />
+              <PresenceRail
+                roster={presence}
+                variant="exam"
+                title="Candidates"
+                loading={!presence && !presenceError}
+                error={presenceError}
+              />
+            </div>
+          </div>
+          </>
+        )}
       </header>
 
       {exam.paper_header && (
@@ -1507,7 +1574,21 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
               </h1>
               <div className="mt-4 space-y-2 text-base leading-relaxed text-evergreen-950">
                 <p className="font-semibold text-evergreen-900">Your examination has been successfully submitted.</p>
-                <p className="font-medium text-evergreen-900">Your responses have been saved.</p>
+                {/* Only claim every response is stored when the queue is empty.
+                    The old copy asserted "Your responses have been saved."
+                    directly above an alert saying some were not — two
+                    contradictory sentences on the most anxious screen in the
+                    product. */}
+                {queueState.pending === 0 ? (
+                  <p className="font-medium text-evergreen-900">
+                    Every answer you saved reached the server; the submission itself is recorded on it.
+                  </p>
+                ) : (
+                  <p className="font-medium text-amber-900">
+                    Your submission is recorded, but {queueState.pending} answer(s) from this device are still
+                    unconfirmed. Leave this tab open and tell your invigilator.
+                  </p>
+                )}
                 <p className="text-sm text-ink-soft">
                   Your examination results will be available through your personal results link provided by your teacher.
                 </p>

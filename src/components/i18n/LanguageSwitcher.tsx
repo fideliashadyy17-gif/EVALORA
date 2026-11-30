@@ -42,12 +42,19 @@ export function LanguageSwitcher({
     >
       <Globe aria-hidden className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />
       <span className="sr-only">{t("i18n.interfaceLanguage")}</span>
+      {/* The <select> is the control that receives the touch. It carried no
+          height of its own, so in the candidate's exam header its hit area
+          measured 68×16 CSS pixels — under the 24px minimum WCAG 2.2 sets for
+          target size, and easy to miss on a phone. It now fills the label's
+          padding and grows to a real touch target while keeping the same
+          visual weight. */}
       <select
         aria-label={t("i18n.interfaceLanguage")}
         value={locale}
         onChange={(e) => setLocale(e.target.value as Locale)}
         className={cn(
-          "cursor-pointer bg-transparent outline-none",
+          "cursor-pointer self-stretch bg-transparent py-0.5 outline-none",
+          compact ? "min-h-6" : "min-h-7",
           variant === "dark" ? "text-inherit" : "text-inherit",
         )}
       >

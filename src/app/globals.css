@@ -1928,8 +1928,17 @@ html.assessment-protected img {
   overflow: hidden;
   background: var(--color-paper);
 }
+/* One band per composition row. Above 900px the row's own sections share the
+   width; below it they stack, so nothing is ever squeezed to a sliver. */
+.mw-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  border-top: 1px solid var(--color-evergreen-200);
+}
+.mw-row:first-child { border-top: 0; }
 @media (min-width: 900px) {
-  .mw-sheet { grid-template-columns: var(--mw-cols, minmax(0, 1fr)); }
+  .mw-row { grid-template-columns: var(--mw-cols, minmax(0, 1fr)); }
 }
 
 .mw-section {
@@ -1940,7 +1949,7 @@ html.assessment-protected img {
   padding: 0.75rem;
   border-top: 1px solid var(--color-evergreen-200);
 }
-.mw-section:first-child { border-top: 0; }
+.mw-row > .mw-section:first-child { border-top: 0; }
 @media (min-width: 900px) {
   .mw-section { border-top: 0; }
   .mw-section + .mw-section { border-left: 1px solid var(--color-evergreen-200); }
@@ -2068,6 +2077,7 @@ html.assessment-protected img {
 /* Print: the sheet keeps its divisions and never breaks a column in two. */
 @media print {
   .mw-sheet { border-color: #000; }
+  .mw-row { border-top-color: #000; }
   .mw-section { break-inside: avoid; }
   .mw-section + .mw-section { border-left: 1px solid #000; }
   .mo-sheet { overflow: visible; }
@@ -2085,3 +2095,66 @@ html.assessment-protected img {
 .mw-section:only-child .mw-writing { min-height: 0; }
 /* The authoring preview scrolls its own box rather than stretching the page. */
 .mwe-preview .mw-sheet { max-height: 70vh; overflow: auto; }
+
+/* ── The sheet on a narrow section ─────────────────────────────────────────
+   A three-section Primary sheet gives Operation roughly a sixth of the width on
+   a laptop and a fifth on a tablet. The formatting toolbar inside a section is
+   `sticky top-0` with `flex-wrap`, so in a 156px column its nine buttons stacked
+   into five rows and the sticky row then covered the first THREE LINES of the
+   candidate's writing — measured at 1440px on the shipping build, not inferred.
+
+   Inside a sheet a section's toolbar is therefore not sticky and does not wrap:
+   it is a single, horizontally scrollable strip whose buttons never shrink. The
+   writing area below it is always unobstructed, which matters more than having
+   the controls pinned in a column that is already narrow. */
+.mw-sheet .rce-shell > div:first-child {
+  position: static;
+  background: transparent;
+  backdrop-filter: none;
+}
+.mw-sheet .rce-shell > div:first-child > div {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  padding-bottom: 0.25rem;
+}
+.mw-sheet .rce-shell > div:first-child > div > * { flex: 0 0 auto; }
+
+/* Where the section itself is narrow, the few labels that remain cost more than
+   they explain: the icons keep their accessible names. */
+@container (max-width: 22rem) {
+  .mw-writing .rce-shell .hidden.sm\:inline { display: none; }
+}
+
+.mw-section { container-type: inline-size; min-width: 0; }
+
+/* ── A divided sheet keeps its divisions, but never at an unreadable width ──
+   Measured on the shipping build at 1440px: a three-section Primary sheet gave
+   Operation 156px of writing width. At that width the section heading wraps to
+   three lines ("Your / column / calculations.") and the formatting strip, which
+   used to wrap, took five rows — 170px of chrome over a 200px writing area. The
+   candidate got a sliver to write in and a wall of buttons.
+
+   Below 240px of section width the sections stack. The vertical rule still marks
+   where one part ends and the next begins, so the "Solution beside Operation"
+   reading survives on a phone; what changes is that neither column is squeezed.
+   A wider laptop, a projector or a tablet in landscape keeps the side-by-side
+   layout the template is named for. */
+@container (max-width: 15rem) {
+  .mw-row { grid-template-columns: minmax(0, 1fr) !important; }
+  .mw-section { border-left: 0 !important; }
+  .mw-section + .mw-section {
+    border-top: 1px solid var(--color-evergreen-200) !important;
+  }
+}
+
+/* ── The messenger dock ────────────────────────────────────────────────────
+   The floating "Messages" pill is `fixed bottom-4 right-4`. On a phone the
+   paper's own controls are also at the bottom of the screen (Previous / Next /
+   Submit), so the pill sat on top of them — measured at 390×844 and at
+   768×1024, where it covered the answer card's last row and the Next button.
+   Reserving the pill's footprint at the end of the page means the candidate can
+   always scroll her own controls clear of it, and the writing area keeps its
+   full height because the reservation is paid for by the page, not the sheet. */
+body:has(.messenger-dock) .exam-workspace { padding-bottom: 4.5rem; }
