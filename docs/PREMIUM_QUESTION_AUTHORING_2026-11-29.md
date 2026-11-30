@@ -129,6 +129,17 @@ math formula insertion and the interactive question formats — is recorded in
 - Local verification requires `SUPABASE_SERVICE_ROLE_KEY` (dummy locally) or
   server actions 500 after the mutation. Noted for the security release gate.
 
+## 3b. Delivery record (added 2026-11-30)
+
+- Commit `d0ee31c` pushed to `arena/50c3d734-evalora`; PR #164 body updated
+  with the full evidence; branch is otherwise clean.
+- Vercel Preview READY (`dpl_CtseArgfSPaghfND7Z2aXrziAErL`) at the branch
+  alias; both Vercel checks SUCCESS. Visual Preview verification is blocked
+  by sandbox egress (*.vercel.app unreachable; github.com reachable) — the
+  Preview was NOT rendered from this environment. Local production-build
+  verification (24/24) is the visual/functional evidence of record; anyone
+  with network access can open the branch alias to eyeball it.
+
 ## 4. Not done / limits
 
 - Verification used the fixture, not a real tenant: no RLS/isolation exercise, no
