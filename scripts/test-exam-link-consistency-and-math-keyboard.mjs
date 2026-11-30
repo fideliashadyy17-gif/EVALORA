@@ -13,15 +13,16 @@
 // text (never raw LaTeX or MathLive placeholders), the symbols required by
 // the specification are all present, and structured keys land the caret in
 // the slot the student must fill.
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
-import { examLinkLifecycle, examLinkWindow } from "../src/lib/examLink.ts";
-import { examAccessAvailability } from "../src/lib/exam-access.ts";
-import { MATH_CATEGORIES } from "../src/components/editor/mathKeyboard.ts";
-import {
-  NUMERIC_MATH_CATEGORY,
-  matrixInsertion,
-  plainInsertionForKey,
-} from "../src/components/editor/plainMathKeyboard.ts";
+const { examLinkLifecycle, examLinkWindow } = await import("../src/lib/examLink.ts");
+const { examAccessAvailability } = await import("../src/lib/exam-access.ts");
+const { MATH_CATEGORIES } = await import("../src/components/editor/mathKeyboard.ts");
+const { NUMERIC_MATH_CATEGORY, matrixInsertion, plainInsertionForKey } = await import("../src/components/editor/plainMathKeyboard.ts");
 
 const now = new Date("2026-11-12T12:00:00.000Z");
 let checks = 0;

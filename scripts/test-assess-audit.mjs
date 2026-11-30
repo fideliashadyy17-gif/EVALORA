@@ -4,9 +4,14 @@
 //   · dot patterns carry enough geometry to show every dot
 //   · the corrected back-to-back stem-and-leaf key and the audit fix
 //     migration (0091) are present, with no answer leaked in a prompt
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { normaliseAssessDiagram } from "../src/lib/assessDiagram.ts";
+const { normaliseAssessDiagram } = await import("../src/lib/assessDiagram.ts");
 
 let checks = 0;
 const check = (name, fn) => { fn(); checks += 1; console.log(`✓ ${name}`); };

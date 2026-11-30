@@ -9,6 +9,7 @@ import { GeometryView } from "./geometry/GeometryView";
 import { StatsView } from "./stats/StatsView";
 import { DataTableView } from "./stats/DataTableView";
 import { normaliseAssessDiagram } from "@/lib/assessDiagram";
+import { VideoEmbedPlayer } from "./VideoEmbedPlayer";
 import { AssessDiagram } from "./AssessDiagram";
 import { docHasCorruptedMath, renderMathAndFormatting } from "@/lib/mathRender";
 
@@ -98,6 +99,11 @@ function renderNode(node: RichNode, key: string): React.ReactNode {
       const spec = normaliseAssessDiagram(node.attrs?.spec);
       return spec ? <AssessDiagram key={key} spec={spec} /> : null;
     }
+    // A video inside a question body. Everywhere `RichContent` renders — the
+    // candidate paper, an admin preview, a published result — the player is
+    // click-to-load, so reading a question never contacts the provider.
+    case "videoEmbed":
+      return <VideoEmbedPlayer key={key} attrs={node.attrs} className="rich-video" />;
     case "image": {
       const src = String(node.attrs?.src ?? "");
       if (!src) return null;

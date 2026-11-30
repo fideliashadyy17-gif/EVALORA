@@ -4,6 +4,11 @@
 // against an in-memory store), the Paper Builder panel workflow (real
 // component, real state), marking badges, and integration wiring.
 // ══════════════════════════════════════════════════════════════════════
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Module } from "node:module";
@@ -16,17 +21,9 @@ import { compileRealModule } from "./__platform_config_stubs.mjs";
 import { renderToStaticMarkup } from "react-dom/server";
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-import {
-  QUESTION_ASSESSMENT_VERSION,
-  ORG_CONFIG_REFERENCE,
-  parseQuestionAssessment,
-  validateQuestionAssessment,
-  assessmentEquals,
-  buildQuestionAssessment,
-  summarizeQuestionAssessment,
-} from "../src/lib/questionAssessment.ts";
-import { buildMypExamConfigFromForm, MYP_REFERENCE_SNAPSHOT } from "../src/lib/mypExamConfig.ts";
-import { MYP_SUBJECT_GROUP_REFERENCE } from "../src/lib/mypReference.ts";
+const { QUESTION_ASSESSMENT_VERSION, ORG_CONFIG_REFERENCE, parseQuestionAssessment, validateQuestionAssessment, assessmentEquals, buildQuestionAssessment, summarizeQuestionAssessment } = await import("../src/lib/questionAssessment.ts");
+const { buildMypExamConfigFromForm, MYP_REFERENCE_SNAPSHOT } = await import("../src/lib/mypExamConfig.ts");
+const { MYP_SUBJECT_GROUP_REFERENCE } = await import("../src/lib/mypReference.ts");
 
 let n = 0;
 const check = (cond, msg) => { assert.ok(cond, msg); n += 1; };

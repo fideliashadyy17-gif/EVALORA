@@ -1,3 +1,7 @@
+// Lets the suite's synthetic module resolve the library's own imports (see
+// scripts/_harness-modules.mjs). Must be first so the resolver is installed
+// before any module is compiled.
+import "../scripts/_harness-modules.mjs";
 // Equivalent-answer scoring at the question boundary: short answers and
 // numeric entry use the same normalisation as multi-part answers.
 import assert from "node:assert/strict";
@@ -27,7 +31,11 @@ function compile(src, name, deps = {}) {
 }
 
 const assessParts = compile("src/lib/assessParts.ts", "scripts/__virtual_assess_parts_equivalent.cjs");
-const { scoreAnswer } = compile("src/lib/scoring.ts", "scripts/__virtual_scoring_equivalent.cjs", { "./assessParts": assessParts });
+const dragDrop = compile("src/lib/dragDrop.ts", "scripts/__virtual_drag_drop_equivalent.cjs");
+const { scoreAnswer } = compile("src/lib/scoring.ts", "scripts/__virtual_scoring_equivalent.cjs", {
+  "./assessParts": assessParts,
+  "./dragDrop": dragDrop,
+});
 
 let checks = 0;
 const check = (name, fn) => { fn(); checks += 1; console.log(`✓ ${name}`); };

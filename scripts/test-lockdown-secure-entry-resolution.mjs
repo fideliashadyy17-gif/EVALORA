@@ -1,9 +1,14 @@
 // scripts/test-lockdown-secure-entry-resolution.mjs
 // Verification suite for EVALORA Secure Browser Lockdown Entry & Handshake Resolution
 
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert";
 import fs from "node:fs";
-import { extractCleanExamCode, isSecureBrowserEnvironment } from "../src/lib/lockdownClient.ts";
+const { extractCleanExamCode, isSecureBrowserEnvironment } = await import("../src/lib/lockdownClient.ts");
 
 console.log("Running EVALORA Secure Browser Lockdown Entry & Handshake Resolution Suite...\n");
 

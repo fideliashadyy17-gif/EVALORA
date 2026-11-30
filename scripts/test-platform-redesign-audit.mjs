@@ -28,10 +28,11 @@ const walkedPages = walkPages("src/app");
 // product route: `src/app/dev/layout.tsx` answers 404 unless EVALORA_DEV_HARNESS=1.
 // Assert it is still exactly that, then take it out of the product census.
 const harnessPages = walkedPages.filter((p) => p.startsWith("src/app/dev/"));
-// 5 since the Question Editor harness was added: the shipping `QuestionForm`
-// inside the shipping dashboard chrome, which is the only way a width defect
-// caused by the surrounding layout can be reproduced at all.
-assert.equal(harnessPages.length, 5, `expected 5 harness pages, found ${harnessPages.length}`);
+// 7 since the drag-and-drop and inline-video harnesses were added: the
+// candidate's drag-and-drop interaction and the teacher's authoring panel, plus
+// the video player in its working and failure states. Each is the shipping
+// component, so what a browser check drives is what a candidate gets.
+assert.equal(harnessPages.length, 7, `expected 7 harness pages, found ${harnessPages.length}`);
 assert.ok(
   readFileSync("src/app/dev/layout.tsx", "utf8").includes('process.env.EVALORA_DEV_HARNESS !== "1"'),
   "the dev harness must stay gated behind an explicit opt-in",

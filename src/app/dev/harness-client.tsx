@@ -10,7 +10,7 @@
  * inspected exactly as a save would send it.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MathInputEditor } from "@/components/math/MathInputEditor";
 import { FormulaLibraryClient } from "@/components/formulas/FormulaLibraryClient";
 import { ExamFormulaSheetCard } from "@/components/formulas/ExamFormulaSheetCard";
@@ -19,6 +19,10 @@ import { QuestionForm } from "@/components/QuestionForm";
 import { DashboardChrome } from "@/components/dashboard/DashboardChrome";
 import { Card } from "@/components/ui";
 import { emptyDoc, type RichDoc } from "@/lib/content";
+import { DragDropResponse } from "@/components/DragDropResponse";
+import { DragDropEditor, dragDropToConfig, emptyDragDrop } from "@/components/DragDropEditor";
+import { VideoEmbedPlayer } from "@/components/VideoEmbedPlayer";
+import { publicDragDrop, type DragDropQuestion } from "@/lib/dragDrop";
 import type { MathNode } from "@/lib/mathInput";
 
 export function MathEditorHarness() {
@@ -89,5 +93,137 @@ export function QuestionFormHarness() {
         successHref="/dev/question-editor"
       />
     </DashboardChrome>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * Drag and drop
+ *
+ * The shipping `DragDropResponse`/`DragDropEditor`, with the persistence
+ * boundary replaced by a JSON attribute. `data-harness-payload` is exactly what
+ * the examination page would autosave — so a browser check can assert the wire
+ * format and the restore path without a database.
+ * ───────────────────────────────────────────────────────────────────────── */
+
+const ZONES_QUESTION: DragDropQuestion = {
+  version: 1,
+  mode: "zones",
+  instructions: "Place each value in the box it belongs to.",
+  items: [
+    { id: "i1", label: "$\\frac{1}{2}$" },
+    { id: "i2", label: "$\\sqrt{2}$" },
+    { id: "i3", label: "$\\pi$" },
+  ],
+  targets: [
+    { id: "t1", label: "Rational", capacity: 2 },
+    { id: "t2", label: "Irrational", capacity: 2 },
+  ],
+  key: { t1: ["i1"], t2: ["i2", "i3"] },
+  settings: { scoring: "per_item", partialCredit: true, reuseItems: false, distractors: false },
+};
+
+const ORDER_QUESTION: DragDropQuestion = {
+  version: 1,
+  mode: "order",
+  instructions: "",
+  items: [
+    { id: "i1", label: "First" },
+    { id: "i2", label: "Second" },
+    { id: "i3", label: "Third" },
+  ],
+  targets: [
+    { id: "t1", label: "1" },
+    { id: "t2", label: "2" },
+    { id: "t3", label: "3" },
+  ],
+  key: { t1: ["i1"], t2: ["i2"], t3: ["i3"] },
+  settings: { scoring: "all_or_nothing", partialCredit: false, reuseItems: false, distractors: false },
+};
+
+/**
+ * A saved answer arrives as a query parameter (`?saved={"placements":[…]}`) —
+ * the harness's stand-in for the row the server sends back on a reload. It is
+ * read after mount, because the server render has no location.
+ */
+function useSavedAnswer() {
+  const [saved, setSaved] = useState<unknown>(null);
+  useEffect(() => {
+    const raw = new URLSearchParams(window.location.search).get("saved");
+    if (!raw) return;
+    try {
+      setSaved(JSON.parse(raw));
+    } catch {
+      setSaved(null);
+    }
+  }, []);
+  return saved;
+}
+
+function CandidateDragDrop({ question, harness }: { question: DragDropQuestion; harness: string }) {
+  const view = publicDragDrop(question, "harness");
+  const saved = useSavedAnswer();
+  const [answer, setAnswer] = useState<unknown>({ placements: [] });
+  // A restored answer replaces the empty one exactly once, the way the paper
+  // seeds its state from the server on first paint.
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    if (saved && !restored) {
+      setAnswer(saved);
+      setRestored(true);
+    }
+  }, [saved, restored]);
+  if (!view) return <p role="alert">The harness question is not valid.</p>;
+  return (
+    <div data-harness={harness} data-harness-payload={JSON.stringify(answer)}>
+      <DragDropResponse
+        view={view}
+        questionId={`harness-${harness}`}
+        fieldId={`harness-${harness}`}
+        value={answer}
+        onChange={setAnswer}
+      />
+    </div>
+  );
+}
+
+export function DragDropHarness() {
+  return <CandidateDragDrop question={ZONES_QUESTION} harness="dragdrop" />;
+}
+
+export function DragDropOrderHarness() {
+  return <CandidateDragDrop question={ORDER_QUESTION} harness="dragdrop-order" />;
+}
+
+export function DragDropEditorHarness() {
+  // One item and no targets: an unfinished question, so the panel must report it
+  // as not publishable while the rest of the controls stay usable.
+  const [question, setQuestion] = useState<DragDropQuestion>(() => ({
+    ...emptyDragDrop(),
+    items: [{ id: "i1", label: "$\\frac{1}{2}$" }],
+  }));
+  return (
+    <div data-harness="dragdrop-editor" data-harness-config={JSON.stringify(dragDropToConfig(question))}>
+      <DragDropEditor value={question} onChange={setQuestion} />
+    </div>
+  );
+}
+
+/* ── Inline video ─────────────────────────────────────────────────────────── */
+
+export function VideoEmbedHarness() {
+  return (
+    <div className="space-y-4">
+      <div data-harness="video-ok">
+        <VideoEmbedPlayer
+          attrs={{ provider: "youtube", videoId: "dQw4w9WgXcQ", title: "A worked example" }}
+        />
+      </div>
+      <div data-harness="video-invalid">
+        <VideoEmbedPlayer attrs={{ provider: "youtube", videoId: "not a video id" }} />
+      </div>
+      <div data-harness="video-unembeddable">
+        <VideoEmbedPlayer attrs={{ provider: "dailymotion", videoId: "x7tgad0" }} />
+      </div>
+    </div>
   );
 }

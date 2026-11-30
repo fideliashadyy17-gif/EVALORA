@@ -3,6 +3,7 @@ import { loadMypResult } from "./mypResults";
 import { answerIsPresent } from "./answerPresence";
 import { assessDiagramSummary, type AssessDiagramSpec } from "./assessDiagram";
 import { assessPartsFromConfig, publicAssessParts } from "./assessParts";
+import { publicDragDrop, type PublicDragDrop } from "./dragDrop";
 import { docIsEmpty, docToPlainText, textToDoc, type RichDoc, type RichNode } from "./content";
 import { dataTableHasWork, normaliseDataTableSpec, type DataTableSpec } from "./dataTableSpec";
 import { attemptRows } from "./exam";
@@ -217,6 +218,11 @@ export interface CandidatePaperAnswer {
   orderedItems: string[];
   /** Any visual/mathematical constructions submitted by the candidate. */
   structuredWork: CandidatePaperStructuredWork;
+  /**
+   * Where each item actually went on a `dragdrop` question: the candidate's
+   * placements first, then the item/target labels the paper needs to read.
+   */
+  dragDropPlacements: { targetLabel: string; itemLabels: string[] }[];
   /** Fallback description for any non-standard payload keys (never silently dropped). */
   fallbackNotes: string[];
 }
@@ -239,6 +245,12 @@ export interface CandidatePaperQuestion {
     rightItems: string[];
     rows?: { label: string; criterion: string | null; left: string }[];
   } | null;
+  /**
+   * Candidate-safe drag-and-drop structure for `dragdrop` questions: the item
+   * bank, the targets and any authored instructions. Never carries the key —
+   * `publicDragDrop` has no field for one.
+   */
+  dragDropChoices: PublicDragDrop | null;
   /** Candidate's actual submitted response (or `answered: false`). */
   answer: CandidatePaperAnswer;
   /** Populated ONLY when `resultsPublished === true`. */
@@ -341,7 +353,7 @@ export function inferSubjectFromTitle(title: string): string | null {
   return null;
 }
 
-function optionLetter(index: number): string {
+export function optionLetter(index: number): string {
   if (index < 26) return String.fromCharCode(65 + index);
   const first = Math.floor(index / 26) - 1;
   const second = index % 26;
@@ -565,8 +577,10 @@ function buildCandidateAnswer(args: {
   config: Record<string, unknown>;
   publicOptions: { letter: string; id: string; label: string }[];
   rawAnswer: Record<string, unknown> | null;
+  /** Candidate-safe drag-and-drop view, used only to turn ids into labels. */
+  dragView?: PublicDragDrop | null;
 }): CandidatePaperAnswer {
-  const { questionType, config, publicOptions, rawAnswer } = args;
+  const { questionType, config, publicOptions, rawAnswer, dragView } = args;
 
   const selectedOptions: { letter: string; label: string }[] = [];
   let textResponse: string | null = null;
@@ -574,6 +588,7 @@ function buildCandidateAnswer(args: {
   let workingText: string | null = null;
   const matchingPairs: CandidatePaperMatchingItem[] = [];
   const orderedItems: string[] = [];
+  const dragDropPlacements: { targetLabel: string; itemLabels: string[] }[] = [];
   let structuredWork: CandidatePaperStructuredWork = {};
   const fallbackNotes: string[] = [];
 
@@ -647,6 +662,7 @@ function buildCandidateAnswer(args: {
       parts,
       matchingPairs,
       orderedItems,
+      dragDropPlacements,
       structuredWork,
       fallbackNotes,
     };
@@ -729,6 +745,28 @@ function buildCandidateAnswer(args: {
     }
   }
 
+  // Drag-and-drop placements. A printed paper can only say where things went,
+  // so ids are resolved to the labels the candidate actually saw; an id with no
+  // surviving label (the question was edited after the exam) is reported as
+  // itself rather than dropped, so no submitted work disappears.
+  if (Array.isArray(rawAnswer.placements)) {
+    const labelOf = new Map((dragView?.items ?? []).map((item) => [item.id, item.label]));
+    const labelOfTarget = new Map((dragView?.targets ?? []).map((t) => [t.id, t.label]));
+    const grouped = new Map<string, string[]>();
+    for (const entry of rawAnswer.placements) {
+      if (!isRecord(entry)) continue;
+      const target = typeof entry.target === "string" ? entry.target : "";
+      const item = typeof entry.item === "string" ? entry.item : "";
+      if (!target || !item) continue;
+      const list = grouped.get(target) ?? [];
+      list.push(labelOf.get(item) ?? item);
+      grouped.set(target, list);
+    }
+    for (const [target, itemLabels] of grouped) {
+      dragDropPlacements.push({ targetLabel: labelOfTarget.get(target) ?? target, itemLabels });
+    }
+  }
+
   // Structured mathematical constructions submitted at the top level
   structuredWork = extractStructuredWorkFromPayload(rawAnswer, starterStemLeaf);
 
@@ -768,6 +806,7 @@ function buildCandidateAnswer(args: {
     parts,
     matchingPairs,
     orderedItems,
+    dragDropPlacements,
     structuredWork,
     fallbackNotes,
   };
@@ -1018,11 +1057,16 @@ export function buildCandidatePaperData(input: {
           }
         : null;
 
+    // Drag-and-drop: the candidate-safe structure printed with the question.
+    // Built from `publicDragDrop`, so the key cannot travel even by accident.
+    const dragDropChoices = q.type === "dragdrop" ? publicDragDrop(pub.dragdrop ?? cfg.dragdrop, attempt.id) : null;
+
     const answer = buildCandidateAnswer({
       questionType: q.type,
       config: cfg,
       publicOptions: publicOptionsWithLetter.map(({ id, letter, label }) => ({ id, letter, label })),
       rawAnswer,
+      dragView: dragDropChoices,
     });
 
     // Align matching pairs cleanly with the question's presented left items so
@@ -1104,6 +1148,7 @@ export function buildCandidatePaperData(input: {
       promptDoc,
       options,
       matchingChoices,
+      dragDropChoices,
       answer,
       awardedMarks,
       teacherFeedback,

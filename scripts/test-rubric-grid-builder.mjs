@@ -1,15 +1,14 @@
 // Assessment-grid builder (§ Rubric & Assessment Grid Builder): performance
 // levels, weights, duplication with version lineage, and the historical-edit
 // guard that keeps scored grids immutable in place.
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import {
-  parseLevelsFromForm,
-  levelForMarks,
-  nextGridVersion,
-  rejectRuleEditForScoredGrid,
-  duplicatedTitle,
-} from "../src/lib/rubricGrid.ts";
+const { parseLevelsFromForm, levelForMarks, nextGridVersion, rejectRuleEditForScoredGrid, duplicatedTitle } = await import("../src/lib/rubricGrid.ts");
 
 function form(fields) {
   return {

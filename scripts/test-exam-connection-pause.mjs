@@ -16,19 +16,18 @@
 //   plus: bogus clock claims are anchored to the last server contact, hidden
 //   tab time is not outage time, short gaps are jitter not outages, `leave`
 //   never credits, and closed attempts are refused.
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { Module } from "node:module";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import ts from "typescript";
-import {
-  connectionPauseCredit,
-  creditExtensionMinutes,
-  MIN_CREDITABLE_OUTAGE_MS,
-  MAX_CREDIT_PER_EVENT_MS,
-  MAX_CREDIT_PER_ATTEMPT_MS,
-} from "../src/lib/presence.ts";
+const { connectionPauseCredit, creditExtensionMinutes, MIN_CREDITABLE_OUTAGE_MS, MAX_CREDIT_PER_EVENT_MS, MAX_CREDIT_PER_ATTEMPT_MS } = await import("../src/lib/presence.ts");
 
 let checks = 0;
 const check = (name, fn) => { fn(); checks += 1; console.log(`✓ ${name}`); };

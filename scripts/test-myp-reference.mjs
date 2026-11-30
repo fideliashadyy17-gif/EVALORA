@@ -1,9 +1,14 @@
 // MYP reference library (§ Flexible grading engine A): all eight subject
 // groups with official criteria A–D, strand structure, provenance labels,
 // source references and honest gap declarations — never invented wording.
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { MYP_SUBJECT_GROUP_REFERENCE, MYP_REFERENCE_GAPS, mypReferenceForPreset } from "../src/lib/mypReference.ts";
+const { MYP_SUBJECT_GROUP_REFERENCE, MYP_REFERENCE_GAPS, mypReferenceForPreset } = await import("../src/lib/mypReference.ts");
 
 assert.equal(MYP_SUBJECT_GROUP_REFERENCE.length, 8, "all eight MYP subject groups covered");
 

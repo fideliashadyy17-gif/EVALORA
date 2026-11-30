@@ -27,7 +27,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
-import { Bold, Italic, Underline, Redo2, Undo2, List, ListOrdered, Sigma, Plus, Paintbrush, Image as ImageIcon, Table2, Link2, ChartLine, Triangle, ChartBar, Table, Eraser, Trash2 } from "lucide-react";
+import { Bold, Italic, Underline, Redo2, Undo2, List, ListOrdered, Sigma, Plus, Paintbrush, Image as ImageIcon, Table2, Link2, ChartLine, Triangle, ChartBar, Table, Eraser, Trash2, Play } from "lucide-react";
 
 const btn =
   "inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-md border border-evergreen-900/15 bg-white px-1.5 text-[13px] font-medium text-evergreen-950 hover:bg-evergreen-50 disabled:opacity-40";
@@ -41,6 +41,8 @@ export interface EditorToolbarProps {
   onUploadImage?: () => void;
   uploadBusy?: boolean;
   onToggleImageUrl?: () => void;
+  /** Opens the small form that turns a pasted link into an inline player. */
+  onInsertVideo?: () => void;
   onToggleLink?: () => void;
   allowDiagrams?: boolean;
   allowImages?: boolean;
@@ -57,6 +59,7 @@ export function EditorToolbar({
   onUploadImage,
   uploadBusy = false,
   onToggleImageUrl,
+  onInsertVideo,
   onToggleLink,
   allowDiagrams = true,
   allowImages = true,
@@ -190,6 +193,7 @@ export function EditorToolbar({
           {allowImages && onUploadImage && item(uploadBusy ? "Uploading…" : "Image from your device", ImageIcon, onUploadImage)}
           {allowImages && onToggleImageUrl && item("Image from a URL", Link2, onToggleImageUrl)}
           {allowLinks && onToggleLink && item("Link", Link2, onToggleLink)}
+          {onInsertVideo && item("Video", Play, onInsertVideo, "Embed a YouTube or Vimeo video that plays inside the question")}
           <div className="my-1 h-px bg-evergreen-900/10" aria-hidden="true" />
           {item("Table", Table2, () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}
           {allowDiagrams && onInsertDiagram && (

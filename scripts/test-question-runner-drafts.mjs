@@ -1,3 +1,7 @@
+// Lets the suite's synthetic module resolve the library's own imports (see
+// scripts/_harness-modules.mjs). Must be first so the resolver is installed
+// before any module is compiled.
+import "../scripts/_harness-modules.mjs";
 // Component interaction checks; these do not replace browser E2E.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -31,6 +35,7 @@ Module._load = function(request, parent) {
     if (request === './RichContent') return { RichContent: ({text}) => text };
     if (request === '@/lib/utils') return { cn: (...args) => args.filter(Boolean).join(' ') };
     if (request === '@/lib/examExperience') return { DEFAULT_EXAM_EXPERIENCE: { premium: true, duplicateProtection: true, languageLock: true, floatingCalculator: true, interactiveMathTools: true, premiumMathInterface: true }, examExperienceFromLimits: () => ({ premium: true, duplicateProtection: true, languageLock: true, floatingCalculator: true, interactiveMathTools: true, premiumMathInterface: true }) };
+    if (request === '@/components/DragDropResponse') return { DragDropResponse: () => null };
     if (request === '@/lib/responseTools') return { responseWorkspaceFor: () => ({ tools: ['rich_text', 'math'], graph: { enabled: false, title: 'Graph', instructions: '', allowFunctions: true, starter: null }, geometry: { enabled: false, title: 'Geometry', instructions: '', starter: null }, guidance: '', requirement: 'any', source: 'inferred', calculator: { enabled: false, scientific: false } }) };
     if (request === '@/components/response/StructuredResponseEditor') {
       const StructuredResponseEditor = ({ initial, emit, onDirtyChange, onPayloadChange, disabled, submitLabel }) => {

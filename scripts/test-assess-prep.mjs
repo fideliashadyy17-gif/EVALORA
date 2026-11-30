@@ -3,14 +3,16 @@
 //   · the candidate projection can never carry a key
 //   · diagram specs survive normalisation for every required kind
 //   · the three generated migrations are typed-only, 25 × 50, fully hinted
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import {
-  assessPartsFromConfig, canonicalExpression, parseStudentNumber,
-  publicAssessParts, scoreAssessParts, textAnswersMatch,
-} from "../src/lib/assessParts.ts";
-import { normaliseAssessDiagram } from "../src/lib/assessDiagram.ts";
-import { questionPublishIssues } from "../src/lib/questionValidation.ts";
+const { assessPartsFromConfig, canonicalExpression, parseStudentNumber, publicAssessParts, scoreAssessParts, textAnswersMatch } = await import("../src/lib/assessParts.ts");
+const { normaliseAssessDiagram } = await import("../src/lib/assessDiagram.ts");
+const { questionPublishIssues } = await import("../src/lib/questionValidation.ts");
 
 let checks = 0;
 const check = (name, fn) => { fn(); checks += 1; console.log(`✓ ${name}`); };

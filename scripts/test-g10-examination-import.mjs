@@ -1,3 +1,7 @@
+// Lets the suite's synthetic module resolve the library's own imports (see
+// scripts/_harness-modules.mjs). Must be first so the resolver is installed
+// before any module is compiled.
+import "../scripts/_harness-modules.mjs";
 // G10 Examination import checks (supabase/migrations/0060_g10_examination.sql).
 // Loads the exact question payload from the migration and runs it through the platform's own
 // publication rules (src/lib/questionValidation.ts) and scorer (src/lib/scoring.ts).

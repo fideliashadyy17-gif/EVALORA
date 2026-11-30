@@ -156,7 +156,7 @@ export interface ResultQuestion {
 
 const OBJECTIVE_TYPES = new Set([
   "single_choice", "multiple_choice", "multiple_select", "true_false", "numeric",
-  "short_answer", "ordering", "matching", "poll",
+  "short_answer", "ordering", "matching", "dragdrop", "poll",
 ]);
 
 /** Question types whose mark is decided by a human, not by the scorer. */

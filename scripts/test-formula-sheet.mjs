@@ -1,14 +1,13 @@
 // Formula Sheet library + per-exam configuration + candidate display wiring.
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import {
-  validateFormulaInput,
-  validateSheetDraft,
-  groupLibraryEntries,
-  unwrapMathDelimiters,
-  FORMULA_LIMITS,
-} from "../src/lib/formulaLibrary.ts";
-import { parseFormulaSheet } from "../src/lib/examFormulas.ts";
+const { validateFormulaInput, validateSheetDraft, groupLibraryEntries, unwrapMathDelimiters, FORMULA_LIMITS } = await import("../src/lib/formulaLibrary.ts");
+const { parseFormulaSheet } = await import("../src/lib/examFormulas.ts");
 
 const EXAM_A = "11111111-1111-4111-8111-111111111111";
 const EXAM_B = "22222222-2222-4222-8222-222222222222";

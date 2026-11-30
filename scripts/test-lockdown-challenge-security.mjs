@@ -1,6 +1,11 @@
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
-import { lockdownCandidateBinding, lockdownChallengeMessage, verifyAndConsumeLockdownChallenge } from "../src/lib/lockdownAttestation.ts";
+const { lockdownCandidateBinding, lockdownChallengeMessage, verifyAndConsumeLockdownChallenge } = await import("../src/lib/lockdownAttestation.ts");
 
 const examId = "11111111-1111-4111-8111-111111111111";
 const candidateA = { first_name: "Amina", last_name: "Test", class_id: "class-a", guest_key: "a".repeat(32) };

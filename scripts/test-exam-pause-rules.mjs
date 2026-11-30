@@ -5,20 +5,15 @@
 // the countdown through the SAME deadline formula (no parallel timer), a
 // paused attempt can never be swept, and multiple pause reasons overlap in
 // ONE window so credit can never double.
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
-import {
-  CONNECTION_PAUSE_REASON,
-  isManuallyPaused,
-  hasConnectionPause,
-  hasOrganizerPause,
-  manualPauseMs,
-  effectiveExtensionMs,
-  parseAllPauseReasons,
-  parsePauseReasons,
-  pauseNoticeKind,
-} from "../src/lib/examPause.ts";
-import { CONNECTION_LOST_AFTER_MS, connectionLostAnchor, isConnectionLost } from "../src/lib/connectionLost.ts";
-import { attemptDeadline, submissionWindow } from "../src/lib/examDeadline.ts";
+const { CONNECTION_PAUSE_REASON, isManuallyPaused, hasConnectionPause, hasOrganizerPause, manualPauseMs, effectiveExtensionMs, parseAllPauseReasons, parsePauseReasons, pauseNoticeKind } = await import("../src/lib/examPause.ts");
+const { CONNECTION_LOST_AFTER_MS, connectionLostAnchor, isConnectionLost } = await import("../src/lib/connectionLost.ts");
+const { attemptDeadline, submissionWindow } = await import("../src/lib/examDeadline.ts");
 
 let checks = 0;
 const check = (name, fn) => { fn(); checks += 1; console.log(`✓ ${name}`); };

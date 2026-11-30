@@ -11,7 +11,12 @@
  *
  * Run: node scripts/test-live-screen-links.mjs
  */
-import { screenLinks } from "../src/lib/liveLinks.ts";
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
+const { screenLinks } = await import("../src/lib/liveLinks.ts");
 
 let checks = 0;
 const ok = (name, condition) => {

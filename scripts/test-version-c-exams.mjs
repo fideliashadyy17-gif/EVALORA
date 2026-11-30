@@ -1,3 +1,7 @@
+// Lets the suite's synthetic module resolve the library's own imports (see
+// scripts/_harness-modules.mjs). Must be first so the resolver is installed
+// before any module is compiled.
+import "../scripts/_harness-modules.mjs";
 // Version C mathematics papers: source-shape checks, structured marking and
 // answer-presence rules. No database, no network.
 import assert from 'node:assert/strict';

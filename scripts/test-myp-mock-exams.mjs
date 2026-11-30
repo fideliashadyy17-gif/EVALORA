@@ -1,3 +1,7 @@
+// Lets the suite's synthetic module resolve the library's own imports (see
+// scripts/_harness-modules.mjs). Must be first so the resolver is installed
+// before any module is compiled.
+import "../scripts/_harness-modules.mjs";
 // MYP2 / MYP4 / MYP5 mock examinations — guarantees:
 //   · three papers, 45 questions each, Section A objective before Section B
 //   · marks reconcile from part to question to paper
@@ -20,6 +24,7 @@ const LIB_FILES = [
   "content", "mathProse", "latexToUnicode", "mathExpr", "graphSpec", "geometrySpec", "statsSpec", "dataTableSpec", "vennSpec", "probabilityTreeSpec", "stemLeafSpec",
   "assessDiagram",
   "assessParts", "scoring", "responseTools", "questionValidation",
+  "dragDrop", "videoEmbed", "answerPresence", "criterionShares", "examResults",
 ].map((name) => `src/lib/${name}.ts`);
 
 const compile = (files) => {
@@ -30,7 +35,13 @@ const compile = (files) => {
     }).outputText;
     // `.js` so that the extensionless relative imports between the modules
     // ("…/assessParts") resolve the way Node's CommonJS loader expects.
-    writeFileSync(path.join(dir, path.basename(file, ".ts") + ".js"), source);
+    // The sources import each other extensionless, so each module is written
+    // twice: once as `x.js` for the extensionless import a sibling makes, and
+    // once as `x.ts.js` for the (equally valid) `./x.ts` form. Both files hold
+    // the same compiled code.
+    const name = path.basename(file, ".ts");
+    writeFileSync(path.join(dir, `${name}.js`), source);
+    writeFileSync(path.join(dir, `${name}.ts.js`), source);
   }
   // Link the repository's dependencies so the compiled modules can require
   // `katex` (used by content.ts) from /tmp.

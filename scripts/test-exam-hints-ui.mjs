@@ -4,6 +4,11 @@
 // network and assert the properties that protect a student who is mid-exam —
 // opening a hint performs no write, no state read, no submit, no duplicate
 // request, and it never shows a hint belonging to another question.
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Module } from "node:module";
@@ -11,7 +16,7 @@ import path from "node:path";
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import ts from "typescript";
-import * as hintRules from "../src/lib/examHints.ts";
+const hintRules = await import("../src/lib/examHints.ts");
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 

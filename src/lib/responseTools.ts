@@ -463,6 +463,17 @@ export function validateAnswerPayload(type: string, raw: unknown): AnswerValidat
     if ("pairs" in answer && !(Array.isArray(answer.pairs) && answer.pairs.every((p) => isRecord(p) && typeof p.left === "string" && typeof p.right === "string"))) {
       return { ok: false, answer: {}, error: "Invalid pairs." };
     }
+    // Drag-and-drop placements: a bounded list of { target, item } ids. The
+    // bounds are the authoring limits, so an oversized payload is rejected here
+    // rather than stored and discovered at marking time.
+    if ("placements" in answer && !(
+      Array.isArray(answer.placements)
+      && answer.placements.length <= 256
+      && answer.placements.every((p) => isRecord(p)
+        && typeof p.target === "string" && p.target.length > 0 && p.target.length <= 40
+        && typeof p.item === "string" && p.item.length > 0 && p.item.length <= 40))) {
+      return { ok: false, answer: {}, error: "Invalid placements." };
+    }
     return { ok: true, answer };
   }
 

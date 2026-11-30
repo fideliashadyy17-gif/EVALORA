@@ -1,17 +1,13 @@
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { resolveCapabilities } from "../src/lib/capability-rules.ts";
-import { getEntitlement, getEntitlementFor, withinLimit } from "../src/lib/entitlements.ts";
-import {
-  buildInvitationText,
-  examAccessAvailability,
-  identityDataEqual,
-  mergeEligibleClassIds,
-  normalizeIdentityFields,
-  normalizeUuidList,
-  parseExamAccessSettings,
-  sanitizeIdentityData,
-} from "../src/lib/exam-access.ts";
+const { resolveCapabilities } = await import("../src/lib/capability-rules.ts");
+const { getEntitlement, getEntitlementFor, withinLimit } = await import("../src/lib/entitlements.ts");
+const { buildInvitationText, examAccessAvailability, identityDataEqual, mergeEligibleClassIds, normalizeIdentityFields, normalizeUuidList, parseExamAccessSettings, sanitizeIdentityData } = await import("../src/lib/exam-access.ts");
 
 const root = new URL("../", import.meta.url);
 const results = [];

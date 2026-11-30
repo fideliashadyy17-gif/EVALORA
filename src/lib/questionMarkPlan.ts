@@ -21,6 +21,7 @@
  */
 
 import { assessPartsFromConfig, parseStudentNumber } from "./assessParts.ts";
+import { normaliseDragDrop, publicDragDrop } from "./dragDrop.ts";
 import type { SessionQuestionRow } from "./live.ts";
 
 /** How one part of a question was marked. */
@@ -47,6 +48,18 @@ export interface MarkedMatchingRow {
   status: MarkStatus;
 }
 
+/** One drop target as the released paper reports it. */
+export interface MarkedDragTarget {
+  id: string;
+  /** The target's own label text, as the candidate saw it. */
+  label: string;
+  /** Item labels the candidate placed here, in the order they were placed. */
+  candidateItems: string[];
+  /** Item labels the key puts here. */
+  expectedItems: string[];
+  status: MarkStatus;
+}
+
 export interface MarkedOption {
   letter: string;
   label: string;
@@ -64,6 +77,8 @@ export interface QuestionMarkPlan {
   status: MarkStatus;
   parts: MarkedPart[];
   matchingRows: MarkedMatchingRow[];
+  /** Per-target evidence for drag-and-drop questions (empty otherwise). */
+  dragTargets: MarkedDragTarget[];
   /** Options for objective questions, so a wrong choice can name the right one. */
   options: MarkedOption[];
   /** Letters of the correct options (objective questions only). */
@@ -350,6 +365,48 @@ export function buildQuestionMarkPlans(
       }
     }
 
+    // ── Drag-and-drop questions ───────────────────────────────────────────
+    // The paper reports where each item actually went. The key is read here only
+    // to say what the right placement was; `buildQuestionMarkPlans` runs solely
+    // for a released paper, so nothing here can reach a candidate early.
+    const dragTargets: MarkedDragTarget[] = [];
+    if (q.type === "dragdrop") {
+      const view = publicDragDrop(cfg.dragdrop, q.id);
+      const key = normaliseDragDrop(cfg.dragdrop)?.key ?? {};
+      const givenPlacements = Array.isArray(payload.placements)
+        ? (payload.placements as { target?: unknown; item?: unknown }[]).filter(
+            (p) => typeof p.target === "string" && typeof p.item === "string",
+          )
+        : [];
+      if (givenPlacements.length) answeredAny = true;
+      if (view) {
+        const labelOf = new Map(view.items.map((item) => [item.id, item.label]));
+        const targetsOf = new Map<string, string[]>();
+        for (const placement of givenPlacements) {
+          const list = targetsOf.get(placement.target as string) ?? [];
+          list.push(labelOf.get(placement.item as string) ?? String(placement.item));
+          targetsOf.set(placement.target as string, list);
+        }
+        for (const target of view.targets) {
+          const candidateItems = targetsOf.get(target.id) ?? [];
+          const expectedItems = (key[target.id] ?? []).map((id) => labelOf.get(id) ?? id);
+          const same =
+            candidateItems.length === expectedItems.length &&
+            [...candidateItems].sort().join("\u0000") === [...expectedItems].sort().join("\u0000");
+          dragTargets.push({
+            id: target.id,
+            label: target.label,
+            candidateItems,
+            expectedItems,
+            // A target the candidate never touched is unanswered, not wrong:
+            // the difference decides whether the paper reads as an omission or
+            // as a mistake.
+            status: same ? "correct" : candidateItems.length ? "wrong" : "unanswered",
+          });
+        }
+      }
+    }
+
     if (chosen.length || Object.keys(strParts(payload.parts)).length || matchingRows.some((r) => r.candidateRight)) {
       answeredAny = true;
     }
@@ -374,6 +431,7 @@ export function buildQuestionMarkPlans(
       status: statusFor(earned, max, answeredAny),
       parts,
       matchingRows,
+      dragTargets,
       options,
       correctLetters,
       chosenLetters: chosen,
