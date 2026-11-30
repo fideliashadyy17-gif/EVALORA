@@ -16,6 +16,7 @@
  * from. Nothing here changes wording, marks, answers or grading rules.
  */
 import { docToPlainText, type RichDoc } from "./content";
+import { mathOpProblems } from "./mathOp";
 import { emptyGraphSpec, normaliseGraphSpec, type GraphSpec } from "./graphSpec";
 import { emptyGeometrySpec, normaliseGeometrySpec, type GeometrySpec } from "./geometrySpec";
 import {
@@ -462,6 +463,27 @@ export function validateAnswerPayload(type: string, raw: unknown): AnswerValidat
     }
     if ("pairs" in answer && !(Array.isArray(answer.pairs) && answer.pairs.every((p) => isRecord(p) && typeof p.left === "string" && typeof p.right === "string"))) {
       return { ok: false, answer: {}, error: "Invalid pairs." };
+    }
+    // A composition sheet: one rich document per section. The bound is the
+    // section limit, and each document is validated by the same rules every
+    // other rich answer already passes.
+    if ("sections" in answer) {
+      const sections = answer.sections;
+      if (!sections || typeof sections !== "object" || Array.isArray(sections)) {
+        return { ok: false, answer: {}, error: "Invalid sections." };
+      }
+      const entries = Object.entries(sections as Record<string, unknown>);
+      if (entries.length > 8) return { ok: false, answer: {}, error: "Invalid sections." };
+      for (const [id, doc] of entries) {
+        if (id.length > 32) return { ok: false, answer: {}, error: "Invalid sections." };
+        if (!doc || typeof doc !== "object" || (doc as { type?: unknown }).type !== "doc") {
+          return { ok: false, answer: {}, error: "Invalid sections." };
+        }
+        // A column calculation is the only place a candidate types something
+        // that is not prose; it is checked here so nothing else can ride along
+        // inside a digit grid and reach the grader as markup.
+        if (mathOpProblems(doc).length) return { ok: false, answer: {}, error: "Invalid calculation." };
+      }
     }
     // Drag-and-drop placements: a bounded list of { target, item } ids. The
     // bounds are the authoring limits, so an oversized payload is rejected here

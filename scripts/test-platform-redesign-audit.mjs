@@ -28,11 +28,12 @@ const walkedPages = walkPages("src/app");
 // product route: `src/app/dev/layout.tsx` answers 404 unless EVALORA_DEV_HARNESS=1.
 // Assert it is still exactly that, then take it out of the product census.
 const harnessPages = walkedPages.filter((p) => p.startsWith("src/app/dev/"));
-// 7 since the drag-and-drop and inline-video harnesses were added: the
-// candidate's drag-and-drop interaction and the teacher's authoring panel, plus
-// the video player in its working and failure states. Each is the shipping
-// component, so what a browser check drives is what a candidate gets.
-assert.equal(harnessPages.length, 7, `expected 7 harness pages, found ${harnessPages.length}`);
+// 8 since the drag-and-drop, inline-video and composition-sheet harnesses were
+// added: the candidate's drag-and-drop interaction, the teacher's authoring
+// panel, the video player in its working and failure states, and the
+// mathematical workspace in both its authoring and candidate form. Each is the
+// shipping component, so what a browser check drives is what a candidate gets.
+assert.equal(harnessPages.length, 8, `expected 8 harness pages, found ${harnessPages.length}`);
 assert.ok(
   readFileSync("src/app/dev/layout.tsx", "utf8").includes('process.env.EVALORA_DEV_HARNESS !== "1"'),
   "the dev harness must stay gated behind an explicit opt-in",
@@ -85,7 +86,7 @@ check("route inventory accounts for all 199 page.tsx routes (97 admin, 65 dashbo
   // 37 = 36 + /maintenance, the public holding page the middleware rewrites to
   //      while platform_behavior.maintenance_mode is on.
   assert.equal(otherPages.length, 37, `expected 37 public/student/portal pages, found ${otherPages.length}`);
-  // 199 product routes; the four harness pages are counted separately at the top.
+  // 199 product routes; the eight harness pages are counted separately at the top.
   assert.equal(allPages.length, 199);
 });
 

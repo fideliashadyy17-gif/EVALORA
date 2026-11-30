@@ -6,6 +6,7 @@
  * enforced by the workspace and Super Admin save/status actions.
  */
 import { dragDropProblems } from "./dragDrop";
+import { mathWorkspaceProblems } from "./mathWorkspace";
 
 export interface PublishableQuestion {
   type: string;
@@ -83,6 +84,13 @@ export function questionPublishIssues(question: PublishableQuestion): string[] {
         typeof rawTolerance === "number" || (typeof rawTolerance === "string" && rawTolerance.trim()) ? Number(rawTolerance) : NaN;
       if (!Number.isFinite(answer)) issues.push("a valid numeric answer is required");
       if (!Number.isFinite(tolerance) || tolerance < 0) issues.push("the numeric tolerance must be zero or greater");
+      break;
+    }
+    case "math_workspace": {
+      // The sheet must have somewhere to write and a heading the candidate can
+      // read. The rules live in ./mathWorkspace so the authoring panel refuses
+      // the same thing this does.
+      for (const problem of mathWorkspaceProblems(config.math_workspace)) issues.push(problem.message.toLowerCase());
       break;
     }
     case "dragdrop": {

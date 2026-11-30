@@ -4,6 +4,13 @@ import { answerIsPresent } from "./answerPresence";
 import { assessDiagramSummary, type AssessDiagramSpec } from "./assessDiagram";
 import { assessPartsFromConfig, publicAssessParts } from "./assessParts";
 import { publicDragDrop, type PublicDragDrop } from "./dragDrop";
+import {
+  mathWorkspaceAnswerHasWork,
+  normaliseMathWorkspace,
+  normaliseMathWorkspaceAnswer,
+  type MathWorkspaceAnswer,
+  type MathWorkspaceDefinition,
+} from "./mathWorkspace";
 import { docIsEmpty, docToPlainText, textToDoc, type RichDoc, type RichNode } from "./content";
 import { dataTableHasWork, normaliseDataTableSpec, type DataTableSpec } from "./dataTableSpec";
 import { attemptRows } from "./exam";
@@ -251,6 +258,13 @@ export interface CandidatePaperQuestion {
    * `publicDragDrop` has no field for one.
    */
   dragDropChoices: PublicDragDrop | null;
+  /**
+   * The composition sheet for a `math_workspace` question: section headings,
+   * sizes and tool switches. The candidate's own writing is in `answer`.
+   */
+  mathWorkspace: MathWorkspaceDefinition | null;
+  /** The candidate's per-section documents, aligned with `mathWorkspace`. */
+  mathWorkspaceAnswer: MathWorkspaceAnswer | null;
   /** Candidate's actual submitted response (or `answered: false`). */
   answer: CandidatePaperAnswer;
   /** Populated ONLY when `resultsPublished === true`. */
@@ -1061,6 +1075,14 @@ export function buildCandidatePaperData(input: {
     // Built from `publicDragDrop`, so the key cannot travel even by accident.
     const dragDropChoices = q.type === "dragdrop" ? publicDragDrop(pub.dragdrop ?? cfg.dragdrop, attempt.id) : null;
 
+    // A composition sheet: the definition the candidate saw, and the documents
+    // they wrote in it. The answer is normalised against the definition so a
+    // section removed after the exam still shows its work rather than vanishing.
+    const mathWorkspace = q.type === "math_workspace" ? normaliseMathWorkspace(pub.math_workspace ?? cfg.math_workspace) : null;
+    const mathWorkspaceAnswer = mathWorkspace && rawAnswer
+      ? normaliseMathWorkspaceAnswer(rawAnswer, mathWorkspace)
+      : null;
+
     const answer = buildCandidateAnswer({
       questionType: q.type,
       config: cfg,
@@ -1085,7 +1107,7 @@ export function buildCandidatePaperData(input: {
       answer.matchingPairs = aligned;
     }
 
-    if (answer.answered) answeredCount += 1;
+    if (answer.answered || (mathWorkspaceAnswer && mathWorkspaceAnswerHasWork(mathWorkspaceAnswer))) answeredCount += 1;
 
     // Published results information ONLY when officially published
     let awardedMarks: number | null = null;
@@ -1149,6 +1171,8 @@ export function buildCandidatePaperData(input: {
       options,
       matchingChoices,
       dragDropChoices,
+      mathWorkspace,
+      mathWorkspaceAnswer,
       answer,
       awardedMarks,
       teacherFeedback,

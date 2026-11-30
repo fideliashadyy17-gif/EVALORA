@@ -27,7 +27,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
-import { Bold, Italic, Underline, Redo2, Undo2, List, ListOrdered, Sigma, Plus, Paintbrush, Image as ImageIcon, Table2, Link2, ChartLine, Triangle, ChartBar, Table, Eraser, Trash2, Play } from "lucide-react";
+import type { MathOpKind } from "./mathOpNode";
+import { Bold, Italic, Underline, Redo2, Undo2, List, ListOrdered, Sigma, Plus, Paintbrush, Image as ImageIcon, Table2, Link2, ChartLine, Triangle, ChartBar, Table, Eraser, Trash2, Play, Calculator } from "lucide-react";
 
 const btn =
   "inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-md border border-evergreen-900/15 bg-white px-1.5 text-[13px] font-medium text-evergreen-950 hover:bg-evergreen-50 disabled:opacity-40";
@@ -43,6 +44,8 @@ export interface EditorToolbarProps {
   onToggleImageUrl?: () => void;
   /** Opens the small form that turns a pasted link into an inline player. */
   onInsertVideo?: () => void;
+  /** Inserts a traditional column calculation. */
+  onInsertOp?: (kind: MathOpKind) => void;
   onToggleLink?: () => void;
   allowDiagrams?: boolean;
   allowImages?: boolean;
@@ -60,6 +63,7 @@ export function EditorToolbar({
   uploadBusy = false,
   onToggleImageUrl,
   onInsertVideo,
+  onInsertOp,
   onToggleLink,
   allowDiagrams = true,
   allowImages = true,
@@ -196,6 +200,15 @@ export function EditorToolbar({
           {onInsertVideo && item("Video", Play, onInsertVideo, "Embed a YouTube or Vimeo video that plays inside the question")}
           <div className="my-1 h-px bg-evergreen-900/10" aria-hidden="true" />
           {item("Table", Table2, () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}
+          {onInsertOp && (
+            <>
+              <div className="my-1 h-px bg-evergreen-900/10" aria-hidden="true" />
+              {item("Addition (column)", Calculator, () => onInsertOp("add"), "A vertical addition with carrying")}
+              {item("Subtraction (column)", Calculator, () => onInsertOp("subtract"), "A vertical subtraction with borrowing")}
+              {item("Multiplication (column)", Calculator, () => onInsertOp("multiply"), "A vertical multiplication")}
+              {item("Long division", Calculator, () => onInsertOp("divide"), "Long division with quotient and remainder")}
+            </>
+          )}
           {allowDiagrams && onInsertDiagram && (
             <>
               {item("Graph", ChartLine, () => onInsertDiagram("graph"), "Insert an editable mathematical graph")}

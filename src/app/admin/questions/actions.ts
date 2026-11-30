@@ -21,6 +21,7 @@ const QUESTION_TYPES = [
   "ordering",
   "matching",
   "dragdrop",
+  "math_workspace",
   "poll",
   "open_ended",
   "assess_parts",

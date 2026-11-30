@@ -140,6 +140,7 @@ export const QUESTION_TYPE_OPTIONS = [
   { value: "ordering", label: "Ordering" },
   { value: "matching", label: "Matching" },
   { value: "dragdrop", label: "Drag and drop (zones, categories, ordering)" },
+  { value: "math_workspace", label: "Mathematical problem solving (composition sheet)" },
   { value: "poll", label: "Poll (no correct answer)" },
   { value: "open_ended", label: "Constructed response (manually marked)" },
   { value: "assess_parts", label: "Multi-part (typed answers)" },

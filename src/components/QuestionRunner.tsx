@@ -1,6 +1,8 @@
 "use client";
 
 import { DragDropResponse } from "./DragDropResponse";
+import { MathWorkspaceSheet } from "./response/MathWorkspaceSheet";
+import { mathWorkspaceAnswerHasWork, type MathWorkspaceAnswer } from "@/lib/mathWorkspace";
 import { dragDropAnswerHasWork, type DragDropAnswer, type PublicDragDrop } from "@/lib/dragDrop";
 import { MathText } from "./MathText";
 import { RichContent } from "./RichContent";
@@ -46,6 +48,8 @@ export interface PublicQuestion {
   matching_rows?: { label: string; criterion: string | null; left: string }[];
   /** Candidate-safe drag-and-drop view; the key never travels with it. */
   dragdrop?: PublicDragDrop | null;
+  /** Response sheet for a mathematical problem-solving question. */
+  math_workspace?: Record<string, unknown> | null;
   reveal?: {
     correct_option_ids: string[];
     accepted_answers: string[];
@@ -162,6 +166,9 @@ export function QuestionRunner({
     (t === "open_ended" && present(initial?.doc) && (typeof initial?.doc !== "object" || (initial?.doc as { type?: unknown })?.type !== "doc")) ||
     (t === "open_ended" && present(initial?.graph) && (typeof initial?.graph !== "object" || Array.isArray(initial?.graph))) ||
     (t === "open_ended" && present(initial?.geometry) && (typeof initial?.geometry !== "object" || Array.isArray(initial?.geometry))) ||
+    (t === "math_workspace" && present(initial) && present((initial as { sections?: unknown }).sections)
+      && !((initial as { sections?: unknown }).sections && typeof (initial as { sections?: unknown }).sections === "object"
+        && !Array.isArray((initial as { sections?: unknown }).sections))) ||
     (t === "dragdrop" && present(initial) && present((initial as { placements?: unknown }).placements)
       && !(Array.isArray((initial as { placements?: unknown }).placements)
         && ((initial as { placements: unknown[] }).placements).every((p) => p && typeof p === "object"
@@ -184,6 +191,7 @@ export function QuestionRunner({
       : { placements: [] }));
   const dragAnswerRef = useRef(dragAnswer);
   dragAnswerRef.current = dragAnswer;
+  const mathWorkspaceRef = useRef<MathWorkspaceAnswer>({ sections: {} });
   const savedParts = (initial && typeof initial === "object" && (initial as { parts?: unknown }).parts && typeof (initial as { parts?: unknown }).parts === "object")
     ? ((initial as { parts: Record<string, unknown> }).parts) : {};
   const [partValues, setPartValues] = useState<Record<string, string>>(() =>
@@ -348,6 +356,14 @@ export function QuestionRunner({
     }
     if (t === "ordering") {
       return emit({ order: orderRef.current }) !== false;
+    }
+    if (t === "math_workspace") {
+      // One payload for the whole sheet: every section, as the candidate wrote
+      // it. An untouched blank sheet must not overwrite a saved answer.
+      const pending = mathWorkspaceRef.current;
+      if (!mathWorkspaceAnswerHasWork(pending) && !latestInitialRef.current) return false;
+      if (!mathWorkspaceAnswerHasWork(pending)) return false;
+      return emit(pending) !== false;
     }
     if (t === "dragdrop") {
       // A drag-and-drop answer is only a real answer once something has been
@@ -586,6 +602,29 @@ export function QuestionRunner({
             </ol>
             <Button className="mt-4" disabled={disabled} onClick={() => emit({ order })}>{submitLabel}</Button>
           </div>
+        )}
+
+        {t === "math_workspace" && (
+          <MathWorkspaceSheet
+            definition={question.math_workspace}
+            value={initial}
+            disabled={disabled}
+            autosave={autosave}
+            questionId={question.question_id}
+            fieldId="workspace"
+            submitLabel={submitLabel}
+            onChange={(answer) => {
+              if (disabled) return;
+              mathWorkspaceRef.current = answer;
+              changed();
+              if (autosave) emit(answer);
+            }}
+            onSubmit={(answer) => {
+              if (disabled) return;
+              mathWorkspaceRef.current = answer;
+              emit(answer);
+            }}
+          />
         )}
 
         {t === "dragdrop" && question.dragdrop && (

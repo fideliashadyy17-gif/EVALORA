@@ -164,6 +164,14 @@ export function scoreAnswer(
         points: Math.round(earned * scale * 100) / 100,
       };
     }
+    case "math_workspace":
+      // A written mathematical problem is marked by a teacher, full stop. No
+      // automated path ever produces a number here: the answer is prose,
+      // equations, column arithmetic and drawings, and a machine that scored
+      // it would be inventing a mark on a school record. `isCorrect: null` is
+      // the existing signal for "needs a human", exactly as `open_ended` uses
+      // it when it has no structured marking rule.
+      return { isCorrect: null, points: 0 };
     case "poll":
     case "slide":
       return { isCorrect: null, points: 0 };

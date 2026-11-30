@@ -23,6 +23,9 @@ import { DragDropResponse } from "@/components/DragDropResponse";
 import { DragDropEditor, dragDropToConfig, emptyDragDrop } from "@/components/DragDropEditor";
 import { VideoEmbedPlayer } from "@/components/VideoEmbedPlayer";
 import { publicDragDrop, type DragDropQuestion } from "@/lib/dragDrop";
+import { MathWorkspaceSheet } from "@/components/response/MathWorkspaceSheet";
+import { MathWorkspaceEditor, mathWorkspaceToConfig } from "@/components/MathWorkspaceEditor";
+import { normaliseMathWorkspace, templateDefinition, type MathWorkspaceDefinition } from "@/lib/mathWorkspace";
 import type { MathNode } from "@/lib/mathInput";
 
 export function MathEditorHarness() {
@@ -224,6 +227,56 @@ export function VideoEmbedHarness() {
       <div data-harness="video-unembeddable">
         <VideoEmbedPlayer attrs={{ provider: "dailymotion", videoId: "x7tgad0" }} />
       </div>
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * Mathematical problem solving
+ *
+ * The shipping sheet and the shipping authoring panel. `data-harness-payload`
+ * is the exact `{ sections }` payload the examination page would autosave, so a
+ * browser check can assert the wire format, the restore path and the column
+ * layout without a database.
+ * ───────────────────────────────────────────────────────────────────────── */
+
+function CandidateSheet({ definition, harness }: { definition: MathWorkspaceDefinition; harness: string }) {
+  const saved = useSavedAnswer();
+  const [answer, setAnswer] = useState<unknown>(null);
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    if (saved && !restored) {
+      setAnswer(saved);
+      setRestored(true);
+    }
+  }, [saved, restored]);
+  return (
+    <div data-harness={harness} data-harness-payload={JSON.stringify(answer)}>
+      <MathWorkspaceSheet
+        definition={definition}
+        value={answer}
+        questionId={`harness-${harness}`}
+        fieldId="workspace"
+        onChange={setAnswer}
+        autosave
+      />
+    </div>
+  );
+}
+
+export function MathWorkspacePrimaryHarness() {
+  return <CandidateSheet definition={normaliseMathWorkspace(templateDefinition("primary"))} harness="mw-primary" />;
+}
+
+export function MathWorkspaceSecondaryHarness() {
+  return <CandidateSheet definition={normaliseMathWorkspace(templateDefinition("secondary"))} harness="mw-secondary" />;
+}
+
+export function MathWorkspaceEditorHarness() {
+  const [value, setValue] = useState<Record<string, unknown>>(() => mathWorkspaceToConfig(normaliseMathWorkspace(templateDefinition("primary"))));
+  return (
+    <div data-harness="mw-editor" data-harness-config={JSON.stringify(value)}>
+      <MathWorkspaceEditor value={value} onChange={setValue} />
     </div>
   );
 }
