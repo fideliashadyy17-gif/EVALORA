@@ -284,10 +284,11 @@ try {
   await page.waitForSelector('[role="toolbar"][aria-label="Formatting tools"]');
   const toolbar = await page.evaluate(() => {
     const bar = document.querySelector('[role="toolbar"][aria-label="Formatting tools"]');
-    const buttons = [...bar.querySelectorAll("button")];
+    const buttons = [...bar.querySelectorAll(":scope > button")];
     return {
       horizontallyScrolled: bar.scrollWidth > bar.clientWidth + 2,
       primaryEquationVisible: buttons.some((b) => /equation/i.test(b.getAttribute("aria-label") ?? "")),
+      labels: buttons.map((b) => (b.getAttribute("aria-label") ?? "").toLowerCase()),
       visibleButtons: buttons.length,
       // Anything that hides a control behind a horizontal scroll would be caught
       // by the first assertion; the rest is about density.
@@ -297,6 +298,32 @@ try {
   ok(!toolbar.horizontallyScrolled, "the question editor toolbar does not scroll horizontally");
   ok(toolbar.primaryEquationVisible, "Insert equation is on the primary row, not buried in a menu");
   ok(toolbar.visibleButtons <= 12, `the primary row is compact (${toolbar.visibleButtons} controls, ${Math.round(toolbar.heights)}px tall)`);
+  ok(
+    ["undo", "redo", "bold", "italic", "underline", "bulleted list", "numbered list", "insert equation", "insert", "format"].every(
+      (label) => toolbar.labels.includes(label),
+    ),
+    `the essentials are all on the primary row (${toolbar.labels.join(", ")})`,
+  );
+
+  // The writing area has a floor. It used to collapse to its content — about
+  // three lines — so the place a question is actually written looked like a
+  // text input.
+  const writing = await page.evaluate(() => {
+    const surface = document.querySelector('[contenteditable="true"], .rce-editor .tiptap');
+    const box = surface?.getBoundingClientRect();
+    return { height: box ? Math.round(box.height) : 0 };
+  });
+  ok(writing.height >= 180, `the writing area is spacious, not a three-line box (${writing.height}px)`);
+
+  // Focusing the writing surface must not draw a ring that spills over the
+  // sticky toolbar: the shell's :focus-within ring is the only focus cue.
+  await page.click('[contenteditable="true"], .rce-editor .tiptap');
+  const focusRing = await page.evaluate(() => {
+    const surface = document.querySelector('[contenteditable="true"], .rce-editor .tiptap');
+    const style = getComputedStyle(surface);
+    return { outlineStyle: style.outlineStyle, outlineWidth: style.outlineWidth };
+  });
+  ok(focusRing.outlineStyle === "none", `the caret's focus ring is not drawn outside the writing area (${focusRing.outlineStyle})`);
 
   await page.click('button[aria-label="Insert equation"]');
   await page.waitForSelector('[data-testid="math-input-editor"]');
