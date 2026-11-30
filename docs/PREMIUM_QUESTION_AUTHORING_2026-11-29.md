@@ -156,3 +156,19 @@ math formula insertion and the interactive question formats — is recorded in
   shared service already does; no new uniqueness is claimed.
 - The admin (Super Admin) question bank was deliberately not given Duplicate.
 - Release gate remains **FAILED**; PR #164 remains a draft; no deployment.
+
+## 3c. Delivery record (added 2026-11-30, round 2)
+
+- Post-save audit hardening landed: shared `audit()` never throws and redacts
+  credential shapes from logged driver messages; the two local copies in the
+  Super Admin actions threw after mutations and were replaced by delegating
+  wrappers (RBAC keeps its revalidate; both rethrow Next control-flow).
+- Regression suite `scripts/test-audit-never-throws.mjs` — 6/6 checks.
+- Full re-verification on a fresh `npm ci`: tsc clean; lint 0 errors; build
+  green; non-browser suite **225 passed / 0 failed / 8 skipped — 11,431 checks**
+  (with `FAIL_FAST_PORT=59999` because the mock holds :54399); premium
+  authoring 61/61; teacher-browser 24/24 on the rebuilt production bundle.
+- Migration readiness review completed as preparation only (read-only prod
+  inspection; measured constraint/row-count/trigger/ledger state):
+  `docs/MIGRATION_READINESS_2026-11-30.md`. No production change was made;
+  the interactive-types migration is still not applied and not authorized.

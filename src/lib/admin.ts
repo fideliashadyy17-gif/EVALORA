@@ -9,6 +9,33 @@ import { slugify } from "./utils";
  * platform-owner bypass never weakens accountability.
  */
 
+/**
+ * Accountability log for privileged mutations.
+ *
+ * Auditing is a SECONDARY effect of an operation — accountability, not the
+ * operation itself. A committed write must never be reported to the user as
+ * failed because the log could not be written: callers `await audit(...)`
+ * after the mutation has already succeeded, and an exception here used to
+ * surface as a 500 on what was, in fact, a saved change.
+ *
+ * Audit therefore never throws:
+ *   - missing service-role configuration (createAdminClient throws) and
+ *   - a failed insert (network, RLS, schema drift) both resolve silently for
+ *     the caller, and are surfaced instead as a server-side error log so they
+ *     are visible to operators rather than swallowed.
+ *
+ * The error log carries only action/entity/entityId/org and a redacted
+ * driver message — never the metadata payload and never a credential-shaped
+ * value (service keys, JWTs, key=value secrets are stripped before logging).
+ */
+
+/** Strip credential-shaped values from a driver message before it is logged. */
+export function redactSecrets(message: string): string {
+  return message
+    .replace(/sb_secret_[A-Za-z0-9._-]+/g, "[redacted]")
+    .replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/g, "[redacted]")
+    .replace(/((?:secret|password|token|api[-_]?key)\s*[=:]\s*)[^\s,;]+/gi, "$1[redacted]");
+}
 export async function audit(
   ctx: SessionContext,
   action: string,
@@ -16,16 +43,28 @@ export async function audit(
   entityId: string,
   orgId?: string | null,
   metadata?: Record<string, unknown>,
-) {
-  const admin = createAdminClient();
-  await admin.from("audit_logs").insert({
-    actor_id: ctx.user.id,
-    organization_id: orgId ?? null,
-    action,
-    entity,
-    entity_id: entityId,
-    metadata: metadata ?? {},
-  });
+): Promise<void> {
+  try {
+    const admin = createAdminClient();
+    const { error } = await admin.from("audit_logs").insert({
+      actor_id: ctx.user.id,
+      organization_id: orgId ?? null,
+      action,
+      entity,
+      entity_id: entityId,
+      metadata: metadata ?? {},
+    });
+    if (error) {
+      console.error(
+        `[audit] insert failed action=${action} entity=${entity} entityId=${entityId} orgId=${orgId ?? "none"} message=${redactSecrets(error.message)}`,
+      );
+    }
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    console.error(
+      `[audit] unavailable action=${action} entity=${entity} entityId=${entityId} orgId=${orgId ?? "none"} message=${redactSecrets(message)}`,
+    );
+  }
 }
 
 export { requireSuperAdmin };

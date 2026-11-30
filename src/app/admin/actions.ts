@@ -1,6 +1,7 @@
 "use server";
 
 import { requireSuperAdmin } from "@/lib/auth";
+import { audit as logAudit, redactSecrets } from "@/lib/admin";
 import { FEATURE_DEFAULTS, type FeatureKey } from "@/lib/platform";
 import { questionPublishError } from "@/lib/questionValidation";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
@@ -9,12 +10,25 @@ import { redirect } from "next/navigation";
 import { requestFormatter } from "@/lib/formattingRequest";
 import { sendNotification } from "@/lib/notificationDelivery";
 
+/** Next.js uses thrown errors for redirect() control flow — never swallow those. */
+const isNextControlFlow = (error: unknown): boolean => {
+  const digest = (error as { digest?: unknown } | null)?.digest;
+  return typeof digest === "string" && (digest.startsWith("NEXT_REDIRECT") || digest.startsWith("NEXT_NOT_FOUND"));
+};
+
+// Secondary accounting only. The mutation has already committed when this
+// runs, so a logging failure must never surface as a failed save: delegate to
+// the shared never-throw audit() and keep this wrapper total as well.
 async function audit(action: string, entity: string, entityId: string, orgId?: string | null, metadata?: Record<string, unknown>) {
-  const ctx = await requireSuperAdmin();
-  const admin = createAdminClient();
-  await admin.from("audit_logs").insert({
-    actor_id: ctx.user.id, organization_id: orgId ?? null, action, entity, entity_id: entityId, metadata: metadata ?? {},
-  });
+  try {
+    const ctx = await requireSuperAdmin();
+    await logAudit(ctx, action, entity, entityId, orgId, metadata);
+  } catch (error) {
+    if (isNextControlFlow(error)) throw error;
+    console.error(
+      `[audit] unavailable action=${action} entity=${entity} entityId=${entityId} orgId=${orgId ?? "none"} message=${redactSecrets(error instanceof Error ? error.message : String(error))}`,
+    );
+  }
 }
 
 /** Signed URL for a private payment proof (Super Admin review). */
