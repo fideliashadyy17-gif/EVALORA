@@ -55,6 +55,10 @@ Module._load=function(request,parent) {
   if(request==='./HintPanel') return {HintPanel:()=>null};
   if(request==='./FormulaPanel') return {FormulaPanel:()=>null};
   if(request==='@/components/PresenceRail') return {PresenceRail:()=>null};
+  // The candidate header gained a phone/tablet "Tools" disclosure, so the icon
+  // set the client imports grew with it. The stub list has to carry every icon
+  // the component imports or React receives an undefined element type.
+  if(request==='lucide-react') return {ChevronDown:()=>null,Flag:()=>null,ShieldAlert:()=>null,ShieldCheck:()=>null,Sigma:()=>null,Wrench:()=>null,X:()=>null};
   if(request==='@/lib/hintAttention') return {answerStateFor:({hasSavedAnswer,isCorrect})=>!hasSavedAnswer?'unanswered':isCorrect===true?'correct':isCorrect===false?'incorrect':'answered'};
   if(request==='@/lib/presence') return {PRESENCE_HEARTBEAT_MS:20000,PRESENCE_REFRESH_MS:15000};
   if(request==='@/components/ui') return {Button:(p)=>React.createElement('button',p),ButtonLink:(p)=>React.createElement('a',p),Input:(p)=>React.createElement('input',p),Textarea:(p)=>React.createElement('textarea',p),Select:(p)=>React.createElement('select',p),Field:({label,children})=>React.createElement('div',null,children),Card:(p)=>React.createElement('div',p),Badge:(p)=>React.createElement('span',p),PageTitle:()=>null,DataTable:()=>null,EmptyState:()=>null,StatCard:()=>null};
@@ -62,7 +66,7 @@ Module._load=function(request,parent) {
   if(request==='@livekit/components-styles') return {};
   if(request==='@livekit/components-react') return {};
   if(request==='livekit-client') return {Track:{Source:{}}};
-  if(request==='lucide-react') return {Flag:()=>null,ShieldAlert:()=>null,ShieldCheck:()=>null,X:()=>null,Sigma:()=>null};
+
  }
  return original.apply(this,arguments);
 };

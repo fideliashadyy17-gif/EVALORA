@@ -142,6 +142,17 @@ export interface MathWorkspaceSection {
   minHeight: number;
   /** Marks this section contributes, when the teacher wants per-section marks. */
   marks: number;
+  /**
+   * Which composition row the section belongs to. Sections in the same row sit
+   * side by side and share the width; a new row starts below them.
+   *
+   * The Primary template needs this: DATA is its own band across the sheet, and
+   * SOLUTION sits beside OPERATION underneath. Deriving that from array order
+   * would make "two side by side" and "three sections" the same thing, which is
+   * exactly the bug this field removes — the sheet used to lay all three across
+   * one row, giving each a third of the page.
+   */
+  row: number;
 }
 
 export interface MathWorkspaceDefinition {
@@ -212,6 +223,7 @@ export function templateDefinition(template: MathWorkspaceTemplate): MathWorkspa
     id,
     kind,
     marks: 0,
+    row: 0,
     ...sectionDefaults(kind),
     ...patch,
   });
@@ -221,10 +233,13 @@ export function templateDefinition(template: MathWorkspaceTemplate): MathWorkspa
       version: 1,
       template,
       instructions: "Show how you found the answer. Write your reasoning in the Solution column and your calculation in the Operation column.",
+      // DATA is its own row across the width; SOLUTION and OPERATION share the
+      // row below the rule. `row` is what makes that structure explicit instead
+      // of inferring it from array order.
       sections: [
-        section("data", "data", { marks: 0 }),
-        section("solution", "solution"),
-        section("operation", "operation"),
+        section("data", "data", { marks: 0, width: 100, row: 0 }),
+        section("solution", "solution", { width: 55, row: 1 }),
+        section("operation", "operation", { width: 45, row: 1 }),
       ],
       dataProvided: true,
       tools: ["writing", "operations", "table"],
@@ -299,6 +314,7 @@ export function normaliseMathWorkspace(raw: unknown): MathWorkspaceDefinition {
         ? clamp(Math.round(Number(entry.minHeight)), 90, 900)
         : defaults.minHeight,
       marks: Number.isFinite(Number(entry.marks)) ? Math.max(0, Math.round(Number(entry.marks) * 100) / 100) : 0,
+      row: Number.isFinite(Number(entry.row)) ? clamp(Math.round(Number(entry.row)), 0, 7) : 0,
     });
     if (sections.length >= MATH_WORKSPACE_LIMITS.sections) break;
   }
@@ -313,6 +329,21 @@ export function normaliseMathWorkspace(raw: unknown): MathWorkspaceDefinition {
   // Writing is the floor: a composition sheet with no writing surface is not a
   // question, and every template depends on it.
   if (!tools.includes("writing")) tools.unshift("writing");
+
+  // Older saved definitions predate `row`: infer it from the widths so nothing
+  // has to be re-authored. A section that asks for most of the width starts a
+  // new band; sections that fit together share the current one. A definition
+  // that stored explicit rows keeps them.
+  const rowWasStored = rawSections.some((entry) => isRecord(entry) && Number.isFinite(Number(entry.row)));
+  if (!rowWasStored) {
+    let row = 0;
+    let used = 0;
+    for (const section of sections) {
+      if (used > 0 && used + section.width > 100) { row += 1; used = 0; }
+      section.row = row;
+      used += section.width;
+    }
+  }
 
   return {
     version: 1,

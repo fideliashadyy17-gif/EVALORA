@@ -83,7 +83,19 @@ console.log("\nPrimary — Solution beside Operation");
 const primary = mw.normaliseMathWorkspace(mw.templateDefinition("primary"));
 eq("the Primary sheet has three sections", primary.sections.map((s) => s.id), ["data", "solution", "operation"]);
 eq("the headings are the primary-school vocabulary", primary.sections.map((s) => s.label), ["Data / Données", "Solution", "Operation"]);
-ok("Solution and Operation share the row", primary.sections[1].width === 50 && primary.sections[2].width === 50);
+// The primary format is DATA as its own band, then SOLUTION beside OPERATION.
+// Asserting only "the two widths add up" is what let the sheet lay all three
+// sections across one row for a whole release: both halves were 50, and the data
+// band silently became a third column.
+ok("DATA is its own band across the sheet", primary.sections[0].row === 0 && primary.sections[0].width === 100);
+ok(
+  "Solution and Operation share the band beneath it",
+  primary.sections[1].row === 1 && primary.sections[2].row === 1
+    // Solution keeps the larger share: a written reason is wider than a column
+    // of digits sitting beside it. What matters is that the two fill the band.
+    && primary.sections[1].width > primary.sections[2].width
+    && primary.sections[1].width + primary.sections[2].width === 100,
+);
 ok("the vertical rule is on", primary.divider === true);
 ok("the DATA section is provided", primary.dataProvided === true);
 ok("column calculations are available", primary.tools.includes("operations"));

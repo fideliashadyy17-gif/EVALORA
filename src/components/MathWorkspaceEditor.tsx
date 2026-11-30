@@ -96,7 +96,17 @@ export function MathWorkspaceEditor({
     const defaults = sectionDefaults(kind);
     const id = nextSectionId(definition.sections.map((section) => section.id));
     patch({
-      sections: [...definition.sections, { id, kind, marks: 0, ...defaults, label: SECTION_LABELS[kind] }],
+      // A new section joins the band of the section it follows, so adding
+      // "Conclusion" under a two-column row lands below it rather than
+      // squeezing itself into the same row.
+      sections: [...definition.sections, {
+        id,
+        kind,
+        marks: 0,
+        ...defaults,
+        label: SECTION_LABELS[kind],
+        row: definition.sections.reduce((last, section) => Math.max(last, section.row), 0),
+      }],
     });
   };
 

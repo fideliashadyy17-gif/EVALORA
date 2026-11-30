@@ -49,7 +49,8 @@ const original=Module._load;Module._load=function(req,parent){if(parent?.filenam
  if(req==='@livekit/components-styles')return {};
  if(req==='@livekit/components-react')return {LiveKitRoom:p=>{roomProps=p;return React.createElement('section',null,p.children)},VideoTrack:()=>null,useConnectionState:()=>connection,useLocalParticipant:()=>({isCameraEnabled:camera,isMicrophoneEnabled:microphone,isScreenShareEnabled:screen,localParticipant:{setScreenShareEnabled:async value=>{screen=value;}}}),useTracks:()=>[]};
  if(req==='livekit-client')return {Track:{Source:{Camera:'camera'}}};
- if(req==='lucide-react')return {Flag:()=>null,ShieldAlert:()=>null,ShieldCheck:()=>null,X:()=>null,Sigma:()=>null};
+ // Every icon the candidate header imports: it gained a "Tools" disclosure.
+ if(req==='lucide-react')return {ChevronDown:()=>null,Flag:()=>null,ShieldAlert:()=>null,ShieldCheck:()=>null,Sigma:()=>null,Wrench:()=>null,X:()=>null};
 }return original.apply(this,arguments);};
 const {TakeExamClient}=compile('src/app/take-exam/[attemptId]/TakeExamClient.tsx',dest);Module._load=original;
 const store=new Map();globalThis.sessionStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};globalThis.localStorage={getItem:()=>JSON.stringify({token:'attempt-token'})};globalThis.window={addEventListener:()=>{},removeEventListener:()=>{},confirm:()=>true};

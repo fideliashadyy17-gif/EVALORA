@@ -455,12 +455,36 @@ export function QuestionRunner({
 
       <div className="question-response mt-6">
         {(t === "single_choice" || t === "true_false" || t === "poll") && (
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div
+            role="radiogroup"
+            aria-label="Answer options"
+            className="grid gap-2.5 sm:grid-cols-2"
+          >
             {question.options.map((o, i) => (
               <button
                 key={o.id}
                 disabled={disabled}
                 onClick={() => { changed(); setSelected([o.id]); emit({ option_id: o.id }); }}
+                role="radio"
+                aria-checked={selected.includes(o.id)}
+                // Arrow keys move between options and select, the behaviour a
+                // real radio group has. Without them a screen-reader or
+                // keyboard-only candidate had to Tab through every option.
+                tabIndex={selected.includes(o.id) || (selected.length === 0 && i === 0) ? 0 : -1}
+                onKeyDown={(event) => {
+                  if (!["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(event.key)) return;
+                  event.preventDefault();
+                  const list = question.options;
+                  const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
+                  const nextIndex = (i + step + list.length) % list.length;
+                  const next = list[nextIndex];
+                  changed();
+                  setSelected([next.id]);
+                  emit({ option_id: next.id });
+                  const group = (event.currentTarget as HTMLElement).parentElement;
+                  const target = group?.querySelectorAll<HTMLElement>('[role="radio"]')[nextIndex];
+                  target?.focus();
+                }}
                 className={cn(
                   "flex min-h-14 items-start gap-3 rounded-xl border-2 px-4 py-3.5 text-left font-medium transition disabled:opacity-60",
                   optionClass(o.id, "border-evergreen-900/25 bg-white hover:border-evergreen-600/60 hover:bg-evergreen-50", "border-evergreen-700 bg-evergreen-700 text-white shadow"),
@@ -481,7 +505,11 @@ export function QuestionRunner({
 
         {t === "multiple_select" && (
           <div>
-            <div className="grid gap-2.5 sm:grid-cols-2">
+            <div
+              role="group"
+              aria-label="Select all that apply"
+              className="grid gap-2.5 sm:grid-cols-2"
+            >
               {question.options.map((o, i) => (
                 <button
                   key={o.id}
@@ -490,6 +518,8 @@ export function QuestionRunner({
                     changed();
                     setSelected((prev) => (prev.includes(o.id) ? prev.filter((x) => x !== o.id) : [...prev, o.id]));
                   }}
+                  role="checkbox"
+                  aria-checked={selected.includes(o.id)}
                   className={cn(
                     "flex min-h-14 items-start gap-3 rounded-xl border-2 px-4 py-3.5 text-left font-medium transition disabled:opacity-60",
                     optionClass(o.id, "border-evergreen-900/25 bg-white hover:border-evergreen-600/60", "border-evergreen-700 bg-evergreen-100 text-evergreen-950"),

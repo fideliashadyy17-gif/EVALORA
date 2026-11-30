@@ -31,7 +31,7 @@ export function PresenceRail({
   className,
 }: {
   roster: PresenceRoster | null;
-  variant?: "live" | "exam";
+  variant?: "live" | "exam" | "screen";
   title?: string;
   loading?: boolean;
   error?: string | null;
@@ -60,9 +60,16 @@ export function PresenceRail({
 
   const summary = presenceSummary(roster);
   const online = roster?.online ?? 0;
-  // Both live rooms and examinations render on light paper surfaces; the prop
-  // only changes the accessible label, so there is one visual language.
-  const dark = false;
+  // The rail has to work on both grounds: a live room's projector screen is
+  // dark, an examination's paper header is light. The two style branches were
+  // inverted — on the candidate paper the button painted `bg-white/10` with
+  // `text-white` on a white header, measured at 1.02:1 contrast, so the pill was
+  // an apparently empty circle with no readable label at any viewport.
+  // `variant` names the surface the rail sits on, not the role it serves: the
+  // visitor player and the candidate paper both render on light paper, the
+  // projector screen is dark. The exam header used to fall into the dark branch
+  // and drew white-on-white.
+  const dark = variant === "screen";
 
   return (
     <div ref={ref} className={cn("relative print:hidden", className)} data-testid="presence-rail" data-variant={variant}>
@@ -75,15 +82,19 @@ export function PresenceRail({
         className={cn(
           "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold shadow-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2",
           dark
-            ? "border-evergreen-900/15 bg-white text-evergreen-900 hover:bg-cream"
-            : "border-white/25 bg-white/10 text-white hover:bg-white/20",
+            ? "border-white/25 bg-white/10 text-white hover:bg-white/20"
+            : "border-evergreen-900/15 bg-white text-evergreen-900 hover:bg-cream",
         )}
       >
         <Users className="h-4 w-4" aria-hidden />
         <span aria-live="polite" className="tabular-nums" data-testid="presence-summary">
           {loading && !roster ? "Loading…" : `${online}/${roster?.total ?? 0}`}
         </span>
-        <span className={cn("inline-flex items-center gap-1 text-[11px] font-medium", dark ? "text-ink-soft" : "text-white/70")}>
+        {/* The trailing "online" word repeated the fraction right beside it
+            ("0/0 online"): on a candidate's own paper the pill already counts
+            who is present, and on a phone the duplicate cost 60px of header.
+            The screen-reader label carries the full sentence. */}
+        <span className={cn("hidden items-center gap-1 text-[11px] font-medium sm:inline-flex", dark ? "text-white/70" : "text-ink-soft")}>
           <span
             className={cn(
               "inline-block h-1.5 w-1.5 rounded-full",
@@ -104,7 +115,7 @@ export function PresenceRail({
           data-testid="presence-roster"
           className={cn(
             "absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border shadow-xl",
-            dark ? "border-evergreen-900/10 bg-white text-evergreen-950" : "border-white/20 bg-evergreen-950/95 text-white",
+            dark ? "border-white/20 bg-evergreen-950/95 text-white" : "border-evergreen-900/10 bg-white text-evergreen-950",
           )}
         >
           <div className={cn("flex items-center justify-between gap-2 border-b px-4 py-3", dark ? "border-evergreen-900/10" : "border-white/10")}>
