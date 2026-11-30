@@ -88,6 +88,10 @@ try {
   const matrixLatex = await page.getAttribute('[data-testid="math-preview"] .rich-math-block', "data-latex");
   ok(matrixLatex.includes("\\begin{pmatrix}"), `a 2×2 matrix serialises as LaTeX (${matrixLatex.slice(0, 32)}…)`);
   ok(await page.locator('[data-testid="math-preview"] .katex').count() > 0, "the matrix renders as a matrix");
+  // The matrix is a real grid of four slots, so it has to come out again before
+  // the integral below can address slot 0/1/2 as its bounds.
+  await page.click('[aria-label="Remove Matrix"]');
+  ok((await page.locator('[data-layout="grid"]').count()) === 0, "removing the matrix clears its grid");
 
   await page.click('button[role="tab"]:has-text("Advanced")');
   await page.click('button[role="tab"]:has-text("Calculus")');
@@ -130,6 +134,37 @@ try {
     await page.screenshot({ path: `${SHOT_DIR}/03-width-${width}.png`, fullPage: true });
   }
   await page.setViewportSize({ width: 1280, height: 900 });
+
+  // ── 5b. A matrix is a real grid, not a picture of one ────────────────
+  //
+  // The regression: "2×2 matrix" used to insert one atomic LaTeX blob of four
+  // `\square` characters. A teacher could see the boxes and could not type in
+  // them, so the structure was unfinishable. These checks pin the replacement.
+  await page.goto(`${APP}/dev/math-authoring`, { waitUntil: "networkidle" });
+  await page.waitForSelector('[data-testid="math-input-editor"]');
+  // The keypad is two-level (group → category → keys), so the matrix key only
+  // exists once its tabs are open.
+  await page.click('button[role="tab"]:has-text("Specialist")');
+  await page.click('button[role="tab"]:has-text("Matrices")');
+  await page.click('[data-math-key="matrix2"]');
+  const cells = page.locator('[data-testid="math-input-editor"] [data-layout="grid"] [data-math-slot]');
+  ok((await cells.count()) === 4, `a 2×2 matrix creates four editable cells (got ${await cells.count()})`);
+  await cells.nth(0).fill("a");
+  await cells.nth(1).fill("b");
+  await cells.nth(2).fill("c");
+  await cells.nth(3).fill("d");
+  const gridLatex = await page.getAttribute('[data-testid="math-preview"] .rich-math-block', "data-latex");
+  ok(
+    gridLatex === "\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}",
+    `the filled matrix serialises to the LaTeX KaTeX and the PDF render — ${gridLatex}`,
+  );
+  ok(
+    (await page.locator('[data-testid="math-input-editor"] [data-layout="grid"] .katex').count()) === 0,
+    "the grid is drawn by the editor, not as pre-rendered KaTeX the author cannot edit",
+  );
+  const gridBox = await page.locator('[data-testid="math-input-editor"] [data-layout="grid"]').boundingBox();
+  ok(Boolean(gridBox) && gridBox.width > 60, "the grid has a real, visible geometry");
+  await page.screenshot({ path: `${SHOT_DIR}/06-matrix-grid.png`, fullPage: true });
 
   // ── 6. The examination Formula Sheet card ────────────────────────────
   await page.goto(`${APP}/dev/formula-sheet`, { waitUntil: "networkidle" });
