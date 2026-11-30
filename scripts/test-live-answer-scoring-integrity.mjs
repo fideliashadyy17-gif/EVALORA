@@ -1,3 +1,7 @@
+// Lets the suite's synthetic module resolve the library's own imports (see
+// scripts/_harness-modules.mjs). Must be first so the resolver is installed
+// before any module is compiled.
+import "../scripts/_harness-modules.mjs";
 // Actual live answer route and scoring logic with mocked network/database.
 import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {Module} from 'node:module';import path from 'node:path';import ts from 'typescript';
 function compile(src,dest,stubs={}){const f=path.resolve(dest),m=new Module(f),old=Module._load;m.filename=f;m.paths=Module._nodeModulePaths(path.dirname(f));Module._load=function(req,parent){if(parent?.filename===f&&req in stubs)return stubs[req];return old.apply(this,arguments)};try{m._compile(ts.transpileModule(readFileSync(src,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,f);return m.exports;}finally{Module._load=old;}}

@@ -1,5 +1,6 @@
 import { publicQuestion, type SessionQuestionRow } from "./live";
 import type { PublicQuestion } from "@/components/QuestionRunner";
+import type { PublicDragDrop } from "./dragDrop";
 
 export class PrintablePaperError extends Error {}
 
@@ -21,6 +22,7 @@ const PAPER_TYPES = new Set([
   "open_ended",
   "matching",
   "ordering",
+  "dragdrop",
   "assess_parts",
 ]);
 
@@ -28,6 +30,8 @@ const PAPER_TYPES = new Set([
 export type PrintableQuestion = PublicQuestion & {
   /** Writing space the answer sheet should give this question, when known. */
   answerLines?: number;
+  /** Candidate-safe drag-and-drop structure; the key is never here. */
+  dragdrop?: PublicDragDrop | null;
 };
 
 export function preparePrintableQuestions(rows: SessionQuestionRow[], organizationId: string): PrintableQuestion[] {
@@ -49,6 +53,10 @@ export function preparePrintableQuestions(rows: SessionQuestionRow[], organizati
     // only from candidate-safe structure — never from answers or keys.
     if (item.type === "assess_parts" && item.assess_parts?.length) {
       item.answerLines = Math.min(24, Math.max(4, item.assess_parts.length * 3));
+    } else if (item.type === "dragdrop" && item.dragdrop?.targets.length) {
+      // One written line per drop target: the candidate writes the letters of
+      // the items that belong there. See the answer instruction on the paper.
+      item.answerLines = Math.max(3, Math.min(24, item.dragdrop.targets.length));
     } else if (item.type === "matching" && item.match_mode !== "letters" && item.matching_lefts?.length) {
       item.answerLines = Math.max(3, item.matching_lefts.length);
       // Guarantee the printed choice bank is never index-aligned with the

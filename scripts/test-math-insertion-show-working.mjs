@@ -1,9 +1,14 @@
 // Show Your Working fix: Math Keyboard must insert at the caret of the
 // editor the candidate is actually typing in (Written Answer / Working), not
 // at the top of the question prompt.
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { mathInputManager } from "../src/lib/mathInputManager.ts";
+const { mathInputManager } = await import("../src/lib/mathInputManager.ts");
 
 function makeTarget(id, questionId, sink) {
   return {

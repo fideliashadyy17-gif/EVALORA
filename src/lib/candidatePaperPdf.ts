@@ -9,6 +9,8 @@ import {
 import { readFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { normaliseAssessDiagram, type AssessDiagramSpec } from "./assessDiagram.ts";
+import { normaliseVideoEmbed, videoEmbedSummary } from "./videoEmbed.ts";
+import { optionLetter as optionLetterFromModule } from "./candidatePaper.ts";
 import { latexToUnicode } from "./latexToUnicode.ts";
 import { renderMathProse } from "./mathProse.ts";
 import { embedPaperFonts } from "./pdfFonts.ts";
@@ -1601,6 +1603,23 @@ class PaperLayout {
         return;
       }
 
+      // A video on paper is a watch address, never a player: the reader has no
+      // browser. The title comes first so the paper still reads as prose.
+      case "videoEmbed": {
+        const embed = normaliseVideoEmbed(node.attrs);
+        if (!embed) return;
+        this.drawWrapped(videoEmbedSummary(embed), {
+          x,
+          maxWidth: maxW,
+          font: this.fontRegular,
+          size: 8.8,
+          lineHeight: 12.4,
+          color: C_INK,
+          gapAfter: 5,
+        });
+        return;
+      }
+
       case "graphBlock": {
         const spec = normaliseGraphSpec(node.attrs?.spec);
         this.drawGraphSpec(spec, x, maxW);
@@ -3155,6 +3174,56 @@ class PaperLayout {
       }
     }
 
+    // Drag-and-drop question on paper: a lettered item bank and the targets.
+    // A printed paper cannot be dragged, so the candidate writes letters — and
+    // the bank is lettered here exactly as the instruction says.
+    if (q.dragDropChoices) {
+      this.drawWrapped("Items to place:", {
+        x: MARGIN_X + 6,
+        maxWidth: CONTENT_W - 12,
+        font: this.fontBold,
+        size: 8.2,
+        color: C_MUTED,
+        gapAfter: 2,
+      });
+      const bank = q.dragDropChoices.items.map((item, i) => `${optionLetterFromModule(i)}. ${formatProseWithMath(item.label)}`);
+      for (let i = 0; i < bank.length; i += 3) {
+        this.drawWrapped(bank.slice(i, i + 3).join("     "), {
+          x: MARGIN_X + 12,
+          maxWidth: CONTENT_W - 18,
+          size: 8.8,
+          lineHeight: 12.5,
+          color: C_INK,
+        });
+      }
+      this.y -= 3;
+      this.drawWrapped(
+        `Write the letter of each item beside its target${q.dragDropChoices.targets.some((t) => t.capacity) ? " (each box shows how many items belong in it)" : ""}.`,
+        {
+          x: MARGIN_X + 6,
+          maxWidth: CONTENT_W - 12,
+          font: this.fontItalic,
+          size: 8.3,
+          color: C_MUTED,
+          gapAfter: 3,
+        },
+      );
+      for (const target of q.dragDropChoices.targets) {
+        this.drawWrapped(
+          `${formatProseWithMath(target.label)}:  ${"_".repeat(18)}${target.capacity ? `  (${target.capacity})` : ""}`,
+          {
+            x: MARGIN_X + 12,
+            maxWidth: CONTENT_W - 18,
+            size: 8.8,
+            lineHeight: 13.5,
+            color: C_INK,
+            gapAfter: 2,
+          },
+        );
+      }
+      this.y -= 3;
+    }
+
     // Candidate's Submitted Answer Panel
     await this.drawCandidateAnswerSection(q);
 
@@ -3478,6 +3547,45 @@ class PaperLayout {
             color: C_EVERGREEN,
             gapAfter: 4,
           });
+        }
+      }
+    }
+
+    // Drag-and-drop placements — one line per target, marked on its own so a
+    // partly correct distribution shows which boxes were right.
+    if (q.dragDropChoices && ans.dragDropPlacements.length > 0) {
+      const targets = q.dragDropChoices.targets;
+      const planByTarget = new Map((q.markPlan?.dragTargets ?? []).map((row) => [row.label.trim().toLowerCase(), row]));
+      const placedByTarget = new Map(ans.dragDropPlacements.map((row) => [row.targetLabel.trim().toLowerCase(), row.itemLabels]));
+      for (const target of targets) {
+        const key = target.label.trim().toLowerCase();
+        const items = placedByTarget.get(key) ?? [];
+        const plan = planByTarget.get(key) ?? null;
+        const verdict = plan ? verdictForStatus(plan.status) : null;
+        const given = items.length ? items.map(formatProseWithMath).join(", ") : "No answer submitted.";
+        this.drawWrapped(
+          `${formatProseWithMath(target.label)}: ${given}${verdict ? `   ${verdict.label}` : ""}`,
+          {
+            x: innerX,
+            maxWidth: innerW,
+            size: 8.8,
+            lineHeight: 12.4,
+            color: verdict ? verdict.color : C_INK,
+            gapAfter: plan && plan.status !== "correct" ? 1 : 3,
+          },
+        );
+        if (plan && plan.status !== "correct") {
+          this.drawWrapped(
+            `Expected: ${plan.expectedItems.length ? plan.expectedItems.map(formatProseWithMath).join(", ") : "nothing placed here"}`,
+            {
+              x: innerX + 10,
+              maxWidth: innerW - 10,
+              font: this.fontBold,
+              size: 8.5,
+              color: C_EVERGREEN,
+              gapAfter: 4,
+            },
+          );
         }
       }
     }

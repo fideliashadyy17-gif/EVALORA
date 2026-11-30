@@ -4,17 +4,15 @@
 // 2. Lockdown Examination (Lockdown ON, MYP4 Version C)
 // 3. Native Attestation Generation, Cryptographic Ed25519 Handshake, and One-Time Atomic Consumption
 
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import {
-  lockdownCandidateBinding,
-  lockdownChallengeMessage,
-  verifyAndConsumeLockdownChallenge,
-} from "../src/lib/lockdownAttestation.ts";
-import {
-  buildLockdownLaunchUrl,
-  parseLockdownSettings,
-} from "../src/lib/lockdown.ts";
+const { lockdownCandidateBinding, lockdownChallengeMessage, verifyAndConsumeLockdownChallenge } = await import("../src/lib/lockdownAttestation.ts");
+const { buildLockdownLaunchUrl, parseLockdownSettings } = await import("../src/lib/lockdown.ts");
 
 console.log("Starting End-to-End Candidate Journey Verification for Standard & Lockdown Examinations...\n");
 

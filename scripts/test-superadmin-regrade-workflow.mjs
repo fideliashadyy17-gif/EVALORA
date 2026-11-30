@@ -1,5 +1,10 @@
 // Verifies Super Admin auditable, idempotent regrading workflow
 // and integration with mathematical answer equivalence.
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
@@ -38,7 +43,7 @@ assert.ok(migration0036.includes("new.points_awarded is not distinct from old.po
 console.log("  ✓ Database schema enforces immutable append-only audit log and idempotent execution");
 
 // 5. Test idempotency and mathematical equivalence in assessment engine
-import { scoreAssessParts } from "../src/lib/assessParts.ts";
+const { scoreAssessParts } = await import("../src/lib/assessParts.ts");
 
 const algebraicPart = {
   id: "eq1",

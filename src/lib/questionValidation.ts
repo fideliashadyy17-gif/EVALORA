@@ -5,6 +5,7 @@
  * published question must be answerable and gradeable. The same rules are
  * enforced by the workspace and Super Admin save/status actions.
  */
+import { dragDropProblems } from "./dragDrop";
 
 export interface PublishableQuestion {
   type: string;
@@ -82,6 +83,12 @@ export function questionPublishIssues(question: PublishableQuestion): string[] {
         typeof rawTolerance === "number" || (typeof rawTolerance === "string" && rawTolerance.trim()) ? Number(rawTolerance) : NaN;
       if (!Number.isFinite(answer)) issues.push("a valid numeric answer is required");
       if (!Number.isFinite(tolerance) || tolerance < 0) issues.push("the numeric tolerance must be zero or greater");
+      break;
+    }
+    case "dragdrop": {
+      // Every rule lives in ./dragDrop, so authoring, publication, the candidate
+      // screen and the scorer cannot disagree about what a complete question is.
+      for (const problem of dragDropProblems(config.dragdrop)) issues.push(problem.message.toLowerCase());
       break;
     }
     case "matching": {

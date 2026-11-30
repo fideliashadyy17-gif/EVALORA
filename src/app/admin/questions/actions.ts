@@ -20,6 +20,7 @@ const QUESTION_TYPES = [
   "numeric",
   "ordering",
   "matching",
+  "dragdrop",
   "poll",
   "open_ended",
   "assess_parts",

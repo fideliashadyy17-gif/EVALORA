@@ -24,6 +24,8 @@ import { EditorToolbar } from "./EditorToolbar";
 import { toLatex, mathInputProblems, type MathNode } from "@/lib/mathInput";
 import { latexToNodes } from "@/lib/mathReopen";
 import { MathBlock, MathInline } from "./mathNodes";
+import { VideoEmbed } from "./videoNodes";
+import { parseVideoUrl, videoEmbedNode } from "@/lib/videoEmbed";
 import { DataTableBlock, GeometryBlock, GraphBlock, StatsBlock, emptyDiagramSpec, type DiagramKind, type DiagramSpec } from "./diagramNodes";
 import { DiagramEditorDialog } from "./DiagramEditorDialog";
 
@@ -118,6 +120,7 @@ const RCE_EXTENSIONS = [
   GeometryBlock,
   StatsBlock,
   DataTableBlock,
+  VideoEmbed,
 ];
 
 export function RichContentEditor({
@@ -170,6 +173,9 @@ export function RichContentEditor({
   const [showLinkRow, setShowLinkRow] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const [showImageUrlRow, setShowImageUrlRow] = useState(false);
+  const [showVideoRow, setShowVideoRow] = useState(false);
+  const [videoUrl, setVideoUrl] = useState("");
+  const [videoError, setVideoError] = useState<string | null>(null);
   const [imageUrl, setImageUrl] = useState("");
   const [uploadBusy, setUploadBusy] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -464,6 +470,10 @@ export function RichContentEditor({
         onInsertDiagram={allowDiagrams ? insertDiagram : undefined}
         onUploadImage={uploadImage && allowImages ? () => fileRef.current?.click() : undefined}
         onToggleImageUrl={() => setShowImageUrlRow((current) => !current)}
+        onInsertVideo={() => {
+          setVideoError(null);
+          setShowVideoRow((current) => !current);
+        }}
         onToggleLink={() => {
           setShowLinkRow((current) => !current);
           setLinkUrl(String(ed.getAttributes("link").href ?? ""));
@@ -503,6 +513,48 @@ export function RichContentEditor({
           <button type="button" className={btn} onClick={() => { ed.chain().focus().unsetLink().run(); setShowLinkRow(false); }}>Remove</button>
         </div>
       )}
+      {showVideoRow && (
+        <div className="border-t border-evergreen-900/10 px-3 py-2">
+          <div className="flex items-center gap-2">
+            <input
+              value={videoUrl}
+              onChange={(event) => { setVideoUrl(event.target.value); setVideoError(null); }}
+              placeholder="https://www.youtube.com/watch?v=… or https://vimeo.com/…"
+              className="h-8 flex-1 rounded-md border border-evergreen-900/20 px-2 text-sm"
+              aria-label="Video link"
+              aria-invalid={Boolean(videoError)}
+            />
+            <button
+              type="button"
+              className={btn}
+              onClick={() => {
+                // The link is parsed on the spot: only a provider id that the
+                // allowlist recognises can become a player, so a teacher finds
+                // out now rather than a candidate finding a broken frame.
+                const parsed = parseVideoUrl(videoUrl);
+                if (!parsed.ok || !parsed.embed) {
+                  setVideoError(parsed.error ?? "That video cannot be embedded.");
+                  return;
+                }
+                ed.chain().focus().insertContent(videoEmbedNode(parsed.embed, parsed.embed.title)).run();
+                setVideoUrl("");
+                setVideoError(null);
+                setShowVideoRow(false);
+              }}
+            >
+              Insert video
+            </button>
+          </div>
+          {videoError ? (
+            <p role="alert" className="mt-1 text-xs text-red-700">{videoError}</p>
+          ) : (
+            <p className="mt-1 text-xs text-ink-soft">
+              The player loads only when the candidate presses play. YouTube and Vimeo are supported.
+            </p>
+          )}
+        </div>
+      )}
+
       {showImageUrlRow && allowImages && (
         <div className="flex items-center gap-2 border-t border-evergreen-900/10 px-3 py-2">
           <input value={imageUrl} onChange={(event) => setImageUrl(event.target.value)} placeholder="https://…/diagram.png" className="h-8 flex-1 rounded-md border border-evergreen-900/20 px-2 text-sm" aria-label="Image URL" />

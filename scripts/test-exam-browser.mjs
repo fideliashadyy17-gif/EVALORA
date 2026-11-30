@@ -33,7 +33,19 @@ const page = await context.newPage();
 
 const aid = "00000000-0000-4000-8000-000000000001";
 const token = "00000000-0000-4000-8000-000000000002";
-const qids = ["00000000-0000-4000-8000-000000000003", "00000000-0000-4000-8000-000000000004"];
+const qids = ["00000000-0000-4000-8000-000000000003", "00000000-0000-4000-8000-000000000004", "00000000-0000-4000-8000-000000000005"];
+
+// The third question is a real drag-and-drop question: the paper must render it,
+// save the placement payload, and restore it after a reload exactly like any
+// other answer type.
+const DRAGDROP_CONFIG = {
+  mode: "zones",
+  instructions: "Place each value in the box it belongs to.",
+  items: [{ id: "i1", label: "1/2" }, { id: "i2", label: "pi" }],
+  targets: [{ id: "t1", label: "Rational", capacity: 1 }, { id: "t2", label: "Irrational", capacity: 1 }],
+  key: { t1: ["i1"], t2: ["i2"] },
+  settings: { scoring: "per_item", partialCredit: true, reuseItems: false, distractors: false },
+};
 
 // `online` is the fixture's network switch: while it is false every save is
 // refused with 503, which is what puts an answer into the local queue.
@@ -44,10 +56,29 @@ const responseState = () => ({
   exam: { id: "exam", title: "Mock Examination", description: null, instructions: null, proctoring: false, require_screen_share: false, pass_mark_percent: 50 },
   candidate: { name: "Test Candidate", ref: null },
   attempt: { id: aid, status: server.status, deadline: new Date(Date.now() + 3_600_000).toISOString(), flagged: [], score: null, max_score: null, results_published: false },
-  questions: qids.map((id, i) => ({
-    question_id: id, quiz_question_id: `quiz-${i}`, type: "short_answer", prompt: `Question ${i + 1}`, points: 1,
-    media_url: null, media_type: null, options: [], saved_answer: server.answers[id] ?? null, result: null,
-  })),
+  questions: qids.map((id, i) => {
+    if (i === 2) {
+      // The candidate-safe projection the server would send: labels and targets,
+      // never the key. `dragdrop` is assembled here the way `publicQuestion` does.
+      return {
+        question_id: id, quiz_question_id: `quiz-${i}`, type: "dragdrop",
+        prompt: "Place each value in the box it belongs to.", points: 2,
+        media_url: null, media_type: null, options: [], saved_answer: server.answers[id] ?? null, result: null,
+        dragdrop: {
+          mode: DRAGDROP_CONFIG.mode,
+          instructions: DRAGDROP_CONFIG.instructions,
+          items: DRAGDROP_CONFIG.items,
+          targets: DRAGDROP_CONFIG.targets.map((target) => ({ ...target, capacity: target.capacity ?? null })),
+          settings: DRAGDROP_CONFIG.settings,
+          guidance: "Drag each item into the correct place. On a touch screen, tap an item and then tap a place.",
+        },
+      };
+    }
+    return {
+      question_id: id, quiz_question_id: `quiz-${i}`, type: "short_answer", prompt: `Question ${i + 1}`, points: 1,
+      media_url: null, media_type: null, options: [], saved_answer: server.answers[id] ?? null, result: null,
+    };
+  }),
 });
 
 let requests = 0;
@@ -110,7 +141,7 @@ async function clickWithConfirm(name, accept) {
 try {
   await page.goto(`http://127.0.0.1:3101/take-exam/${aid}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
   await page.getByText("Mock Examination").waitFor({ timeout: 120_000 });
-  await page.getByText("0 of 2 answers confirmed by the server.").waitFor({ timeout: 30_000 });
+  await page.getByText("0 of 3 answers confirmed by the server.").waitFor({ timeout: 30_000 });
 
   // ── 1. A typed answer is dirty, and the paper says so ────────────────────
   await editor().fill("draft value");
@@ -122,7 +153,7 @@ try {
   // ── 2. Submitting a dirty answer queues it and opens the final check ─────
   await page.getByRole("button", { name: "Submit examination" }).click();
   await page.getByRole("dialog").getByText("Submit your examination?").waitFor({ timeout: 20_000 });
-  assert.match(await page.getByRole("dialog").innerText(), /You have saved 0 of 2 answers\./, "the final check must state what the SERVER holds");
+  assert.match(await page.getByRole("dialog").innerText(), /You have saved 0 of 3 answers\./, "the final check must state what the SERVER holds");
   assert.match(await queueBanner(), /1 answer\(s\) awaiting confirmation/, "the draft must be queued on the device, not dropped");
   assert.equal(server.submits, 0, "an unconfirmed answer must never be submitted");
 
@@ -135,10 +166,10 @@ try {
   await page.getByRole("dialog").waitFor({ state: "detached", timeout: 15_000 });
 
   // ── 4. The queued answer survives navigation ─────────────────────────────
-  await page.getByRole("button", { name: "Next" }).click();
-  await page.getByText("Question 2 of 2").waitFor({ timeout: 15_000 });
-  await page.getByRole("button", { name: "Previous" }).click();
-  await page.getByText("Question 1 of 2").waitFor({ timeout: 15_000 });
+  for (let hop = 0; hop < 2; hop += 1) await page.getByRole("button", { name: "Next" }).click();
+  await page.getByText("Question 3 of 3").waitFor({ timeout: 15_000 });
+  for (let hop = 0; hop < 2; hop += 1) await page.getByRole("button", { name: "Previous" }).click();
+  await page.getByText("Question 1 of 3").waitFor({ timeout: 15_000 });
   assert.equal(await editor().inputValue(), "draft value", "a queued answer must still be on screen after navigating away and back");
   assert.match(await queueBanner(), /1 answer\(s\) awaiting confirmation/);
 
@@ -159,14 +190,50 @@ try {
   // ── 7. Reconnecting delivers exactly the queued answer ───────────────────
   server.online = true;
   await page.getByRole("button", { name: "Retry saving" }).click();
-  await page.getByText("1 of 2 answers confirmed by the server.").waitFor({ timeout: 30_000 });
+  await page.getByText("1 of 3 answers confirmed by the server.").waitFor({ timeout: 30_000 });
+  assert.equal(server.submits, 0, "confirming an answer must never submit the paper");
   assert.equal(server.answers[qids[0]]?.text, "draft value", "the retried save must deliver the candidate's own text");
   assert.equal(server.answers[qids[1]], undefined, "no other answer may be invented");
-  assert.match(await confirmedBanner(), /1 of 2 answers confirmed by the server\./);
+  assert.match(await confirmedBanner(), /1 of 3 answers confirmed by the server\./);
+
+  // ── 7b. A drag-and-drop question saves, reloads and restores ─────────────
+  //
+  // This is the same autosave path as the typed answer above, exercised with the
+  // new question type: the placement payload must reach the server, survive a
+  // reload, come back on screen, and never be mistaken for a submission.
+  for (let hop = 0; hop < 2; hop += 1) await page.getByRole("button", { name: "Next" }).click();
+  await page.getByText("Question 3 of 3").waitFor({ timeout: 15_000 });
+  await page.locator(".dd-chip").first().click();
+  await page.locator(".dd-target").first().click();
+  // The paper autosaves a drag-and-drop placement exactly like typed text, so
+  // the assertion is on what the SERVER ends up holding, not on a button.
+  await page.waitForFunction(
+    () => document.body.innerText.includes("2 of 3 answers confirmed"),
+    null,
+    { timeout: 30_000 },
+  );
+  const dragSaved = server.answers[qids[2]];
+  assert.ok(dragSaved, "a drag-and-drop placement must reach the server as an answer");
+  assert.ok(Array.isArray(dragSaved.placements) && dragSaved.placements.length === 1,
+    `the saved payload must be { placements: [...] } (got ${JSON.stringify(dragSaved)})`);
+  assert.ok(dragSaved.placements[0].target && dragSaved.placements[0].item,
+    "each placement must name a target and an item");
+
+  await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
+  await page.getByText("Mock Examination").waitFor({ timeout: 60_000 });
+  for (let hop = 0; hop < 2; hop += 1) await page.getByRole("button", { name: "Next" }).click();
+  await page.getByText("Question 3 of 3").waitFor({ timeout: 15_000 });
+  await page.locator(".dd-placed").first().waitFor({ timeout: 15_000 });
+  assert.equal(await page.locator(".dd-placed").count(), 1,
+    "the placed item must be back on its target after a reload");
+  assert.equal(server.submits, 0, "restoring a placement must never submit the paper");
+  await page.screenshot({ path: "artifacts/dragdrop-video/14-exam-dragdrop-restored.png", fullPage: true });
 
   // ── 8. Discard asks, and clearing works ──────────────────────────────────
-  await page.getByRole("button", { name: "Next" }).click();
-  await page.getByText("Question 2 of 2").waitFor({ timeout: 15_000 });
+  // Question 2 is the one with no confirmed answer, so a discard there must
+  // leave an empty editor rather than the server's copy of a saved answer.
+  await page.getByRole("button", { name: "Previous" }).click();
+  await page.getByText("Question 2 of 3").waitFor({ timeout: 15_000 });
   await editor().fill("temporary");
   await page.getByRole("status").filter({ hasText: "This answer has unsaved changes." }).waitFor({ timeout: 15_000 });
   const discardMessages = await clickWithConfirm("Discard unsaved changes", true);
@@ -177,7 +244,9 @@ try {
   // ── 9. A clean paper submits once and locks the session ──────────────────
   await page.getByRole("button", { name: "Submit examination" }).click();
   await page.getByRole("dialog").getByText("Submit your examination?").waitFor({ timeout: 20_000 });
-  assert.match(await page.getByRole("dialog").innerText(), /You have saved 1 of 2 answers\./, "the final check must count the one confirmed answer");
+  // Two answers are on the server now (the typed one and the placement), which
+  // is exactly what the final check must report before it locks the paper.
+  assert.match(await page.getByRole("dialog").innerText(), /You have saved 2 of 3 answers\./, "the final check must count what the server actually holds");
   await page.getByRole("button", { name: "Yes, submit now" }).click();
   await page.getByText("Thank you for completing your examination!").waitFor({ timeout: 30_000 });
   await page.waitForTimeout(800);

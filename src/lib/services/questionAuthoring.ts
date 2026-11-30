@@ -31,6 +31,7 @@ export interface QuestionPayload {
     | "numeric"
     | "ordering"
     | "matching"
+    | "dragdrop"
     | "poll"
     | "open_ended"
     | "assess_parts"

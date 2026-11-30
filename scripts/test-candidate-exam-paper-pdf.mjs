@@ -1492,6 +1492,150 @@ await check("publication state is inherited from the results engine, not only th
   assert.equal(data.header.percentage, 67.2, "percentage must be computed from the stored mark");
 });
 
+/* ─── Drag-and-drop and embedded video on the printed paper ───────────── */
+
+console.log("\nDrag-and-drop and video on the printed paper");
+
+const DRAG_ZONES = {
+  mode: "zones",
+  instructions: "Place each value in the box it belongs to.",
+  items: [
+    { id: "i1", label: "$\\frac{1}{2}$" },
+    { id: "i2", label: "$\\pi$" },
+  ],
+  targets: [
+    { id: "t1", label: "Rational", capacity: 1 },
+    { id: "t2", label: "Irrational", capacity: 1 },
+  ],
+  key: { t1: ["i1"], t2: ["i2"] },
+  settings: { scoring: "per_item", partialCredit: true, reuseItems: false, distractors: false },
+};
+
+/** One drag-and-drop question plus one question carrying a video. */
+function dragDropPaper({ published }) {
+  const rows = [
+    {
+      position: 1,
+      points: 2,
+      questions: {
+        id: "q-uuid-dddd-dddd-dddd-dddddddddddd",
+        type: "dragdrop",
+        prompt: "Place each value in the box it belongs to.",
+        prompt_doc: null,
+        points: 2,
+        config: {
+          paper_section: "A",
+          myp_criterion: "A",
+          question_number: 1,
+          dragdrop: DRAG_ZONES,
+          // The marking key must never be printed as prose either.
+          marking_criteria: "CANARY_DRAGDROP_KEY_DO_NOT_PRINT",
+        },
+        question_options: [],
+      },
+    },
+    {
+      position: 2,
+      points: 1,
+      questions: {
+        id: "q-uuid-eeee-eeee-eeee-eeeeeeeeeeee",
+        type: "short_answer",
+        prompt: "Watch the video, then name the transformation.",
+        prompt_doc: {
+          type: "doc",
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: "Watch the video, then name the transformation." }] },
+            {
+              type: "videoEmbed",
+              attrs: { provider: "youtube", videoId: "dQw4w9WgXcQ", start: 0, title: "Reflecting a shape" },
+            },
+          ],
+        },
+        points: 1,
+        config: { paper_section: "A", myp_criterion: "A", question_number: 2, accepted: ["reflection"] },
+        question_options: [{ id: "o1", label: "reflection", content_doc: null, position: 1, is_correct: true }],
+      },
+    },
+  ];
+  return candidatePaper.buildCandidatePaperData({
+    attempt: {
+      id: ATTEMPT_ID_A,
+      status: published ? "submitted" : "in_progress",
+      started_at: "2026-11-26T07:25:00Z",
+      submitted_at: published ? "2026-11-26T09:05:00Z" : null,
+      score: published ? 1 : null,
+      max_score: 3,
+      first_name: "Mélina",
+      last_name: "OUSSOU",
+    },
+    exam: {
+      id: "quiz-dragdrop",
+      title: "Drag-and-drop and video paper",
+      duration_minutes: 60,
+      settings: { results_published: published },
+    },
+    candidate: { full_name: "Mélina OUSSOU", first_name: "Mélina", last_name: "OUSSOU" },
+    organization: { name: "Oak International School", logo_url: null },
+    quizSettings: { subject: "Mathematics", curriculum: "MYP 4", grade_level: "Grade 9" },
+    className: "Grade 9 — MYP 4",
+    orderedRows: rows,
+    savedAnswers: published
+      ? [
+          {
+            question_id: "q-uuid-dddd-dddd-dddd-dddddddddddd",
+            // One right, one wrong — the paper must show which target was which.
+            answer: { placements: [{ target: "t1", item: "i1" }, { target: "t2", item: "i1" }] },
+            points_awarded: 1,
+          },
+          {
+            question_id: "q-uuid-eeee-eeee-eeee-eeeeeeeeeeee",
+            answer: { text: "translation" },
+            points_awarded: 0,
+          },
+        ]
+      : [],
+  });
+}
+
+await check("the drag-and-drop question prints its bank and targets, and its key never prints", async () => {
+  const data = dragDropPaper({ published: false });
+  const bytes = await candidatePaperPdf.renderCandidateExamPaperPdf(data);
+  const info = await extractPdfInfo(bytes);
+  const text = info.fullText;
+  assert(text.includes("Items to place"), "the printable paper lists the draggable items");
+  assert(text.includes("Rational"), "every drop target prints");
+  assert(text.includes("Irrational"), "every drop target prints");
+  assert(
+    text.toLowerCase().includes("write the letter of each item beside its target"),
+    "the paper tells the candidate how to answer on paper",
+  );
+  assert(!text.includes("CANARY_DRAGDROP_KEY_DO_NOT_PRINT"), "marking criteria must not leak");
+  assert(!/Place each value in the box it belongs to\.[\s\S]{0,200}->/.test(text), "no arrow-drawn key");
+});
+
+await check("a marked drag-and-drop answer prints where each item went and which target was right", async () => {
+  const data = dragDropPaper({ published: true });
+  assert(data.questions[0].answer.dragDropPlacements.length >= 1, "the paper carries the candidate's placements");
+  const bytes = await candidatePaperPdf.renderCandidateExamPaperPdf(data);
+  const info = await extractPdfInfo(bytes);
+  const text = info.fullText;
+  assert(text.includes("Rational"), "the target the candidate used prints");
+  assert(/Rational:\s*/.test(text), "placements are grouped under their target");
+  assert(text.includes("CORRECT") || text.includes("Wrong") || text.includes("WRONG") || text.includes("Partial"),
+    `each target carries a verdict (got: ${text.slice(0, 0)})`);
+});
+
+await check("an embedded video prints a watch address on paper instead of a player", async () => {
+  const data = dragDropPaper({ published: false });
+  const bytes = await candidatePaperPdf.renderCandidateExamPaperPdf(data);
+  const info = await extractPdfInfo(bytes);
+  const text = info.fullText;
+  assert(text.includes("Reflecting a shape"), "the video's own title prints");
+  assert(text.includes("youtube.com/watch?v=dQw4w9WgXcQ"), "the watch address prints so paper readers can find it");
+  assert(!text.includes("/embed/"), "a player URL must never be printed");
+  assert(!text.includes("<iframe"), "no markup prints");
+});
+
 await check("the administering school's own logo is embedded, including a WebP asset", async () => {
   const withLogo = criterionPaper({ published: true, criteria: CRITERIA, logoUrl: "/brand/oak-international-school-logo.webp" });
   assert.equal(withLogo.header.organizationLogoUrl, "/brand/oak-international-school-logo.webp");

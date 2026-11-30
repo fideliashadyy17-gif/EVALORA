@@ -5,6 +5,7 @@ import { geometrySpecHasWork, geometrySpecSummary, normaliseGeometrySpec } from 
 import { normaliseStatsSpec, statsSpecHasWork, statsSpecSummary } from "./statsSpec";
 import { dataTableHasWork, dataTableSummary, normaliseDataTableSpec } from "./dataTableSpec";
 import { assessDiagramSummary, normaliseAssessDiagram } from "./assessDiagram";
+import { normaliseVideoEmbed, videoEmbedSummary } from "./videoEmbed";
 
 /**
  * Structured rich content (Tiptap JSON) used by the unified question editor.
@@ -66,6 +67,14 @@ function nodeText(node: RichNode): string {
     case "assessDiagramBlock": {
       const spec = normaliseAssessDiagram(node.attrs?.spec);
       return spec ? `[Diagram: ${assessDiagramSummary(spec)}]` : "";
+    }
+    // An embedded video has no text of its own. Anything that needs a plain
+    // string — plain-text exports, screen-reader summaries, the PDF — gets the
+    // title and where to watch it, never a player URL or markup.
+    case "videoEmbed": {
+      const embed = normaliseVideoEmbed(node.attrs);
+      if (!embed) return "";
+      return `[Video: ${videoEmbedSummary(embed)}]`;
     }
     default: {
       const inner = (node.content ?? []).map(nodeText).join("");

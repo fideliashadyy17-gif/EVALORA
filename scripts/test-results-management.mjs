@@ -7,6 +7,11 @@
 // proctoringConfig, notificationService, maintenance, config/service …) resolve
 // through this shared fallback, installed before this suite captures Module._load
 // so every stub defined below still takes precedence.
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import "./__platform_config_stubs.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,12 +19,8 @@ import { Module } from "node:module";
 import path from "node:path";
 import ts from "typescript";
 
-import {
-  deriveManagementStatus,
-  matchesResultsFilters,
-  collectFilterOptions,
-} from "../src/lib/resultsManagement.ts";
-import { MODULE_CATALOG, MODULE_DEFAULTS, moduleEnabled } from "../src/lib/modules.ts";
+const { deriveManagementStatus, matchesResultsFilters, collectFilterOptions } = await import("../src/lib/resultsManagement.ts");
+const { MODULE_CATALOG, MODULE_DEFAULTS, moduleEnabled } = await import("../src/lib/modules.ts");
 
 let n = 0;
 const check = (cond, msg) => { assert.ok(cond, msg); n += 1; };

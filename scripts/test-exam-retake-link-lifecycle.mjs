@@ -2,27 +2,15 @@
 //
 // These modules are the single source of truth used by the API routes, the
 // server actions and the UI, so exercising them here exercises every surface.
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
-import {
-  EXAM_LINK_DURATION_PRESETS,
-  DEFAULT_EXAM_LINK_POLICY,
-  examLinkLifecycle,
-  expirationFromPreset,
-  linkPolicyLabel,
-  parseExamLinkPolicy,
-  reactivationExpiry,
-  resolveLinkExpiry,
-} from "../src/lib/examLink.ts";
-import {
-  attemptLabel,
-  retakeState,
-  sanitizeRetakeReason,
-  usableGrant,
-  normalizeGrantedAttempts,
-  resolveRetakeAccessWindow,
-  MAX_GRANTED_ATTEMPTS,
-} from "../src/lib/examRetake.ts";
-import { examAccessAvailability } from "../src/lib/exam-access.ts";
+const { EXAM_LINK_DURATION_PRESETS, DEFAULT_EXAM_LINK_POLICY, examLinkLifecycle, expirationFromPreset, linkPolicyLabel, parseExamLinkPolicy, reactivationExpiry, resolveLinkExpiry } = await import("../src/lib/examLink.ts");
+const { attemptLabel, retakeState, sanitizeRetakeReason, usableGrant, normalizeGrantedAttempts, resolveRetakeAccessWindow, MAX_GRANTED_ATTEMPTS } = await import("../src/lib/examRetake.ts");
+const { examAccessAvailability } = await import("../src/lib/exam-access.ts");
 
 const now = new Date("2026-11-10T12:00:00.000Z");
 let checks = 0;

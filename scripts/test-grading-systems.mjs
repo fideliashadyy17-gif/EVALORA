@@ -1,19 +1,14 @@
 // Configurable grading engine (§ Flexible grading engine): Beninese /20 with
 // coefficients, custom boundaries, AP section weights with NO fabricated 1–5
 // scale, MYP pointer — plus the org configuration UI wiring.
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import {
-  GRADING_CURRICULA,
-  BENIN_DEFAULT_LETTERS,
-  gradeBenin,
-  weightedAverage,
-  gradeFromBoundaries,
-  gradeAp,
-  gradeCambridge,
-  cambridgeSectionsPercent,
-  applyGrading,
-} from "../src/lib/gradingSystems.ts";
+const { GRADING_CURRICULA, BENIN_DEFAULT_LETTERS, gradeBenin, weightedAverage, gradeFromBoundaries, gradeAp, gradeCambridge, cambridgeSectionsPercent, applyGrading } = await import("../src/lib/gradingSystems.ts");
 
 // ── curriculum families ──────────────────────────────────────────────────
 assert.deepEqual([...GRADING_CURRICULA], ["myp", "ap", "beninese", "custom", "cambridge", "british"]);

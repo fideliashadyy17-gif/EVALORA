@@ -15,14 +15,16 @@
  * 10. Lockdown and mobile touch safety.
  */
 
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
-import { mathInputManager } from "../src/lib/mathInputManager.ts";
-import { MATH_CATEGORIES } from "../src/components/editor/mathKeyboard.ts";
-import {
-  plainInsertionForKey,
-  matrixInsertion,
-} from "../src/components/editor/plainMathKeyboard.ts";
-import { parseStudentNumber } from "../src/lib/assessParts.ts";
+const { mathInputManager } = await import("../src/lib/mathInputManager.ts");
+const { MATH_CATEGORIES } = await import("../src/components/editor/mathKeyboard.ts");
+const { plainInsertionForKey, matrixInsertion } = await import("../src/components/editor/plainMathKeyboard.ts");
+const { parseStudentNumber } = await import("../src/lib/assessParts.ts");
 
 let passed = 0;
 function test(name, fn) {

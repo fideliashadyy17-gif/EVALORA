@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { responseWorkspaceFor } from "./responseTools";
 import { assessPartsFromConfig, assessPartSummary, publicAssessParts } from "./assessParts";
+import { publicDragDrop, type PublicDragDrop } from "./dragDrop";
 import { normaliseCriterionShares } from "./criterionShares";
 import { criterionTitle } from "./examResults";
 
@@ -439,6 +440,20 @@ export async function loadQuizQuestions(
  * Correctness, accepted answers, numeric solutions and pair mappings
  * are stripped — they never leave the server before grading.
  */
+export type PublicQuestionView = Record<string, unknown> & {
+  quiz_question_id: string;
+  question_id: string;
+  type: string;
+  prompt: string;
+  points: number;
+  options: { id: string; label: string; content_doc?: unknown }[];
+  /**
+   * Candidate-safe drag-and-drop view: labels, capacities, mode and guidance.
+   * The marking key has no field to travel in — see `publicDragDrop`.
+   */
+  dragdrop?: PublicDragDrop | null;
+};
+
 export function publicQuestion(
   row: SessionQuestionRow,
   opts: { randomizeOptions?: boolean; seed?: string; calculatorByDefault?: boolean } = {},
@@ -461,7 +476,7 @@ export function publicQuestion(
   // The composition environment is derived from the question itself. Only the
   // tool description travels: never marking criteria, never an answer key.
   const workspace = responseWorkspaceFor({ ...q, config: cfg }, { calculatorByDefault: opts.calculatorByDefault });
-  const out: Record<string, unknown> = {
+  const out: PublicQuestionView = {
     quiz_question_id: row.id,
     question_id: q.id,
     type: q.type,
@@ -548,6 +563,13 @@ export function publicQuestion(
   }
   if (q.type === "ordering") {
     out.options = seededShuffle(baseOptions, `${opts.seed ?? ""}:${q.id}:ord`);
+  }
+  if (q.type === "dragdrop") {
+    // Candidate-safe: labels, capacities, mode and guidance. The key stays on
+    // the server — `publicDragDrop` has no field to carry it.
+    out.dragdrop = publicDragDrop(cfg.dragdrop, opts.seed ?? "");
+    // Marking-scheme text may name answers; it is release-gated elsewhere and
+    // is deliberately not sent with the question.
   }
   if (q.type === "matching") {
     const pairs = (cfg.pairs as { left: string; right: string }[]) ?? [];

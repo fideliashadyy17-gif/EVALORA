@@ -1,11 +1,10 @@
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
-import {
-  parseLockdownSettings,
-  isExamLockdownActive,
-  buildLockdownLaunchUrl,
-  generateLockdownChallenge,
-  DEFAULT_LOCKDOWN_SETTINGS,
-} from "../src/lib/lockdown.ts";
+const { parseLockdownSettings, isExamLockdownActive, buildLockdownLaunchUrl, generateLockdownChallenge, DEFAULT_LOCKDOWN_SETTINGS } = await import("../src/lib/lockdown.ts");
 
 console.log("Running Secure Lockdown & Safe Exam Deletion Test Suite...\n");
 

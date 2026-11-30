@@ -1,3 +1,7 @@
+// Lets the suite's synthetic module resolve the library's own imports (see
+// scripts/_harness-modules.mjs). Must be first so the resolver is installed
+// before any module is compiled.
+import "../scripts/_harness-modules.mjs";
 // Real exam grading functions with in-memory Supabase boundary; not transaction/E2E tests.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';

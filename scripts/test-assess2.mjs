@@ -3,10 +3,15 @@
 //   · strands reach the candidate projection; keywords/answers never do
 //   · side-by-side box plots survive diagram normalisation
 //   · migrations 0088-0090: new titles/codes, typed-only, criterion splits
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { publicAssessParts, scoreAssessParts } from "../src/lib/assessParts.ts";
-import { normaliseAssessDiagram } from "../src/lib/assessDiagram.ts";
+const { publicAssessParts, scoreAssessParts } = await import("../src/lib/assessParts.ts");
+const { normaliseAssessDiagram } = await import("../src/lib/assessDiagram.ts");
 
 let checks = 0;
 const check = (name, fn) => { fn(); checks += 1; console.log(`✓ ${name}`); };

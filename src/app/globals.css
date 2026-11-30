@@ -1758,3 +1758,143 @@ html.assessment-protected img {
   .qs-card { box-shadow: none; break-inside: avoid; }
   .qs-layout-panel { background: #fff; }
 }
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * Drag-and-drop questions (`dragdrop`)
+ *
+ * The candidate surface has to work with a mouse, a finger and a keyboard, so
+ * every tile is a real <button> with a 44px-tall hit area and the layout is one
+ * column on a phone. Nothing here positions items absolutely: the tiles flow in
+ * a wrap container, so a long formula wraps instead of pushing the page wide.
+ * ───────────────────────────────────────────────────────────────────────── */
+.dd-root { display: grid; gap: 0.75rem; min-width: 0; }
+.dd-instructions { font-weight: 500; }
+.dd-guidance { color: var(--color-evergreen-700); font-size: 0.875rem; }
+.dd-progress { font-size: 0.8125rem; color: var(--color-evergreen-700); }
+
+.dd-bank {
+  display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;
+  min-width: 0; padding: 0.75rem; border-radius: 0.75rem;
+  border: 1px dashed rgb(6 53 31 / 0.28);
+  background: var(--color-evergreen-50);
+}
+.dd-bank-empty { font-size: 0.8125rem; color: var(--color-evergreen-700); }
+
+.dd-chip {
+  display: inline-flex; align-items: center; gap: 0.375rem;
+  min-height: 44px; max-width: 100%; padding: 0.5rem 0.85rem;
+  border-radius: 0.6rem; border: 1px solid var(--color-evergreen-200);
+  background: var(--color-paper); color: inherit; font: inherit;
+  text-align: left; cursor: grab; touch-action: manipulation;
+  overflow-wrap: anywhere;
+}
+.dd-chip:hover:not(:disabled) { border-color: var(--color-evergreen-700); }
+.dd-chip:focus-visible { outline: 3px solid var(--color-evergreen-700); outline-offset: 2px; }
+.dd-chip:disabled { cursor: default; opacity: 0.85; }
+.dd-chip--picked { border-color: var(--color-evergreen-700); box-shadow: 0 0 0 3px rgb(6 53 31 / 0.16); }
+.dd-chip--compact { min-height: 36px; padding: 0.25rem 0.5rem; font-size: 0.875rem; }
+.dd-chip-cue { font-size: 0.75rem; color: var(--color-evergreen-700); }
+.dd-chip-text { min-width: 0; overflow-wrap: anywhere; }
+
+.dd-targets { display: grid; gap: 0.75rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 768px) {
+  .dd-targets { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+}
+.dd-target {
+  display: grid; gap: 0.5rem; min-width: 0; padding: 0.75rem;
+  border-radius: 0.75rem; border: 1px solid var(--color-evergreen-200);
+  background: var(--color-paper);
+}
+.dd-target--ready { border-color: var(--color-evergreen-700); cursor: pointer; }
+.dd-target:focus-visible { outline: 3px solid var(--color-evergreen-700); outline-offset: 2px; }
+.dd-target-label { display: flex; gap: 0.5rem; align-items: baseline; justify-content: space-between; font-weight: 500; min-width: 0; }
+.dd-target-capacity { font-size: 0.75rem; font-variant-numeric: tabular-nums; color: var(--color-evergreen-700); }
+.dd-target-contents { display: flex; flex-wrap: wrap; gap: 0.375rem; min-height: 44px; align-content: flex-start; }
+.dd-target-empty { font-size: 0.8125rem; color: var(--color-evergreen-700); opacity: 0.8; }
+
+.dd-placed {
+  display: inline-flex; align-items: center; gap: 0.25rem;
+  padding: 0.25rem 0.5rem; border-radius: 0.5rem;
+  background: var(--color-evergreen-50); border: 1px solid var(--color-evergreen-200);
+  max-width: 100%; overflow-wrap: anywhere;
+}
+.dd-placed-remove {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 28px; min-height: 28px; border-radius: 0.375rem;
+  border: 0; background: transparent; color: var(--color-evergreen-700);
+  font: inherit; line-height: 1; cursor: pointer;
+}
+.dd-placed-remove:hover { background: rgb(6 53 31 / 0.08); }
+.dd-placed-remove:focus-visible { outline: 2px solid var(--color-evergreen-700); outline-offset: 1px; }
+
+.dd-status { font-size: 0.875rem; color: var(--color-evergreen-700); min-height: 1.25rem; }
+
+.dd-order-list { display: grid; gap: 0.5rem; min-width: 0; }
+.dd-target--order { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+.dd-order-index {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.75rem; height: 1.75rem; border-radius: 999px;
+  background: var(--color-evergreen-700); color: #fff; font-size: 0.75rem;
+}
+
+/* Teacher authoring panel */
+.dd-editor { display: grid; gap: 1rem; min-width: 0; }
+.dd-editor-head { display: grid; gap: 0.75rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 768px) { .dd-editor-head { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dd-editor-columns { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1024px) { .dd-editor-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dd-editor-panel { display: grid; gap: 0.5rem; min-width: 0; padding: 0.875rem; border-radius: 0.75rem; border: 1px solid var(--color-evergreen-200); }
+.dd-editor-panel-head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between; }
+.dd-editor-panel-head h4 { font-weight: 600; }
+.dd-count { display: inline-block; margin-left: 0.25rem; padding: 0 0.4rem; border-radius: 999px; background: var(--color-evergreen-50); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.dd-editor-hint { font-size: 0.8125rem; color: var(--color-evergreen-700); }
+.dd-editor-hint-inline { font-size: 0.8125rem; color: var(--color-evergreen-700); }
+.dd-editor-list { display: grid; gap: 0.5rem; min-width: 0; }
+.dd-editor-row { display: grid; gap: 0.375rem; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto auto; min-width: 0; }
+.dd-editor-index { width: 1.5rem; font-size: 0.75rem; font-variant-numeric: tabular-nums; color: var(--color-evergreen-700); }
+.dd-editor-preview { max-width: 8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-editor-capacity { width: 4.5rem; }
+.dd-editor-remove { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; border-radius: 0.375rem; border: 1px solid transparent; background: transparent; font: inherit; cursor: pointer; }
+.dd-editor-remove:hover { background: rgb(6 53 31 / 0.08); }
+.dd-editor-remove:focus-visible { outline: 2px solid var(--color-evergreen-700); outline-offset: 1px; }
+.dd-editor-empty { font-size: 0.8125rem; color: var(--color-evergreen-700); }
+.dd-key-grid { display: grid; gap: 0.5rem; min-width: 0; }
+.dd-key-row { display: grid; gap: 0.5rem; align-items: center; grid-template-columns: auto auto minmax(0, 1fr); min-width: 0; }
+.dd-key-item { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-key-arrow { color: var(--color-evergreen-700); }
+.dd-settings-grid { display: grid; gap: 0.75rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 768px) { .dd-settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dd-toggle { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 0.875rem; }
+.dd-preview { display: grid; gap: 0.5rem; padding: 0.875rem; border-radius: 0.75rem; background: var(--color-evergreen-50); }
+.dd-problems { display: grid; gap: 0.25rem; padding: 0.75rem; border-radius: 0.75rem; border: 1px solid rgb(180 83 9 / 0.4); background: rgb(254 243 199 / 0.5); font-size: 0.875rem; }
+.dd-problems-title { font-weight: 600; }
+.dd-ready { font-size: 0.875rem; color: var(--color-evergreen-700); }
+.dd-typing { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.8125rem; }
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * Inline video (`videoEmbed`)
+ *
+ * A fixed 16:9 box, so the player can never widen the question — the frame is
+ * as wide as its container and its height follows from that, with nothing to
+ * overflow on a 360px phone. The poster is a button, so pressing play is a
+ * deliberate click and no request reaches the provider before it.
+ * ───────────────────────────────────────────────────────────────────────── */
+.video-embed { display: grid; gap: 0.375rem; min-width: 0; max-width: 100%; }
+.video-embed-frame {
+  position: relative; width: 100%; max-width: 100%; aspect-ratio: 16 / 9;
+  overflow: hidden; border-radius: 0.75rem; border: 1px solid var(--color-evergreen-200);
+  background: #0b1f16;
+}
+.video-embed-iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.video-embed-poster {
+  position: absolute; inset: 0; display: flex; gap: 0.75rem; align-items: center; justify-content: center;
+  padding: 1rem; border: 0; background: #0b1f16; color: #fff; font: inherit; text-align: left; cursor: pointer;
+}
+.video-embed-poster:hover { background: #12301f; }
+.video-embed-poster:focus-visible { outline: 3px solid #fff; outline-offset: -6px; }
+.video-embed-play { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 3rem; height: 3rem; border-radius: 999px; background: rgb(255 255 255 / 0.16); }
+.video-embed-poster-text { display: grid; gap: 0.125rem; min-width: 0; }
+.video-embed-poster-text strong { font-weight: 600; overflow-wrap: anywhere; }
+.video-embed-poster-text span { font-size: 0.8125rem; opacity: 0.85; }
+.video-embed-notice { padding: 0.75rem; border-radius: 0.75rem; background: var(--color-evergreen-50); font-size: 0.875rem; }
+.video-embed-hint { font-size: 0.8125rem; color: var(--color-evergreen-700); }

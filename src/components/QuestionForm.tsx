@@ -4,6 +4,8 @@ import { RichContentEditor, type UploadResult } from "@/components/editor/RichCo
 import { RichContent } from "@/components/RichContent";
 import { Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { QUESTION_TYPES } from "@/lib/brand";
+import { DragDropEditor, dragDropFromConfig, dragDropToConfig } from "./DragDropEditor";
+import { dragDropProblems, type DragDropQuestion } from "@/lib/dragDrop";
 import { QuestionDesignPanel } from "@/components/QuestionDesignPanel";
 import {
   DEFAULT_STUDIO_CONFIG,
@@ -299,6 +301,9 @@ export function QuestionForm({
   const [pairs, setPairs] = useState<{ left: string; right: string }[]>(
     (cfg.pairs as { left: string; right: string }[]) ?? [{ left: "", right: "" }, { left: "", right: "" }],
   );
+  // The drag-and-drop builder keeps the stored `config.dragdrop` object as its
+  // value, so what the teacher edits is exactly what the paper reads.
+  const [dragDrop, setDragDrop] = useState<DragDropQuestion>(() => dragDropFromConfig(cfg.dragdrop));
   const [options, setOptions] = useState<OptState[]>(() =>
     initial?.options?.length
       ? initial.options.map((o) => ({
@@ -367,6 +372,17 @@ export function QuestionForm({
         setBusy(false);
         return;
       }
+    }
+    if (type === "dragdrop") {
+      // Publication needs a complete, markable question; the same rules run on
+      // the server, so this check only saves a round trip.
+      const problems = dragDropProblems(dragDrop);
+      if (problems.length) {
+        setError(problems[0].message);
+        setBusy(false);
+        return;
+      }
+      config.dragdrop = dragDropToConfig(dragDrop);
     }
     if (type === "assess_parts") {
       const usedIds = new Set<string>();
@@ -987,6 +1003,12 @@ export function QuestionForm({
             <Field label="Next-time hint (shown after results are published)" hint="The transferable takeaway, not the answer. Never shown during the paper.">
               <Textarea rows={2} value={nextTimeHint} onChange={(e) => setNextTimeHint(e.target.value)} placeholder="When two quantities scale together, find the factor from the value you know…" />
             </Field>
+          </div>
+        )}
+
+        {type === "dragdrop" && (
+          <div className="rounded-lg border border-evergreen-900/15 p-3">
+            <DragDropEditor value={dragDrop} onChange={setDragDrop} />
           </div>
         )}
 

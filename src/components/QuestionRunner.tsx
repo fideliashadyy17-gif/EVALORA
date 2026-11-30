@@ -1,5 +1,7 @@
 "use client";
 
+import { DragDropResponse } from "./DragDropResponse";
+import { dragDropAnswerHasWork, type DragDropAnswer, type PublicDragDrop } from "@/lib/dragDrop";
 import { MathText } from "./MathText";
 import { RichContent } from "./RichContent";
 import type { RichDoc } from "@/lib/content";
@@ -42,6 +44,8 @@ export interface PublicQuestion {
    * answer letter is present.
    */
   matching_rows?: { label: string; criterion: string | null; left: string }[];
+  /** Candidate-safe drag-and-drop view; the key never travels with it. */
+  dragdrop?: PublicDragDrop | null;
   reveal?: {
     correct_option_ids: string[];
     accepted_answers: string[];
@@ -158,6 +162,11 @@ export function QuestionRunner({
     (t === "open_ended" && present(initial?.doc) && (typeof initial?.doc !== "object" || (initial?.doc as { type?: unknown })?.type !== "doc")) ||
     (t === "open_ended" && present(initial?.graph) && (typeof initial?.graph !== "object" || Array.isArray(initial?.graph))) ||
     (t === "open_ended" && present(initial?.geometry) && (typeof initial?.geometry !== "object" || Array.isArray(initial?.geometry))) ||
+    (t === "dragdrop" && present(initial) && present((initial as { placements?: unknown }).placements)
+      && !(Array.isArray((initial as { placements?: unknown }).placements)
+        && ((initial as { placements: unknown[] }).placements).every((p) => p && typeof p === "object"
+          && typeof (p as { target?: unknown }).target === "string"
+          && typeof (p as { item?: unknown }).item === "string"))) ||
     (t === "numeric" && present(initial?.value) && (typeof initial?.value !== "string" && typeof initial?.value !== "number" || String(initial.value).trim() === "" || !Number.isFinite(Number(initial.value))))
   );
   const disabled = initiallyDisabled || invalidSavedAnswer;
@@ -167,6 +176,14 @@ export function QuestionRunner({
   const [order, setOrder] = useState<string[]>(orderFromSaved);
   const [pairs, setPairs] = useState<Record<string, string>>(pairsFromSaved);
   const [selectedChip, setSelectedChip] = useState<string | null>(null);
+  // The placement state lives here, like every other answer, so an autosave and
+  // a restore go through exactly the same path as a typed answer.
+  const [dragAnswer, setDragAnswer] = useState<DragDropAnswer>(() =>
+    (initial && typeof initial === "object" && Array.isArray((initial as { placements?: unknown }).placements)
+      ? { placements: (initial as unknown as DragDropAnswer).placements }
+      : { placements: [] }));
+  const dragAnswerRef = useRef(dragAnswer);
+  dragAnswerRef.current = dragAnswer;
   const savedParts = (initial && typeof initial === "object" && (initial as { parts?: unknown }).parts && typeof (initial as { parts?: unknown }).parts === "object")
     ? ((initial as { parts: Record<string, unknown> }).parts) : {};
   const [partValues, setPartValues] = useState<Record<string, string>>(() =>
@@ -331,6 +348,14 @@ export function QuestionRunner({
     }
     if (t === "ordering") {
       return emit({ order: orderRef.current }) !== false;
+    }
+    if (t === "dragdrop") {
+      // A drag-and-drop answer is only a real answer once something has been
+      // placed; an empty payload would otherwise overwrite a saved one.
+      const pending = dragAnswerRef.current;
+      if (!dragDropAnswerHasWork(pending) && !latestInitialRef.current) return false;
+      if (!dragDropAnswerHasWork(pending)) return false;
+      return emit(pending) !== false;
     }
     return false;
   };
@@ -560,6 +585,24 @@ export function QuestionRunner({
               ))}
             </ol>
             <Button className="mt-4" disabled={disabled} onClick={() => emit({ order })}>{submitLabel}</Button>
+          </div>
+        )}
+
+        {t === "dragdrop" && question.dragdrop && (
+          <div className="mt-1">
+            <DragDropResponse
+              view={question.dragdrop}
+              questionId={question.question_id}
+              fieldId="dragdrop"
+              value={initial}
+              disabled={disabled}
+              onChange={(answer) => {
+                if (disabled) return;
+                changed();
+                setDragAnswer(answer);
+                if (autosave) emit(answer);
+              }}
+            />
           </div>
         )}
 

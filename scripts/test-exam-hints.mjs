@@ -6,23 +6,15 @@
 // guarantees: tenant/ownership integrity, one hint per level per scope, an
 // approval stamp only from a reviewer, publication shape, cascade behaviour.
 // Part 3 asserts the wiring that keeps the examination itself untouched.
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import {
-  DEFAULT_HINTS_POLICY,
-  findHintLeaks,
-  groupPublishedHints,
-  hintLeakBlocks,
-  hintsForQuestion,
-  hintStatusLabel,
-  HINT_LEVELS,
-  isUsableHintText,
-  MAX_HINT_LEVELS,
-  NO_HINT_MESSAGE,
-  parseHintsPolicy,
-  publicHint,
-} from "../src/lib/examHints.ts";
+const { DEFAULT_HINTS_POLICY, findHintLeaks, groupPublishedHints, hintLeakBlocks, hintsForQuestion, hintStatusLabel, HINT_LEVELS, isUsableHintText, MAX_HINT_LEVELS, NO_HINT_MESSAGE, parseHintsPolicy, publicHint } = await import("../src/lib/examHints.ts");
 import { Module } from "node:module";
 import path from "node:path";
 import ts from "typescript";

@@ -1,9 +1,14 @@
 // Candidate section navigation (§ Candidate Sections): sections come from the
 // paper configuration, render with names/counts/progress, navigate, and number
 // questions locally per section — all inside the existing attempt view.
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parsePaperSections, groupRowsBySection } from "../src/lib/examPaper.ts";
+const { parsePaperSections, groupRowsBySection } = await import("../src/lib/examPaper.ts");
 
 // ── paper configuration parsing (Paper Builder is the source of truth) ───
 const sections = parsePaperSections([

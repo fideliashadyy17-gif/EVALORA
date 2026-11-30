@@ -2,19 +2,15 @@
 // select group → criteria → strands → save snapshot → reopen (persist) →
 // rubric generation → marking-time display. Reference content comes from
 // MYP_SUBJECT_GROUP_REFERENCE — never invented placeholders.
+// Lets Node load the TypeScript library directly, and lets the suites'
+// synthetic modules resolve it (see scripts/_harness-modules.mjs). Installed
+// before anything is imported, so a new library import cannot break a suite.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import {
-  MYP_EXAM_CONFIG_VERSION,
-  MYP_REFERENCE_SNAPSHOT,
-  buildMypExamConfigFromForm,
-  parseMypExamConfig,
-  summarizeMypExamConfig,
-  strandsForCriterion,
-  snapshotDiffersFromReference,
-  mypReferenceGroup,
-} from "../src/lib/mypExamConfig.ts";
-import { MYP_SUBJECT_GROUP_REFERENCE } from "../src/lib/mypReference.ts";
+const { MYP_EXAM_CONFIG_VERSION, MYP_REFERENCE_SNAPSHOT, buildMypExamConfigFromForm, parseMypExamConfig, summarizeMypExamConfig, strandsForCriterion, snapshotDiffersFromReference, mypReferenceGroup } = await import("../src/lib/mypExamConfig.ts");
+const { MYP_SUBJECT_GROUP_REFERENCE } = await import("../src/lib/mypReference.ts");
 
 function form(fields) {
   return {

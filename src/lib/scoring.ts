@@ -25,6 +25,7 @@ export class ScoringError extends Error {
 }
 
 import { assessPartsFromConfig, canonicalExpression, parseStudentNumber, scoreAssessParts, textAnswersMatch } from "./assessParts";
+import { isDragDropConfig, scoreDragDrop } from "./dragDrop";
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 const validNumber = (v: unknown): number | null => {
@@ -119,6 +120,22 @@ export function scoreAnswer(
       const given = answer.order.map(norm);
       const ok = authored.length === given.length && authored.every((v, i) => v === given[i]);
       return { isCorrect: ok, points: ok ? max : 0 };
+    }
+    case "dragdrop": {
+      // Every rule lives in ./dragDrop so the authoring preview, the candidate
+      // paper and this scorer cannot drift apart. A payload whose key is
+      // unreadable is a scoring failure, never a candidate zero: `isDragDropConfig`
+      // also demands at least one item and one target, so a half-written config
+      // fails the marking instead of quietly awarding nothing.
+      const config = cfg.dragdrop;
+      if (!isDragDropConfig(config)) throw new ScoringError();
+      let scored: ReturnType<typeof scoreDragDrop>;
+      try {
+        scored = scoreDragDrop(config, answer, max);
+      } catch {
+        throw new ScoringError();
+      }
+      return { isCorrect: scored.correct, points: scored.points };
     }
     case "matching": {
       if (!Array.isArray(cfg.pairs) || !cfg.pairs.length || !cfg.pairs.every(isPair) ||
