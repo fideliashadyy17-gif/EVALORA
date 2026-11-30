@@ -18,7 +18,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { MathText } from "@/components/MathText";
 import { MathInputEditor } from "@/components/math/MathInputEditor";
-import { latexToNodes, toLatex, type MathNode } from "@/lib/mathInput";
+import { toLatex, type MathNode } from "@/lib/mathInput";
+import { latexToNodes } from "@/lib/mathReopen";
 import { FORMULA_LIMITS, type FormulaLibraryEntry } from "@/lib/formulaLibrary";
 
 /** Schema cap for `formula_library.latex` (see FORMULA_LIMITS). */

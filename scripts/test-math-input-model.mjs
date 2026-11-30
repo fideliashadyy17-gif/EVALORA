@@ -61,6 +61,7 @@ function load(file) {
 
 const model = load("src/lib/mathInput.ts");
 const palette = load("src/lib/mathPalette.ts");
+const reopen = load("src/lib/mathReopen.ts");
 
 const {
   toLatex,
@@ -70,12 +71,15 @@ const {
   setSlotValue,
   removeNodeAt,
   mathInputProblems,
-  latexToNodes,
   literal,
   slot,
   template,
   resetMathInputIds,
 } = model;
+
+// Re-opening a saved formula lives in `mathReopen.ts` (it reads the palette, so
+// keeping it in the model would make the two files import each other).
+const { latexToNodes } = reopen;
 
 let checks = 0;
 const pass = (name) => {
@@ -246,6 +250,95 @@ for (const latex of ROUND_TRIP) {
   ok(!toPlainText(nodes).includes("\\"), `"${latex}" projects to readable plain text`);
 }
 pass("stored LaTeX round-trips through the parser unchanged");
+
+/* ── 5b. Everything the keypad can insert re-opens EDITABLE ───────────── */
+
+// The defect this section exists for: reopening a saved formula used to
+// recognise only `\frac` and `\sqrt`. An integral, a sum, a power or a matrix
+// came back as one atomic run of characters — the formula looked right and
+// could not be corrected. "A successful insertion is not sufficient."
+{
+  let editableKeys = 0;
+  const regressions = [];
+  for (const entry of palette.ALL_PALETTE_ENTRIES) {
+    const built = entry.build();
+    const emptySlots = collectSlots(built);
+    if (emptySlots.length === 0) continue; // a symbol key has nothing to fill
+    // Fill every slot so this is a formula a teacher could actually save.
+    const filled = emptySlots.reduce((acc, ref) => setSlotValue(acc, ref.id, "2"), built);
+    const saved = toLatex(filled, { strict: true });
+    if (!saved) continue;
+    const reopened = latexToNodes(saved);
+    const slotsAfter = collectSlots(reopened).length;
+    editableKeys += 1;
+    // `\frac{1}{2}` saved from the Reciprocal key is byte-identical to a plain
+    // fraction, and the fraction reading is the better one: it lets the teacher
+    // edit BOTH parts instead of pinning the numerator to `1`. Ambiguity is
+    // resolved in the author's favour rather than pinned to the key that
+    // happened to insert it.
+    const ambiguousReciprocal = entry.id === "recip" && saved.startsWith("\\frac{1}{") && slotsAfter === 2;
+    if (slotsAfter !== emptySlots.length && !ambiguousReciprocal) {
+      regressions.push(`${entry.id}: ${emptySlots.length} slots saved, ${slotsAfter} after reopening (${saved})`);
+    }
+    if (toLatex(reopened) !== saved) {
+      regressions.push(`${entry.id}: reopening changed the LaTeX (${saved} → ${toLatex(reopened)})`);
+    }
+  }
+  ok(regressions.length === 0, `all ${editableKeys} fillable keys re-open with every slot editable`, regressions.slice(0, 6).join("; "));
+  pass("every palette key survives save → reopen as an editable structure");
+}
+
+// Named structures the brief calls out, checked one by one so a failure says
+// which one broke rather than "the loop failed".
+const REOPEN_CASES = [
+  ["\\frac{x+1}{2}", 2, "fraction"],
+  ["\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}", 4, "2×2 matrix"],
+  ["\\begin{pmatrix}a & b & c \\\\ d & e & f \\\\ g & h & i\\end{pmatrix}", 9, "3×3 matrix"],
+  ["\\sqrt{x+1}", 1, "root"],
+  ["x^{2}", 1, "power"],
+  ["a_{1}", 1, "subscript"],
+  ["\\int_{0}^{1}x^2\\, dx", 3, "definite integral"],
+  ["\\sum_{i=1}^{n}i", 3, "summation"],
+  // The Limit key is one structure with ONE body slot, so a limit re-opens
+  // with exactly that: the fraction stays inside the body as text. Nesting a
+  // structure inside a slot is not part of the palette's grammar, and inventing
+  // it here would change the value that gets saved.
+  ["\\lim_{x\\to 0}\\frac{1}{x}", 1, "limit wrapping a fraction"],
+  // Written in the editor's own canonical spacing, which is what the database
+  // holds after a save from this editor.
+  ["\\begin{cases}x& \\text{if } x>0 \\\\ -x& \\text{otherwise}\\end{cases}", 2, "piecewise brace"],
+  ["\\frac{d}{dx}\\left(x^{2}\\right)", 2, "derivative with a power inside"],
+];
+for (const [latex, expected, label] of REOPEN_CASES) {
+  const nodes = latexToNodes(latex);
+  const slots = collectSlots(nodes);
+  ok(slots.length === expected, `a saved ${label} re-opens with ${expected} editable slots (got ${slots.length})`, `source: ${latex}`);
+  ok(toLatex(nodes) === latex, `the saved ${label} still serialises to exactly what was stored`, `got ${toLatex(nodes)}`);
+}
+pass("fractions, matrices, roots, powers, integrals, sums and piecewise braces all re-open editable");
+
+// Editing after reopening has to change the stored value: recovering boxes that
+// are not wired to the document would pass a slot count and fail the teacher.
+{
+  const reopened = latexToNodes("\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}");
+  const cells = collectSlots(reopened);
+  const edited = setSlotValue(reopened, cells[3].id, "42");
+  ok(
+    toLatex(edited) === "\\begin{pmatrix}a & b \\\\ c & 42\\end{pmatrix}",
+    "editing a cell of a reopened matrix changes the stored LaTeX",
+    toLatex(edited),
+  );
+  const frac = latexToNodes("\\frac{x+1}{2}");
+  const editedFrac = setSlotValue(frac, collectSlots(frac)[1].id, "3");
+  ok(toLatex(editedFrac) === "\\frac{x+1}{3}", "editing a reopened denominator restores the formula the editor shows", toLatex(editedFrac));
+}
+pass("a reopened structure is still wired to the document, not a picture of one");
+
+// What the parser cannot represent must be preserved, never rewritten.
+for (const latex of ["\\alpha\\beta+\\gamma", "\\text{if }x>0", "2x \\le 10", "\\unknowncommand{x}"]) {
+  ok(toLatex(latexToNodes(latex)) === latex, `unrecognised source is preserved verbatim (${latex})`, toLatex(latexToNodes(latex)));
+}
+pass("anything the grammar does not cover is preserved character for character");
 
 /* ── 6. The surfaces share the one component ──────────────────────────── */
 

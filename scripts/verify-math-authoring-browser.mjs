@@ -166,6 +166,79 @@ try {
   ok(Boolean(gridBox) && gridBox.width > 60, "the grid has a real, visible geometry");
   await page.screenshot({ path: `${SHOT_DIR}/06-matrix-grid.png`, fullPage: true });
 
+  // ── 5c. Save → close → reopen, and the structure is STILL editable ───
+  //
+  // The defect this pins: the editor could insert an integral, a sum or a
+  // matrix, and reopening the saved LaTeX gave back one atomic run of
+  // characters with nothing to type into. A successful insertion is not
+  // sufficient — the formula has to survive the round trip as a structure.
+  // The library's editor appears once a formula is being created or edited.
+  const openFreshLibraryEditor = async () => {
+    await page.goto(`${APP}/dev/formulas`, { waitUntil: "networkidle" });
+    await page.click('button:has-text("New formula")');
+    await page.waitForSelector('[data-testid="math-input-editor"]');
+  };
+  await openFreshLibraryEditor();
+  // Compose a 3×3 matrix with independent cells, which is the hardest case in
+  // the brief: nine values, each one its own field.
+  await page.click('button[role="tab"]:has-text("Specialist")');
+  await page.click('button[role="tab"]:has-text("Matrices")');
+  await page.click('[data-math-key="matrix3"]');
+  const nineCells = page.locator('[data-testid="math-input-editor"] [data-layout="grid"] [data-math-slot]');
+  ok((await nineCells.count()) === 9, `a 3×3 matrix creates nine editable cells (got ${await nineCells.count()})`);
+  const threeByThree = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+  for (let i = 0; i < threeByThree.length; i += 1) await nineCells.nth(i).fill(threeByThree[i]);
+  const savedLatex = await page.getAttribute('[data-testid="math-preview"] .rich-math-block', "data-latex");
+  ok(
+    savedLatex === "\\begin{pmatrix}1 & 2 & 3 \\\\ 4 & 5 & 6 \\\\ 7 & 8 & 9\\end{pmatrix}",
+    `all nine cells are stored independently (${savedLatex})`,
+  );
+
+  // Reopen it through the editor's own source panel, which is the exact path a
+  // stored formula takes: LaTeX in, editable document out.
+  const openSourcePanel = async () => {
+    if (!(await page.locator('[aria-label="LaTeX source"]').count())) {
+      await page.click('button:has-text("Show LaTeX source")');
+    }
+    await page.waitForSelector('[aria-label="LaTeX source"]');
+  };
+  const reopenInto = async (latex) => {
+    await openSourcePanel();
+    await page.fill('[aria-label="LaTeX source"]', latex);
+    await page.click('button:has-text("Load into visual editor")');
+    await page.waitForSelector('[data-testid="math-preview"]');
+  };
+  await openSourcePanel();
+  await page.fill('[aria-label="LaTeX source"]', savedLatex);
+  await page.click('button:has-text("Load into visual editor")');
+  const reopenedCells = page.locator('[data-testid="math-input-editor"] [data-layout="grid"] [data-math-slot]');
+  ok((await reopenedCells.count()) === 9, `the reopened 3×3 matrix is editable again (${await reopenedCells.count()} cells)`);
+  ok((await page.getAttribute('[data-testid="math-preview"] .rich-math-block', "data-latex")) === savedLatex, "the reopened matrix stores the identical LaTeX");
+
+  // Editing a cell after reopening must change the stored value.
+  await reopenedCells.nth(8).fill("x");
+  const editedLatex = await page.getAttribute('[data-testid="math-preview"] .rich-math-block', "data-latex");
+  ok(editedLatex?.includes("8 & x\\end{pmatrix}"), `a reopened cell can be corrected (${editedLatex})`);
+
+  // An integral reopens with its bounds and integrand as separate fields.
+  await openFreshLibraryEditor();
+  await reopenInto("\\int_{0}^{1}x^{2}\\, dx");
+  const intSlots = page.locator('[data-testid="math-input-editor"] [data-layout="integral"] [data-math-slot]');
+  ok((await intSlots.count()) === 3, `a saved integral reopens with bounds and integrand as separate fields (${await intSlots.count()})`);
+  ok((await intSlots.nth(0).inputValue()) === "0", "the lower bound is recovered from storage");
+  ok((await intSlots.nth(2).inputValue()) === "x^{2}", "the integrand is recovered from storage");
+
+  // A sum likewise.
+  await openFreshLibraryEditor();
+  await reopenInto("\\sum_{i=1}^{n}i");
+  const sumSlots = page.locator('[data-testid="math-input-editor"] [data-template="sum"] [data-math-slot]');
+  ok((await sumSlots.count()) === 3, `a saved summation reopens with index, limit and body (${await sumSlots.count()})`);
+  ok(
+    (await page.getAttribute('[data-testid="math-preview"] .rich-math-block', "data-latex")) === "\\sum_{i=1}^{n}i",
+    "the reopened summation stores the identical LaTeX",
+  );
+  await page.screenshot({ path: `${SHOT_DIR}/07-reopened-sum.png`, fullPage: true });
+
   // ── 6. The examination Formula Sheet card ────────────────────────────
   await page.goto(`${APP}/dev/formula-sheet`, { waitUntil: "networkidle" });
   await page.waitForSelector('[data-testid="exam-formula-card"]');
@@ -192,6 +265,18 @@ try {
   const item = parsed?.[0]?.items?.find((entry) => String(entry.latex).includes("frac"));
   ok(Boolean(item), `the composed formula reaches the form that gets saved (${item?.latex})`);
   ok(item?.note === "Mass–energy equivalence", "the note travels with the formula");
+
+  // A saved formula on the sheet can be reopened and corrected. Before this the
+  // card could only add or delete, so a typo meant deleting and rebuilding the
+  // entire structure from the keypad.
+  const reopenButton = page.locator('button[aria-label^="Reopen"]').first();
+  ok((await reopenButton.count()) === 1, "a saved formula on the sheet offers a reopen affordance");
+  await reopenButton.click();
+  await page.waitForSelector('[data-testid="custom-formula-composer"]');
+  const reopenedSlots = page.locator('[data-testid="custom-formula-composer"] [data-math-slot]');
+  ok((await reopenedSlots.count()) === 2, `reopening restores the fraction's two editable slots (${await reopenedSlots.count()})`);
+  ok((await reopenedSlots.nth(0).inputValue()) === "E", "the reopened numerator is the teacher's original value");
+  ok((await page.inputValue('[aria-label="Custom formula note"]')) === "Mass–energy equivalence", "the note comes back with the formula");
   await page.screenshot({ path: `${SHOT_DIR}/04-formula-sheet.png`, fullPage: true });
 
   // ── 7. The question editor toolbar ───────────────────────────────────

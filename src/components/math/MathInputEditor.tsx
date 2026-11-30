@@ -25,13 +25,13 @@ import { renderLatex, validateLatex } from "@/lib/content";
 import {
   collectSlots,
   emptySlotCount,
-  latexToNodes,
   mathInputProblems,
   removeNodeAt,
   setSlotValue,
   toLatex,
   type MathNode,
 } from "@/lib/mathInput";
+import { latexToNodes } from "@/lib/mathReopen";
 import { MATH_PALETTE, MATH_PALETTE_GROUPS, paletteCategory, type PaletteEntry } from "@/lib/mathPalette";
 
 export interface MathInputEditorProps {
