@@ -290,12 +290,12 @@ export interface DataSensitivity {
  *
  * The old implementation answered yes to the second whenever the first was no.
  * That was invisible while Gemini was the only configured provider — Gemini
- * trains, so it was blocked, and nothing else was reachable. The moment Groq
- * was added, the same rule would have silently started shipping student names
- * and marks to a second vendor on the strength of a documentation page: no DPA
- * on file, zero-retention setting unverified. A rule that grants access by
- * default is the wrong shape for this data, so authorization is now declared
- * per provider and defaults to false.
+ * trains, so it was blocked, and nothing else was reachable. The moment a second
+ * free provider was configured the same rule would have silently started
+ * shipping student names and marks to another vendor on the strength of a
+ * documentation page: no DPA on file, zero-retention setting unverified. A rule
+ * that grants access by default is the wrong shape for this data, so
+ * authorization is declared per provider and defaults to false.
  *
  * A privacy block is also terminal: the manager filters the whole order before
  * building any request, so a refusal cannot fall through to another provider
@@ -312,11 +312,11 @@ export type StudentDataSpec = {
  * Providers whose operator has attested, in this environment, that student data
  * may be sent to them.
  *
- * Zero-retention is a console setting at Groq and is not readable through the
+ * Zero-retention is a console setting at each provider and is not readable through the
  * API, so it cannot be detected from code. Rather than infer consent from a
  * documentation page, an operator who has actually enabled ZDR and checked the
  * DPA records it here. The variable names the provider: `AI_CORE_GROQ_STUDENT_DATA=1`
- * authorizes Groq and nothing else, and an unset or misspelled variable
+ * authorizes that provider and nothing else, and an unset or misspelled variable
  * authorizes nobody.
  */
 export function attestedStudentDataProviders(env: NodeJS.ProcessEnv = process.env): string[] {

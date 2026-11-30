@@ -255,9 +255,10 @@ export async function modelExamPlan(
 ): Promise<ModelPlanResult> {
   const env = options.env ?? process.env;
   // Ask the manager, not the legacy resolver: `resolveCoreProvider` knows only
-  // OpenAI, Anthropic and Gemini, so a GROQ-only deployment would be refused here
-  // even though the manager can serve it. The legacy check remains as a fast path
-  // for the injected-transport tests, which never reach the manager.
+  // OpenAI, Anthropic and Gemini, so a deployment that adds a provider the
+  // legacy resolver never learned about would be refused here even though the
+  // manager can serve it. The legacy check remains as a fast path for the
+  // injected-transport tests, which never reach the manager.
   const anyProvider = options.transport
     ? Boolean(resolveCoreProvider(env, options.preferred ?? null))
     : aiProviderStatus(env).active.length > 0;

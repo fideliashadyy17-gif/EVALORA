@@ -25,7 +25,7 @@ const dir = mkdtempSync(path.join(tmpdir(), 'evalora-report-'));
 try {
   const result = spawnSync(process.execPath, [path.resolve('scripts/live-ai-verification.mjs')], {
     cwd: dir,
-    env: { ...process.env, SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: '', AI_CORE_GEMINI_API_KEY: '', AI_CORE_GROQ_API_KEY: '' },
+    env: { ...process.env, SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: '', AI_CORE_GEMINI_API_KEY: '' },
     encoding: 'utf8',
     timeout: 120_000,
   });

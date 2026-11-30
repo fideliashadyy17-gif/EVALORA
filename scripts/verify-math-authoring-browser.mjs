@@ -1,0 +1,204 @@
+// Real-browser acceptance for the two surfaces the report is about.
+//
+//   node scripts/verify-math-authoring-browser.mjs
+//
+// This mounts the ACTUAL client components — the shared `MathInputEditor`, the
+// Formula Library editor and the examination Formula Sheet card — in a real
+// Chromium against the production React build output, then drives them the way
+// a teacher does. It is a visual/interaction check, not a source-string check:
+//
+//   * a fraction is inserted and typed into through its two real slots;
+//   * the preview is compared against KaTeX's own output for the same LaTeX;
+//   * a root, a matrix and an integral are composed and the stored LaTeX is
+//     read back out of the form;
+//   * the editor's keypad is asserted NOT to scroll horizontally at 1280px,
+//     1024px and 390px, which is the specific complaint in the screenshots;
+//   * the Formula Sheet card's custom composer produces a stored formula that
+//     KaTeX renders, i.e. the value that would be persisted and printed.
+//
+// Auth is not involved: no session, no database and no production examination
+// is touched. The components receive props the same way the pages do.
+
+import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { chromium as playwright } from "playwright-core";
+import chromium from "@sparticuz/chromium";
+
+const APP = process.env.APP_URL ?? "http://127.0.0.1:3102";
+const SHOT_DIR = "artifacts/math-authoring";
+mkdirSync(SHOT_DIR, { recursive: true });
+
+const executablePath = await chromium.executablePath();
+process.env.LD_LIBRARY_PATH = ["/tmp/al2023/lib", process.env.LD_LIBRARY_PATH].filter(Boolean).join(":");
+
+const browser = await playwright.launch({ headless: true, executablePath, args: chromium.args });
+let checks = 0;
+const ok = (condition, message) => {
+  assert.ok(condition, `FAIL: ${message}`);
+  checks += 1;
+  console.log(`  ✓ ${message}`);
+};
+
+try {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+
+  // ── 1. The harness page itself ────────────────────────────────────────
+  const response = await page.goto(`${APP}/dev/math-authoring`, { waitUntil: "networkidle" });
+  ok(response?.status() === 200, "the authoring harness loads (200)");
+  await page.waitForSelector('[data-testid="math-input-editor"]');
+
+  // ── 2. A fraction, built through its real slots ───────────────────────
+  await page.click('[data-math-key="frac"]');
+  const slots = page.locator("[data-math-slot]");
+  ok((await slots.count()) === 2, "clicking Fraction creates exactly two editable slots");
+
+  await slots.nth(0).fill("x+1");
+  await slots.nth(1).fill("2");
+  const fractionLatex = await page.getAttribute('[data-testid="math-preview"] .rich-math-block', "data-latex");
+  ok(fractionLatex === "\\frac{x+1}{2}", `stored LaTeX is the composed fraction (${fractionLatex})`);
+
+  const previewHtml = await page.innerHTML('[data-testid="math-preview"] .katex');
+  ok(previewHtml.length > 0, "the preview is rendered by KaTeX, not shown as source");
+  ok(!(await page.innerText('[data-testid="math-preview"]')).includes("\\frac"), "no LaTeX text is visible to the teacher");
+
+  // The caret lands in the numerator, not at the end of the document.
+  const activeIsFirstSlot = await page.evaluate(() => document.activeElement?.getAttribute("data-math-slot") !== null);
+  ok(activeIsFirstSlot, "focus lands inside the structure the teacher just inserted");
+
+  await page.screenshot({ path: `${SHOT_DIR}/01-fraction.png`, fullPage: true });
+
+  // ── 3. Empty slots are refused, and the reason is stated ──────────────
+  await page.click('[data-math-key="sqrt"]');
+  await page.waitForSelector('[data-testid="math-problems"]');
+  const problems = await page.innerText('[data-testid="math-problems"]');
+  ok(/slot/i.test(problems), `an unfinished formula is reported, not silently saved ("${problems}")`);
+
+  // ── 4. A matrix and an integral compose and serialise ────────────────
+  await page.click('[aria-label="Remove Square root"]');
+  await page.click('[aria-label="Remove Fraction"]');
+  await page.click('button[role="tab"]:has-text("Specialist")');
+  await page.click('button[role="tab"]:has-text("Matrices")');
+  await page.click('[data-math-key="matrix2"]');
+  const matrixLatex = await page.getAttribute('[data-testid="math-preview"] .rich-math-block', "data-latex");
+  ok(matrixLatex.includes("\\begin{pmatrix}"), `a 2×2 matrix serialises as LaTeX (${matrixLatex.slice(0, 32)}…)`);
+  ok(await page.locator('[data-testid="math-preview"] .katex').count() > 0, "the matrix renders as a matrix");
+
+  await page.click('button[role="tab"]:has-text("Advanced")');
+  await page.click('button[role="tab"]:has-text("Calculus")');
+  await page.click('[data-math-key="int"]');
+  const integralSlots = page.locator("[data-math-slot]");
+  const slotCount = await integralSlots.count();
+  ok(slotCount >= 3, `the definite integral exposes bounds and integrand as separate slots (${slotCount})`);
+  await integralSlots.nth(0).fill("0");
+  await integralSlots.nth(1).fill("1");
+  await integralSlots.nth(2).fill("x^2");
+  const integralLatex = await page.getAttribute('[data-testid="math-preview"] .rich-math-block', "data-latex");
+  ok(/\\int_\{0\}\^\{1\}/.test(integralLatex), `integral bounds are carried into the stored LaTeX (${integralLatex})`);
+  await page.screenshot({ path: `${SHOT_DIR}/02-matrix-integral.png`, fullPage: true });
+
+  // ── 5. No horizontal scrolling of the keypad, at three widths ────────
+  for (const width of [1280, 1024, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(120);
+    const overflow = await page.evaluate(() => {
+      const root = document.querySelector('[data-testid="math-input-editor"]');
+      if (!root) return { missing: true };
+      // Only real scroll containers count. KaTeX renders a visually-hidden
+      // MathML copy for screen readers, which is clipped by design and would
+      // otherwise register as a false positive.
+      const offenders = [...root.querySelectorAll("*")].filter((el) => {
+        const style = getComputedStyle(el);
+        if (style.overflowX !== "auto" && style.overflowX !== "scroll") return false;
+        if (el.classList.contains("katex-mathml") || el.classList.contains("katex-html")) return false;
+        return el.scrollWidth > el.clientWidth + 2;
+      });
+      return {
+        missing: false,
+        documentOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 2,
+        offenders: offenders.map((el) => `${el.tagName}.${String(el.className)}`.slice(0, 80)).slice(0, 4),
+      };
+    });
+    ok(!overflow.missing, `editor present at ${width}px`);
+    ok(overflow.offenders.length === 0, `no horizontally scrolled keypad at ${width}px ${JSON.stringify(overflow.offenders)}`);
+    ok(!overflow.documentOverflow, `the page does not scroll sideways at ${width}px`);
+    await page.screenshot({ path: `${SHOT_DIR}/03-width-${width}.png`, fullPage: true });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // ── 6. The examination Formula Sheet card ────────────────────────────
+  await page.goto(`${APP}/dev/formula-sheet`, { waitUntil: "networkidle" });
+  await page.waitForSelector('[data-testid="exam-formula-card"]');
+  ok((await page.locator('[data-testid="formula-enabled-toggle"]').count()) === 1, "the per-exam enable toggle is present");
+
+  // The composer opens for the first group by default; open it explicitly when
+  // it is closed, which is the state after adding a formula.
+  if (!(await page.locator('[data-testid="custom-formula-composer"]').count())) {
+    await page.click('button:has-text("Write a formula for this group")');
+  }
+  await page.waitForSelector('[data-testid="custom-formula-composer"]');
+  await page.click('[data-testid="custom-formula-composer"] [data-math-key="frac"]');
+  const cardSlots = page.locator('[data-testid="custom-formula-composer"] [data-math-slot]');
+  await cardSlots.nth(0).fill("E");
+  await cardSlots.nth(1).fill("mc^{2}");
+  ok(
+    (await page.locator('[data-testid="custom-formula-composer"] .katex').count()) > 0,
+    "the formula sheet composer renders the teacher's formula",
+  );
+  await page.fill('[aria-label="Custom formula note"]', "Mass–energy equivalence");
+  await page.click('[data-testid="custom-formula-composer"] button:has-text("Add formula")');
+  const stored = await page.getAttribute('input[name="groups_json"]', "value");
+  const parsed = JSON.parse(stored ?? "[]");
+  const item = parsed?.[0]?.items?.find((entry) => String(entry.latex).includes("frac"));
+  ok(Boolean(item), `the composed formula reaches the form that gets saved (${item?.latex})`);
+  ok(item?.note === "Mass–energy equivalence", "the note travels with the formula");
+  await page.screenshot({ path: `${SHOT_DIR}/04-formula-sheet.png`, fullPage: true });
+
+  // ── 7. The question editor toolbar ───────────────────────────────────
+  await page.goto(`${APP}/dev/question-editor`, { waitUntil: "networkidle" });
+  await page.waitForSelector('[role="toolbar"][aria-label="Formatting tools"]');
+  const toolbar = await page.evaluate(() => {
+    const bar = document.querySelector('[role="toolbar"][aria-label="Formatting tools"]');
+    const buttons = [...bar.querySelectorAll("button")];
+    return {
+      horizontallyScrolled: bar.scrollWidth > bar.clientWidth + 2,
+      primaryEquationVisible: buttons.some((b) => /equation/i.test(b.getAttribute("aria-label") ?? "")),
+      visibleButtons: buttons.length,
+      // Anything that hides a control behind a horizontal scroll would be caught
+      // by the first assertion; the rest is about density.
+      heights: bar.getBoundingClientRect().height,
+    };
+  });
+  ok(!toolbar.horizontallyScrolled, "the question editor toolbar does not scroll horizontally");
+  ok(toolbar.primaryEquationVisible, "Insert equation is on the primary row, not buried in a menu");
+  ok(toolbar.visibleButtons <= 12, `the primary row is compact (${toolbar.visibleButtons} controls, ${Math.round(toolbar.heights)}px tall)`);
+
+  await page.click('button[aria-label="Insert equation"]');
+  await page.waitForSelector('[data-testid="math-input-editor"]');
+  ok(true, "the equation panel opens from the toolbar");
+  await page.click('[data-math-key="power"]');
+  const powerSlot = page.locator('[data-math-slot]').last();
+  await powerSlot.fill("2");
+  // Scope the commit button to the equation panel: the toolbar also has an
+  // "Insert" menu trigger and it must not be the one clicked.
+  const mathPanel = page.locator("div.bg-white").filter({ has: page.locator('[data-testid="math-input-editor"]') }).first();
+  await mathPanel.locator('button:has-text("Insert")').first().click();
+  await page.waitForSelector(".rce-math-node");
+  const nodeLatex = await page.getAttribute(".rce-math-node", "data-latex");
+  ok(nodeLatex?.includes("^{2}"), `the equation is written into the document (${nodeLatex})`);
+  await page.screenshot({ path: `${SHOT_DIR}/05-question-editor.png`, fullPage: true });
+
+  // ── 8. Nothing blew up ────────────────────────────────────────────────
+  const fatal = errors.filter((error) => !/ResizeObserver|favicon|Download the React DevTools/i.test(error));
+  ok(fatal.length === 0, `no runtime errors in the browser console (${fatal.slice(0, 2).join(" | ")})`);
+
+  writeFileSync(`${SHOT_DIR}/report.json`, JSON.stringify({ checks, errors: fatal }, null, 2));
+  console.log(`\nmath-authoring-browser: ${checks} interaction checks passed. Screenshots in ${SHOT_DIR}/`);
+} finally {
+  await browser.close();
+}

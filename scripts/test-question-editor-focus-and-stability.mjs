@@ -30,7 +30,9 @@ assert.ok(rceSrc.includes("const RCE_EXTENSIONS = ["), "RCE_EXTENSIONS is static
 assert.ok(rceSrc.includes("extensions: RCE_EXTENSIONS"), "useEditor uses stable RCE_EXTENSIONS");
 assert.ok(rceSrc.includes("const editorProps = useMemo("), "editorProps is memoized");
 assert.ok(rceSrc.includes("isInternalUpdateRef.current = true"), "Internal typing updates are tracked to avoid cursor resets");
-assert.ok(rceSrc.includes("editor.commands.focus(\"end\")"), "Clicking editor shell focuses contenteditable");
+// The alias may be `editor` or the narrowed `ed`; either way the shell click
+// must move the caret into the contenteditable.
+assert.ok(/commands\.focus\(\s*["']end["']\s*\)/.test(rceSrc), "Clicking editor shell focuses contenteditable");
 console.log("  ✓ RichContentEditor uses static extensions, memoized props, and stable internal update tracking");
 
 // 4. Verify assessParts key stability

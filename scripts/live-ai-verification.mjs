@@ -866,9 +866,11 @@ try {
      • key, call fails → a real failure with a real HTTP status.
      • key, call succeeds → a real, billed-nothing, free-tier response.
    The suite must never report a provider as working because a key exists. */
+// Gemini is the only AI provider EVALORA ships (Groq and OpenRouter were
+// removed on 2026-11-30). Adding an id here is how a future provider joins the
+// probe; leaving an unshipped id here would report a permanent failure.
 const PROVIDER_KEYS = {
   gemini: ["AI_CORE_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"],
-  groq: ["AI_CORE_GROQ_API_KEY", "GROQ_API_KEY"],
 };
 const providerPresence = Object.fromEntries(
   Object.entries(PROVIDER_KEYS).map(([id, names]) => [
@@ -888,28 +890,19 @@ async function probeProvider(id, key) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
   try {
-    const isGemini = id === "gemini";
-    const url = isGemini
-      ? `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`
-      : "https://api.groq.com/openai/v1/chat/completions";
+    // The model is a deployment setting, so the probe asks for the same one
+    // production uses rather than a hard-coded id that has already been retired
+    // (this probe asked for gemini-2.5-flash long after Google withdrew it for
+    // new keys, which read as "the provider is down").
+    const model = process.env.AI_CORE_GEMINI_MODEL?.trim() || "gemini-3.8-flash";
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
     const response = await fetch(url, {
       method: "POST",
-      headers: isGemini
-        ? { "content-type": "application/json" }
-        : { "content-type": "application/json", authorization: `Bearer ${key}` },
-      body: JSON.stringify(
-        isGemini
-          ? {
-              contents: [{ role: "user", parts: [{ text: 'Reply with exactly this JSON: {"ok":true}' }] }],
-              generationConfig: { temperature: 0, maxOutputTokens: 32, responseMimeType: "application/json" },
-            }
-          : {
-              model: "llama-3.3-70b-versatile",
-              temperature: 0,
-              max_tokens: 32,
-              messages: [{ role: "user", content: 'Reply with exactly this JSON: {"ok":true}' }],
-            },
-      ),
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: 'Reply with exactly this JSON: {"ok":true}' }] }],
+        generationConfig: { temperature: 0, maxOutputTokens: 32, responseMimeType: "application/json" },
+      }),
       signal: controller.signal,
     });
     const body = await response.text();

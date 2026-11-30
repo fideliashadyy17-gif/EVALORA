@@ -173,42 +173,6 @@ export function modelOverride(env: NodeJS.ProcessEnv, id: ProviderId): string | 
 }
 
 /**
- * Whether a provider may be used at all under its own pricing rule.
- *
- * A provider with `freeModelsOnly` is reachable only through zero-cost models.
- * That is checked against the model ids that will *actually* be sent — the
- * environment override if one is set, the registry default otherwise — because
- * an override is exactly how a paid model could arrive without touching this
- * repository. A violating override does not fall back to the free default and
- * carry on: it disables the provider, so a misconfiguration costs a fallback
- * rather than money.
- *
- * The check is on the documented `:free` suffix rather than on a price fetched
- * at runtime. Prices are only readable in the build proof (`verify-openrouter-
- * build.mjs` asks the catalogue directly); the request path must be able to
- * decide without a network call, and must fail closed when it cannot tell.
- */
-export function freeOnlyModelsSatisfied(
-  spec: ProviderSpec,
-  env: NodeJS.ProcessEnv,
-  purpose?: "planner" | "generator",
-): boolean {
-  if (!spec.freeModelsOnly) return true;
-  // Every model that could be sent counts — not just the default one, and not
-  // just the purpose the caller happens to be thinking about. A `fallbackModels`
-  // entry without the `:free` suffix is exactly the shape of a silent bill: the
-  // free model is busy, the manager reaches for the next one, and that one costs
-  // money. A planner-only check was narrower still: a paid *generator* override
-  // kept the provider in the order and then failed only when a generator request
-  // arrived. The whole provider is refused instead, for both purposes.
-  const purposes: Array<"planner" | "generator"> = purpose ? [purpose] : ["planner", "generator"];
-  return purposes.every((p) => {
-    const candidates = modelsFor(spec, env, p);
-    return candidates.length > 0 && candidates.every((m) => /:free$/.test(m));
-  });
-}
-
-/**
  * The model ids to try, in order, for a provider and purpose.
  *
  * Normally one. A provider with `fallbackModels` adds them after the default,
@@ -281,10 +245,6 @@ export function resolveOrder(
     if (!configured(spec.id)) return false;
     if (!spec.free && !allowPaid) return false;
     if (spec.free && !spec.commercialUseOnFreeTier && !allowPaid) return false;
-    // A free-only provider whose configured model is not free is removed, not
-    // downgraded: silently substituting a different model would leave an
-    // operator believing their override took effect.
-    if (!freeOnlyModelsSatisfied(spec, env)) return false;
     return true;
   });
   const skippedPaid = all.filter(
@@ -442,8 +402,12 @@ export function endsFallback(kind: FailureKind, transient: boolean): boolean {
 const SECRET_SHAPES = [
   /\bAIza[0-9A-Za-z_-]{10,}\b/g,          // Google API keys
   /\bsk-[0-9A-Za-z_-]{8,}\b/g,            // OpenAI / Anthropic style
-  /\bgsk_[0-9A-Za-z]{8,}\b/g,             // Groq
-  /\bsk-or-v1-[0-9a-f]{16,}\b/gi,         // OpenRouter
+  // Groq (`gsk_…`) and OpenRouter (`sk-or-v1-…`) keys are no longer accepted,
+  // but a rotated-out credential can still sit in an operator's shell history or
+  // a stale deployment. The redactor keeps matching both shapes so a stray value
+  // can never reach a log or an error message.
+  /\bgsk_[0-9A-Za-z]{8,}\b/g,
+  /\bsk-or-v1-[0-9a-f]{16,}\b/gi,
   /\bAQ\.[0-9A-Za-z_-]{10,}\b/g,          // Google AI Studio keys (new shape)
   /\bearer\s+[0-9A-Za-z._-]{8,}/gi,        // any bearer token
   /\bkey=[^&\s"']{6,}/gi,                 // a key in a query string
@@ -499,15 +463,15 @@ function bodyFor(spec: ProviderSpec, model: string, system: string, user: string
       messages: [{ role: "user", content: user }],
     };
   }
-  // OpenAI-compatible: Groq, OpenAI, Arena, Ollama.
+  // OpenAI-compatible: OpenAI, Arena, Ollama.
   //
   // `json_object` has a precondition that Gemini's equivalent does not: the
-  // messages must mention JSON, or the request is rejected outright. Groq says
+  // messages must mention JSON, or the request is rejected outright. (The
   // so literally — "'messages' must contain the word 'json' in some form" —
   // and answers HTTP 400 when a prompt omits it. The application's planner
   // prompt happens to say "Return JSON only", so the first integration worked;
   // but a caller whose prompt never used the word would succeed on Gemini and
-  // fail on Groq, which would turn a routine failover into an outage that looks
+  // fail on an OpenAI-wire provider, which would turn a routine failover into an outage that looks
   // like the secondary provider being down.
   //
   // Rather than trust every caller's phrasing, the requirement is satisfied
@@ -598,7 +562,7 @@ function recordUsage(record: UsageRecord): void {
  * Only successful replies are cached, and only while the cache is explicitly
  * enabled — a stale plan is worse than a slow one during development. The key
  * includes neither the provider nor the model, because the point is to reuse an
- * answer across a fallback (the same question answered by Groq should satisfy a
+ * answer across a fallback (the same question answered by a second provider should satisfy a
  * later Gemini-shaped request).
  */
 const cache = new Map<string, { text: string; at: number }>();
@@ -653,7 +617,8 @@ export async function generateWithProviders(
     only: request.only,
   });
 
-  // Three providers can be reachable at once (gemini -> groq -> openrouter).
+  // EVALORA runs one supported AI provider (Gemini), plus any self-hosted or
+  // explicitly approved paid provider an operator configures.
   // Ordering is the registry order unless AI_CORE_PROVIDER / _PRIORITY says
   // otherwise, and every rule above has already removed anything ineligible:
   // an unusable provider is not attempted, so a chain never "tries" a paid or

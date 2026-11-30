@@ -1,6 +1,6 @@
 "use client";
 
-import { emptyDoc, renderLatex, textToDoc, validateLatex, type RichDoc } from "@/lib/content";
+import { emptyDoc, textToDoc, type RichDoc } from "@/lib/content";
 import { mathInputManager, type MathInputTarget } from "@/lib/mathInputManager";
 import type { PlainMathInsertion } from "./plainMathKeyboard";
 import { Extension } from "@tiptap/core";
@@ -19,13 +19,14 @@ import Underline from "@tiptap/extension-underline";
 import { BubbleMenu, EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { MathField, type MathFieldHandle } from "./MathField";
-import { MATH_CATEGORIES, stripPlaceholders, templateToPlaceholderLatex, type MathKey } from "./mathKeyboard";
+import { MathInputEditor } from "@/components/math/MathInputEditor";
+import { EditorToolbar } from "./EditorToolbar";
+import { toLatex, latexToNodes, mathInputProblems, type MathNode } from "@/lib/mathInput";
 import { MathBlock, MathInline } from "./mathNodes";
 import { DataTableBlock, GeometryBlock, GraphBlock, StatsBlock, emptyDiagramSpec, type DiagramKind, type DiagramSpec } from "./diagramNodes";
 import { DiagramEditorDialog } from "./DiagramEditorDialog";
 
-type Mode = "text" | "math" | "latex";
+type Mode = "text" | "math";
 
 const DIAGRAM_NODE_NAMES: Record<DiagramKind, string> = {
   graph: "graphBlock",
@@ -89,7 +90,6 @@ const RichImage = Image.extend({
 
 const btn =
   "inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-md border border-evergreen-900/15 bg-white px-1.5 text-[13px] font-medium text-evergreen-950 hover:bg-evergreen-50 disabled:opacity-40";
-const btnActive = "bg-evergreen-700 text-white hover:bg-evergreen-700 border-evergreen-700";
 
 export interface UploadResult {
   url?: string;
@@ -161,9 +161,8 @@ export function RichContentEditor({
     explicitTargetId ?? (questionId && fieldId ? `${questionId}:${fieldId}` : (fieldId ?? autoTargetId));
   const [mode, setMode] = useState<Mode>("text");
   const [showKeyboard, setShowKeyboard] = useState(false);
-  const [kbCategory, setKbCategory] = useState(MATH_CATEGORIES[1].id);
-  const [mathDraft, setMathDraft] = useState("");
-  const [latexDraft, setLatexDraft] = useState("");
+  const [mathNodes, setMathNodes] = useState<MathNode[]>([]);
+  const [mathProblems, setMathProblems] = useState<string[]>([]);
   const [editingPos, setEditingPos] = useState<number | null>(null);
   const [editingDisplay, setEditingDisplay] = useState(false);
   const [switchMsg, setSwitchMsg] = useState<string | null>(null);
@@ -174,8 +173,6 @@ export function RichContentEditor({
   const [uploadBusy, setUploadBusy] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [diagramEdit, setDiagramEdit] = useState<{ pos: number; kind: DiagramKind; spec: DiagramSpec } | null>(null);
-  const mfRef = useRef<MathFieldHandle | null>(null);
-  const latexRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const initialDoc = useMemo(() => value ?? emptyDoc(), []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -184,15 +181,16 @@ export function RichContentEditor({
   const isInternalUpdateRef = useRef(false);
   const lastEmittedRef = useRef<string>("");
 
-  const openMathEditor = (pos: number, latex: string, display: boolean, toMode: Mode = "math") => {
+  const openMathEditor = (pos: number, latex: string, display: boolean) => {
     setEditingPos(pos);
     setEditingDisplay(display);
-    setMathDraft(latex);
-    setLatexDraft(latex);
-    setMode(toMode);
+    // Existing (possibly hand-written) LaTeX is parsed into the structured
+    // document so the author can click into its slots. Anything the parser does
+    // not recognise survives as literal text, so nothing is ever lost.
+    setMathNodes(latexToNodes(latex));
+    setMode("math");
     setShowKeyboard(true);
     setSwitchMsg(null);
-    mfRef.current?.setValue(latex);
   };
 
   const openMathEditorRef = useRef(openMathEditor);
@@ -232,13 +230,13 @@ export function RichContentEditor({
     onCreate: ({ editor }) => {
       const storage = editor.storage as unknown as Record<string, { onEditRequest?: unknown }>;
       if (storage.mathInline) {
-        storage.mathInline.onEditRequest = (pos: number, latex: string, display: boolean, toMode: Mode = "math") => {
-          openMathEditorRef.current?.(pos, latex, display, toMode);
+        storage.mathInline.onEditRequest = (pos: number, latex: string, display: boolean) => {
+          openMathEditorRef.current?.(pos, latex, display);
         };
       }
       if (storage.mathBlock) {
-        storage.mathBlock.onEditRequest = (pos: number, latex: string, display: boolean, toMode: Mode = "math") => {
-          openMathEditorRef.current?.(pos, latex, display, toMode);
+        storage.mathBlock.onEditRequest = (pos: number, latex: string, display: boolean) => {
+          openMathEditorRef.current?.(pos, latex, display);
         };
       }
       for (const name of ["graphBlock", "geometryBlock", "statsBlock", "dataTableBlock"]) {
@@ -324,7 +322,6 @@ export function RichContentEditor({
   }
   const ed = editor; // narrowed, non-null alias for use inside closures
 
-  const latexError = latexDraft.trim() ? validateLatex(latexDraft) : null;
   const isMathSelected = editor.isActive("mathInline") || editor.isActive("mathBlock");
   const isImageSelected = editor.isActive("image");
   const inTable = editor.isActive("table");
@@ -369,79 +366,29 @@ export function RichContentEditor({
     if (!node || (node.type.name !== "mathInline" && node.type.name !== "mathBlock")) return false;
     ed.chain().setNodeSelection(editingPos).updateAttributes(node.type.name, { latex }).focus().run();
     setEditingPos(null);
-    setMathDraft("");
-    mfRef.current?.setValue("", false);
+    setMathNodes([]);
     return true;
   }
 
-  function commitMath(latex: string, display: boolean) {
-    // Remaining MathLive placeholders are editing slots, not final content.
-    // Remove only empty placeholders so the stored LaTeX remains valid for
-    // KaTeX and all participant-facing renderers.
-    const clean = latex.trim().replace(/\\placeholder\{\}/g, "");
+  /**
+   * Write the structured mathematics back into the document.
+   *
+   * Unfinished slots are refused rather than saved: a formula that still shows
+   * a □ would print as a hole in a real examination. The author is told which
+   * slots are outstanding instead of being silently blocked.
+   */
+  function commitMath(nodes: MathNode[], display: boolean) {
+    const problems = mathInputProblems(nodes);
+    if (problems.length) {
+      setSwitchMsg(`Finish the formula before saving it: ${problems.join(" ")}`);
+      return;
+    }
+    const clean = toLatex(nodes, { strict: true }).trim();
     if (!clean) return;
-    if (!applyMathNode(clean)) insertMathNode(clean, display);
-  }
-
-  function switchMode(next: Mode) {
     setSwitchMsg(null);
-    if (next === "latex") {
-      const fromField = mfRef.current?.getValue();
-      setLatexDraft(editingPos != null ? (fromField ?? mathDraft) : (fromField || mathDraft));
-      setMode("latex");
-      setShowKeyboard(true);
-      return;
-    }
-    if (next === "math") {
-      if (mode === "latex" && latexDraft.trim()) {
-        const err = validateLatex(latexDraft);
-        if (err) {
-          setSwitchMsg("Fix the LaTeX error before switching to visual mode — your source is preserved exactly as written.");
-          return;
-        }
-        setMathDraft(latexDraft);
-        mfRef.current?.setValue(latexDraft);
-      }
-      setMode("math");
-      setShowKeyboard(true);
-      // If a math node is selected in the document, load it.
-      const sel = ed.state.selection;
-      const node = ed.state.doc.nodeAt(sel.from);
-      if (node && (node.type.name === "mathInline" || node.type.name === "mathBlock")) {
-        openMathEditor(sel.from, String(node.attrs.latex ?? ""), node.type.name === "mathBlock");
-      }
-      return;
-    }
+    if (!applyMathNode(clean)) insertMathNode(clean, display);
     setMode("text");
-  }
-
-  function onKeyboardKey(key: MathKey) {
-    if (mode === "math" && mfRef.current) {
-      mfRef.current.insert(key.i);
-      return;
-    }
-    if (mode === "latex" && latexRef.current) {
-      const ta = latexRef.current;
-      const insert = stripPlaceholders(key.i);
-      const start = ta.selectionStart ?? ta.value.length;
-      const end = ta.selectionEnd ?? ta.value.length;
-      const next = ta.value.slice(0, start) + insert + ta.value.slice(end);
-      setLatexDraft(next);
-      requestAnimationFrame(() => {
-        ta.focus();
-        const emptyGroup = insert.indexOf("{}");
-        const caret = emptyGroup >= 0 ? start + emptyGroup + 1 : start + insert.length;
-        ta.setSelectionRange(caret, caret);
-      });
-      return;
-    }
-    // Text mode: insert valid fallback LaTeX at the document cursor, then
-    // open the same structure with real MathLive placeholders for editing.
-    const latex = stripPlaceholders(key.i);
-    const before = ed.state.selection.from;
-    insertMathNode(latex, false);
-    const pos = Math.max(0, Math.min(before, ed.state.doc.content.size - 1));
-    openMathEditor(pos, templateToPlaceholderLatex(key.i), false);
+    setShowKeyboard(false);
   }
 
   async function onFileChosen(file: File | null) {
@@ -475,340 +422,158 @@ export function RichContentEditor({
     }).run();
   }
 
-  const cat = MATH_CATEGORIES.find((c) => c.id === kbCategory) ?? MATH_CATEGORIES[0];
-
   return (
     <div className={`rce-shell ${compact ? "rce-compact" : ""}`} data-target-id={resolvedTargetId}>
-      {/* Mode selector */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-evergreen-900/10 bg-cream/60 px-3 py-2">
-        <div className="inline-flex rounded-lg border border-evergreen-900/20 bg-white p-0.5" role="tablist" aria-label="Editing mode">
-          {(
-            [
-              ["text", "Text / Word"],
-              ["math", "Math √(x)"],
-              ["latex", "LaTeX \\frac{}"],
-            ] as [Mode, string][]
-          ).map(([m, label]) => (
-            <button
-              key={m}
-              type="button"
-              role="tab"
-              aria-selected={mode === m}
-              onClick={() => switchMode(m)}
-              className={`rounded-md px-3 py-1.5 text-[13px] font-semibold ${mode === m ? "bg-evergreen-700 text-white" : "text-evergreen-900 hover:bg-evergreen-50"}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          className={`${btn} ${showKeyboard ? btnActive : ""}`}
-          onClick={() => setShowKeyboard((s) => !s)}
-          aria-pressed={showKeyboard}
-          title="Toggle the permanent mathematical keyboard"
-        >
-          ∑ Math keyboard
-        </button>
-        {editingPos != null && (
-          <span className="rounded-full bg-gold-100 px-2.5 py-1 text-xs font-medium text-gold-900">
-            Editing equation — Apply writes it back into the document
-            <button
-              type="button"
-              className="ml-2 underline"
-              onClick={() => {
-                setEditingPos(null);
-                setMathDraft("");
-                mfRef.current?.setValue("", false);
-              }}
-            >
-              cancel
-            </button>
-          </span>
-        )}
-      </div>
-
-      {switchMsg && <p className="border-b border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">{switchMsg}</p>}
-
-      {/* TEXT MODE toolbar */}
-      {mode === "text" && (
-        <div className="flex flex-wrap items-center gap-1 border-b border-evergreen-900/10 px-2 py-1.5" aria-label="Formatting tools">
-          <button type="button" className={btn} disabled={!editor.can().undo()} onClick={() => editor.chain().focus().undo().run()} title="Undo (Ctrl+Z)">↩</button>
-          <button type="button" className={btn} disabled={!editor.can().redo()} onClick={() => editor.chain().focus().redo().run()} title="Redo (Ctrl+Y)">↪</button>
-          <span className="mx-1 h-5 w-px bg-evergreen-900/15" />
-          <button type="button" className={`${btn} ${editor.isActive("bold") ? btnActive : ""} font-bold`} onClick={() => editor.chain().focus().toggleBold().run()} title="Bold">B</button>
-          <button type="button" className={`${btn} ${editor.isActive("italic") ? btnActive : ""} italic`} onClick={() => editor.chain().focus().toggleItalic().run()} title="Italic">I</button>
-          <button type="button" className={`${btn} ${editor.isActive("underline") ? btnActive : ""} underline`} onClick={() => editor.chain().focus().toggleUnderline().run()} title="Underline">U</button>
-          <button type="button" className={`${btn} ${editor.isActive("strike") ? btnActive : ""} line-through`} onClick={() => editor.chain().focus().toggleStrike().run()} title="Strikethrough">S</button>
-          {!compact && (
-            <>
-              <span className="mx-1 h-5 w-px bg-evergreen-900/15" />
-              <select
-                className="h-8 rounded-md border border-evergreen-900/15 bg-white px-1 text-[13px]"
-                aria-label="Font family"
-                defaultValue=""
-                onChange={(e) => {
-                  const v = e.target.value;
-                  if (v) editor.chain().focus().setFontFamily(v).run();
-                  else editor.chain().focus().unsetFontFamily().run();
-                }}
-              >
-                <option value="">Font</option>
-                <option value="'Public Sans', sans-serif">Sans</option>
-                <option value="Georgia, serif">Serif</option>
-                <option value="'Courier New', monospace">Mono</option>
-              </select>
-              <select
-                className="h-8 rounded-md border border-evergreen-900/15 bg-white px-1 text-[13px]"
-                aria-label="Font size"
-                defaultValue=""
-                onChange={(e) => {
-                  const v = e.target.value;
-                  const cmds = editor.commands as unknown as { setFontSize: (s: string) => void; unsetFontSize: () => void };
-                  editor.chain().focus().run();
-                  if (v) cmds.setFontSize(v);
-                  else cmds.unsetFontSize();
-                }}
-              >
-                <option value="">Size</option>
-                <option value="0.85rem">Small</option>
-                <option value="1rem">Normal</option>
-                <option value="1.15rem">Large</option>
-                <option value="1.35rem">XL</option>
-              </select>
-              <label className="inline-flex items-center gap-1 text-xs text-ink-soft" title="Text color">
-                A<input type="color" className="h-8 w-8 cursor-pointer rounded border border-evergreen-900/15" onChange={(e) => editor.chain().focus().setColor(e.target.value).run()} />
-              </label>
-              <label className="inline-flex items-center gap-1 text-xs text-ink-soft" title="Highlight color">
-                ▤<input type="color" defaultValue="#fef08a" className="h-8 w-8 cursor-pointer rounded border border-evergreen-900/15" onChange={(e) => editor.chain().focus().setHighlight({ color: e.target.value }).run()} />
-              </label>
-              <button type="button" className={btn} onClick={() => editor.chain().focus().unsetColor().unsetHighlight().run()} title="Clear colors">A✕</button>
-              <span className="mx-1 h-5 w-px bg-evergreen-900/15" />
-              <button type="button" className={`${btn} ${editor.isActive("heading", { level: 2 }) ? btnActive : ""}`} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} title="Heading">H2</button>
-              <button type="button" className={`${btn} ${editor.isActive("heading", { level: 3 }) ? btnActive : ""}`} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()} title="Sub-heading">H3</button>
-              <button type="button" className={`${btn} ${editor.isActive("bulletList") ? btnActive : ""}`} onClick={() => editor.chain().focus().toggleBulletList().run()} title="Bulleted list">•≡</button>
-              <button type="button" className={`${btn} ${editor.isActive("orderedList") ? btnActive : ""}`} onClick={() => editor.chain().focus().toggleOrderedList().run()} title="Numbered list">1≡</button>
-              <button type="button" className={btn} onClick={() => editor.chain().focus().setTextAlign("left").run()} title="Align left">⇤</button>
-              <button type="button" className={btn} onClick={() => editor.chain().focus().setTextAlign("center").run()} title="Align center">↔</button>
-              <button type="button" className={btn} onClick={() => editor.chain().focus().setTextAlign("right").run()} title="Align right">⇥</button>
-              <span className="mx-1 h-5 w-px bg-evergreen-900/15" />
-              <button
-                type="button"
-                className={btn}
-                onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
-                title="Insert table"
-              >
-                ▦ Table
-              </button>
-              {allowDiagrams && (
-                <>
-                  <button type="button" className={btn} onClick={() => insertDiagram("graph")} title="Insert an editable mathematical graph">
-                    📈 Graph
-                  </button>
-                  <button type="button" className={btn} onClick={() => insertDiagram("geometry")} title="Insert an editable geometric construction">
-                    △ Geometry
-                  </button>
-                  <button type="button" className={btn} onClick={() => insertDiagram("statistics")} title="Insert an editable statistics chart">
-                    📊 Statistics
-                  </button>
-                  <button type="button" className={btn} onClick={() => insertDiagram("data_table")} title="Insert an editable data table">
-                    ▦ Data table
-                  </button>
-                </>
-              )}
-            </>
-          )}
-          {allowLinks && (
-            <>
-              <span className="mx-1 h-5 w-px bg-evergreen-900/15" />
-              <button type="button" className={btn} onClick={() => { setShowLinkRow((s) => !s); setLinkUrl(String(editor.getAttributes("link").href ?? "")); }} title="Insert/edit link">🔗</button>
-            </>
-          )}
-          {uploadImage && allowImages && (
-            <>
-              <button type="button" className={btn} disabled={uploadBusy} onClick={() => fileRef.current?.click()} title="Upload an image or diagram">
-                {uploadBusy ? "Uploading…" : "🖼 Image"}
-              </button>
-              <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void onFileChosen(e.target.files?.[0] ?? null); e.target.value = ""; }} />
-            </>
-          )}
-          {allowImages && <button type="button" className={btn} onClick={() => setShowImageUrlRow((s) => !s)} title="Insert image from URL">🌐</button>}
-          <span className="mx-1 h-5 w-px bg-evergreen-900/15" />
-          <button type="button" className={`${btn} font-semibold`} onClick={() => switchMode("math")} title="Insert a mathematical equation at the cursor">
-            √ Insert equation
-          </button>
-          <button type="button" className={btn} onClick={() => switchMode("latex")} title="Write LaTeX source">
-            {"\\frac{}"} LaTeX
-          </button>
-          <button type="button" className={btn} onClick={() => editor.chain().focus().unsetAllMarks().clearNodes().run()} title="Clear formatting of selection">⌫ fmt</button>
-        </div>
-      )}
-
-      {showLinkRow && allowLinks && mode === "text" && (
-        <div className="flex items-center gap-2 border-b border-evergreen-900/10 px-3 py-2">
-          <input value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://…" className="h-8 flex-1 rounded-md border border-evergreen-900/20 px-2 text-sm" aria-label="Link URL" />
-          <button type="button" className={btn} onClick={() => { if (linkUrl.trim()) editor.chain().focus().setLink({ href: linkUrl.trim() }).run(); setShowLinkRow(false); }}>Apply link</button>
-          <button type="button" className={btn} onClick={() => { editor.chain().focus().unsetLink().run(); setShowLinkRow(false); }}>Remove</button>
-        </div>
-      )}
-      {showImageUrlRow && allowImages && mode === "text" && (
-        <div className="flex items-center gap-2 border-b border-evergreen-900/10 px-3 py-2">
-          <input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://…/diagram.png" className="h-8 flex-1 rounded-md border border-evergreen-900/20 px-2 text-sm" aria-label="Image URL" />
-          <button type="button" className={btn} onClick={() => { if (imageUrl.trim()) editor.chain().focus().setImage({ src: imageUrl.trim() }).updateAttributes("image", { width: 70 }).run(); setImageUrl(""); setShowImageUrlRow(false); }}>Insert image</button>
-        </div>
-      )}
-      {uploadError && <p className="border-b border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">{uploadError}</p>}
-
-      {/* MATH MODE panel (visual mathematical editing) */}
-      {mode === "math" && (
-        <div className="border-b border-evergreen-900/10 bg-evergreen-50/50 px-3 py-3">
-          <MathField
-            initialValue={mathDraft}
-            onInput={setMathDraft}
-            onReady={(h) => {
-              mfRef.current = h;
-              if (mathDraft && h.getValue() !== mathDraft) h.setValue(mathDraft, false);
-              if (mathDraft.includes("\\placeholder{}")) h.selectFirstPlaceholder();
-            }}
-            ariaLabel="Visual mathematics editor"
-          />
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            {editingPos != null ? (
-              <button type="button" className={`${btn} bg-evergreen-700 font-semibold text-white hover:bg-evergreen-800`} onClick={() => commitMath(mfRef.current?.getValue() ?? mathDraft, editingDisplay)}>
-                ✓ Apply to equation
-              </button>
-            ) : (
-              <>
-                <button type="button" className={`${btn} bg-evergreen-700 font-semibold text-white hover:bg-evergreen-800`} onClick={() => commitMath(mfRef.current?.getValue() ?? mathDraft, false)}>
-                  Insert inline √x
-                </button>
-                <button type="button" className={btn} onClick={() => commitMath(mfRef.current?.getValue() ?? mathDraft, true)}>
-                  Insert display equation
-                </button>
-              </>
-            )}
-            <button type="button" className={btn} onClick={() => { setMathDraft(""); mfRef.current?.setValue(""); }}>
-              Clear
-            </button>
-            <button type="button" className={btn} onClick={() => mfRef.current?.toggleKeyboard()} title="MathLive on-screen keyboard">
-              ⌨ Symbols keyboard
-            </button>
-            <button type="button" className={btn} onClick={() => switchMode("latex")}>
-              {"</>"} Edit as LaTeX
-            </button>
-          </div>
-          <p className="mt-2 text-xs text-ink-soft">
-            Type naturally: <kbd>/</kbd> makes a fraction, <kbd>^</kbd> a power, <kbd>_</kbd> a subscript, “sqrt” becomes √.
-            Click any part of an expression to edit inside it — arrow keys move between slots. Or tap a symbol below.
-          </p>
-        </div>
-      )}
-
-      {/* LaTeX MODE panel */}
-      {mode === "latex" && (
-        <div className="border-b border-evergreen-900/10 bg-evergreen-50/50 px-3 py-3">
-          <label className="text-xs font-semibold uppercase tracking-wide text-evergreen-800" htmlFor="rce-latex-src">
-            LaTeX source
-          </label>
-          <textarea
-            id="rce-latex-src"
-            ref={latexRef}
-            value={latexDraft}
-            onChange={(e) => setLatexDraft(e.target.value)}
-            rows={3}
-            spellCheck={false}
-            placeholder="\frac{x^2+1}{\sqrt{x+3}}"
-            className="mt-1 w-full rounded-lg border border-evergreen-900/25 bg-white px-3 py-2 font-mono text-sm text-evergreen-950 focus:border-evergreen-600 focus:outline-none"
-          />
-          {latexError ? (
-            <p className="mt-1 text-[13px] font-medium text-red-700">⚠ {latexError} — your source is kept unchanged.</p>
-          ) : latexDraft.trim() ? (
-            <p className="mt-1 text-[13px] text-evergreen-700">✓ Valid LaTeX</p>
-          ) : null}
-          <div className="mt-2 rounded-lg border border-evergreen-900/10 bg-white px-3 py-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Rendered preview</p>
-            <div
-              className="rich-math-block text-evergreen-950"
-              dangerouslySetInnerHTML={{ __html: latexDraft.trim() ? renderLatex(latexDraft, true) : "<span class='text-sm text-ink-soft'>Your rendered mathematics appears here…</span>" }}
-            />
-          </div>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            {editingPos != null ? (
-              <button type="button" disabled={Boolean(latexError) || !latexDraft.trim()} className={`${btn} bg-evergreen-700 font-semibold text-white hover:bg-evergreen-800`} onClick={() => commitMath(latexDraft, editingDisplay)}>
-                ✓ Apply to equation
-              </button>
-            ) : (
-              <>
-                <button type="button" disabled={Boolean(latexError) || !latexDraft.trim()} className={`${btn} bg-evergreen-700 font-semibold text-white hover:bg-evergreen-800`} onClick={() => commitMath(latexDraft, false)}>
-                  Insert inline
-                </button>
-                <button type="button" disabled={Boolean(latexError) || !latexDraft.trim()} className={btn} onClick={() => commitMath(latexDraft, true)}>
-                  Insert display equation
-                </button>
-              </>
-            )}
-            <button type="button" className={btn} onClick={() => switchMode("math")}>
-              √ Edit visually
-            </button>
-          </div>
-        </div>
-      )}
+      <EditorToolbar
+        editor={ed}
+        compact={compact}
+        allowDiagrams={allowDiagrams}
+        allowImages={allowImages}
+        allowLinks={allowLinks}
+        uploadBusy={uploadBusy}
+        onInsertEquation={() => {
+          setEditingPos(null);
+          setEditingDisplay(false);
+          setMathNodes([]);
+          setShowKeyboard(true);
+          setMode("math");
+        }}
+        onOpenLatex={() => {
+          // LaTeX is now the optional source view INSIDE the visual editor —
+          // same place, one click, no mode to get lost in.
+          setShowKeyboard(true);
+          setMode("math");
+        }}
+        onInsertDiagram={allowDiagrams ? insertDiagram : undefined}
+        onUploadImage={uploadImage && allowImages ? () => fileRef.current?.click() : undefined}
+        onToggleImageUrl={() => setShowImageUrlRow((current) => !current)}
+        onToggleLink={() => {
+          setShowLinkRow((current) => !current);
+          setLinkUrl(String(ed.getAttributes("link").href ?? ""));
+        }}
+      />
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        className="hidden"
+        onChange={(event) => {
+          void onFileChosen(event.target.files?.[0] ?? null);
+          event.target.value = "";
+        }}
+      />
 
       {/* The mixed-content document — always visible and editable */}
       <div
         className="rce-editor"
         onClick={() => {
-          if (editor && !editor.isFocused) {
-            editor.commands.focus("end");
-          }
+          // Clicking the shell (not the text) puts the caret at the end so a
+          // teacher who clicks the blank area below a paragraph can type.
+          if (ed && !ed.isFocused) ed.commands.focus("end");
         }}
       >
-        <EditorContent editor={editor} />
+        <EditorContent editor={ed} />
       </div>
 
+      {uploadError && (
+        <p className="border-t border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">{uploadError}</p>
+      )}
+
+      {showLinkRow && allowLinks && (
+        <div className="flex items-center gap-2 border-t border-evergreen-900/10 px-3 py-2">
+          <input value={linkUrl} onChange={(event) => setLinkUrl(event.target.value)} placeholder="https://…" className="h-8 flex-1 rounded-md border border-evergreen-900/20 px-2 text-sm" aria-label="Link URL" />
+          <button type="button" className={btn} onClick={() => { if (linkUrl.trim()) ed.chain().focus().setLink({ href: linkUrl.trim() }).run(); setShowLinkRow(false); }}>Apply link</button>
+          <button type="button" className={btn} onClick={() => { ed.chain().focus().unsetLink().run(); setShowLinkRow(false); }}>Remove</button>
+        </div>
+      )}
+      {showImageUrlRow && allowImages && (
+        <div className="flex items-center gap-2 border-t border-evergreen-900/10 px-3 py-2">
+          <input value={imageUrl} onChange={(event) => setImageUrl(event.target.value)} placeholder="https://…/diagram.png" className="h-8 flex-1 rounded-md border border-evergreen-900/20 px-2 text-sm" aria-label="Image URL" />
+          <button type="button" className={btn} onClick={() => { if (imageUrl.trim()) ed.chain().focus().setImage({ src: imageUrl.trim() }).updateAttributes("image", { width: 70 }).run(); setImageUrl(""); setShowImageUrlRow(false); }}>Insert image</button>
+        </div>
+      )}
+
+      {switchMsg && (
+        <p role="status" className="border-t border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">{switchMsg}</p>
+      )}
+
       {/*
-        Permanent mathematical keyboard.
-        Keep this panel mounted and toggle it with `hidden`: Tiptap's
-        BubbleMenu/Tippy moves its DOM node to <body>, so conditionally
-        inserting a previous sibling makes React try to insert before a node
-        that is no longer a child of this shell (NotFoundError).
+        Mathematical editor panel.
+        Kept mounted and toggled with `hidden`: Tiptap's BubbleMenu/Tippy moves
+        its DOM node to <body>, so conditionally inserting a previous sibling
+        makes React insert before a node that is no longer a child of this shell.
       */}
-      <div className="border-t border-evergreen-900/10 bg-cream/70 px-3 py-2" hidden={!showKeyboard}>
-          <div className="scroll-slim flex gap-1 overflow-x-auto pb-2" role="tablist" aria-label="Symbol categories">
-            {MATH_CATEGORIES.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                role="tab"
-                aria-selected={kbCategory === c.id}
-                onClick={() => setKbCategory(c.id)}
-                className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold ${kbCategory === c.id ? "bg-evergreen-700 text-white" : "bg-white text-evergreen-900 border border-evergreen-900/15 hover:bg-evergreen-50"}`}
-              >
-                {c.label}
-              </button>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-1.5" aria-label={`${cat.label} symbols`}>
-            {cat.keys.map((key) => (
-              <button
-                key={`${cat.id}-${key.t}-${key.i}`}
-                type="button"
-                className="rce-kbd-btn"
-                title={`${key.t} — inserts at the cursor`}
-                aria-label={key.t}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => onKeyboardKey(key)}
-                dangerouslySetInnerHTML={{ __html: renderLatex(key.d, false) }}
+      <div className="border-t border-evergreen-900/10 bg-white" hidden={!showKeyboard || mode !== "math"}>
+        <div className="flex flex-wrap items-center gap-2 border-b border-evergreen-900/10 bg-cream/60 px-3 py-2">
+          <span className="text-[12px] font-semibold text-evergreen-950">
+            {editingPos != null ? "Editing this equation" : "New equation"}
+          </span>
+          {editingPos != null && (
+            <button
+              type="button"
+              className="text-[11px] font-medium text-evergreen-800 underline-offset-2 hover:underline"
+              onClick={() => {
+                setEditingPos(null);
+                setMathNodes([]);
+                setMode("text");
+              }}
+            >
+              cancel
+            </button>
+          )}
+          <div className="ml-auto flex items-center gap-1.5">
+            <label className="inline-flex items-center gap-1 text-[11px] font-medium text-evergreen-900">
+              <input
+                type="checkbox"
+                checked={editingDisplay}
+                onChange={(event) => setEditingDisplay(event.target.checked)}
+                className="h-4 w-4 accent-evergreen-700"
               />
-            ))}
+              Own line
+            </label>
+            <button
+              type="button"
+              className={`${btn} !bg-evergreen-700 !text-white font-semibold hover:!bg-evergreen-800 disabled:!opacity-50`}
+              disabled={mathProblems.length > 0 || mathNodes.length === 0}
+              title={mathProblems.length ? mathProblems.join(" ") : "Insert this equation"}
+              onClick={() => commitMath(mathNodes, editingDisplay)}
+            >
+              {editingPos != null ? "Apply" : "Insert"}
+            </button>
+            <button
+              type="button"
+              className={btn}
+              onClick={() => {
+                setMathNodes([]);
+                setSwitchMsg(null);
+              }}
+              title="Clear the editor"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              className={btn}
+              onClick={() => {
+                setShowKeyboard(false);
+                setMode("text");
+                setEditingPos(null);
+              }}
+              title="Close the mathematical editor"
+            >
+              Done
+            </button>
           </div>
-          <p className="mt-2 text-[11px] text-ink-soft">
-            {mode === "math"
-              ? "Symbols insert into the mathematics field above, at the cursor — structured symbols open editable slots."
-              : mode === "latex"
-                ? "Symbols insert LaTeX at the text cursor; the caret lands inside the first empty group."
-                : "Symbols insert a real equation at the document cursor and open it in Math mode so you can fill every slot."}
-          </p>
+        </div>
+        <MathInputEditor
+          value={mathNodes}
+          onChange={setMathNodes}
+          onProblemsChange={setMathProblems}
+          density={compact ? "compact" : "comfortable"}
+          previewSize={compact ? "sm" : "md"}
+          ariaLabel="Equation editor"
+          suggested={["frac", "power", "sqrt", "paren", "pi", "int"]}
+        />
       </div>
 
       {/*
@@ -825,8 +590,7 @@ export function RichContentEditor({
         tippyOptions={{ duration: 120 }}
         className="flex items-center gap-1 rounded-lg border border-evergreen-900/20 bg-white p-1 shadow-lg"
       >
-        <button type="button" className={btn} onClick={() => { const c = currentMathNode(); if (c) openMathEditor(c.pos, c.latex, c.display, "math"); }}>√ Edit</button>
-        <button type="button" className={btn} onClick={() => { const c = currentMathNode(); if (c) openMathEditor(c.pos, c.latex, c.display, "latex"); }}>{"</>"} LaTeX</button>
+        <button type="button" className={btn} onClick={() => { const c = currentMathNode(); if (c) openMathEditor(c.pos, c.latex, c.display); }}>✎ Edit</button>
         <button type="button" className={btn} onClick={toggleMathDisplay}>Inline/display</button>
         <button type="button" className={`${btn} text-red-700`} onClick={() => editor.chain().focus().deleteSelection().run()}>Delete</button>
       </BubbleMenu>

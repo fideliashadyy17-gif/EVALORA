@@ -7,7 +7,16 @@ console.log("Testing Super Admin redirection, manual grading overrides, and cano
 const rceSrc = readFileSync("src/components/editor/RichContentEditor.tsx", "utf8");
 assert.ok(rceSrc.includes("if (editor.isFocused) return;"), "RichContentEditor guards setContent when editor is focused");
 assert.ok(rceSrc.includes("lastEmittedRef.current = JSON.stringify(json);"), "RichContentEditor tracks lastEmittedRef to prevent echo updates");
-assert.ok(rceSrc.includes("editor.commands.focus(\"end\")"), "RichContentEditor focuses editor on click");
+// The assertion used to match the literal `editor.commands.focus("end")`. The
+// component now focuses through a local `ed` binding (kept so the click handler
+// does not capture a stale editor instance), and the behaviour it pins — a click
+// on the shell puts the caret at the end — is unchanged. Match the call, not the
+// variable name, so the test fails on a behaviour change and not on a rename.
+assert.match(
+  rceSrc,
+  /\bed\.commands\.focus\("end"\)|\beditor\.commands\.focus\("end"\)/,
+  "RichContentEditor focuses editor on click",
+);
 console.log("  ✓ RichContentEditor prevents caret loss during keystrokes and re-renders");
 
 // 2. Verify Super Admin mark adjustment & override actions exist and are exported
