@@ -52,7 +52,7 @@ const otherPages = allPages.filter(
   (p) => !p.startsWith("src/app/admin/") && !p.startsWith("src/app/dashboard/"),
 );
 
-check("route inventory accounts for all 205 page.tsx routes (97 admin, 70 dashboard, 38 public/auth/student/portal)", () => {
+check("route inventory accounts for all 207 page.tsx routes (97 admin, 72 dashboard, 38 public/auth/student/portal)", () => {
   // 95 = 89 + the five Platform Control Center surfaces added for the centralized
   //      configuration architecture: /admin/control-center (global defaults),
   //      /admin/control-center/organizations (per-organization overrides list),
@@ -96,14 +96,18 @@ check("route inventory accounts for all 205 page.tsx routes (97 admin, 70 dashbo
   //      /dashboard/gradebook and /dashboard/homework + /dashboard/students/[id]
   //      (one student's record). The homework and gradebook views read the same
   //      assessment rows as /dashboard/assessments; they add a lens, not a table.
-  assert.equal(dashboardPages.length, 70, `expected 70 dashboard pages, found ${dashboardPages.length}`);
+  // 72 = 70 + Phase 2's class workspace (/dashboard/academic/[classId], one
+  //      class's teachers, roster, examinations, registers and homework in one
+  //      place) + Phase 3's leadership overview (/dashboard/leadership), which
+  //      reads the same assessment and marking rows as the teacher pages.
+  assert.equal(dashboardPages.length, 72, `expected 72 dashboard pages, found ${dashboardPages.length}`);
   // 37 = 36 + /maintenance, the public holding page the middleware rewrites to
   //      while platform_behavior.maintenance_mode is on.
   // 38 = 37 + /student/homework, the learner's own deadlines, kept apart from
   //      the examination list so a homework due date cannot hide among papers.
   assert.equal(otherPages.length, 38, `expected 38 public/student/portal pages, found ${otherPages.length}`);
-  // 205 product routes; the fourteen harness pages are counted separately at the top.
-  assert.equal(allPages.length, 205);
+  // 207 product routes; the fourteen harness pages are counted separately at the top.
+  assert.equal(allPages.length, 207);
 });
 
 check("the landing page counts the question types the registry actually offers", () => {
@@ -246,4 +250,4 @@ check("Student & candidate entry surfaces expose <main> landmarks and cross-link
   assert.ok(!pricingSrc.includes("<table"), "pricing/page.tsx should use <DataTable>");
 });
 
-console.log(`✓ platform redesign & 205-route audit — ${passed} checks passed`);
+console.log(`✓ platform redesign & 207-route audit — ${passed} checks passed`);

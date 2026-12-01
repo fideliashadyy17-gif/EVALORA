@@ -557,7 +557,7 @@ export const MODULE_CATALOG: readonly ModuleDef[] = [
     workspacePath: "Dashboard → Results & Reports",
     adminReferenceHref: "/admin/examinations/reports",
     capability: "reports_analytics",
-    surface: { kind: "nav", hrefs: ["/dashboard/reports"] },
+    surface: { kind: "nav", hrefs: ["/dashboard/reports", "/dashboard/leadership"] },
   },
   {
     key: "platform",

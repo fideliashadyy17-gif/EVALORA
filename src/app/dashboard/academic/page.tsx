@@ -90,6 +90,27 @@ export default async function AcademicWorkspacePage({
         ))}
       </nav>
 
+      {classes.length > 0 && (
+        <Card className="p-4">
+          <h2 className="font-display text-lg font-semibold text-evergreen-950">Open a class workspace</h2>
+          <p className="mt-1 text-xs text-ink-soft">
+            One page per class: its roster with marks, its assessments, the marking owed, its examinations, homework
+            and attendance.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {classes.map((klass) => (
+              <Link
+                key={klass.id}
+                href={`/dashboard/academic/${klass.id}`}
+                className="inline-flex min-h-11 items-center rounded-lg border border-evergreen-900/20 px-3 text-sm font-medium text-evergreen-800 hover:bg-cream"
+              >
+                {klass.name} →
+              </Link>
+            ))}
+          </div>
+        </Card>
+      )}
+
       {classes.length === 0 ? (
         <EmptyState
           title="No classes yet"
