@@ -28,6 +28,8 @@ import { MathWorkspaceEditor, mathWorkspaceToConfig } from "@/components/MathWor
 import { normaliseMathWorkspace, templateDefinition, type MathWorkspaceDefinition } from "@/lib/mathWorkspace";
 import type { MathNode } from "@/lib/mathInput";
 import { deriveWorkspace } from "@/lib/teacherWorkspace";
+import { buildMarkingQueue } from "@/lib/markingQueue";
+import { GradingScriptView } from "@/components/grading/GradingScriptView";
 import {
   WorkspaceActions,
   WorkspaceLive,
@@ -371,3 +373,115 @@ export function TeacherWorkspaceEmptyHarness() {
     </div>
   );
 }
+
+export function GradingScriptHarness() {
+  // Synthetic but realistic: three scripts, the second one half-marked, so the
+  // suite can assert the "needs a first mark" badge, the auto-scored label, the
+  // next-script link and the empty-tail message all at once.
+  const attempts = [
+    {
+      id: "attempt-1",
+      status: "submitted",
+      submittedAt: "2026-12-01T09:00:00Z",
+      startedAt: "2026-12-01T08:00:00Z",
+      candidateName: "Awa Diallo",
+      paperOrder: new Map([["q1", 0], ["q2", 1]]),
+      answers: [
+        { id: "a1", questionId: "q1", questionType: "open_ended", prompt: "Explain why the mean is affected by an outlier.", maxPoints: 6, isCorrect: null, pointsAwarded: null, markerNote: null },
+        { id: "a2", questionId: "q2", questionType: "assess_parts", prompt: "Estimate the median from the curve.", maxPoints: 4, isCorrect: true, pointsAwarded: 3, markerNote: null },
+      ],
+    },
+    {
+      id: "attempt-2",
+      status: "submitted",
+      submittedAt: "2026-12-01T09:30:00Z",
+      startedAt: "2026-12-01T08:30:00Z",
+      candidateName: "Kwame Mensah",
+      paperOrder: new Map([["q1", 0], ["q2", 1], ["q3", 2]]),
+      answers: [
+        { id: "b1", questionId: "q1", questionType: "open_ended", prompt: "Explain why the mean is affected by an outlier.", maxPoints: 6, isCorrect: true, pointsAwarded: 5, markerNote: "Good use of an example." },
+        // Auto-scored from its typed parts: reviewable, never owed.
+        { id: "b2", questionId: "q2", questionType: "assess_parts", prompt: "Estimate the median from the curve.", maxPoints: 4, isCorrect: true, pointsAwarded: 3, markerNote: null },
+        { id: "b3", questionId: "q3", questionType: "open_ended", prompt: "Describe the spread of the two classes.", maxPoints: 4, isCorrect: null, pointsAwarded: null, markerNote: null },
+      ],
+    },
+    {
+      id: "attempt-3",
+      status: "submitted",
+      submittedAt: "2026-12-01T10:00:00Z",
+      startedAt: "2026-12-01T09:00:00Z",
+      candidateName: "Fatou Ndiaye",
+      paperOrder: new Map([["q1", 0]]),
+      answers: [
+        { id: "c1", questionId: "q1", questionType: "open_ended", prompt: "Explain why the mean is affected by an outlier.", maxPoints: 6, isCorrect: null, pointsAwarded: null, markerNote: null },
+      ],
+    },
+  ];
+  const queue = buildMarkingQueue(attempts);
+  const script = queue.scripts[1];
+  const details = new Map(
+    [
+      ["b1", "The mean adds every value, so a single very large value pulls it upwards."],
+      ["b2", "Class A has the wider interquartile range, so its marks are less consistent."],
+      ["b3", "Class B's marks are more consistent because its range is smaller."],
+    ].map(([id, text]) => [id, { answer: { text }, promptDoc: null, config: null }]),
+  );
+  return (
+    <div data-harness="grading-script">
+      <GradingScriptView
+        exam={{ id: "exam-1", title: "Mathematics — Statistics", subjectName: "Mathematics", className: "Grade 9" }}
+        queue={queue}
+        script={script}
+        index={1}
+        submittedLabel="1 Dec 2026"
+        details={details}
+        canMark
+        truncated={false}
+        previous={queue.scripts[0]}
+        nextOwed={queue.scripts[2]}
+        feedback={{}}
+        markAction={async () => {
+          // The harness never posts; the real route binds the server action.
+        }}
+      />
+    </div>
+  );
+}
+
+export function GradingScriptCompleteHarness() {
+  const attempts = [
+    {
+      id: "attempt-1",
+      status: "submitted",
+      submittedAt: "2026-12-01T09:00:00Z",
+      startedAt: "2026-12-01T08:00:00Z",
+      candidateName: "Awa Diallo",
+      paperOrder: new Map([["q1", 0]]),
+      answers: [
+        { id: "a1", questionId: "q1", questionType: "open_ended", prompt: "Explain the effect of an outlier on the mean.", maxPoints: 6, isCorrect: true, pointsAwarded: 6, markerNote: null },
+      ],
+    },
+  ];
+  const queue = buildMarkingQueue(attempts);
+  return (
+    <div data-harness="grading-script-complete">
+      <GradingScriptView
+        exam={{ id: "exam-1", title: "Mathematics — Statistics", subjectName: "Mathematics", className: "Grade 9" }}
+        queue={queue}
+        script={queue.scripts[0]}
+        index={0}
+        submittedLabel="1 Dec 2026"
+        details={new Map([["a1", { answer: { text: "It pulls the mean towards itself." }, promptDoc: null, config: null }]])}
+        canMark
+        truncated={false}
+        previous={null}
+        nextOwed={null}
+        feedback={{}}
+        markAction={async () => {
+          // The harness never posts.
+        }}
+      />
+    </div>
+  );
+}
+

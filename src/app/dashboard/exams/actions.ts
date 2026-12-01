@@ -432,6 +432,26 @@ export async function removeCandidate(formData: FormData) {
 }
 
 /** Manual marking of a written answer; recomputes the attempt total. */
+/**
+ * Where a marking action returns to.
+ *
+ * The examination page and the dedicated grading surface both post these
+ * actions, and a marker who saves a mark must land back where they were
+ * working — not on the 1 300-line administrative page they came from. The
+ * return path is accepted only when it is an internal `/dashboard/…` path with
+ * no query, fragment or scheme, so a crafted field cannot turn the redirect
+ * into an open redirect or inject a parameter the caller did not send.
+ */
+function markingBack(formData: FormData, examId: string, key: "mark_error" | "mark_ok" | "moderation_error" | "moderation_ok", value?: string): string {
+  const raw = String(formData.get("back") ?? "");
+  const safe =
+    raw.startsWith("/dashboard/") && !raw.startsWith("//") && !raw.includes("?") && !raw.includes("#")
+      ? raw
+      : `/dashboard/exams/${encodeURIComponent(examId)}`;
+  if (!value) return safe;
+  return `${safe}?${key}=${encodeURIComponent(value)}`;
+}
+
 export async function markAnswer(formData: FormData) {
   const ctx = await requireUser();
   const org = activeOrg(ctx);
@@ -442,8 +462,7 @@ export async function markAnswer(formData: FormData) {
   const rawPoints = String(formData.get("points") ?? "").trim();
   const points = rawPoints ? Number(rawPoints) : NaN;
   const note = String(formData.get("note") ?? "").slice(0, 500) || null;
-  const back = `/dashboard/exams/${encodeURIComponent(examId)}`;
-  const fail = (code: string): never => redirect(`${back}?mark_error=${code}`);
+  const fail = (code: string): never => redirect(markingBack(formData, examId, "mark_error", code));
   if (!answerId || !attemptId || !examId) return fail("invalid");
   if (!Number.isFinite(points) || points < 0) return fail("points");
 
@@ -502,8 +521,8 @@ export async function markAnswer(formData: FormData) {
   // fires `grade_change_recorder`, which appends the previous and new marks to
   // `grade_change_log`; this call only reconciles the attempt total.
   if ((await recomputeAttempt(supabase, attempt.id, exam.id)) === null) return fail("partial");
-  revalidatePath(back);
-  redirect(`${back}?mark_ok=1`);
+  revalidatePath(`/dashboard/exams/${exam.id}`);
+  redirect(markingBack(formData, examId, "mark_ok", "1"));
 }
 
 /** Recompute an attempt's score from its answers (preserving applied score adjustments); null means the write failed. */
@@ -639,8 +658,7 @@ export async function markWithRubric(formData: FormData) {
   const examId = String(formData.get("exam_id") ?? "");
   const rubricId = String(formData.get("rubric_id") ?? "");
   const note = String(formData.get("note") ?? "").slice(0, 500) || null;
-  const back = `/dashboard/exams/${encodeURIComponent(examId)}`;
-  const fail = (code: string): never => redirect(`${back}?mark_error=${code}`);
+  const fail = (code: string): never => redirect(markingBack(formData, examId, "mark_error", code));
   if (!answerId || !attemptId || !examId || !rubricId) return fail("invalid");
 
   const supabase = await createClient();
@@ -693,9 +711,9 @@ export async function markWithRubric(formData: FormData) {
   if (updateError || !updated) return fail("failed");
 
   if ((await recomputeAttempt(supabase, attemptRowId, examRowId)) === null) return fail("partial");
-  revalidatePath(back);
+  revalidatePath(`/dashboard/exams/${examRowId}`);
   revalidatePath(`/dashboard/exams/${examRowId}/grades`);
-  redirect(`${back}?mark_ok=rubric`);
+  redirect(markingBack(formData, examId, "mark_ok", "rubric"));
 }
 
 /**
@@ -711,8 +729,7 @@ export async function moderateAnswer(formData: FormData) {
   const examId = String(formData.get("exam_id") ?? "");
   const decision = String(formData.get("decision") ?? "");
   const note = String(formData.get("note") ?? "").slice(0, 2000) || null;
-  const back = `/dashboard/exams/${encodeURIComponent(examId)}`;
-  const fail = (code: string): never => redirect(`${back}?moderation_error=${code}`);
+  const fail = (code: string): never => redirect(markingBack(formData, examId, "moderation_error", code));
   if (!answerId || !examId) return fail("invalid");
   if (!["approved", "adjusted", "returned"].includes(decision)) return fail("decision");
 
@@ -758,9 +775,9 @@ export async function moderateAnswer(formData: FormData) {
   if (insertError) return fail("failed");
 
   if ((await recomputeAttempt(supabase, answer.attempt_id, exam.id)) === null) return fail("partial");
-  revalidatePath(back);
+  revalidatePath(`/dashboard/exams/${exam.id}`);
   revalidatePath(`/dashboard/exams/${exam.id}/grades`);
-  redirect(`${back}?moderation_ok=${decision}`);
+  redirect(markingBack(formData, examId, "moderation_ok", decision));
 }
 
 
