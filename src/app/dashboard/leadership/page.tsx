@@ -2,11 +2,12 @@ import { activeOrg, requireUser } from "@/lib/auth";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { loadInstitutionOverview } from "@/lib/institutionServer";
+import { integrationStatus } from "@/lib/integrationStatus";
 import { Badge, ButtonLink, Card, DataTable, EmptyState, PageTitle, Select, StatCard } from "@/components/ui";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { AlertTriangle, BarChart3, CalendarCheck, GraduationCap, PenLine, TrendingDown, Users } from "lucide-react";
+import { AlertTriangle, BarChart3, CalendarCheck, GraduationCap, PenLine, Plug, TrendingDown, Users } from "lucide-react";
 import { PageNavigation } from "@/components/PageNavigation";
 
 export const metadata: Metadata = { title: "Leadership" };
@@ -59,6 +60,8 @@ export default async function LeadershipPage({
   // that renders all of them is slow to paint and impossible to read.
   // A class with no average sorts last rather than first: "unmarked" is not
   // "worst", and it must not top a list of classes that need attention.
+  const integrations = integrationStatus(process.env);
+
   const sortedClasses = [...performance.allClasses].sort(
     (a, b) => (a.averagePercent ?? 999) - (b.averagePercent ?? 999) || a.className.localeCompare(b.className),
   );
@@ -374,6 +377,28 @@ export default async function LeadershipPage({
             </DataTable>
           </div>
         )}
+      </Card>
+
+      <Card className="p-4">
+        <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-evergreen-950">
+          <Plug className="h-4 w-4 text-evergreen-700" aria-hidden /> Integrations on this deployment
+        </h2>
+        <p className="mt-1 text-xs text-ink-soft">
+          Stated once, so no tile on this page implies a capability the deployment does not have.
+        </p>
+        <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+          {integrations.map((integration) => (
+            <li key={integration.key} className="rounded-lg bg-cream px-3 py-2">
+              <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-evergreen-950">
+                {integration.label}
+                <Badge tone={integration.state === "absent" ? "gray" : "green"}>
+                  {integration.state === "built_in" ? "built in" : integration.state}
+                </Badge>
+              </p>
+              <p className="mt-0.5 text-xs text-ink-soft">{integration.detail}</p>
+            </li>
+          ))}
+        </ul>
       </Card>
 
       <Card className="p-4">
