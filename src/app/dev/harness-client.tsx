@@ -28,6 +28,7 @@ import { MathWorkspaceEditor, mathWorkspaceToConfig } from "@/components/MathWor
 import { normaliseMathWorkspace, templateDefinition, type MathWorkspaceDefinition } from "@/lib/mathWorkspace";
 import type { MathNode } from "@/lib/mathInput";
 import { deriveWorkspace } from "@/lib/teacherWorkspace";
+import { AiPhrasing } from "@/app/dashboard/exams/[id]/insights/AiPhrasing";
 import { buildMarkingQueue } from "@/lib/markingQueue";
 import { GradingScriptView } from "@/components/grading/GradingScriptView";
 import { GradebookTable, StudentRecordView, ClassOverview } from "@/components/academic/GradebookView";
@@ -614,6 +615,30 @@ export function HandinPanelHarness() {
   return (
     <div data-harness="handin-panel">
       <HandinPanel assessmentId="a1" summary={summary} dueOn="2026-11-25" published={false} canEdit />
+    </div>
+  );
+}
+
+/**
+ * The AI phrasing control, beside the computed plan it may re-word.
+ *
+ * What is being measured is what does NOT happen on render: no provider call, no
+ * generated sentence, and no AI text anywhere near the computed plan until a
+ * teacher asks for it.
+ */
+export function AiPhrasingHarness() {
+  return (
+    <div data-harness="ai-phrasing" className="p-6">
+      <div data-testid="computed-plan" className="rounded-lg bg-cream p-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Computed from the marks</p>
+        <p className="text-sm text-evergreen-950">
+          Re-teach &ldquo;Fractions&rdquo; from the questions the class actually got wrong.
+        </p>
+        <p className="text-xs text-evergreen-800">
+          <strong>Check:</strong> Set a short topic check (3 questions) and target 40% correct.
+        </p>
+      </div>
+      <AiPhrasing examId="harness-exam" planKeys={["remediate:topic:Fractions"]} />
     </div>
   );
 }

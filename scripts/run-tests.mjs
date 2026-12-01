@@ -39,6 +39,7 @@ const browserSuites = new Set([
   "test-grading-script-browser.mjs",
   "test-gradebook-browser.mjs",
   "test-handin-panel-browser.mjs",
+  "test-ai-phrasing-browser.mjs",
   "test-exam-browser.mjs",
   "test-printable-paper-browser.mjs",
   "test-assessment-lockdown-browser.mjs",

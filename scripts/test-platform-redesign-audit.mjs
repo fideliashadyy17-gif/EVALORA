@@ -40,7 +40,9 @@ const harnessPages = walkedPages.filter((p) => p.startsWith("src/app/dev/"));
 // suite measures the same markup a teacher sees rather than a replica.
 // 14 adds the per-student hand-in panel, which is where "not handed in" must be
 // proved never to become a zero.
-assert.equal(harnessPages.length, 14, `expected 14 harness pages, found ${harnessPages.length}`);
+// 15 adds the AI phrasing control, where the guarantee is what does NOT happen on
+// render: no provider call, and no generated text in place of a computed plan.
+assert.equal(harnessPages.length, 15, `expected 15 harness pages, found ${harnessPages.length}`);
 assert.ok(
   readFileSync("src/app/dev/layout.tsx", "utf8").includes('process.env.EVALORA_DEV_HARNESS !== "1"'),
   "the dev harness must stay gated behind an explicit opt-in",
