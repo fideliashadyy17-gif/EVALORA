@@ -160,6 +160,25 @@ repeated "online" beside its own fraction ("0/0 online"). One pill remains, in t
 band below the clock, and the duplicate word is hidden below `sm` where it cost
 60px of header; the screen-reader label keeps the full sentence.
 
+### C11 — "Final check" was gold on white at 1.47:1 *(high, accessibility, submission dialog)*
+
+Found by a second pass that measured contrast instead of assuming it. The
+`.exam-entry-kicker` style was written once for the dark green examination-entry
+card (#0c3827), where the gold `#e6d590` reads at **8.87:1**. It is reused inside
+the white submission dialog, where the same gold measured **1.47:1** at 10.88px
+(WCAG 1.4.3 requires 4.5:1 at that size). The label is "Final check", the heading
+under it is "Submit your examination?" — the least readable text sat on the most
+consequential screen, immediately before an irreversible action.
+
+Fixed by stating the colour per surface rather than once for both:
+`.exam-submit-dialog .exam-entry-kicker, .evalora-card .exam-entry-kicker
+{ color: #7a6420; }`. Measured after the fix in Chromium: **5.72:1** on the white
+dialog at both 1440px and 390px. The dark card is untouched and still **8.87:1**.
+
+The fixed ratio was confirmed by re-injecting the old gold into the live DOM:
+the audit script returns exactly `1.47:1 (needs 4.5) 11px "Final check"` again,
+so the green result is a property of the fix, not of a blind spot.
+
 ## 4. What was audited and found already correct
 
 Recorded so the next iteration does not "fix" it:
@@ -261,6 +280,29 @@ select (C9), the section toolbar covering text (C5). Verified present: a working
 `aria-current="step"` on the active navigator button, named timer with
 `aria-live="off"`, and drag-and-drop keyboard placement.
 
+### Second pass: the three axes measured, not inspected
+
+A structural review cannot see colour, focus or clipping. The follow-up pass
+drove a real Chromium against the production build and measured them.
+
+| Axis | Method | Result |
+|---|---|---|
+| Contrast (1.4.3) | every text node, resolved through a 1×1 canvas so `oklch()`/`color-mix()` are read correctly | **0 findings** at 1440/1280/1024/768/390/360 on the check-in, the drag-and-drop question, the maths sheet — and on the submission dialog after C11 |
+| Keyboard focus (2.4.7) | 16 real `Tab` presses | **16/16** stops paint a ring and match `:focus-visible` |
+| Reduced motion | `prefers-reduced-motion: reduce` emulation | **0** keyframe animations; the 20 remaining transitions are colour-only, 150 ms |
+| Reflow (1.4.10) | 974px of typeset KaTeX in a 390px phone | page overflow **0 px**; the equation scrolls inside `.katex-display` (974px of content in 262px) |
+
+**Two things that looked broken and are not.** Recorded because the wrong version
+of each is plausible and would have produced a bogus fix:
+
+* *"37 controls have no focus indicator."* False. It was a programmatic
+  `el.focus()` sweep, and `:focus-visible` does not match a scripted focus. All 16
+  real Tab stops are ringed.
+* *"`.rce-math-block-node` has no `overflow-x`, so a long equation is clipped."*
+  False. KaTeX ships `overflow-x: auto` on `.katex-display` itself, Chrome makes
+  that region focusable during Tab navigation, and `ArrowRight` pans it
+  (**0 → 40 px** measured). No wrapper was added: there was nothing to fix.
+
 Not addressed in this phase: a formal screen-reader walkthrough (NVDA/VoiceOver)
 by a human, and automated axe-core scanning — neither could be run in this
 sandbox, and claiming otherwise would be fabrication.
@@ -279,6 +321,8 @@ sandbox, and I will not claim a number I did not measure.
 | Kind | Suite | Result |
 |---|---|---|
 | Real browser, production build, mocked API | `test-candidate-experience-browser.mjs` (new) | **86 checks**, 6 viewports |
+| Real browser, production build, mocked API | `test-candidate-accessibility-browser.mjs` (new, second pass) | **50 checks**, 6 viewports |
+| Browser audit (printer, not in CI) | `audit-candidate-contrast.mjs` (new, second pass) | 0 contrast findings, 16/16 focus stops |
 | Real browser, production build, mocked API | `test-exam-browser.mjs` | PASS (dirty guard, offline queue, reload recovery, refused submission, single submit, teardown) |
 | Real browser, production build | `test-math-workspace-browser.mjs` | **52 checks** |
 | Unit / integration | `npm test` | **221 suites, 0 failed, 11 skipped, 11 214 checks** |
@@ -306,6 +350,12 @@ browser.mjs` (new), `scripts/run-tests.mjs`, `scripts/test-math-workspace.mjs`
 (the row assertion that would have caught C4), `scripts/test-exam-draft-guard.mjs`
 and `scripts/test-candidate-video-status.mjs` (icon stubs for the new header).
 
+Second pass adds `scripts/audit-candidate-contrast.mjs` (the printer),
+`scripts/test-candidate-accessibility-browser.mjs` (the assertions, registered in
+`scripts/run-tests.mjs`) and the per-surface kicker colour in `src/app/globals.css`.
+No component markup changed in the second pass: the only product defect it found
+was one colour.
+
 ## 14. Commit and deployment
 
 | Item | Value |
@@ -315,6 +365,8 @@ and `scripts/test-candidate-video-status.mjs` (icon stubs for the new header).
 | Production deployment | `dpl_6SZD8QxMbVcbfRR8nbMy42iS95D4` — READY, PROMOTED |
 | Production smoke check | `https://evalora-edu.online/exam-access` renders the candidate check-in (server-timed session, autosave, resume-after-reconnect) served from the new build |
 | Database | no change in this phase |
+| Second-pass commit | see §14 note below — accessibility fix, suite and this report |
+| Second-pass deployment | recorded after the merge, from the Vercel deployment list |
 
 ## 15. Remaining risks
 

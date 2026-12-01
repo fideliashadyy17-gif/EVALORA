@@ -1254,7 +1254,14 @@ html.assessment-protected img {
     radial-gradient(ellipse at 100% 0%, rgb(213 179 78 / 0.2), transparent 24rem),
     linear-gradient(135deg, #0c3827, #06351f 68%, #0b4b31);
 }
+/* The kicker is gold on the DARK examination-entry card (#0c3827), where it is
+   legible. It is also reused inside the white submission dialog, where the same
+   gold paint measured 1.47:1 — the "Final check" label above "Submit your
+   examination?" was the least readable text on the most consequential screen.
+   The colour is now stated per surface instead of once for both. */
 .exam-entry-kicker { color: #e6d590; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; }
+.exam-submit-dialog .exam-entry-kicker,
+.evalora-card .exam-entry-kicker { color: #7a6420; }
 .exam-entry-assurance > div { min-height: 5.25rem; border: 1px solid rgb(6 53 31 / 0.1); border-radius: 0.9rem; background: #f7f9f5; padding: 0.75rem; }
 .exam-entry-assurance span { color: #8a742e; font-size: 0.65rem; font-weight: 800; letter-spacing: 0.12em; }
 .exam-entry-assurance p { margin-top: 0.35rem; color: #143d29; font-size: 0.75rem; font-weight: 700; line-height: 1.35; }
