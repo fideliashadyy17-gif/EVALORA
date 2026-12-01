@@ -271,6 +271,21 @@ export default async function StudentWorkspace() {
       </section>
     )}
 
+      {/* Homework is deliberately not folded into the examination list above: a
+          homework deadline drowned among papers is a deadline missed. */}
+      <section aria-labelledby="homework-heading" className="mt-6 rounded-2xl border border-evergreen-900/10 bg-paper p-5">
+        <h2 id="homework-heading" className="font-display text-lg font-semibold text-evergreen-950">Homework</h2>
+        <p className="mt-1 text-sm text-ink-soft">
+          Work your teachers have set, with its deadline, and the assessments they have returned to you.
+        </p>
+        <Link
+          href="/student/homework"
+          className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-evergreen-700/40 px-4 text-sm font-semibold text-evergreen-800 hover:bg-evergreen-50"
+        >
+          Open my homework →
+        </Link>
+      </section>
+
       <footer className="student-footer mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-evergreen-900/15 pt-5 text-sm">
         <p className="text-ink-soft">Need help? Contact your institution for examination codes and instructions.</p>
         <div className="flex flex-wrap items-center gap-4">

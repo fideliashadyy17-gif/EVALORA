@@ -30,6 +30,8 @@ import type { MathNode } from "@/lib/mathInput";
 import { deriveWorkspace } from "@/lib/teacherWorkspace";
 import { buildMarkingQueue } from "@/lib/markingQueue";
 import { GradingScriptView } from "@/components/grading/GradingScriptView";
+import { GradebookTable, StudentRecordView, ClassOverview } from "@/components/academic/GradebookView";
+import { buildGradebook } from "@/lib/gradebook";
 import {
   WorkspaceActions,
   WorkspaceLive,
@@ -485,3 +487,103 @@ export function GradingScriptCompleteHarness() {
   );
 }
 
+
+const GB_ASSESSMENT = (over: Record<string, unknown> = {}) => ({
+  id: "a1",
+  title: "Homework 3",
+  categoryKey: "homework",
+  categoryLabel: "Homework",
+  assessedOn: "2026-11-04",
+  dueOn: "2026-11-08",
+  submissionState: "returned",
+  maxScore: 20,
+  status: "published",
+  subjectId: "s1",
+  subjectName: "Mathematics",
+  classId: "c1",
+  className: "Grade 9",
+  termLabel: "Term 1",
+  contributionMethod: "direct_points",
+  contributesToResult: true,
+  contributionWeight: 0,
+  ...over,
+});
+
+export function GradebookHarness() {
+  // Three students, four assessments: one fully marked, one half marked, one draft
+  // that a naive implementation would average, and one record-only mark. Every
+  // rule the gradebook encodes is visible in this one grid.
+  const gradebook = buildGradebook(
+    [
+      GB_ASSESSMENT({ id: "a1", title: "Homework 3", assessedOn: "2026-11-04" }),
+      GB_ASSESSMENT({ id: "a2", title: "Class Test 1", categoryKey: "class_test", categoryLabel: "Class Test", assessedOn: "2026-11-12" }),
+      GB_ASSESSMENT({ id: "a3", title: "Unit Project", categoryKey: "project", categoryLabel: "Project", assessedOn: "2026-11-20", status: "draft" }),
+      GB_ASSESSMENT({ id: "a4", title: "Participation", categoryKey: "participation", categoryLabel: "Participation", assessedOn: "2026-11-25", contributionMethod: "record_only", contributesToResult: false }),
+    ],
+    [
+      { assessmentId: "a1", studentId: "st1", score: 18, maxScore: 20, status: "recorded", comment: "Neat working.", criterionCode: null },
+      { assessmentId: "a1", studentId: "st2", score: 11, maxScore: 20, status: "recorded", comment: null, criterionCode: null },
+      { assessmentId: "a2", studentId: "st1", score: 14, maxScore: 20, status: "recorded", comment: null, criterionCode: null },
+      { assessmentId: "a3", studentId: "st1", score: 20, maxScore: 20, status: "recorded", comment: null, criterionCode: null },
+      { assessmentId: "a4", studentId: "st3", score: 2, maxScore: 20, status: "recorded", comment: null, criterionCode: null },
+    ],
+    [
+      { id: "st1", name: "Awa Diallo", className: "Grade 9" },
+      { id: "st2", name: "Kwame Mensah", className: "Grade 9" },
+      { id: "st3", name: "Fatou Ndiaye", className: "Grade 9" },
+    ],
+  );
+  return (
+    <div data-harness="gradebook">
+      <GradebookTable gradebook={gradebook} studentHref={(id) => `/dashboard/students/${id}`} />
+    </div>
+  );
+}
+
+export function StudentRecordHarness() {
+  const gradebook = buildGradebook(
+    [
+      GB_ASSESSMENT({ id: "a1", title: "Homework 3", assessedOn: "2026-11-04" }),
+      GB_ASSESSMENT({ id: "a2", title: "Class Test 1", categoryKey: "class_test", categoryLabel: "Class Test", assessedOn: "2026-11-12" }),
+      GB_ASSESSMENT({ id: "a3", title: "Unit Project", categoryKey: "project", categoryLabel: "Project", assessedOn: "2026-11-20", status: "draft" }),
+    ],
+    [
+      { assessmentId: "a1", studentId: "st1", score: 18, maxScore: 20, status: "recorded", comment: "Neat working.", criterionCode: null },
+      { assessmentId: "a2", studentId: "st1", score: 13, maxScore: 20, status: "recorded", comment: "Show the method next time.", criterionCode: null },
+    ],
+    [{ id: "st1", name: "Awa Diallo", className: "Grade 9" }],
+  );
+  return (
+    <div data-harness="student-record">
+      <StudentRecordView record={gradebook.students[0]} gradebook={gradebook} assessmentHref={(id) => `/dashboard/assessments/${id}`} />
+    </div>
+  );
+}
+
+export function ClassOverviewHarness() {
+  const gradebook = buildGradebook(
+    [
+      GB_ASSESSMENT({ id: "a1", title: "Homework 3", assessedOn: "2026-11-04" }),
+      GB_ASSESSMENT({ id: "a2", title: "Class Test 1", categoryKey: "class_test", categoryLabel: "Class Test", assessedOn: "2026-11-12" }),
+      GB_ASSESSMENT({ id: "a3", title: "Nothing marked", assessedOn: "2026-11-22" }),
+    ],
+    [
+      { assessmentId: "a1", studentId: "st1", score: 18, maxScore: 20, status: "recorded", comment: null, criterionCode: null },
+      { assessmentId: "a2", studentId: "st1", score: 14, maxScore: 20, status: "recorded", comment: null, criterionCode: null },
+    ],
+    [
+      { id: "st1", name: "Awa Diallo", className: "Grade 9" },
+      { id: "st2", name: "Kwame Mensah", className: "Grade 9" },
+    ],
+  );
+  return (
+    <div data-harness="class-overview">
+      <ClassOverview
+        gradebook={gradebook}
+        className="Grade 9"
+        classHref={(id) => `/dashboard/students/${id}`}
+        marking={{ awaiting: 12, examCount: 3, firstHref: "/dashboard/exams/ex1/grade/at1", firstExamTitle: "Term 1 Paper" }}
+      />
+    </div>
+  );
+}
