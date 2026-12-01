@@ -339,6 +339,27 @@ export default async function ExamDetailPage({
         }
       />
 
+      {/*
+        Phase 1B: the marking queue used to be the LAST card on this page, below
+        candidates, access links, lockdown settings, calculator, grading system
+        and proctoring. A teacher opening a paper that has just closed scrolled
+        past all of that to find the 92 scripts they came to mark. The card
+        itself is unchanged — only its position and an anchor — so no marking
+        behaviour moved.
+      */}
+      {awaitingMarking.length > 0 && (
+        <a
+          href="#marking-queue"
+          data-testid="marking-jump"
+          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gold-600/40 bg-gold-50/60 px-4 py-3 text-sm font-semibold text-evergreen-950 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-evergreen-700"
+        >
+          <span>
+            {awaitingMarking.length} written answer{awaitingMarking.length === 1 ? "" : "s"} waiting for a corrector
+          </span>
+          <span aria-hidden="true">Go to the marking queue ↓</span>
+        </a>
+      )}
+
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Registered candidates" value={(candidates ?? []).length} icon={<Users className="h-5 w-5" />} />
         <StatCard label="Attempts started" value={(attempts ?? []).length} icon={<FileCheck2 className="h-5 w-5" />} />
@@ -996,7 +1017,7 @@ export default async function ExamDetailPage({
             </div>
           </Card>
 
-          <Card className="p-6">
+          <Card className="scroll-mt-24 p-6" id="marking-queue">
             <h2 className="font-display text-lg font-semibold text-evergreen-950">Marking queue ({awaitingMarking.length})</h2>
             {mypSavedConfig && <div className="mt-3"><MypMarkingStructure config={mypSavedConfig} /></div>}
             {awaitingMarking.length === 0 ? (

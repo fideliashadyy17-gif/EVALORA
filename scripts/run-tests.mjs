@@ -35,6 +35,7 @@ const browserSuites = new Set([
   "test-math-workspace-browser.mjs",
   "test-candidate-experience-browser.mjs",
   "test-candidate-accessibility-browser.mjs",
+  "test-teacher-workspace-browser.mjs",
   "test-exam-browser.mjs",
   "test-printable-paper-browser.mjs",
   "test-assessment-lockdown-browser.mjs",

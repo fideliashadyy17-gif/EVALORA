@@ -27,6 +27,13 @@ import { MathWorkspaceSheet } from "@/components/response/MathWorkspaceSheet";
 import { MathWorkspaceEditor, mathWorkspaceToConfig } from "@/components/MathWorkspaceEditor";
 import { normaliseMathWorkspace, templateDefinition, type MathWorkspaceDefinition } from "@/lib/mathWorkspace";
 import type { MathNode } from "@/lib/mathInput";
+import { deriveWorkspace } from "@/lib/teacherWorkspace";
+import {
+  WorkspaceActions,
+  WorkspaceLive,
+  WorkspaceQueue,
+  WorkspaceUpcoming,
+} from "@/components/dashboard/TeacherWorkspace";
 
 export function MathEditorHarness() {
   const [nodes, setNodes] = useState<MathNode[]>([]);
@@ -277,6 +284,90 @@ export function MathWorkspaceEditorHarness() {
   return (
     <div data-harness="mw-editor" data-harness-config={JSON.stringify(value)}>
       <MathWorkspaceEditor value={value} onChange={setValue} />
+    </div>
+  );
+}
+
+// ── Teacher workspace harness ───────────────────────────────────────────────
+// The dashboard's new panels are pure components driven by a pure module, so
+// the harness mounts the SHIPPING component with synthetic examinations and
+// lets the browser suite measure layout, contrast, keyboard order and the
+// real text a teacher would read. Nothing here re-implements the dashboard.
+
+/** Three shapes of a teacher's Monday: marking, a live sitting, a draft. */
+const WORKSPACE_FIXTURE = [
+  {
+    id: "11111111-1111-4111-8111-111111111111",
+    title: "Mathematics — Term 2 Examination",
+    status: "closed",
+    created_at: "2026-11-20T08:00:00Z",
+    ends_at: "2026-11-28T10:00:00Z",
+    classes: { name: "Grade 10 — MYP 5" },
+    attempts: [
+      { id: "a1", status: "submitted", score: 12, max_score: 20, writtenAwaitingMark: 3 },
+      { id: "a2", status: "auto_submitted", score: null, max_score: 20, writtenAwaitingMark: 2 },
+      { id: "a3", status: "marked", score: 18, max_score: 20, writtenMarked: 4 },
+    ],
+  },
+  {
+    id: "22222222-2222-4222-8222-222222222222",
+    title: "Physics — Waves Quiz",
+    status: "open",
+    created_at: "2026-11-30T09:00:00Z",
+    ends_at: "2026-12-01T10:25:00Z",
+    classes: { name: "Grade 11" },
+    attempts: [
+      { id: "b1", status: "in_progress" },
+      { id: "b2", status: "in_progress" },
+      { id: "b3", status: "submitted", score: 15, max_score: 20 },
+    ],
+  },
+  {
+    id: "33333333-3333-4333-8333-333333333333",
+    title: "Chemistry — Atomic Structure",
+    status: "closed",
+    created_at: "2026-11-01T08:00:00Z",
+    classes: { name: "Grade 12" },
+    attempts: [{ id: "c1", status: "marked", score: 18, max_score: 20, writtenMarked: 4 }],
+  },
+  {
+    id: "44444444-4444-4444-8444-444444444444",
+    title: "Biology — Cells (draft)",
+    status: "draft",
+    created_at: "2026-11-29T08:00:00Z",
+    classes: { name: "Grade 10 — MYP 5" },
+    attempts: [],
+  },
+];
+
+export function TeacherWorkspaceHarness() {
+  // Fixed clock so the suite asserts words, not "3 hours ago" drifting.
+  const model = deriveWorkspace(WORKSPACE_FIXTURE as never, new Date("2026-12-01T10:00:00Z"));
+  return (
+    <div data-harness="teacher-workspace" className="grid gap-4 lg:grid-cols-2">
+      <WorkspaceQueue model={model} />
+      <div className="grid gap-4">
+        <WorkspaceLive model={model} />
+        <WorkspaceUpcoming model={model} />
+        <WorkspaceActions
+          actions={[
+            { label: "New examination", href: "/dashboard/exams/new", hint: "Schedule a timed, server-owned sitting" },
+            { label: "New question", href: "/dashboard/questions/new", hint: "Author into the subject bank" },
+            { label: "Question bank", href: "/dashboard/questions", hint: "Find and reuse existing questions" },
+            { label: "Results & grading", href: "/dashboard/results", hint: "Mark, validate and publish" },
+          ]}
+        />
+      </div>
+    </div>
+  );
+}
+
+export function TeacherWorkspaceEmptyHarness() {
+  const model = deriveWorkspace([], new Date("2026-12-01T10:00:00Z"));
+  return (
+    <div data-harness="teacher-workspace-empty" className="grid gap-4 lg:grid-cols-2">
+      <WorkspaceQueue model={model} />
+      <WorkspaceLive model={model} />
     </div>
   );
 }

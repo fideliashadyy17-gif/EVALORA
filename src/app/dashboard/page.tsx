@@ -1,4 +1,11 @@
 import { PlatformUrlActions } from "@/components/platform/PlatformUrlActions";
+import {
+  WorkspaceActions,
+  WorkspaceLive,
+  WorkspaceQueue,
+  WorkspaceUpcoming,
+} from "@/components/dashboard/TeacherWorkspace";
+import { loadTeacherWorkspace } from "@/lib/teacherWorkspaceServer";
 import { Badge, ButtonLink, Card, StatCard } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
@@ -91,6 +98,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const mySubjects = (mySubjectRows ?? [])
     .map((row) => (row.subjects as unknown as { id: string; name: string } | null) ?? null)
     .filter((subject): subject is { id: string; name: string } => Boolean(subject));
+
+  // ── The teacher's actual work ─────────────────────────────────────────────
+  // Phase 1B replaced five running totals with this. It answers "what needs me
+  // today", scoped to this organization, and it is the first thing rendered
+  // below the greeting. A founder reads the same queue (they supervise the same
+  // papers) but gets no authoring shortcuts — see `actions` below.
+  const workspace = await loadTeacherWorkspace(supabase, org.id);
 
   if (!overview) {
     // Backward-compatible fallback: if the migration has not reached the
@@ -202,7 +216,39 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         {perms.canViewBilling && <ButtonLink href="/dashboard/billing" variant="gold">View plan &amp; billing</ButtonLink>}
       </Card>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      {/* The workspace comes before the counters. What needs doing outranks
+          what exists, so a teacher reads a task list before a total. */}
+      {workspace.degraded && (
+        <div role="status" className="mb-5 rounded-xl border border-amber-500/40 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          The marking queue could not be loaded just now, so nothing is listed below. Your examinations and results are
+          unaffected — open <Link href="/dashboard/results" className="font-semibold underline">Results &amp; grading</Link> to see them directly.
+        </div>
+      )}
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <WorkspaceQueue model={workspace.model} />
+        <div className="grid gap-6">
+          <WorkspaceLive model={workspace.model} />
+          <WorkspaceUpcoming model={workspace.model} />
+        </div>
+      </div>
+
+      {!isFounder && (
+        <div className="mt-6">
+          <WorkspaceActions
+            actions={[
+              ...(perms.canCreateExam ? [{ label: "New examination", href: "/dashboard/exams/new", hint: "Schedule a timed, server-owned sitting" }] : []),
+              ...(perms.canCreateQuestion ? [{ label: "New question", href: "/dashboard/questions/new", hint: "Author into this subject's bank" }] : []),
+              { label: "Question bank", href: "/dashboard/questions", hint: "Find, preview and reuse existing questions" },
+              { label: "Results & grading", href: "/dashboard/results", hint: "Mark scripts, validate and publish" },
+            ]}
+          />
+        </div>
+      )}
+
+      <h2 className="mt-8 font-display text-lg font-semibold text-evergreen-950">Your workspace in numbers</h2>
+      <p className="mt-1 text-sm text-ink-soft">Running totals, for context — the queue above is what needs action.</p>
+      <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard label="Quizzes" value={quizzes.count ?? 0} icon={<PenSquare className="h-5 w-5" />} />
         <StatCard label="Questions in bank" value={questions.count ?? 0} icon={<Library className="h-5 w-5" />} />
         <StatCard label="Examinations" value={exams.count ?? 0} icon={<FileCheck2 className="h-5 w-5" />} />

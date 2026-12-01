@@ -28,12 +28,14 @@ const walkedPages = walkPages("src/app");
 // product route: `src/app/dev/layout.tsx` answers 404 unless EVALORA_DEV_HARNESS=1.
 // Assert it is still exactly that, then take it out of the product census.
 const harnessPages = walkedPages.filter((p) => p.startsWith("src/app/dev/"));
-// 8 since the drag-and-drop, inline-video and composition-sheet harnesses were
-// added: the candidate's drag-and-drop interaction, the teacher's authoring
-// panel, the video player in its working and failure states, and the
-// mathematical workspace in both its authoring and candidate form. Each is the
-// shipping component, so what a browser check drives is what a candidate gets.
-assert.equal(harnessPages.length, 8, `expected 8 harness pages, found ${harnessPages.length}`);
+// 9 since the drag-and-drop, inline-video, composition-sheet and teacher-
+// workspace harnesses were added: the candidate's drag-and-drop interaction, the
+// teacher's authoring panel, the video player in its working and failure states,
+// the mathematical workspace in both its authoring and candidate form, and
+// Phase 1B's teacher workspace (the dashboard's "what needs you" queue, in both
+// a busy and an empty state). Each is the shipping component, so what a browser
+// check drives is what a teacher or candidate actually gets.
+assert.equal(harnessPages.length, 9, `expected 9 harness pages, found ${harnessPages.length}`);
 assert.ok(
   readFileSync("src/app/dev/layout.tsx", "utf8").includes('process.env.EVALORA_DEV_HARNESS !== "1"'),
   "the dev harness must stay gated behind an explicit opt-in",
