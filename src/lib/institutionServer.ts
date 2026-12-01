@@ -181,19 +181,67 @@ export async function loadInstitutionOverview(
   if (classIds.length > 0) examQuery = examQuery.in("class_id", classIds);
 
   const { data: examRows } = await examQuery;
-  const { loadGradingContext } = await import("@/lib/markingQueueServer");
+
+  // Marking progress, in two bulk reads rather than one grading-context load
+  // per examination. The previous version called `loadGradingContext` in a loop:
+  // that is correct but loads every answer of every paper — 400 attempts per
+  // exam, times the number of exams — to produce one number per exam. At a
+  // school with a term's worth of examinations that is minutes of work for a
+  // page a head teacher opens between meetings.
+  //
+  // The counts below are the same facts the queue reports (submitted scripts,
+  // and scripts with at least one unjudged answer), measured from the same rows.
+  const examIds = (examRows ?? []).map((exam) => String(exam.id));
+  const submittedById = new Map<string, Set<string>>();
+  const attemptToExam = new Map<string, string>();
+  for (let i = 0; i < examIds.length; i += 100) {
+    const { data } = await admin
+      .from("exam_attempts")
+      .select("id, exam_id, status")
+      .in("exam_id", examIds.slice(i, i + 100))
+      .in("status", ["submitted", "auto_submitted", "marked"])
+      .limit(20000);
+    for (const row of data ?? []) {
+      const examId = String(row.exam_id);
+      const set = submittedById.get(examId) ?? new Set<string>();
+      set.add(String(row.id));
+      submittedById.set(examId, set);
+      attemptToExam.set(String(row.id), examId);
+    }
+  }
+  // A script still "awaits marking" when at least one of its answers has no
+  // `is_correct`. Answers are only fetched for submitted attempts, and only the
+  // three columns needed to decide it.
+  const unmarkedByExam = new Map<string, Set<string>>();
+  const attemptIdsAll = [...attemptToExam.keys()];
+  for (let i = 0; i < attemptIdsAll.length; i += 400) {
+    const { data } = await admin
+      .from("exam_answers")
+      .select("attempt_id, is_correct")
+      .in("attempt_id", attemptIdsAll.slice(i, i + 400))
+      .is("is_correct", null)
+      .limit(20000);
+    for (const row of data ?? []) {
+      const examId = attemptToExam.get(String(row.attempt_id));
+      if (!examId) continue;
+      const set = unmarkedByExam.get(examId) ?? new Set<string>();
+      set.add(String(row.attempt_id));
+      unmarkedByExam.set(examId, set);
+    }
+  }
+
   const exams: InstitutionalExam[] = [];
   for (const exam of examRows ?? []) {
-    const grading = await loadGradingContext(admin, organizationId, String(exam.id));
+    const id = String(exam.id);
     const settings = (exam.settings ?? {}) as Record<string, unknown>;
     exams.push({
-      id: String(exam.id),
+      id,
       title: String(exam.title),
       classId: exam.class_id ? String(exam.class_id) : null,
       className: exam.class_id ? classNameById.get(String(exam.class_id)) ?? null : null,
       status: String(exam.status),
-      submittedScripts: grading ? grading.queue.totalScripts : 0,
-      awaitingMarking: grading ? grading.queue.scripts.filter((s) => s.unmarkedCount > 0).length : 0,
+      submittedScripts: submittedById.get(id)?.size ?? 0,
+      awaitingMarking: unmarkedByExam.get(id)?.size ?? 0,
       resultsPublished: settings.results_published === true || Boolean(exam.grades_published_at),
       createdAt: String(exam.created_at),
     });

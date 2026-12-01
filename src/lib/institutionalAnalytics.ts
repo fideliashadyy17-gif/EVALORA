@@ -232,49 +232,101 @@ export function buildLeadershipOverview(input: InstitutionalInput): LeadershipOv
     if (avg !== null) studentAverage.set(studentId, avg);
   }
 
+  // ── Indexes, built once. The first version of this function filtered the full
+  // student, assessment and score arrays inside the loop over classes, and
+  // rebuilt a scored-student Set for every assessment: at 200 classes and 45 000
+  // scores that measured 928 ms per render (scripts/bench-leadership-scale.mjs).
+  // The figures are unchanged; only the access pattern is.
+  const studentsByClass = new Map<string, string[]>();
+  for (const student of input.students) {
+    if (!student.classId) continue;
+    const list = studentsByClass.get(student.classId) ?? [];
+    list.push(student.id);
+    studentsByClass.set(student.classId, list);
+  }
+  const assessmentsByClass = new Map<string, InstitutionalAssessment[]>();
+  for (const assessment of input.assessments) {
+    if (!assessment.classId) continue;
+    const list = assessmentsByClass.get(assessment.classId) ?? [];
+    list.push(assessment);
+    assessmentsByClass.set(assessment.classId, list);
+  }
+  const scoredStudentsByAssessment = new Map<string, Set<string>>();
+  for (const score of input.scores) {
+    if (score.status === "excluded") continue;
+    const set = scoredStudentsByAssessment.get(score.assessmentId) ?? new Set<string>();
+    set.add(score.studentId);
+    scoredStudentsByAssessment.set(score.assessmentId, set);
+  }
+  const attendanceByClass = new Map<string, InstitutionalAttendance[]>();
+  for (const session of input.attendance) {
+    const list = attendanceByClass.get(session.classId) ?? [];
+    list.push(session);
+    attendanceByClass.set(session.classId, list);
+  }
+  const unmarkedExamsByClass = new Map<string, number>();
+  for (const exam of input.exams) {
+    if (!exam.classId || exam.awaitingMarking <= 0) continue;
+    unmarkedExamsByClass.set(exam.classId, (unmarkedExamsByClass.get(exam.classId) ?? 0) + 1);
+  }
+
   const classes: ClassPerformance[] = input.classes.map((klass) => {
-    const classStudents = input.students.filter((s) => s.classId === klass.id);
-    const named = classStudents.map((s) => studentAverage.get(s.id)).filter((v): v is number => v !== undefined);
-    const classAssessments = input.assessments.filter((a) => a.classId === klass.id);
+    const classStudentIds = studentsByClass.get(klass.id) ?? [];
+    const named = classStudentIds.map((id) => studentAverage.get(id)).filter((v): v is number => v !== undefined);
+    const classAssessments = assessmentsByClass.get(klass.id) ?? [];
     const published = classAssessments.filter((a) => a.status === "published");
 
     // Outstanding marks: a counted assessment with no score for a student in the
     // class. This is work owed, not a judgement about the child.
     let outstandingMarks = 0;
-    for (const assessment of published.filter(countsTowardsResult)) {
-      const scored = new Set(
-        input.scores.filter((s) => s.assessmentId === assessment.id && s.status !== "excluded").map((s) => s.studentId),
-      );
-      for (const student of classStudents) if (!scored.has(student.id)) outstandingMarks += 1;
+    for (const assessment of published) {
+      if (!countsTowardsResult(assessment)) continue;
+      const scored = scoredStudentsByAssessment.get(assessment.id);
+      if (!scored) {
+        outstandingMarks += classStudentIds.length;
+        continue;
+      }
+      for (const studentId of classStudentIds) if (!scored.has(studentId)) outstandingMarks += 1;
     }
 
-    const sessions = input.attendance.filter((a) => a.classId === klass.id);
+    const sessions = attendanceByClass.get(klass.id) ?? [];
     const present = sessions.reduce((sum, s) => sum + s.present + s.late, 0);
     const total = sessions.reduce((sum, s) => sum + s.present + s.late + s.absent + s.excused, 0);
 
     return {
       classId: klass.id,
       className: klass.name,
-      studentCount: klass.studentCount || classStudents.length,
+      studentCount: klass.studentCount || classStudentIds.length,
       markedStudents: named.length,
       averagePercent: mean(named),
       assessmentsRecorded: classAssessments.length,
       assessmentsPublished: published.length,
       outstandingMarks,
       attendanceRate: total === 0 ? null : { value: round1((present / total) * 100), of: total },
-      examsAwaitingMarking: input.exams.filter((e) => e.classId === klass.id && e.awaitingMarking > 0).length,
+      examsAwaitingMarking: unmarkedExamsByClass.get(klass.id) ?? 0,
     };
   });
 
   const subjects: SubjectPerformance[] = [];
-  const subjectIds = new Set(input.assessments.map((a) => a.subjectId).filter((id): id is string => Boolean(id)));
-  for (const subjectId of subjectIds) {
-    const subjectAssessments = input.assessments.filter((a) => a.subjectId === subjectId);
-    const countedIds = new Set(subjectAssessments.filter(countsTowardsResult).map((a) => a.id));
+  const assessmentsBySubject = new Map<string, InstitutionalAssessment[]>();
+  for (const assessment of input.assessments) {
+    if (!assessment.subjectId) continue;
+    const list = assessmentsBySubject.get(assessment.subjectId) ?? [];
+    list.push(assessment);
+    assessmentsBySubject.set(assessment.subjectId, list);
+  }
+  const countedBySubject = new Map<string, InstitutionalScore[]>();
+  for (const score of counted) {
+    const subjectId = assessmentById.get(score.assessmentId)?.subjectId;
+    if (!subjectId) continue;
+    const list = countedBySubject.get(subjectId) ?? [];
+    list.push(score);
+    countedBySubject.set(subjectId, list);
+  }
+  for (const [subjectId, subjectAssessments] of assessmentsBySubject) {
     const percents: number[] = [];
     const students = new Set<string>();
-    for (const score of counted) {
-      if (!countedIds.has(score.assessmentId)) continue;
+    for (const score of countedBySubject.get(subjectId) ?? []) {
       const percent = percentOf(score);
       if (percent === null) continue;
       percents.push(percent);

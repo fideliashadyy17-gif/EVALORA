@@ -52,7 +52,7 @@ const otherPages = allPages.filter(
   (p) => !p.startsWith("src/app/admin/") && !p.startsWith("src/app/dashboard/"),
 );
 
-check("route inventory accounts for all 208 page.tsx routes (97 admin, 73 dashboard, 38 public/auth/student/portal)", () => {
+check("route inventory accounts for all 209 page.tsx routes (97 admin, 74 dashboard, 38 public/auth/student/portal)", () => {
   // 95 = 89 + the five Platform Control Center surfaces added for the centralized
   //      configuration architecture: /admin/control-center (global defaults),
   //      /admin/control-center/organizations (per-organization overrides list),
@@ -103,14 +103,16 @@ check("route inventory accounts for all 208 page.tsx routes (97 admin, 73 dashbo
   // 73 = 72 + Phase 4's pedagogical insights (/dashboard/exams/[id]/insights):
   //      what the marked answers show, and what to teach next. The insights are
   //      computed from exam_answers; no new finding is stored and no mark moves.
-  assert.equal(dashboardPages.length, 73, `expected 73 dashboard pages, found ${dashboardPages.length}`);
+  // 74 = 73 + Phase 5's campus administration (/dashboard/settings/campuses):
+  //      several sites inside one institution, without a second tenant.
+  assert.equal(dashboardPages.length, 74, `expected 74 dashboard pages, found ${dashboardPages.length}`);
   // 37 = 36 + /maintenance, the public holding page the middleware rewrites to
   //      while platform_behavior.maintenance_mode is on.
   // 38 = 37 + /student/homework, the learner's own deadlines, kept apart from
   //      the examination list so a homework due date cannot hide among papers.
   assert.equal(otherPages.length, 38, `expected 38 public/student/portal pages, found ${otherPages.length}`);
-  // 208 product routes; the fourteen harness pages are counted separately at the top.
-  assert.equal(allPages.length, 208);
+  // 209 product routes; the fourteen harness pages are counted separately at the top.
+  assert.equal(allPages.length, 209);
 });
 
 check("the landing page counts the question types the registry actually offers", () => {
@@ -253,4 +255,4 @@ check("Student & candidate entry surfaces expose <main> landmarks and cross-link
   assert.ok(!pricingSrc.includes("<table"), "pricing/page.tsx should use <DataTable>");
 });
 
-console.log(`✓ platform redesign & 208-route audit — ${passed} checks passed`);
+console.log(`✓ platform redesign & 209-route audit — ${passed} checks passed`);

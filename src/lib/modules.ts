@@ -502,6 +502,7 @@ export const MODULE_CATALOG: readonly ModuleDef[] = [
       hrefs: [
         "/dashboard/settings",
         "/dashboard/settings/configuration",
+        "/dashboard/settings/campuses",
         "/dashboard/settings/notifications",
         "/dashboard/settings/reports",
       ],

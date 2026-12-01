@@ -24,6 +24,7 @@
  */
 
 import { audit } from "./admin";
+import { decideTeacherScope, isAdministrativeRole } from "./teacherScope";
 import { canOperate } from "./operationalAccess";
 import {
   computeConsolidation,
@@ -159,12 +160,13 @@ export async function resolveTeacherScope(
 ): Promise<{ restricted: boolean; classIds: string[]; subjectIds: string[] }> {
   const membership = ctx.memberships.find((m) => m.organization_id === organizationId);
   const role = String(membership?.role ?? "").toLowerCase();
-  if (ctx.profile.platform_role === "super_admin") return { restricted: false, classIds: [], subjectIds: [] };
-  if (["owner", "admin", "school_owner", "school_admin"].includes(role)) {
+  // The decision itself is in `teacherScope.ts` so it can be tested without a
+  // database; this function only loads the rows it decides on.
+  if (ctx.profile.platform_role === "super_admin" || isAdministrativeRole(role)) {
     return { restricted: false, classIds: [], subjectIds: [] };
   }
 
-  const [{ data: taughtClasses }, { data: assignedSubjects }] = await Promise.all([
+  const [{ data: taughtClasses }, { data: assignedSubjects }, { data: assignments }] = await Promise.all([
     admin.from("classes").select("id").eq("organization_id", organizationId).eq("teacher_id", ctx.user.id).limit(500),
     admin
       .from("teacher_subjects")
@@ -172,25 +174,38 @@ export async function resolveTeacherScope(
       .eq("organization_id", organizationId)
       .eq("profile_id", ctx.user.id)
       .limit(500),
+    // `teaching_assignments` is what the class workspace and the leadership page
+    // read. A teacher recorded only there used to resolve to "no classes", which
+    // the old `restricted: classIds.length > 0` turned into "all classes".
+    admin
+      .from("teaching_assignments")
+      .select("class_id, subject_id")
+      .eq("organization_id", organizationId)
+      .eq("teacher_id", ctx.user.id)
+      .limit(500),
   ]);
 
-  const classIds = (taughtClasses ?? []).map((row) => String(row.id));
-  const subjectIds = [...new Set((assignedSubjects ?? []).map((row) => String(row.subject_id)))];
+  const taughtSubjectIds = (assignedSubjects ?? []).map((row) => row.subject_id);
 
   // A teacher assigned to a subject also reaches the classes that teach it.
-  if (subjectIds.length > 0) {
+  let classesForSubjects: string[] = [];
+  if (taughtSubjectIds.length > 0) {
     const { data: classSubjectRows } = await admin
       .from("class_subjects")
       .select("class_id")
-      .in("subject_id", subjectIds)
+      .in("subject_id", taughtSubjectIds)
       .limit(1000);
-    for (const row of classSubjectRows ?? []) {
-      const id = String(row.class_id);
-      if (!classIds.includes(id)) classIds.push(id);
-    }
+    classesForSubjects = (classSubjectRows ?? []).map((row) => row.class_id);
   }
 
-  return { restricted: classIds.length > 0 || subjectIds.length > 0, classIds, subjectIds };
+  return decideTeacherScope({
+    platformRole: ctx.profile.platform_role,
+    membershipRole: role,
+    taughtClassIds: (taughtClasses ?? []).map((row) => row.id),
+    taughtSubjectIds,
+    assignments: (assignments ?? []).map((row) => ({ classId: row.class_id, subjectId: row.subject_id })),
+    classesForSubjects,
+  });
 }
 
 // ─────────────────────────────── Audit helper ───────────────────────────────

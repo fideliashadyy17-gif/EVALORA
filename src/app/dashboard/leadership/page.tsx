@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { AlertTriangle, BarChart3, CalendarCheck, GraduationCap, PenLine, TrendingDown, Users } from "lucide-react";
+import { PageNavigation } from "@/components/PageNavigation";
 
 export const metadata: Metadata = { title: "Leadership" };
 export const dynamic = "force-dynamic";
@@ -26,9 +27,11 @@ const SEVERITY_TONE = { high: "red", medium: "amber", low: "gray" } as const;
 export default async function LeadershipPage({
   searchParams,
 }: {
-  searchParams: Promise<{ class?: string; window?: string }>;
+  searchParams: Promise<{ class?: string; window?: string; page?: string }>;
 }) {
   const sp = await searchParams;
+  const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
+  const PAGE_SIZE = 25;
   const ctx = await requireUser();
   const org = activeOrg(ctx);
   if (!org) redirect("/dashboard");
@@ -50,6 +53,15 @@ export default async function LeadershipPage({
 
   const { institution, performance, activity, marking, risks } = view;
   const selectedClass = view.classes.find((c) => c.id === sp.class);
+
+  // Ordered lowest average first — the classes that need a conversation — and
+  // paged, because a group of schools can have hundreds of classes and a table
+  // that renders all of them is slow to paint and impossible to read.
+  // A class with no average sorts last rather than first: "unmarked" is not
+  // "worst", and it must not top a list of classes that need attention.
+  const sortedClasses = [...performance.allClasses].sort(
+    (a, b) => (a.averagePercent ?? 999) - (b.averagePercent ?? 999) || a.className.localeCompare(b.className),
+  );
 
   return (
     <div className="space-y-6">
@@ -203,8 +215,8 @@ export default async function LeadershipPage({
         ) : (
           <div className="mt-3">
             <DataTable head={["Class", "Students", "Average", "Assessments", "Marks owed", "Attendance"]}>
-              {[...performance.allClasses]
-                .sort((a, b) => (a.averagePercent ?? 999) - (b.averagePercent ?? 999))
+              {sortedClasses
+                .slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
                 .map((klass) => (
                   <tr key={klass.classId}>
                     <td>
@@ -247,6 +259,14 @@ export default async function LeadershipPage({
                   </tr>
                 ))}
             </DataTable>
+            <PageNavigation
+              page={page}
+              pageSize={PAGE_SIZE}
+              total={sortedClasses.length}
+              pathname="/dashboard/leadership"
+              query={{ class: sp.class, window: sp.window }}
+              label="classes"
+            />
           </div>
         )}
       </Card>
