@@ -19,6 +19,7 @@ import {
   type HandinState,
   type HandinSummary,
 } from "@/lib/assessmentHandins";
+import { canSeeClass, canSeeSubject } from "@/lib/teacherScope";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
@@ -160,13 +161,11 @@ export async function saveAssessmentHandins(
   }
 
   const scope = await resolveTeacherScope(admin, organizationId, ctx);
-  if (scope.restricted) {
-    if (assessment.class_id && !scope.classIds.includes(String(assessment.class_id))) {
-      return { ok: false, status: 403, code: "class_not_assigned", error: "You are not assigned to this assessment's class." };
-    }
-    if (assessment.subject_id && scope.subjectIds.length > 0 && !scope.subjectIds.includes(String(assessment.subject_id))) {
-      return { ok: false, status: 403, code: "subject_not_assigned", error: "You are not assigned to this assessment's subject." };
-    }
+  if (!canSeeClass(scope, assessment.class_id ? String(assessment.class_id) : null)) {
+    return { ok: false, status: 403, code: "class_not_assigned", error: "You are not assigned to this assessment's class." };
+  }
+  if (!canSeeSubject(scope, assessment.subject_id ? String(assessment.subject_id) : null)) {
+    return { ok: false, status: 403, code: "subject_not_assigned", error: "You are not assigned to this assessment's subject." };
   }
 
   const published = String(assessment.status) === "published";

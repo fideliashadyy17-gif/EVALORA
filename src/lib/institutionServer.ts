@@ -1,6 +1,7 @@
 import type { createAdminClient } from "@/lib/supabase/server";
 import type { SessionContext } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
+import { canSeeClass } from "@/lib/teacherScope";
 import { resolveTeacherScope } from "@/lib/assessmentContributionsServer";
 import { buildTeacherIndicators, type TeacherIndicator } from "@/lib/teacherIndicators";
 import {
@@ -68,9 +69,9 @@ export async function loadInstitutionOverview(
     .order("name")
     .limit(500);
   const allClasses = (classRows ?? []) as { id: string; name: string }[];
-  const visibleClasses = allClasses.filter(
-    (klass) => !scope.restricted || scope.classIds.length === 0 || scope.classIds.includes(String(klass.id)),
-  );
+  // Restricted-and-empty resolves to no classes, so every figure below is empty
+  // and renders as "—", not as the whole institution.
+  const visibleClasses = allClasses.filter((klass) => canSeeClass(scope, String(klass.id)));
   const classIds = visibleClasses.map((klass) => String(klass.id));
   if (options.classId && classIds.includes(options.classId)) {
     // A single-class view narrows every figure below to that class.

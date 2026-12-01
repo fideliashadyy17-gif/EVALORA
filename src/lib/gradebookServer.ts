@@ -5,6 +5,7 @@ import {
 } from "@/lib/assessmentContributionsServer";
 import type { SessionContext } from "@/lib/auth";
 import type { createAdminClient } from "@/lib/supabase/server";
+import { isRestrictedToNothing } from "@/lib/teacherScope";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 import {
@@ -89,7 +90,18 @@ export async function loadGradebook(
     .order("assessed_on", { ascending: false })
     .limit(MAX_ASSESSMENTS);
 
-  if (scope.restricted && scope.classIds.length > 0) query = query.in("class_id", [...scope.classIds]);
+  // A restricted actor with no assigned class reads nothing. The previous
+  // condition skipped the filter when the list was empty, which handed such a
+  // teacher every assessment in the institution — the exact fail-open the scope
+  // rule exists to prevent.
+  if (isRestrictedToNothing(scope)) {
+    // Restricted to nothing means nothing. A sentinel id keeps every downstream
+    // collection empty without duplicating the assembly code: the roster is
+    // derived from these rows, so no student can leak in behind an empty list.
+    query = query.eq("class_id", "00000000-0000-0000-0000-000000000000");
+  } else if (scope.restricted) {
+    query = query.in("class_id", [...scope.classIds]);
+  }
   if (filters.classId) query = query.eq("class_id", filters.classId);
   if (filters.subjectId) query = query.eq("subject_id", filters.subjectId);
   if (filters.termLabel) query = query.eq("term_label", filters.termLabel);

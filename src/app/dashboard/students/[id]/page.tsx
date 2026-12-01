@@ -5,6 +5,7 @@ import { loadGradebook } from "@/lib/gradebookServer";
 import { StudentRecordView } from "@/components/academic/GradebookView";
 import { Badge, ButtonLink, Card, PageTitle } from "@/components/ui";
 import { resolveTeacherScope } from "@/lib/assessmentContributionsServer";
+import { canSeeClass } from "@/lib/teacherScope";
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 
@@ -40,19 +41,20 @@ export default async function StudentAcademicPage({ params }: { params: Promise<
 
   // A teacher restricted to some classes must not read a student in another.
   const scope = await resolveTeacherScope(admin, org.id, ctx);
-  if (scope.restricted && scope.classIds.length > 0) {
-    const { data: enrolment } = await admin
-      .from("student_enrollments")
-      .select("class_id, status")
-      .eq("student_id", id)
-      .eq("status", "active")
-      .in("class_id", scope.classIds)
-      .maybeSingle();
+  // Restricted means restricted. An empty class list used to skip this block, so
+  // a teacher with no assignment could open any student in the school.
+  if (scope.restricted) {
     const classOnStudent = student.class_id as string | null;
-    if (!enrolment && !(classOnStudent && scope.classIds.includes(classOnStudent))) {
-      if (!["owner", "admin", "school_owner", "school_admin"].includes(org.role)) {
-        redirect("/dashboard/gradebook?e=forbidden");
-      }
+    if (!canSeeClass(scope, classOnStudent)) {
+      // Also covers the empty scope: no assigned class means no student.
+      const { data: enrolment } = await admin
+        .from("student_enrollments")
+        .select("class_id, status")
+        .eq("student_id", id)
+        .eq("status", "active")
+        .in("class_id", scope.classIds)
+        .maybeSingle();
+      if (!enrolment) redirect("/dashboard/gradebook?e=forbidden");
     }
   }
 

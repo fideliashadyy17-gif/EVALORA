@@ -3,6 +3,7 @@ import type { SessionContext } from "@/lib/auth";
 import { authorizeAssessmentActor, resolveTeacherScope } from "@/lib/assessmentContributionsServer";
 import { loadGradingContext } from "@/lib/markingQueueServer";
 import { isUuid } from "@/lib/assessmentContributions";
+import { canSeeClass } from "@/lib/teacherScope";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
@@ -79,7 +80,10 @@ export async function loadClassWorkspace(
   // A teacher restricted to other classes reaches nothing here, not "an empty
   // class" — the difference matters, because an empty page reads as "this class
   // has no students" rather than "this is not yours".
-  if (scope.restricted && scope.classIds.length > 0 && !scope.classIds.includes(classId)) return null;
+  // A restricted teacher reaches only their own classes; restricted-with-no-class
+  // reaches none. This used to fall through to the loader, which then read the
+  // class straight from the service-role client.
+  if (!canSeeClass(scope, classId)) return null;
 
   const { data: klassRow } = await admin
     .from("classes")
