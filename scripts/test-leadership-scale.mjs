@@ -199,6 +199,78 @@ check(
 const again = buildLeadershipOverview(input);
 eq(JSON.stringify(again), JSON.stringify(first), "the same 45 000 scores produce the same report twice");
 
+// ── 5. ONE RULE FOR EVERY AVERAGE ON THE PAGE ────────────────────────────
+// A class average is the mean of its students' averages. The subject average
+// used to be the mean of every mark, which weights a subject by how many
+// assessments it happens to have and lets one child outvote another. Two
+// averages on the same page must not use two rules.
+{
+  const sub = buildLeadershipOverview({
+    classes: [{ id: "c1", name: "Class 1", studentCount: 3 }],
+    students: [
+      { id: "s1", name: "A", classId: "c1", className: "Class 1" },
+      { id: "s2", name: "B", classId: "c1", className: "Class 1" },
+      { id: "s3", name: "C", classId: "c1", className: "Class 1" },
+    ],
+    assessments: [
+      { id: "a1", title: "Quiz 1", classId: "c1", className: "Class 1", subjectId: "x", subjectName: "Maths", categoryKey: "quiz", assessedOn: "2026-11-20", status: "published", maxScore: 100, contributesToResult: true, contributionMethod: "points", termLabel: null },
+      { id: "a2", title: "Quiz 2", classId: "c1", className: "Class 1", subjectId: "x", subjectName: "Maths", categoryKey: "quiz", assessedOn: "2026-11-21", status: "published", maxScore: 100, contributesToResult: true, contributionMethod: "points", termLabel: null },
+      { id: "a3", title: "Quiz 3", classId: "c1", className: "Class 1", subjectId: "y", subjectName: "Science", categoryKey: "quiz", assessedOn: "2026-11-22", status: "published", maxScore: 100, contributesToResult: true, contributionMethod: "points", termLabel: null },
+    ],
+    // Every student is at 50 in every subject: every rule must say 50.
+    // One student sits two Maths papers, another sits one — so a mean of marks
+    // (4 marks at 50) still says 50, but the weighted case below exposes it.
+    scores: [
+      { assessmentId: "a1", studentId: "s1", score: 50, maxScore: 100, status: "recorded" },
+      { assessmentId: "a2", studentId: "s1", score: 50, maxScore: 100, status: "recorded" },
+      { assessmentId: "a3", studentId: "s2", score: 50, maxScore: 100, status: "recorded" },
+    ],
+    exams: [],
+    attendance: [],
+    today: "2026-12-01",
+  });
+  eq(sub.performance.allSubjects.length, 2, "both subjects are reported");
+  const maths = sub.performance.allSubjects.find((x) => x.subjectName === "Maths");
+  eq(maths.averagePercent, 50, "a subject where every mark is 50 averages 50");
+  eq(maths.students, 1, "and states it covers one student");
+
+  // Now the case the old rule got wrong: one child with many marks at 100 and one
+  // child with a single mark at 0. Mean of marks = (100*4 + 0)/5 = 80. Mean of
+  // student averages = (100 + 0)/2 = 50. The class figure says 50, so the subject
+  // figure must say 50 too.
+  const weighted = buildLeadershipOverview({
+    classes: [{ id: "c1", name: "Class 1", studentCount: 2 }],
+    students: [
+      { id: "s1", name: "A", classId: "c1", className: "Class 1" },
+      { id: "s2", name: "B", classId: "c1", className: "Class 1" },
+    ],
+    assessments: [1, 2, 3, 4, 5].map((i) => ({
+      id: `a${i}`, title: `Quiz ${i}`, classId: "c1", className: "Class 1", subjectId: "x", subjectName: "Maths",
+      categoryKey: "quiz", assessedOn: "2026-11-20", status: "published", maxScore: 100,
+      contributesToResult: true, contributionMethod: "points", termLabel: null,
+    })),
+    scores: [
+      { assessmentId: "a1", studentId: "s1", score: 100, maxScore: 100, status: "recorded" },
+      { assessmentId: "a2", studentId: "s1", score: 100, maxScore: 100, status: "recorded" },
+      { assessmentId: "a3", studentId: "s1", score: 100, maxScore: 100, status: "recorded" },
+      { assessmentId: "a4", studentId: "s1", score: 100, maxScore: 100, status: "recorded" },
+      { assessmentId: "a5", studentId: "s2", score: 0, maxScore: 100, status: "recorded" },
+    ],
+    exams: [],
+    attendance: [],
+    today: "2026-12-01",
+  });
+  const klass = weighted.performance.allClasses[0];
+  const subject = weighted.performance.allSubjects[0];
+  eq(klass.averagePercent, 50, "the class average is the mean of the two student averages");
+  eq(
+    subject.averagePercent,
+    klass.averagePercent,
+    "the subject average uses the same rule as the class average, so the two agree",
+  );
+  eq(weighted.performance.institutionAveragePercent, 50, "and the institution figure agrees with both");
+}
+
 console.log(
   `\n✓ leadership at scale — ${n} checks passed (200 classes, ${students.length} students, ${scores.length} scores in ${elapsed.toFixed(0)} ms / ${BUDGET_MS} ms budget; growth ${growth.toFixed(1)}x for 4x data)\n`,
 );

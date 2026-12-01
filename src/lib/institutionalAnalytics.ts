@@ -315,30 +315,39 @@ export function buildLeadershipOverview(input: InstitutionalInput): LeadershipOv
     list.push(assessment);
     assessmentsBySubject.set(assessment.subjectId, list);
   }
-  const countedBySubject = new Map<string, InstitutionalScore[]>();
+  // Per-subject, per-student percentages — the same shape as the class figures.
+  const countedBySubject = new Map<string, Map<string, number[]>>();
   for (const score of counted) {
     const subjectId = assessmentById.get(score.assessmentId)?.subjectId;
     if (!subjectId) continue;
-    const list = countedBySubject.get(subjectId) ?? [];
-    list.push(score);
-    countedBySubject.set(subjectId, list);
+    const percent = percentOf(score);
+    if (percent === null) continue;
+    const byStudentId = countedBySubject.get(subjectId) ?? new Map<string, number[]>();
+    const percents = byStudentId.get(score.studentId) ?? [];
+    percents.push(percent);
+    byStudentId.set(score.studentId, percents);
+    countedBySubject.set(subjectId, byStudentId);
   }
   for (const [subjectId, subjectAssessments] of assessmentsBySubject) {
-    const percents: number[] = [];
-    const students = new Set<string>();
-    for (const score of countedBySubject.get(subjectId) ?? []) {
-      const percent = percentOf(score);
-      if (percent === null) continue;
-      percents.push(percent);
-      students.add(score.studentId);
+    // A subject average is the mean of its students' averages, exactly as a class
+    // average is. Averaging every mark instead would weight a subject by how many
+    // assessments happen to exist: a subject with one quiz for 30 children would
+    // count for less than a subject with six, and a child who sat six would
+    // outvote a child who sat one. The class figures already avoided this; the
+    // subject figures did not, so two numbers on the same page used two rules.
+    const byStudentId = countedBySubject.get(subjectId) ?? new Map<string, number[]>();
+    const perStudentAverages: number[] = [];
+    for (const percents of byStudentId.values()) {
+      const avg = mean(percents);
+      if (avg !== null) perStudentAverages.push(avg);
     }
     const first = subjectAssessments[0];
     subjects.push({
       subjectId,
       subjectName: first?.subjectName ?? "Unnamed subject",
       assessments: subjectAssessments.length,
-      students: students.size,
-      averagePercent: mean(percents),
+      students: byStudentId.size,
+      averagePercent: mean(perStudentAverages),
     });
   }
   subjects.sort((a, b) => a.subjectName.localeCompare(b.subjectName));
