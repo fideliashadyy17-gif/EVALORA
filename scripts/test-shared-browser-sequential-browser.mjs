@@ -423,7 +423,24 @@ try {
     // A confirmed submission renders the locked confirmation screen; the
     // candidate session is finalised and the browser is handed on explicitly.
     await page.getByText("Thank you for completing your examination!").waitFor({ timeout: 30_000 });
-    await page.getByText(/Your responses have been saved/).waitFor({ timeout: 30_000 });
+    // The confirmation screen states the *conditional* truth, and that is what is
+    // asserted here. The old copy — "Your responses have been saved." — was
+    // removed from the product because it sat directly above an alert saying some
+    // answers had NOT reached the server: two contradictory sentences on the most
+    // anxious screen in the product. It now claims every answer reached the server
+    // only when the client queue is empty, and otherwise says how many are
+    // unconfirmed. This scenario confirms both answers, so the queue is empty and
+    // the positive branch is the one that must appear — but the assertion is on
+    // the guarantee, not on a sentence that no longer exists.
+    await page
+      .getByText(/Every answer you saved reached the server|still\s+unconfirmed/)
+      .waitFor({ timeout: 30_000 });
+    // And the screen must never say both at once.
+    assert.equal(
+      await page.getByText(/still\s+unconfirmed/).count(),
+      0,
+      "a confirmed submission must not also warn about unconfirmed answers",
+    );
 
     // Verify completed candidate token was IMMEDIATELY purged from localStorage while unrelated state stays!
     const storageCheck = await page.evaluate((id) => ({

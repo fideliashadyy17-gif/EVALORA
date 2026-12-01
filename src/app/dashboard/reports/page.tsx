@@ -39,6 +39,21 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         title="Reports & Analytics"
         subtitle="Performance across live sessions and examinations. Every report exports to CSV (Excel-ready) and prints cleanly to PDF."
       />
+      <Card className="mb-6 flex flex-wrap items-center justify-between gap-3 p-4">
+        <div>
+          <p className="text-sm font-medium text-evergreen-950">Leadership overview</p>
+          <p className="text-xs text-ink-soft">
+            Class, subject and marking performance for the whole institution, with every rate stated against the
+            population it was computed over.
+          </p>
+        </div>
+        <Link
+          href="/dashboard/leadership"
+          className="inline-flex min-h-11 items-center rounded-lg bg-evergreen-900 px-4 text-sm font-medium text-cream hover:bg-evergreen-800"
+        >
+          Open leadership overview
+        </Link>
+      </Card>
       <div className="mb-6 grid gap-4 sm:grid-cols-2">
         <StatCard label="Live quiz sessions" value={sessionResult.count ?? 0} icon={<Radio className="h-5 w-5" />} />
         <StatCard label="Examinations" value={examResult.count ?? 0} icon={<FileCheck2 className="h-5 w-5" />} />

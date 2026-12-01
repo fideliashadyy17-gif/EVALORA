@@ -1,5 +1,5 @@
 // Platform-wide route, table-accessibility, navigation, and bug-regression suite
-// covering all 199 Next.js App Router page.tsx routes across Super Admin (/admin),
+// covering all 200 Next.js App Router page.tsx routes across Super Admin (/admin),
 // Organization Workspace (/dashboard), Student & Candidate Assessment flows,
 // Multi-tenant Portals, Live Screens, and Public/Auth surfaces.
 
@@ -35,7 +35,14 @@ const harnessPages = walkedPages.filter((p) => p.startsWith("src/app/dev/"));
 // Phase 1B's teacher workspace (the dashboard's "what needs you" queue, in both
 // a busy and an empty state). Each is the shipping component, so what a browser
 // check drives is what a teacher or candidate actually gets.
-assert.equal(harnessPages.length, 9, `expected 9 harness pages, found ${harnessPages.length}`);
+// 13 since Phase 2's academic workspace added the gradebook grid, a student
+// record and a class overview — the shipping components again, so the browser
+// suite measures the same markup a teacher sees rather than a replica.
+// 14 adds the per-student hand-in panel, which is where "not handed in" must be
+// proved never to become a zero.
+// 15 adds the AI phrasing control, where the guarantee is what does NOT happen on
+// render: no provider call, and no generated text in place of a computed plan.
+assert.equal(harnessPages.length, 15, `expected 15 harness pages, found ${harnessPages.length}`);
 assert.ok(
   readFileSync("src/app/dev/layout.tsx", "utf8").includes('process.env.EVALORA_DEV_HARNESS !== "1"'),
   "the dev harness must stay gated behind an explicit opt-in",
@@ -47,7 +54,7 @@ const otherPages = allPages.filter(
   (p) => !p.startsWith("src/app/admin/") && !p.startsWith("src/app/dashboard/"),
 );
 
-check("route inventory accounts for all 199 page.tsx routes (97 admin, 65 dashboard, 37 public/auth/student/portal)", () => {
+check("route inventory accounts for all 209 page.tsx routes (97 admin, 74 dashboard, 38 public/auth/student/portal)", () => {
   // 95 = 89 + the five Platform Control Center surfaces added for the centralized
   //      configuration architecture: /admin/control-center (global defaults),
   //      /admin/control-center/organizations (per-organization overrides list),
@@ -84,12 +91,30 @@ check("route inventory accounts for all 199 page.tsx routes (97 admin, 65 dashbo
   // 63 = 62 + /dashboard/teachers/assignments (the teaching-assignment admin
   //      surface: teacher → year → classes → subjects, homeroom and subject
   //      responsibilities held independently on one account).
-  assert.equal(dashboardPages.length, 65, `expected 65 dashboard pages, found ${dashboardPages.length}`);
+    // 66 = 65 + /dashboard/exams/[id]/grade/[attemptId], the dedicated grading
+  //      surface that opens one script, its response and its mark field on a page
+  //      of their own and links straight on to the next unmarked script.
+  // 70 = 66 + Phase 2's academic workspace: /dashboard/academic (classes),
+  //      /dashboard/gradebook and /dashboard/homework + /dashboard/students/[id]
+  //      (one student's record). The homework and gradebook views read the same
+  //      assessment rows as /dashboard/assessments; they add a lens, not a table.
+  // 72 = 70 + Phase 2's class workspace (/dashboard/academic/[classId], one
+  //      class's teachers, roster, examinations, registers and homework in one
+  //      place) + Phase 3's leadership overview (/dashboard/leadership), which
+  //      reads the same assessment and marking rows as the teacher pages.
+  // 73 = 72 + Phase 4's pedagogical insights (/dashboard/exams/[id]/insights):
+  //      what the marked answers show, and what to teach next. The insights are
+  //      computed from exam_answers; no new finding is stored and no mark moves.
+  // 74 = 73 + Phase 5's campus administration (/dashboard/settings/campuses):
+  //      several sites inside one institution, without a second tenant.
+  assert.equal(dashboardPages.length, 74, `expected 74 dashboard pages, found ${dashboardPages.length}`);
   // 37 = 36 + /maintenance, the public holding page the middleware rewrites to
   //      while platform_behavior.maintenance_mode is on.
-  assert.equal(otherPages.length, 37, `expected 37 public/student/portal pages, found ${otherPages.length}`);
-  // 199 product routes; the eight harness pages are counted separately at the top.
-  assert.equal(allPages.length, 199);
+  // 38 = 37 + /student/homework, the learner's own deadlines, kept apart from
+  //      the examination list so a homework due date cannot hide among papers.
+  assert.equal(otherPages.length, 38, `expected 38 public/student/portal pages, found ${otherPages.length}`);
+  // 209 product routes; the fourteen harness pages are counted separately at the top.
+  assert.equal(allPages.length, 209);
 });
 
 check("the landing page counts the question types the registry actually offers", () => {
@@ -232,4 +257,4 @@ check("Student & candidate entry surfaces expose <main> landmarks and cross-link
   assert.ok(!pricingSrc.includes("<table"), "pricing/page.tsx should use <DataTable>");
 });
 
-console.log(`✓ platform redesign & 199-route audit — ${passed} checks passed`);
+console.log(`✓ platform redesign & 209-route audit — ${passed} checks passed`);

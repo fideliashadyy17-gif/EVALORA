@@ -1018,7 +1018,24 @@ export default async function ExamDetailPage({
           </Card>
 
           <Card className="scroll-mt-24 p-6" id="marking-queue">
-            <h2 className="font-display text-lg font-semibold text-evergreen-950">Marking queue ({awaitingMarking.length})</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-semibold text-evergreen-950">Marking queue ({awaitingMarking.length})</h2>
+              {canMark && awaitingMarking.length > 0 && (
+                <ButtonLink
+                  href={`/dashboard/exams/${id}/grade/${awaitingMarking[0].attempt.id}`}
+                  variant="gold"
+                  className="min-h-11 text-xs"
+                >
+                  Grade one script at a time →
+                </ButtonLink>
+              )}
+            </div>
+            {canMark && awaitingMarking.length > 0 && (
+              <p className="mt-1 text-xs text-ink-soft">
+                Opens the next unmarked script on its own page, with the response, the rubric and the mark field in one
+                place, and a link straight on to the next one.
+              </p>
+            )}
             {mypSavedConfig && <div className="mt-3"><MypMarkingStructure config={mypSavedConfig} /></div>}
             {awaitingMarking.length === 0 ? (
               <p className="mt-2 text-sm text-ink-soft">No written answers awaiting a corrector. Objective questions mark themselves automatically.</p>

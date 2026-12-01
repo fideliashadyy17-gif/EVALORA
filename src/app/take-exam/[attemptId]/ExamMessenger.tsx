@@ -313,7 +313,8 @@ function ExamMessengerInner({ attemptId, token, active, questionNumber, totalQue
           aria-expanded={false}
           aria-controls="exam-messenger-panel"
           onClick={() => setOpen(true)}
-          className="messenger-dock fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full border border-evergreen-900/20 bg-evergreen-950 px-4 py-2.5 text-sm font-semibold text-paper shadow-lg hover:bg-evergreen-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
+          data-open="false"
+          className="messenger-dock messenger-launcher fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full border border-evergreen-900/20 bg-evergreen-950 px-4 py-2.5 text-sm font-semibold text-paper shadow-lg hover:bg-evergreen-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
         >
           Messages
           {staffUnread > 0 && (
@@ -328,7 +329,8 @@ function ExamMessengerInner({ attemptId, token, active, questionNumber, totalQue
         <section
           id="exam-messenger-panel"
           aria-label="Messages from your teacher"
-          className="messenger-dock fixed bottom-4 right-4 z-40 flex max-h-[60vh] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-evergreen-900/20 bg-paper shadow-2xl"
+          data-open="true"
+          className="messenger-dock messenger-panel fixed inset-x-0 bottom-0 z-40 flex max-h-[60vh] flex-col overflow-hidden border-t border-evergreen-900/20 bg-paper shadow-2xl sm:inset-x-4 sm:rounded-t-2xl sm:border-x"
           onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}
         >
           <header className="flex items-center justify-between gap-2 border-b border-evergreen-900/10 px-4 py-2.5">

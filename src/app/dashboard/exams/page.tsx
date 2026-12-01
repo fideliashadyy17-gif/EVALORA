@@ -211,6 +211,7 @@ export default async function ExamsPage({
                     )
                   )}
                   <Link href={`/dashboard/reports/exam/${e.id}`} className="text-ink-soft underline-offset-2 hover:underline">Report</Link>
+                  <Link href={`/dashboard/exams/${e.id}/insights`} className="text-ink-soft underline-offset-2 hover:underline">Insights</Link>
                   {perms.canDelete && (
                     <div className="ml-auto">
                       <DeleteExamDialog

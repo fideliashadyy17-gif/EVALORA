@@ -2165,3 +2165,23 @@ html.assessment-protected img {
    always scroll her own controls clear of it, and the writing area keeps its
    full height because the reservation is paid for by the page, not the sheet. */
 body:has(.messenger-dock) .exam-workspace { padding-bottom: 4.5rem; }
+
+/* The reservation above is sized for the closed pill. The OPEN panel used to be
+   a floating 22rem × 60vh box in the same corner, and it covered the answer
+   card's own Save button: measured at 1280×860 on a short-answer question, the
+   button sat at x 1113–1227 / y 363–407 while the panel occupied x 912–1264 /
+   y 365–844. Playwright reported the click as intercepted by the panel header —
+   a candidate could see her Save button and clicking it hit the messenger.
+
+   Raising the z-index would have hidden the problem, not fixed it: the candidate
+   still could not reach the control. The panel now docks edge-to-edge at the
+   bottom of the content column instead of floating over it, so it can be no
+   closer to the answer's controls than any other block on the page, and the page
+   reserves exactly the panel's height while it is open. */
+body:has(.messenger-panel) .exam-workspace {
+  padding-bottom: min(calc(60vh + 1rem), 40rem);
+}
+
+/* The docked panel is full-bleed on a phone and inset from 640px up; either way
+   it stops at the content column's own edge rather than overlapping it. */
+.messenger-panel { padding-bottom: env(safe-area-inset-bottom, 0); }

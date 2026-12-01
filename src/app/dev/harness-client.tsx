@@ -28,6 +28,13 @@ import { MathWorkspaceEditor, mathWorkspaceToConfig } from "@/components/MathWor
 import { normaliseMathWorkspace, templateDefinition, type MathWorkspaceDefinition } from "@/lib/mathWorkspace";
 import type { MathNode } from "@/lib/mathInput";
 import { deriveWorkspace } from "@/lib/teacherWorkspace";
+import { AiPhrasing } from "@/app/dashboard/exams/[id]/insights/AiPhrasing";
+import { buildMarkingQueue } from "@/lib/markingQueue";
+import { GradingScriptView } from "@/components/grading/GradingScriptView";
+import { GradebookTable, StudentRecordView, ClassOverview } from "@/components/academic/GradebookView";
+import { buildGradebook } from "@/lib/gradebook";
+import { HandinPanel } from "@/components/assessments/HandinPanel";
+import { buildHandins } from "@/lib/assessmentHandins";
 import {
   WorkspaceActions,
   WorkspaceLive,
@@ -368,6 +375,270 @@ export function TeacherWorkspaceEmptyHarness() {
     <div data-harness="teacher-workspace-empty" className="grid gap-4 lg:grid-cols-2">
       <WorkspaceQueue model={model} />
       <WorkspaceLive model={model} />
+    </div>
+  );
+}
+
+export function GradingScriptHarness() {
+  // Synthetic but realistic: three scripts, the second one half-marked, so the
+  // suite can assert the "needs a first mark" badge, the auto-scored label, the
+  // next-script link and the empty-tail message all at once.
+  const attempts = [
+    {
+      id: "attempt-1",
+      status: "submitted",
+      submittedAt: "2026-12-01T09:00:00Z",
+      startedAt: "2026-12-01T08:00:00Z",
+      candidateName: "Awa Diallo",
+      paperOrder: new Map([["q1", 0], ["q2", 1]]),
+      answers: [
+        { id: "a1", questionId: "q1", questionType: "open_ended", prompt: "Explain why the mean is affected by an outlier.", maxPoints: 6, isCorrect: null, pointsAwarded: null, markerNote: null },
+        { id: "a2", questionId: "q2", questionType: "assess_parts", prompt: "Estimate the median from the curve.", maxPoints: 4, isCorrect: true, pointsAwarded: 3, markerNote: null },
+      ],
+    },
+    {
+      id: "attempt-2",
+      status: "submitted",
+      submittedAt: "2026-12-01T09:30:00Z",
+      startedAt: "2026-12-01T08:30:00Z",
+      candidateName: "Kwame Mensah",
+      paperOrder: new Map([["q1", 0], ["q2", 1], ["q3", 2]]),
+      answers: [
+        { id: "b1", questionId: "q1", questionType: "open_ended", prompt: "Explain why the mean is affected by an outlier.", maxPoints: 6, isCorrect: true, pointsAwarded: 5, markerNote: "Good use of an example." },
+        // Auto-scored from its typed parts: reviewable, never owed.
+        { id: "b2", questionId: "q2", questionType: "assess_parts", prompt: "Estimate the median from the curve.", maxPoints: 4, isCorrect: true, pointsAwarded: 3, markerNote: null },
+        { id: "b3", questionId: "q3", questionType: "open_ended", prompt: "Describe the spread of the two classes.", maxPoints: 4, isCorrect: null, pointsAwarded: null, markerNote: null },
+      ],
+    },
+    {
+      id: "attempt-3",
+      status: "submitted",
+      submittedAt: "2026-12-01T10:00:00Z",
+      startedAt: "2026-12-01T09:00:00Z",
+      candidateName: "Fatou Ndiaye",
+      paperOrder: new Map([["q1", 0]]),
+      answers: [
+        { id: "c1", questionId: "q1", questionType: "open_ended", prompt: "Explain why the mean is affected by an outlier.", maxPoints: 6, isCorrect: null, pointsAwarded: null, markerNote: null },
+      ],
+    },
+  ];
+  const queue = buildMarkingQueue(attempts);
+  const script = queue.scripts[1];
+  const details = new Map(
+    [
+      ["b1", "The mean adds every value, so a single very large value pulls it upwards."],
+      ["b2", "Class A has the wider interquartile range, so its marks are less consistent."],
+      ["b3", "Class B's marks are more consistent because its range is smaller."],
+    ].map(([id, text]) => [id, { answer: { text }, promptDoc: null, config: null }]),
+  );
+  return (
+    <div data-harness="grading-script">
+      <GradingScriptView
+        exam={{ id: "exam-1", title: "Mathematics — Statistics", subjectName: "Mathematics", className: "Grade 9" }}
+        queue={queue}
+        script={script}
+        index={1}
+        submittedLabel="1 Dec 2026"
+        details={details}
+        canMark
+        truncated={false}
+        previous={queue.scripts[0]}
+        nextOwed={queue.scripts[2]}
+        feedback={{}}
+        markAction={async () => {
+          // The harness never posts; the real route binds the server action.
+        }}
+      />
+    </div>
+  );
+}
+
+export function GradingScriptCompleteHarness() {
+  const attempts = [
+    {
+      id: "attempt-1",
+      status: "submitted",
+      submittedAt: "2026-12-01T09:00:00Z",
+      startedAt: "2026-12-01T08:00:00Z",
+      candidateName: "Awa Diallo",
+      paperOrder: new Map([["q1", 0]]),
+      answers: [
+        { id: "a1", questionId: "q1", questionType: "open_ended", prompt: "Explain the effect of an outlier on the mean.", maxPoints: 6, isCorrect: true, pointsAwarded: 6, markerNote: null },
+      ],
+    },
+  ];
+  const queue = buildMarkingQueue(attempts);
+  return (
+    <div data-harness="grading-script-complete">
+      <GradingScriptView
+        exam={{ id: "exam-1", title: "Mathematics — Statistics", subjectName: "Mathematics", className: "Grade 9" }}
+        queue={queue}
+        script={queue.scripts[0]}
+        index={0}
+        submittedLabel="1 Dec 2026"
+        details={new Map([["a1", { answer: { text: "It pulls the mean towards itself." }, promptDoc: null, config: null }]])}
+        canMark
+        truncated={false}
+        previous={null}
+        nextOwed={null}
+        feedback={{}}
+        markAction={async () => {
+          // The harness never posts.
+        }}
+      />
+    </div>
+  );
+}
+
+
+const GB_ASSESSMENT = (over: Record<string, unknown> = {}) => ({
+  id: "a1",
+  title: "Homework 3",
+  categoryKey: "homework",
+  categoryLabel: "Homework",
+  assessedOn: "2026-11-04",
+  dueOn: "2026-11-08",
+  submissionState: "returned",
+  maxScore: 20,
+  status: "published",
+  subjectId: "s1",
+  subjectName: "Mathematics",
+  classId: "c1",
+  className: "Grade 9",
+  termLabel: "Term 1",
+  contributionMethod: "direct_points",
+  contributesToResult: true,
+  contributionWeight: 0,
+  ...over,
+});
+
+export function GradebookHarness() {
+  // Three students, four assessments: one fully marked, one half marked, one draft
+  // that a naive implementation would average, and one record-only mark. Every
+  // rule the gradebook encodes is visible in this one grid.
+  const gradebook = buildGradebook(
+    [
+      GB_ASSESSMENT({ id: "a1", title: "Homework 3", assessedOn: "2026-11-04" }),
+      GB_ASSESSMENT({ id: "a2", title: "Class Test 1", categoryKey: "class_test", categoryLabel: "Class Test", assessedOn: "2026-11-12" }),
+      GB_ASSESSMENT({ id: "a3", title: "Unit Project", categoryKey: "project", categoryLabel: "Project", assessedOn: "2026-11-20", status: "draft" }),
+      GB_ASSESSMENT({ id: "a4", title: "Participation", categoryKey: "participation", categoryLabel: "Participation", assessedOn: "2026-11-25", contributionMethod: "record_only", contributesToResult: false }),
+    ],
+    [
+      { assessmentId: "a1", studentId: "st1", score: 18, maxScore: 20, status: "recorded", comment: "Neat working.", criterionCode: null },
+      { assessmentId: "a1", studentId: "st2", score: 11, maxScore: 20, status: "recorded", comment: null, criterionCode: null },
+      { assessmentId: "a2", studentId: "st1", score: 14, maxScore: 20, status: "recorded", comment: null, criterionCode: null },
+      { assessmentId: "a3", studentId: "st1", score: 20, maxScore: 20, status: "recorded", comment: null, criterionCode: null },
+      { assessmentId: "a4", studentId: "st3", score: 2, maxScore: 20, status: "recorded", comment: null, criterionCode: null },
+    ],
+    [
+      { id: "st1", name: "Awa Diallo", className: "Grade 9" },
+      { id: "st2", name: "Kwame Mensah", className: "Grade 9" },
+      { id: "st3", name: "Fatou Ndiaye", className: "Grade 9" },
+    ],
+  );
+  return (
+    <div data-harness="gradebook">
+      <GradebookTable gradebook={gradebook} studentHref={(id) => `/dashboard/students/${id}`} />
+    </div>
+  );
+}
+
+export function StudentRecordHarness() {
+  const gradebook = buildGradebook(
+    [
+      GB_ASSESSMENT({ id: "a1", title: "Homework 3", assessedOn: "2026-11-04" }),
+      GB_ASSESSMENT({ id: "a2", title: "Class Test 1", categoryKey: "class_test", categoryLabel: "Class Test", assessedOn: "2026-11-12" }),
+      GB_ASSESSMENT({ id: "a3", title: "Unit Project", categoryKey: "project", categoryLabel: "Project", assessedOn: "2026-11-20", status: "draft" }),
+    ],
+    [
+      { assessmentId: "a1", studentId: "st1", score: 18, maxScore: 20, status: "recorded", comment: "Neat working.", criterionCode: null },
+      { assessmentId: "a2", studentId: "st1", score: 13, maxScore: 20, status: "recorded", comment: "Show the method next time.", criterionCode: null },
+    ],
+    [{ id: "st1", name: "Awa Diallo", className: "Grade 9" }],
+  );
+  return (
+    <div data-harness="student-record">
+      <StudentRecordView record={gradebook.students[0]} gradebook={gradebook} assessmentHref={(id) => `/dashboard/assessments/${id}`} />
+    </div>
+  );
+}
+
+export function ClassOverviewHarness() {
+  const gradebook = buildGradebook(
+    [
+      GB_ASSESSMENT({ id: "a1", title: "Homework 3", assessedOn: "2026-11-04" }),
+      GB_ASSESSMENT({ id: "a2", title: "Class Test 1", categoryKey: "class_test", categoryLabel: "Class Test", assessedOn: "2026-11-12" }),
+      GB_ASSESSMENT({ id: "a3", title: "Nothing marked", assessedOn: "2026-11-22" }),
+    ],
+    [
+      { assessmentId: "a1", studentId: "st1", score: 18, maxScore: 20, status: "recorded", comment: null, criterionCode: null },
+      { assessmentId: "a2", studentId: "st1", score: 14, maxScore: 20, status: "recorded", comment: null, criterionCode: null },
+    ],
+    [
+      { id: "st1", name: "Awa Diallo", className: "Grade 9" },
+      { id: "st2", name: "Kwame Mensah", className: "Grade 9" },
+    ],
+  );
+  return (
+    <div data-harness="class-overview">
+      <ClassOverview
+        gradebook={gradebook}
+        className="Grade 9"
+        classHref={(id) => `/dashboard/students/${id}`}
+        marking={{ awaiting: 12, examCount: 3, firstHref: "/dashboard/exams/ex1/grade/at1", firstExamTitle: "Term 1 Paper" }}
+      />
+    </div>
+  );
+}
+
+export function HandinPanelHarness() {
+  // Five students and every state a teacher records. Awa handed in on time, Bruno
+  // is late, Chloé has nothing recorded at all (which must read "expected", not
+  // "missed"), Davi never handed in, and Esi's paper has been returned.
+  const summary = buildHandins({
+    students: [
+      { id: "s1", name: "Awa Diallo" },
+      { id: "s2", name: "Bruno Mensah" },
+      { id: "s3", name: "Chloé Dossou" },
+      { id: "s4", name: "Davi Sossou" },
+      { id: "s5", name: "Esi Kponou" },
+    ],
+    records: [
+      { studentId: "s1", studentName: "Awa Diallo", state: "submitted", handedInAt: "2026-11-24T16:00:00Z", returnedAt: null, note: null, updatedAt: null },
+      { studentId: "s2", studentName: "Bruno Mensah", state: "late", handedInAt: "2026-11-27T09:12:00Z", returnedAt: null, note: "Bus late", updatedAt: null },
+      { studentId: "s4", studentName: "Davi Sossou", state: "missed", handedInAt: null, returnedAt: null, note: null, updatedAt: null },
+      { studentId: "s5", studentName: "Esi Kponou", state: "returned", handedInAt: "2026-11-23T10:00:00Z", returnedAt: "2026-11-30T10:00:00Z", note: null, updatedAt: null },
+    ],
+    dueOn: "2026-11-25",
+    today: new Date("2026-12-01T09:00:00Z"),
+  });
+  return (
+    <div data-harness="handin-panel">
+      <HandinPanel assessmentId="a1" summary={summary} dueOn="2026-11-25" published={false} canEdit />
+    </div>
+  );
+}
+
+/**
+ * The AI phrasing control, beside the computed plan it may re-word.
+ *
+ * What is being measured is what does NOT happen on render: no provider call, no
+ * generated sentence, and no AI text anywhere near the computed plan until a
+ * teacher asks for it.
+ */
+export function AiPhrasingHarness() {
+  return (
+    <div data-harness="ai-phrasing" className="p-6">
+      <div data-testid="computed-plan" className="rounded-lg bg-cream p-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Computed from the marks</p>
+        <p className="text-sm text-evergreen-950">
+          Re-teach &ldquo;Fractions&rdquo; from the questions the class actually got wrong.
+        </p>
+        <p className="text-xs text-evergreen-800">
+          <strong>Check:</strong> Set a short topic check (3 questions) and target 40% correct.
+        </p>
+      </div>
+      <AiPhrasing examId="harness-exam" planKeys={["remediate:topic:Fractions"]} />
     </div>
   );
 }

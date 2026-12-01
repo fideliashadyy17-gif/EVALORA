@@ -339,7 +339,7 @@ export const MODULE_CATALOG: readonly ModuleDef[] = [
     adminReferenceHref: "/admin/examinations/monitoring",
     surface: { kind: "nav", hrefs: ["/dashboard/monitoring"] },
   },
-  { key: "exam_results", group: "exams", label: "Results Management & Candidate Links", description: "Marking, grading, provisional review, score validation, publication, individual candidate result links, assessment contributions and grade consolidation.", recommendedPlan: "free", availability: "implemented", workspacePath: "Dashboard → Results Management & Candidate Links", adminReferenceHref: "/admin/examinations/results", surface: { kind: "nav", hrefs: ["/dashboard/results", "/dashboard/score-adjustments", "/dashboard/assessments"] } },
+  { key: "exam_results", group: "exams", label: "Results Management & Candidate Links", description: "Marking, grading, provisional review, score validation, publication, individual candidate result links, assessment contributions and grade consolidation.", recommendedPlan: "free", availability: "implemented", workspacePath: "Dashboard → Results Management & Candidate Links", adminReferenceHref: "/admin/examinations/results", surface: { kind: "nav", hrefs: ["/dashboard/results", "/dashboard/score-adjustments", "/dashboard/assessments", "/dashboard/academic", "/dashboard/gradebook", "/dashboard/homework"] } },
 
   {
     key: "exam_validation",
@@ -502,6 +502,7 @@ export const MODULE_CATALOG: readonly ModuleDef[] = [
       hrefs: [
         "/dashboard/settings",
         "/dashboard/settings/configuration",
+        "/dashboard/settings/campuses",
         "/dashboard/settings/notifications",
         "/dashboard/settings/reports",
       ],
@@ -557,7 +558,7 @@ export const MODULE_CATALOG: readonly ModuleDef[] = [
     workspacePath: "Dashboard → Results & Reports",
     adminReferenceHref: "/admin/examinations/reports",
     capability: "reports_analytics",
-    surface: { kind: "nav", hrefs: ["/dashboard/reports"] },
+    surface: { kind: "nav", hrefs: ["/dashboard/reports", "/dashboard/leadership"] },
   },
   {
     key: "platform",
