@@ -2,6 +2,7 @@ import type { createAdminClient } from "@/lib/supabase/server";
 import type { SessionContext } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { resolveTeacherScope } from "@/lib/assessmentContributionsServer";
+import { buildTeacherIndicators, type TeacherIndicator } from "@/lib/teacherIndicators";
 import {
   buildLeadershipOverview,
   type InstitutionalAssessment,
@@ -44,6 +45,8 @@ export interface InstitutionOverview extends LeadershipOverview {
     truncated: string[];
   };
   classes: { id: string; name: string }[];
+  /** Workload and publication activity per teacher — NOT a teaching score. */
+  teachers: TeacherIndicator[];
 }
 
 export async function loadInstitutionOverview(
@@ -115,7 +118,7 @@ export async function loadInstitutionOverview(
   let assessmentQuery = admin
     .from("assessment_contributions")
     .select(
-      "id, title, class_id, subject_id, category_key, assessed_on, status, max_score, contributes_to_result, contribution_method, term_label, subject:subjects(name)",
+      "id, title, class_id, subject_id, category_key, assessed_on, status, max_score, contributes_to_result, contribution_method, term_label, created_by, published_by, subject:subjects(name)",
     )
     .eq("organization_id", organizationId)
     .neq("status", "archived")
@@ -171,7 +174,7 @@ export async function loadInstitutionOverview(
   // uses, so the leadership page and the teacher's page never disagree.
   let examQuery = admin
     .from("exams")
-    .select("id, title, class_id, status, settings, grades_published_at, created_at")
+    .select("id, title, class_id, status, settings, grades_published_at, created_at, created_by")
     .eq("organization_id", organizationId)
     .order("created_at", { ascending: false })
     .limit(MAX_EXAMS);
@@ -243,6 +246,45 @@ export async function loadInstitutionOverview(
     }
   }
 
+  // Teacher activity. Authorship is read from the rows themselves; a teacher
+  // with no activity still appears if they teach a class in scope, because a
+  // missing teacher reads as "no classes" and that is a different fact.
+  const { data: assignmentRows } = await admin
+    .from("teaching_assignments")
+    .select("teacher_id, class_id, role, teacher:profiles(id, full_name)")
+    .eq("organization_id", organizationId)
+    .in("class_id", classIds.length > 0 ? classIds : ["00000000-0000-0000-0000-000000000000"])
+    .limit(2000);
+  const assignments = (assignmentRows ?? []).map((row) => {
+    const teacher = row.teacher as unknown as { full_name: string | null } | null;
+    return {
+      teacherId: String(row.teacher_id),
+      teacherName: teacher?.full_name ?? null,
+      classId: String(row.class_id),
+      className: classNameById.get(String(row.class_id)) ?? null,
+      role: row.role ? String(row.role) : null,
+    };
+  });
+
+  const teachers = buildTeacherIndicators({
+    assignments,
+    assessments: (assessmentRows ?? []).map((row) => ({
+      recordedBy: row.created_by ? String(row.created_by) : null,
+      publishedBy: row.published_by ? String(row.published_by) : null,
+      examCreatedBy: null,
+      awaitingMarking: 0,
+    })),
+    exams: (examRows ?? []).map((exam) => {
+      const built = exams.find((e) => e.id === String(exam.id));
+      return {
+        recordedBy: null,
+        publishedBy: null,
+        examCreatedBy: exam.created_by ? String(exam.created_by) : null,
+        awaitingMarking: built ? built.awaitingMarking : 0,
+      };
+    }),
+  });
+
   const overview = buildLeadershipOverview({
     classes,
     students,
@@ -258,5 +300,6 @@ export async function loadInstitutionOverview(
     ...overview,
     scope: { restricted: scope.restricted, truncated },
     classes: visibleClasses.map((klass) => ({ id: String(klass.id), name: String(klass.name) })),
+    teachers,
   };
 }

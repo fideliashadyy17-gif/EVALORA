@@ -68,6 +68,12 @@ export default async function LeadershipPage({
             <ButtonLink href="/dashboard/academic" variant="gold">
               Classes
             </ButtonLink>
+            <a
+              href={`/dashboard/leadership/export?window=${windowDays}${sp.class ? `&class=${sp.class}` : ""}`}
+              className="inline-flex min-h-11 items-center rounded-lg border border-evergreen-900/20 px-4 text-sm font-medium text-evergreen-800 hover:bg-cream"
+            >
+              Export CSV
+            </a>
           </span>
         }
       />
@@ -308,6 +314,47 @@ export default async function LeadershipPage({
           )}
         </Card>
       </div>
+
+      <Card className="p-4">
+        <h2 className="font-display text-lg font-semibold text-evergreen-950">Teacher activity</h2>
+        <p className="mt-1 text-xs text-ink-soft">
+          This is workload and publication discipline, not a teaching score. An assessment records who created and who
+          published it; it does not record who taught the class, who marked a given script, or what the class looked
+          like beforehand — so ranking teachers by their students&apos; averages would be an invention. Figures below are
+          the activity that is actually recorded.
+        </p>
+        {view.teachers.length === 0 ? (
+          <p className="mt-2 text-sm text-ink-soft">No teaching assignment is recorded for the classes in scope.</p>
+        ) : (
+          <div className="mt-3">
+            <DataTable
+              head={["Teacher", "Classes", "Assessments entered", "Published", "Examinations", "Scripts owed"]}
+            >
+              {view.teachers.map((teacher) => (
+                <tr key={teacher.teacherId}>
+                  <td className="font-medium text-evergreen-950">
+                    {teacher.name}
+                    {teacher.roles.length > 0 && (
+                      <span className="ml-1 text-xs text-ink-soft">({teacher.roles.join(", ")})</span>
+                    )}
+                  </td>
+                  <td className="max-w-64 truncate text-ink-soft">{teacher.classes.join(", ") || "—"}</td>
+                  <td className="tabular-nums">{teacher.assessmentsRecorded}</td>
+                  <td className="tabular-nums">{teacher.assessmentsPublished}</td>
+                  <td className="tabular-nums">{teacher.examsAuthored}</td>
+                  <td className="tabular-nums">
+                    {teacher.scriptsOnAuthoredExamsAwaitingMarking > 0 ? (
+                      <Badge tone="amber">{teacher.scriptsOnAuthoredExamsAwaitingMarking}</Badge>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </DataTable>
+          </div>
+        )}
+      </Card>
 
       <Card className="p-4">
         <h2 className="font-display text-lg font-semibold text-evergreen-950">
