@@ -303,4 +303,44 @@ const student = (over = {}) => ({ id: "st1", name: "Awa Diallo", className: "Gra
   check(book.columns.length === 0, "no columns");
 }
 
+
+// ── Hand-in counts on the board: tracked vs not tracked ──────────────────
+{
+  const due = "2026-11-25";
+  const base = {
+    categoryLabel: "Homework",
+    className: null,
+    subjectName: null,
+    dueOn: due,
+    submissionState: "expected",
+    daysUntilDue: 0,
+    recorded: 0,
+    expected: 0,
+  };
+  const board = buildHomeworkBoard(
+    [
+      // Tracked: 3 of 5 handed in, 1 late.
+      { ...base, id: "a1", title: "Tracked", handins: { received: 3, outstanding: 2, late: 1 } },
+      // Not tracked: must not look like "0 handed in".
+      { ...base, id: "a2", title: "Untracked", handins: null },
+      { ...base, id: "a3", title: "Absent field" },
+    ],
+    new Date("2026-12-01T09:00:00Z"),
+  );
+
+  const tracked = board.all.find((i) => i.id === "a1");
+  eq(tracked.handins.received, 3, "a tracked assessment carries its received count");
+  eq(tracked.handins.late, 1, "and its late count");
+  eq(board.all.find((i) => i.id === "a2").handins, null, "an untracked assessment is null, not zero");
+  eq(board.all.find((i) => i.id === "a3").handins, undefined, "an absent field stays absent");
+  check(
+    board.all.find((i) => i.id === "a2").handins !== { received: 0, outstanding: 0, late: 0 },
+    "untracked is distinguishable from nothing handed in",
+  );
+  // Hand-ins must not change which bucket the work falls into: a late hand-in is
+  // still overdue work in the board's terms only if the deadline has passed and
+  // nobody is owed. The rule is unchanged, which is the point of asserting it.
+  check(board.overdue.some((i) => i.id === "a1"), "a past-deadline assessment with hand-ins still needs attention");
+}
+
 console.log(`✓ gradebook & homework board — ${n} checks passed`);

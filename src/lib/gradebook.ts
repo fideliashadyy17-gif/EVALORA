@@ -330,6 +330,12 @@ export interface HomeworkItem {
   /** Students with a recorded score, and how many are expected. */
   recorded: number;
   expected: number;
+  /**
+   * Hand-ins recorded per student, when the assessment tracks them. `null` when
+   * it does not — the distinction matters, because "0 handed in" and "hand-ins
+   * not tracked" look identical if both are zero.
+   */
+  handins?: { received: number; outstanding: number; late: number } | null;
 }
 
 export interface HomeworkBoard {

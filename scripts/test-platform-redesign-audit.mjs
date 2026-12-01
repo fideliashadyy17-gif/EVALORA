@@ -38,7 +38,9 @@ const harnessPages = walkedPages.filter((p) => p.startsWith("src/app/dev/"));
 // 13 since Phase 2's academic workspace added the gradebook grid, a student
 // record and a class overview — the shipping components again, so the browser
 // suite measures the same markup a teacher sees rather than a replica.
-assert.equal(harnessPages.length, 13, `expected 13 harness pages, found ${harnessPages.length}`);
+// 14 adds the per-student hand-in panel, which is where "not handed in" must be
+// proved never to become a zero.
+assert.equal(harnessPages.length, 14, `expected 14 harness pages, found ${harnessPages.length}`);
 assert.ok(
   readFileSync("src/app/dev/layout.tsx", "utf8").includes('process.env.EVALORA_DEV_HARNESS !== "1"'),
   "the dev harness must stay gated behind an explicit opt-in",
@@ -100,7 +102,7 @@ check("route inventory accounts for all 205 page.tsx routes (97 admin, 70 dashbo
   // 38 = 37 + /student/homework, the learner's own deadlines, kept apart from
   //      the examination list so a homework due date cannot hide among papers.
   assert.equal(otherPages.length, 38, `expected 38 public/student/portal pages, found ${otherPages.length}`);
-  // 205 product routes; the thirteen harness pages are counted separately at the top.
+  // 205 product routes; the fourteen harness pages are counted separately at the top.
   assert.equal(allPages.length, 205);
 });
 

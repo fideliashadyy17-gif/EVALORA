@@ -3,6 +3,7 @@ import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { loadGradebook } from "@/lib/gradebookServer";
 import { buildHomeworkBoard, type HomeworkItem } from "@/lib/gradebook";
+import { loadHandinCounts } from "@/lib/homeworkServer";
 import { Badge, ButtonLink, Card, EmptyState, PageTitle, StatCard } from "@/components/ui";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -42,6 +43,12 @@ export default async function HomeworkPage() {
   const view = await loadGradebook(admin, ctx, org.id, { scope: "homework" });
   if (!view) redirect("/dashboard?e=forbidden");
 
+  const handins = await loadHandinCounts(
+    admin,
+    org.id,
+    view.gradebook.assessments.map((a) => a.id),
+  );
+
   const items: HomeworkItem[] = view.gradebook.assessments
     .filter((a) => a.dueOn !== null)
     .map((assessment) => {
@@ -57,6 +64,16 @@ export default async function HomeworkPage() {
         daysUntilDue: 0,
         recorded: column?.marked ?? 0,
         expected: (column?.marked ?? 0) + (column?.unmarked ?? 0),
+        // Null, not zero, when nobody has recorded a hand-in: the two mean
+        // different things and a board that conflates them nags about work the
+        // teacher never tracked.
+        handins: handins.get(assessment.id)
+          ? {
+              received: handins.get(assessment.id)!.received,
+              outstanding: handins.get(assessment.id)!.outstanding,
+              late: handins.get(assessment.id)!.late,
+            }
+          : null,
       };
     });
 
@@ -127,6 +144,19 @@ export default async function HomeworkPage() {
                       </div>
                       <div className="flex items-center gap-2">
                         <Badge tone="gray">{STATE_LABEL[item.submissionState] ?? item.submissionState}</Badge>
+                        {item.handins && (
+                          <span
+                            className={`text-xs tabular-nums ${
+                              item.handins.outstanding > 0 ? "text-amber-800" : "text-ink-soft"
+                            }`}
+                            title={`${item.handins.received} of ${item.handins.received + item.handins.outstanding} handed in${
+                              item.handins.late > 0 ? `, ${item.handins.late} late` : ""
+                            }`}
+                          >
+                            {item.handins.received}/{item.handins.received + item.handins.outstanding} handed in
+                            {item.handins.late > 0 ? ` · ${item.handins.late} late` : ""}
+                          </span>
+                        )}
                         <span className="text-xs tabular-nums text-ink-soft">
                           {item.recorded}/{item.expected} marked
                         </span>

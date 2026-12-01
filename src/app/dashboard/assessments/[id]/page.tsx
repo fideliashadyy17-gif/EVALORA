@@ -7,6 +7,8 @@ import {
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { AssessmentGradebookClient } from "@/components/assessments/AssessmentGradebookClient";
+import { HandinPanel } from "@/components/assessments/HandinPanel";
+import { loadAssessmentHandins } from "@/lib/assessmentHandinsServer";
 
 export const dynamic = "force-dynamic";
 
@@ -45,12 +47,28 @@ export default async function AssessmentDetailPage({
   const editAuth = await authorizeAssessmentActor(ctx, org.id, "edit");
   const publishAuth = await authorizeAssessmentActor(ctx, org.id, "publish");
 
+  // Hand-in tracking is only meaningful when the work was due on a date. An
+  // assessment with no deadline is unchanged by this milestone: no panel, no
+  // extra query, no different behaviour.
+  const handins = await loadAssessmentHandins(admin, ctx, org.id, id);
+
   return (
-    <AssessmentGradebookClient
-      assessment={assessment}
-      canEdit={editAuth.allowed}
-      canPublish={publishAuth.allowed}
-      readOnly={auth.readOnly}
-    />
+    <div className="space-y-4">
+      <AssessmentGradebookClient
+        assessment={assessment}
+        canEdit={editAuth.allowed}
+        canPublish={publishAuth.allowed}
+        readOnly={auth.readOnly}
+      />
+      {handins && handins.dueOn && (
+        <HandinPanel
+          assessmentId={assessment.id}
+          summary={handins.summary}
+          dueOn={handins.dueOn}
+          published={handins.published}
+          canEdit={handins.canEdit && !auth.readOnly}
+        />
+      )}
+    </div>
   );
 }

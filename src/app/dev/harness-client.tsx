@@ -32,6 +32,8 @@ import { buildMarkingQueue } from "@/lib/markingQueue";
 import { GradingScriptView } from "@/components/grading/GradingScriptView";
 import { GradebookTable, StudentRecordView, ClassOverview } from "@/components/academic/GradebookView";
 import { buildGradebook } from "@/lib/gradebook";
+import { HandinPanel } from "@/components/assessments/HandinPanel";
+import { buildHandins } from "@/lib/assessmentHandins";
 import {
   WorkspaceActions,
   WorkspaceLive,
@@ -584,6 +586,34 @@ export function ClassOverviewHarness() {
         classHref={(id) => `/dashboard/students/${id}`}
         marking={{ awaiting: 12, examCount: 3, firstHref: "/dashboard/exams/ex1/grade/at1", firstExamTitle: "Term 1 Paper" }}
       />
+    </div>
+  );
+}
+
+export function HandinPanelHarness() {
+  // Five students and every state a teacher records. Awa handed in on time, Bruno
+  // is late, Chloé has nothing recorded at all (which must read "expected", not
+  // "missed"), Davi never handed in, and Esi's paper has been returned.
+  const summary = buildHandins({
+    students: [
+      { id: "s1", name: "Awa Diallo" },
+      { id: "s2", name: "Bruno Mensah" },
+      { id: "s3", name: "Chloé Dossou" },
+      { id: "s4", name: "Davi Sossou" },
+      { id: "s5", name: "Esi Kponou" },
+    ],
+    records: [
+      { studentId: "s1", studentName: "Awa Diallo", state: "submitted", handedInAt: "2026-11-24T16:00:00Z", returnedAt: null, note: null, updatedAt: null },
+      { studentId: "s2", studentName: "Bruno Mensah", state: "late", handedInAt: "2026-11-27T09:12:00Z", returnedAt: null, note: "Bus late", updatedAt: null },
+      { studentId: "s4", studentName: "Davi Sossou", state: "missed", handedInAt: null, returnedAt: null, note: null, updatedAt: null },
+      { studentId: "s5", studentName: "Esi Kponou", state: "returned", handedInAt: "2026-11-23T10:00:00Z", returnedAt: "2026-11-30T10:00:00Z", note: null, updatedAt: null },
+    ],
+    dueOn: "2026-11-25",
+    today: new Date("2026-12-01T09:00:00Z"),
+  });
+  return (
+    <div data-harness="handin-panel">
+      <HandinPanel assessmentId="a1" summary={summary} dueOn="2026-11-25" published={false} canEdit />
     </div>
   );
 }
