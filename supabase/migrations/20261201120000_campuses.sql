@@ -135,5 +135,5 @@ create policy campuses_read on public.campuses
 drop policy if exists campuses_write on public.campuses;
 create policy campuses_write on public.campuses
   for all
-  using (public.access_has_permission(auth.uid(), organization_id, 'organization.edit'))
-  with check (public.access_has_permission(auth.uid(), organization_id, 'organization.edit'));
+  using (public.access_has_permission(auth.uid(), organization_id, 'organizations.edit'))
+  with check (public.access_has_permission(auth.uid(), organization_id, 'organizations.edit'));

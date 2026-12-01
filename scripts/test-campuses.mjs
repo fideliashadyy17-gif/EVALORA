@@ -115,8 +115,16 @@ const eq = (a, b, msg) => {
     "reads are open to members of the organization — a campus is the name of a building, not a secret",
   );
   check(
-    /with check \(public\.access_has_permission\(auth\.uid\(\), organization_id, 'organization\.edit'\)\)/i.test(sql),
+    /with check \(public\.access_has_permission\(auth\.uid\(\), organization_id, 'organizations\.edit'\)\)/i.test(sql),
     "writes are narrow, through the platform's existing permission predicate",
+  );
+  // The key must be the one the registry actually defines. The singular
+  // 'organization.edit' would have failed silently: `access_has_permission`
+  // returns false for an unknown key, so the table would have been readable but
+  // never writable, with no error to trace. See test-permission-keys.mjs.
+  check(
+    !/'organization\.edit'/.test(sql),
+    "and it uses the registered key 'organizations.edit', not a singular typo",
   );
   check(
     !/organization_id\s*=\s*null/i.test(sql),
