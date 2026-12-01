@@ -397,3 +397,213 @@ was one colour.
    the `/api/exam/save` p95 as the number to watch.
 5. Real-device testing on a low-end Android tablet in a classroom network, which
    no headless browser can honestly claim to emulate.
+
+## 17. Database state — verified against the live project, not assumed
+
+Read-only inspection of the production project (`nqxqisjtbfsratgztmch`, status
+`ACTIVE_HEALTHY`, Postgres 17.11, region eu-west-3) through the Supabase
+connector. No row was written, updated or deleted, and no migration was applied
+by this pass.
+
+| Check | Result |
+|---|---|
+| `questions_type_check` today | admits **13** types, including `dragdrop` and `math_workspace` |
+| Applied migration history | `20261130150308 dragdrop_question_type`, `20261130192754 math_workspace_question_type` — both present, newest first |
+| Migration files in the repository | `20261130090000_dragdrop_question_type.sql`, `20261130120000_math_workspace_question_type.sql` |
+| Rows affected by either migration | **0** — both are additive `CHECK` replacements; no `update`, no `insert`, no `delete` |
+| RLS enabled on the examination tables | `exam_attempts` ✅, `exam_answers` ✅, `questions` ✅, `exams` ✅, `proctoring_incidents` ✅ |
+
+**One discrepancy worth recording.** The version prefixes differ: the applied
+rows carry the timestamps Supabase assigned when they were pushed
+(`…150308`, `…192754`), while the files in `supabase/migrations/` carry the
+hand-written `…090000` and `…120000`. The **names** match exactly, which is what
+`supabase_migrations.schema_migrations` is keyed and reconciled on, so this is a
+bookkeeping difference and not a drift. I did not "fix" it: rewriting applied
+migration versions is a destructive reconciliation, and the standing rule is not
+to perform one.
+
+**What this means for the code that is live.** Because the constraint accepts
+both new types, a `dragdrop` or `math_workspace` question can be saved today.
+What is **absent** is equally important: the most common stored type across the
+project is `single_choice` (1 738 questions), then `assess_parts` (294),
+`open_ended` (254), `numeric` (101), `true_false` (59), `short_answer` (42),
+`matching` (16), `ordering` (6) and `multiple_select` (2).
+**Zero rows of type `dragdrop` and zero of type `math_workspace` exist.** The two
+new authoring surfaces are therefore *available and unexercised in production* —
+which is the honest status, and the reason the suites for them matter more than
+usual: there is no production data to fall back on.
+
+## 18. Data model notes
+
+Recorded because the audit kept needing this and because it constrains what a
+future phase may promise.
+
+* **An examination is a server-owned attempt.** `exam_attempts` carries
+  `started_at`, `deadline_at`, `extension_minutes` and `submitted_at`, all
+  `timestamptz`. The deadline is **computed** by
+  `attemptDeadline(exam, started_at, extension_minutes, manualPauseMs)` in
+  `src/app/api/exam/save/route.ts:171` from the paper's own duration, and the
+  save endpoint re-derives it on every request. A candidate cannot move it.
+* **There is no activity-kind column.** The brief's four experiences (practice,
+  quiz, competition, examination) are not four values of one field: examinations
+  live in `exam_attempts`, live quizzes in `live_sessions`, and practice does not
+  exist as a stored concept. §5 explains why no switch was invented.
+* **Question types are a closed set enforced by a `CHECK`**, not by an enum, so
+  adding a type is a constraint replacement that must list every existing type.
+  Both migrations in this release were written that way deliberately, so a
+  database whose constraint had drifted could not be left with an invalid row.
+* **Marking and disclosure are separate.** Structured marking only exists for
+  `open_ended`; marks are hidden from candidates until `results_published`, so a
+  candidate payload never needs to *choose* not to leak a score — it has none.
+* **Proctoring is event-based.** Twelve integrity events
+  (`tab_hidden`, `focus_lost`, `copy`, `paste`, `context_menu`, `offline`, …) are
+  recorded into `proctoring_incidents` with a 2-second dedupe window and a hard
+  ceiling of 300 events per attempt, which is what stops a broken client from
+  flooding the review queue.
+
+## 19. Reproduction steps for every defect
+
+Each was reproduced before it was fixed. These are the commands, not
+descriptions of them; they run against a local production build on `:3101`
+(`NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54399 npx next start -p 3101`).
+
+| # | Reproduction | Observed |
+|---|---|---|
+| C1 | `document.querySelector("header.exam-header").getBoundingClientRect().height` at 390×844 | `236` |
+| C2 | `document.querySelector(".font-display").getBoundingClientRect().width` at 1024×768 | `4` (full string `163` when measured unclipped) |
+| C3 | computed `color` / `backgroundColor` of the presence pill | `rgb(255,255,255)` on `rgb(255 255 255 / 0.1)` → `1.02:1` |
+| C4 | `[...document.querySelectorAll('.mw-section')].map(s => s.getBoundingClientRect().width)` on the Primary template at 1440px | `456 / 274 / 182` — three columns on one row, not two bands (the same selector `test-math-workspace-browser.mjs` uses) |
+| C5 | `getComputedStyle(toolbar).position` inside a 156px section | `sticky`; toolbar occupied 5 rows and 3 lines of text sat under it |
+| C6 | submit with one unconfirmed answer | "Your responses have been saved." above `role="alert"` "N answer(s) were not confirmed" |
+| C7 | bounding-box intersection of the messages pill and the Next button at 390×844 | overlap `true` |
+| C8 | `document.querySelectorAll('[role="radio"]').length` on a single-choice question | `0` — options were bare `<button>` |
+| C9 | `select` bounding box in the header | `68×16` |
+| C10 | count of presence pills in the header | `2`, and the label read "0/0 online" |
+| C11 | WCAG ratio of `.exam-entry-kicker` inside the submit dialog | `1.47:1` at `10.88px` (needs `4.5`) |
+
+The regression suites now assert the corrected value of each of these, so a
+reintroduction fails a check rather than reaching a candidate.
+
+## 20. Traceability — every claim to its evidence
+
+| Claim in this report | Where it comes from |
+|---|---|
+| Header 236 → 156 px, title 4 → 163 px | `test-candidate-experience-browser.mjs`, six viewports |
+| Presence pill 1.02 → 12.1:1 | contrast computation on the resumed style + suite assertion |
+| Kicker 1.47 → 5.72:1 | `test-candidate-accessibility-browser.mjs`, Chromium at 1440 and 390 |
+| 0 contrast findings on four screens | `audit-candidate-contrast.mjs` (printer) and the suite's own sweep |
+| 16/16 Tab stops ringed | real `Tab` key presses, `:focus-visible` matched per stop |
+| 974 px equation in 262 px, page overflow 0 | KaTeX `.katex-display` measurement at 390/360/768 |
+| 221 suites / 11 214 checks | `npm test` |
+| Six browser suites failing for pre-existing reasons | re-run on base commit `484f57e` **without** this release's changes |
+| `dpl_9ZnJM1t5HmQgBsGWtsUSjS5tWWHx` READY/PROMOTED | Vercel deployment record, sha `505f6c1` |
+| Constraint admits 13 types | live `pg_constraint` read |
+| Zero `dragdrop` / `math_workspace` rows | live `group by type` count |
+| No migration applied in this pass | no write statement was issued |
+
+Anything absent from this table is a statement of **design intent** or a
+**limitation**, and is phrased that way in the text. Where a number could not be
+measured — load, screen-reader output, real classroom devices — the report says
+so rather than supplying a plausible figure.
+
+## 21. Reproducing this report
+
+The whole verification path, from a clean checkout, without touching
+production data:
+
+```bash
+npm ci
+node scripts/setup-browser.mjs
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54399 npm run build
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54399 npx next start -p 3101 -H 0.0.0.0
+
+node scripts/audit-candidate-contrast.mjs          # printer: what is wrong
+node scripts/test-candidate-accessibility-browser.mjs
+node scripts/test-candidate-experience-browser.mjs
+npm test                                           # 221 suites, browser suites skipped
+npm test -- --all                                  # adds the browser suites
+```
+
+Two things that will look like failures and are not: `next start` under the mock
+harness logs `Error: supabaseKey is required.` on every `/api/exam/*` call (there
+is no key, by design), and `test-printable-paper-browser.mjs` reads
+`/tmp/evalora-paper.html`, which only exists after
+`test-printable-paper-page.mjs` has generated it. Both are documented in the
+suites themselves.
+
+## 22. Decisions taken and rejected
+
+Recorded so that a later pass does not silently reverse one.
+
+**Taken**
+
+* The header was restructured rather than shrunk. Two bands, one of which is
+  allowed to scroll away, was the only way to satisfy both "the clock is always
+  visible" and "the formula sheet is one tap away".
+* The kicker colour is stated **per surface**. The alternative — pick one colour
+  that works on both the dark card and the white dialog — would have cost
+  contrast on the dark card, where the gold is already correct.
+* No `overflow-x` wrapper was added around display mathematics. KaTeX already
+  ships the behaviour, and a second scroller inside a scroller is worse for
+  keyboard users, not better.
+* A stored mathematics template without a `row` is **inferred from its widths on
+  read**, so nothing has to be re-authored and no examination changes under a
+  candidate's feet.
+* The six failing browser suites were **documented, not suppressed**, and not
+  marked green by loosening an assertion.
+
+**Rejected**
+
+* Inventing a practice/quiz mode switch. It would change examination rules that
+  schools rely on, and there is no data model to hang it on.
+* Rewriting the applied migration version prefixes to match the filenames. It is
+  a destructive reconciliation of migration history.
+* Deleting or truncating anything to make a test pass, and running destructive
+  probes against production endpoints.
+* Any change to the save queue. It was the one part of the surface that measured
+  correct at every width, and rewriting a working subsystem to look busy is how
+  working subsystems stop working.
+
+## 23. Limits of this report, and what is still owed
+
+Stated plainly, because a report that lists only its successes is not an audit.
+
+**Not tested, and not claimed**
+
+1. **Production end-to-end with real candidate data.** No live examination was
+   created, sat, answered or submitted. Every browser measurement above ran
+   against a production build pointed at a mock harness.
+2. **Human screen-reader pass** (NVDA, VoiceOver, TalkBack). Focus order and
+   names are asserted programmatically; what a screen reader actually says was
+   not heard by a person.
+3. **axe-core or any automated accessibility rule engine.** It is not in the
+   pipeline; the contrast, focus and reflow numbers above come from this
+   release's own scripts, not from a third-party rule engine.
+4. **Load testing.** There is no p95 for `/api/exam/save` in this document,
+   because generating concurrent candidates against production is not permitted
+   and a mock harness would produce a meaningless number.
+5. **Real low-end hardware and classroom networks.** Headless Chromium on a
+   server is not a five-year-old Android tablet on a shared school connection.
+6. **The two new authoring types with real content.** Zero `dragdrop` and zero
+   `math_workspace` questions exist in production, so the teacher-side flow is
+   covered by suites and a local build only.
+
+**Owed before the next sitting that relies on this release**
+
+* A teacher should open each published mathematics paper in preview: the sheet's
+  structure changed (C4), and the read path migrates stored definitions
+  silently. It is inferred, not re-authored — which is exactly why it deserves
+  one human look per paper.
+* A school whose invigilation plan assumes the formula sheet is permanently on
+  screen on a tablet must be told it is one tap away below 1024px.
+* The six pre-existing browser-suite failures need an owner decision: either the
+  harness grows the dev-mode environment they expect, or their expectations are
+  formally retired. Leaving them red is honest but not free.
+
+**What would make this report wrong**
+
+If a later commit changes `PresenceRail`, `MathWorkspaceSection`,
+`QuestionRunner`'s option roles or the `.exam-entry-kicker` colours without
+updating the suites, the numbers above describe a build that no longer exists.
+The suites exist precisely so that the report can be re-derived rather than
+believed.
