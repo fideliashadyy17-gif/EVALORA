@@ -365,8 +365,10 @@ was one colour.
 | Production deployment | `dpl_6SZD8QxMbVcbfRR8nbMy42iS95D4` — READY, PROMOTED |
 | Production smoke check | `https://evalora-edu.online/exam-access` renders the candidate check-in (server-timed session, autosave, resume-after-reconnect) served from the new build |
 | Database | no change in this phase |
-| Second-pass commit | see §14 note below — accessibility fix, suite and this report |
-| Second-pass deployment | recorded after the merge, from the Vercel deployment list |
+| Second-pass commit | `c72844a` |
+| PR #180 | MERGED → merge commit `505f6c1` |
+| Second-pass deployment | `dpl_9ZnJM1t5HmQgBsGWtsUSjS5tWWHx` — READY, PROMOTED, alias `evalora-edu.online`, built from sha `505f6c1` |
+| Production smoke check (second pass) | `https://evalora-edu.online/exam-access?v=31` still renders the candidate check-in (server-timed session, autosave, resume-after-reconnect) |
 
 ## 15. Remaining risks
 
