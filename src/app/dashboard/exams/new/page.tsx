@@ -82,7 +82,13 @@ export default async function NewExamPage({ searchParams }: { searchParams: Prom
           </p>
         ) : (
           <form action={createExam} className="space-y-4">
-            <Field label="Examination title">
+                        <div>
+              <h2 className="font-display text-base font-semibold text-evergreen-950">The paper</h2>
+              <p className="mt-1 text-xs text-ink-soft">
+                A title, the published quiz that supplies the questions, and the marks that count.
+              </p>
+            </div>
+<Field label="Examination title">
               <Input name="title" required placeholder="Term 2 Mathematics Final — Grade 9" />
             </Field>
             <Field label="Question paper (published quiz)">
@@ -151,6 +157,12 @@ export default async function NewExamPage({ searchParams }: { searchParams: Prom
                 ))}
               </Select>
             </Field>
+            <div className="mt-2 border-t border-evergreen-900/10 pt-4">
+              <h2 className="font-display text-base font-semibold text-evergreen-950">During the examination</h2>
+              <p className="mt-1 text-xs text-ink-soft">
+                What candidates may use while they sit. Everything here can be changed until the paper closes.
+              </p>
+            </div>
             <div className="rounded-xl border border-evergreen-900/10 bg-cream p-4">
               <label className="flex items-center gap-2 text-sm font-medium text-evergreen-900">
                 <input type="checkbox" name="calculator" defaultChecked className="h-5 w-5 accent-evergreen-700" />

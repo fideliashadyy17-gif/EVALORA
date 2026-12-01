@@ -25,7 +25,7 @@ const STATUS_TONE: Record<string, "green" | "amber" | "gray"> = {
 export default async function QuestionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; status?: string; class?: string; curr?: string; e?: string; page?: string }>;
+  searchParams: Promise<{ q?: string; status?: string; class?: string; curr?: string; type?: string; e?: string; page?: string }>;
 }) {
   const ctx = await requireUser();
   const org = activeOrg(ctx)!;
@@ -52,6 +52,10 @@ export default async function QuestionsPage({
   if (sp.status) query = query.eq("status", sp.status);
   if (sp.class) query = query.eq("class_id", sp.class);
   if (sp.curr) query = query.eq("curriculum", sp.curr);
+  // Type filter. The bank holds 13 authorable types across the platform and the
+  // only filter for them was the status dropdown, so "show me the drag-and-drop
+  // questions I wrote" meant scrolling the whole list.
+  if (sp.type) query = query.eq("type", sp.type);
   // Every read below is independent of the others. Issuing them together
   // removes two serialised Supabase round-trips from the module open path.
   const [
@@ -120,14 +124,34 @@ export default async function QuestionsPage({
               <option value="">All classes</option>
               {(classList ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
+            <Select name="type" defaultValue={sp.type ?? ""} aria-label="Filter by question type">
+              <option value="">All types</option>
+              {[
+                ["single_choice", "Single choice"],
+                ["multiple_select", "Multiple select"],
+                ["true_false", "True / false"],
+                ["short_answer", "Short answer"],
+                ["numeric", "Numeric"],
+                ["open_ended", "Open ended (written)"],
+                ["assess_parts", "Assess parts"],
+                ["matching", "Matching"],
+                ["ordering", "Ordering"],
+                ["dragdrop", "Drag and drop"],
+                ["math_workspace", "Maths workspace"],
+                ["poll", "Poll"],
+                ["slide", "Slide"],
+              ].map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </Select>
             <Button type="submit" variant="outline">Apply filters</Button>
             <Link href="/dashboard/questions" className="inline-flex min-h-11 items-center text-sm font-medium text-evergreen-800 underline underline-offset-2">Clear</Link>
           </form>
 
           {(questions ?? []).length === 0 ? (
             <EmptyState
-              title={sp.q || sp.status || sp.class ? "No questions match these filters" : "No questions yet"}
-              body={sp.q || sp.status || sp.class ? "Try another search or clear the filters. No question content has been changed." : "No questions exist in this workspace yet."}
+              title={sp.q || sp.status || sp.class || sp.type ? "No questions match these filters" : "No questions yet"}
+              body={sp.q || sp.status || sp.class || sp.type ? "Try another search or clear the filters. No question content has been changed." : "No questions exist in this workspace yet."}
               action={perms.canCreate ? <ButtonLink href="/dashboard/questions/new">Create a question</ButtonLink> : undefined}
             />
           ) : (
