@@ -351,7 +351,7 @@ export default async function LeadershipPage({
         ) : (
           <div className="mt-3">
             <DataTable
-              head={["Teacher", "Classes", "Assessments entered", "Published", "Examinations", "Scripts owed"]}
+              head={["Teacher", "Classes", "Assessments entered", "Published", "Exams authored", "Scripts owed"]}
             >
               {view.teachers.map((teacher) => (
                 <tr key={teacher.teacherId}>
@@ -366,8 +366,8 @@ export default async function LeadershipPage({
                   <td className="tabular-nums">{teacher.assessmentsPublished}</td>
                   <td className="tabular-nums">{teacher.examsAuthored}</td>
                   <td className="tabular-nums">
-                    {teacher.scriptsOnAuthoredExamsAwaitingMarking > 0 ? (
-                      <Badge tone="amber">{teacher.scriptsOnAuthoredExamsAwaitingMarking}</Badge>
+                    {teacher.scriptsAwaitingMarking > 0 ? (
+                      <Badge tone="amber">{Math.round(teacher.scriptsAwaitingMarking)}</Badge>
                     ) : (
                       "—"
                     )}

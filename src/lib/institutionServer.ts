@@ -329,6 +329,7 @@ export async function loadInstitutionOverview(
         recordedBy: null,
         publishedBy: null,
         examCreatedBy: exam.created_by ? String(exam.created_by) : null,
+        classId: exam.class_id ? String(exam.class_id) : null,
         awaitingMarking: built ? built.awaitingMarking : 0,
       };
     }),

@@ -30,7 +30,16 @@ export interface TeacherWorkInput {
   recordedBy: string | null;
   publishedBy: string | null;
   examCreatedBy: string | null;
-  /** Set for examinations: scripts still awaiting a mark on that examination. */
+  /** Class the examination belongs to, when it belongs to one. */
+  classId?: string | null;
+  /**
+   * Set for examinations: scripts still awaiting a mark on that examination.
+   *
+   * This is NOT the author's debt. Whoever authored the paper, the script is
+   * marked by a teacher of that class, and often by several. Charging the total
+   * to the author put the whole school's backlog on one person's row and implied
+   * they were behind.
+   */
   awaitingMarking: number;
 }
 
@@ -43,8 +52,12 @@ export interface TeacherIndicator {
   assessmentsRecorded: number;
   assessmentsPublished: number;
   examsAuthored: number;
-  /** Scripts awaiting marking on the examinations this teacher authored. */
-  scriptsOnAuthoredExamsAwaitingMarking: number;
+  /**
+   * Scripts awaiting marking on the examinations of the classes this teacher is
+   * assigned to. An examination's total is shared between the teachers of its
+   * class once, so the column never sums to more than the school actually owes.
+   */
+  scriptsAwaitingMarking: number;
 }
 
 export interface TeacherIndicatorsInput {
@@ -74,7 +87,7 @@ export function buildTeacherIndicators(input: TeacherIndicatorsInput): TeacherIn
       assessmentsRecorded: 0,
       assessmentsPublished: 0,
       examsAuthored: 0,
-      scriptsOnAuthoredExamsAwaitingMarking: 0,
+      scriptsAwaitingMarking: 0,
     };
     byId.set(id, created);
     return created;
@@ -100,13 +113,29 @@ export function buildTeacherIndicators(input: TeacherIndicatorsInput): TeacherIn
     if (work.publishedBy) ensure(work.publishedBy, null).assessmentsPublished += 1;
   }
 
+  // Authorship: who created the paper.
   for (const exam of input.exams) {
     if (!exam.examCreatedBy) continue;
-    const teacher = ensure(exam.examCreatedBy, null);
-    teacher.examsAuthored += 1;
-    if (exam.awaitingMarking > 0) {
-      teacher.scriptsOnAuthoredExamsAwaitingMarking += exam.awaitingMarking;
-    }
+    ensure(exam.examCreatedBy, null).examsAuthored += 1;
+  }
+
+  // Owed marking: attributed to the teachers of the class the examination belongs
+  // to, and split between them. An exam with no class, or a class with no recorded
+  // teacher, is left unattributed rather than guessed at — it still appears in the
+  // institution's marking backlog, which is where a head teacher acts on it.
+  const teachersByClass = new Map<string, string[]>();
+  for (const assignment of input.assignments) {
+    if (!assignment.classId) continue;
+    const list = teachersByClass.get(String(assignment.classId)) ?? [];
+    if (!list.includes(assignment.teacherId)) list.push(assignment.teacherId);
+    teachersByClass.set(String(assignment.classId), list);
+  }
+  for (const exam of input.exams) {
+    if (!exam.classId || exam.awaitingMarking <= 0) continue;
+    const owners = teachersByClass.get(String(exam.classId)) ?? [];
+    if (owners.length === 0) continue;
+    const share = exam.awaitingMarking / owners.length;
+    for (const teacherId of owners) ensure(teacherId, null).scriptsAwaitingMarking += share;
   }
 
   return [...byId.values()].sort(
