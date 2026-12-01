@@ -1,11 +1,13 @@
 # Release — Phases 2 to 5
 
-Branch `arena/a0611a5f-evalora`, pull request **#186** (open, not merged).
-Base `3a582f27` → head `932771f`, 8 commits, 363 files.
+**RELEASED.** Pull request **#186** was merged into `main` as **`71fe3a1`** on
+2026-12-01 at 13:03 UTC, and Vercel built and promoted production deployment
+**`dpl_GzxXVWkafik2T6EaKfZ9Snxd1Xyo`** (READY 13:05 UTC) for that commit.
+Previous production was `3a39ed2` / `dpl_EUYD5BmTu5a3YvVgUEwXK5YFtxsv`.
 
-**Nothing has been deployed.** Production remains `3a39ed2` /
-`dpl_EUYD5BmTu5a3YvVgUEwXK5YFtxsv`. This document is the exact change set that a
-promotion would release, for the final authorisation.
+This file is kept as the release record. The table and change set below are the
+ones that actually shipped; where they differ from earlier drafts, the shipped
+state is recorded, not the draft.
 
 ---
 
@@ -98,12 +100,14 @@ administration. 36 checks pin it.
 |---|---|
 | `tsc --noEmit` | 0 errors |
 | `eslint` on new files | 0 |
-| `npm test` | **235 suites, 0 failed, 17 skipped, 11 743 checks** |
+| `npm test` | **237 suites, 0 failed, 17 skipped, 11 999 checks** (final run, including the two new guard suites) |
 | Production build | compiles; both new routes present |
 | Browser (real Chromium, 6 viewports) | `test-ai-phrasing-browser.mjs` — 39 checks |
-| Campuses migration | validated on a throwaway Supabase branch, then deleted; four guards rejected cross-tenant writes, the valid path accepted |
+| Campuses + hand-in migrations | validated on a throwaway Supabase branch, then deleted; four guards rejected cross-tenant writes (42501), duplicates rejected (23505), a cross-tenant hand-in rejected (P0001), the valid path accepted |
 | Leadership scale | 200 classes / 45 000 scores in ~90 ms; growth 1.7× for 4× data |
-| CI on PR #186 | pending at time of writing; earlier commits 5/5 green |
+| CI on PR #186 | 5/5 green on `258c0e0`, the exact commit merged |
+| Production, both domains | `evalora-edu.online` and `ois.evalora-edu.online` serve `/login`; `/dashboard/leadership`, `/dashboard/settings/campuses`, `/dashboard/academic/<id>` all resolve to the login boundary (`next=` preserved), not 404; `/exam-access` renders the real class list |
+| Production data after migration | exams 53 (unchanged), questions 2 512, answers 6 275, marked answers 5 629, candidates 314, students 18, classes 23 — identical to the pre-migration baseline |
 
 ### Not claimed
 - **No authenticated session was tested on `/dashboard/*`.** Every `/dashboard`
@@ -119,14 +123,20 @@ administration. 36 checks pin it.
 
 ---
 
-## Exact production change set if promoted
+## Exact production change set, as applied
 
-1. **Two migrations**, both additive, both validated on a throwaway branch:
+1. **Four migrations**, all additive, applied to production project
+   `nqxqisjtbfsratgztmch` and recorded in `supabase_migrations.schema_migrations`
+   (head is now `20261201141000`):
    - `20261201100000_assessment_handins.sql` — one new table.
    - `20261201120000_campuses.sql` — one new table, two nullable columns, one
      function set, three triggers, two policies.
-   Neither drops a table, a column or a row; neither is destructive. Every
-   existing row keeps `campus_id = NULL`.
+   - `20261201140000_harden_teaching_assignments.sql` — **security fix.** RLS +
+     4 policies + revoke `anon`. See below.
+   - `20261201141000_harden_regrade_support_table.sql` — RLS with no policy +
+     revoke `anon` on a leftover support table.
+   None drops a table, a column or a row; none is destructive. Every existing
+   row keeps `campus_id = NULL`.
 2. **New routes:** `/dashboard/academic/[classId]`, `/dashboard/leadership`,
    `/dashboard/leadership/export`, `/dashboard/exams/[id]/insights`,
    `/dashboard/settings/campuses`.
@@ -139,5 +149,36 @@ administration. 36 checks pin it.
 5. **No environment variable is required.** Everything degrades honestly when
    nothing is configured; the leadership page states which integrations exist.
 
-**Approval required before promotion.** Nothing below has been done: no merge, no
-production deployment, no billing or plan change.
+## Two more defects found in production schema, and fixed
+
+1. **A permission key that would have failed silently.**
+   `20261201120000_campuses.sql` gated writes on `'organization.edit'`. The
+   registered key is `'organizations.edit'` (plural). `access_has_permission`
+   returns `false` for an unknown key **without raising**, so the table would have
+   shipped readable but never writable, with no error anywhere to trace. Corrected
+   before the migration was ever applied. `scripts/test-permission-keys.mjs`
+   (233 checks) now validates every SQL policy key and every key used in code
+   against the RBAC registry.
+
+2. **Two tables exposed to `anon`.** Both `teaching_assignments` (pre-existing,
+   created by `20261128160000`) and the unused `regrade_myp_version_c` had
+   **no row-level security and no policies**, and had inherited the default
+   `anon` grants — including `TRUNCATE`. `anon` is the publishable key, which
+   ships inside the browser bundle: anyone holding it could read, rewrite or
+   delete every school's rota. Both are closed now. `teaching_assignments` still
+   works for every existing caller because the page already requires
+   `organizations.manage_members` and the AI tool writes through the service role,
+   which bypasses RLS. The support table is **not deleted** — a dropped table
+   cannot be inspected afterwards.
+
+Verified in production after applying: `teaching_assignments` rls `true`, 4
+policies, 0 anon grants; `regrade_myp_version_c` rls `true`, 0 policies, 0 anon
+grants, `authenticated` keeps `SELECT` only. `scripts/test-table-exposure.mjs`
+(20 checks) asserts the shape of both migrations and that no release migration
+creates a tenant table without RLS.
+
+## No billing, plan or Vercel setting was changed
+
+No environment variable, domain, plan or guardrail was modified. The single
+production deployment was the automatic build of the `main` merge; nothing was
+promoted by hand and no additional deployment was created.
