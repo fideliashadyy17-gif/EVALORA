@@ -4,7 +4,8 @@
 //
 // The dictionaries are plain object literals with `as const` and comments —
 // evaluated directly here so the REAL shipped files are tested, not a copy.
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 
 let checks = 0;
 const failures = [];
@@ -127,6 +128,50 @@ const i18nConfig = readFileSync("src/lib/i18n/config.ts", "utf8");
 ok(/LOCALE_COOKIE\s*=\s*"evalora_locale"/.test(i18nConfig), "locale cookie name must be evalora_locale");
 ok(!/signOut|sign_out/.test(provider), "setLocale must never sign the user out");
 ok(provider.includes("router.refresh"), "setLocale must refresh the current route");
+
+// 4. Every literal `t("dotted.key")` in shipped source must resolve.
+//
+// The dictionaries can be perfectly in parity and still be wrong: a call site
+// asking for `common.signIn` when the key lives at `actions.signIn` renders the
+// raw dotted path into the interface. That is how a missing-key bug reaches
+// production while every parity check stays green. Walk the real source, read
+// every literal key, and assert the dictionary has it.
+function walk(dir) {
+  const out = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (["node_modules", ".next", ".git"].includes(entry.name)) continue;
+      out.push(...walk(full));
+    } else if (/\.(tsx|ts)$/.test(entry.name) && !entry.name.endsWith(".d.ts")) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+const CALL = /\b(?:t|translate)\(\s*"([a-zA-Z0-9_.]+)"/g;
+const scanned = walk("src");
+let callSites = 0;
+const unresolved = new Map();
+for (const file of scanned) {
+  const text = readFileSync(file, "utf8");
+  for (const match of text.matchAll(CALL)) {
+    const key = match[1];
+    // Template-free literal only; namespaced constants are resolved elsewhere.
+    if (!key.includes(".")) continue;
+    callSites += 1;
+    if (!enKeys.has(key)) {
+      const bucket = unresolved.get(key) ?? [];
+      bucket.push(file);
+      unresolved.set(key, bucket);
+    }
+  }
+}
+ok(callSites > 100, `expected a meaningful number of t() call sites, found ${callSites}`);
+for (const [key, files] of unresolved) {
+  ok(false, `unresolved translation key "${key}" used in ${files.slice(0, 3).join(", ")}`);
+}
 
 if (failures.length) {
   console.error(`i18n: ${failures.length} FAILURE(S)`);

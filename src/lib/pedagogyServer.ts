@@ -80,6 +80,13 @@ export async function loadExamPedagogy(
   // Every answer for those attempts, in batches. The question join brings the
   // topic the question's author declared — the only source of a topic this
   // module will accept.
+  //
+  // Scoping note: this query filters on `attempt_id` alone, with no
+  // organization predicate. That is safe because `attemptIds` comes from the
+  // attempt query above, which is already constrained by `exam_id` and
+  // `organization_id` against an exam loaded with the same organization. A
+  // caller cannot widen it. Do not "harden" this by adding a redundant org
+  // filter and assuming the missing one was a bug.
   interface AnswerRow {
     id: string;
     attempt_id: string;
