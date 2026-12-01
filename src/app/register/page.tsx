@@ -23,21 +23,29 @@ export default function RegisterPage() {
     }
     setBusy(true);
     setError(null);
-    const supabase = createClient();
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: { full_name: fullName },
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
-      },
-    });
-    setBusy(false);
+    let data: { session: unknown } | null = null;
+    let error: { message: string } | null = null;
+    try {
+      const supabase = createClient();
+      ({ data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { full_name: fullName },
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
+      }));
+    } catch {
+      // Env not inlined at build time: surface it instead of a dead button.
+      error = { message: "Sign-up is temporarily unavailable. Please try again in a moment." };
+    } finally {
+      setBusy(false);
+    }
     if (error) {
       setError(error.message);
       return;
     }
-    if (data.session) {
+    if (data?.session) {
       router.push("/auth/resolve");
       router.refresh();
     } else {

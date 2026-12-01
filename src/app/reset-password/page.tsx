@@ -16,11 +16,17 @@ export default function ResetPasswordPage() {
     e.preventDefault();
     if (password.length < 8) return setError("Use at least 8 characters.");
     setBusy(true);
-    const supabase = createClient();
-    const { error } = await supabase.auth.updateUser({ password });
-    setBusy(false);
+    let error: { message: string } | null = null;
+    try {
+      const supabase = createClient();
+      ({ error } = await supabase.auth.updateUser({ password }));
+      if (!error) await supabase.auth.signOut();
+    } catch {
+      error = { message: "Password update is temporarily unavailable. Please try again." };
+    } finally {
+      setBusy(false);
+    }
     if (error) return setError(error.message);
-    await supabase.auth.signOut();
     router.push("/login?reset=1");
   }
 
