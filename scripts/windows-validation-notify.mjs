@@ -180,7 +180,7 @@ export function loadCurrent(resultsPath) {
 }
 
 const REASON_TEXT = {
-  "first-observed-failure": "first observed failure — no earlier validation state was recorded",
+  "first-observed-failure": "first failure recorded by the material-change notification policy",
   "new-failure": "new failure — the previous validation was successful",
   "failure-fingerprint-changed": "the failure changed — a different validation check is now failing",
   recovery: "recovery — a previously failing validation is successful again",

@@ -45,6 +45,14 @@ jobs:
             package-lock.json
             desktop/package-lock.json
 
+      # The candidate-journey harness runs from the repository root and loads
+      # the TypeScript library through scripts/_harness-modules.mjs, which needs
+      # the root devDependencies (typescript). Installing only desktop/ is why
+      # "Version B actual candidate admission" failed on the Windows runner
+      # while the same test passed in a full checkout.
+      - name: Install repository test dependencies
+        run: npm ci --no-audit --no-fund
+
       - name: Install Desktop dependencies
         working-directory: desktop
         run: npm ci
