@@ -477,6 +477,30 @@ async function main() {
     record("auth", "learner signed in through the product form", true, studentLanded);
     record("auth", "learner lands in a learner surface", /^\/(student|dashboard)/.test(studentLanded), studentLanded);
 
+    // The learner workspace lists examinations from the account's own roster row.
+    // The demo student account is not enrolled yet, so it is added the way an
+    // organizer adds a candidate — through the examination's own form.
+    step("organizer enrolls the demo learner on this paper");
+    await signOut(page);
+    await signIn(page, teacher);
+    await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
+    const addForm = page.locator('form:has(input[name="full_name"])').first();
+    let enrolled = false;
+    if (await addForm.count()) {
+      await addForm.locator('input[name="full_name"]').fill("Phase6 Student");
+      const email = addForm.locator('input[name="email"]');
+      if (await email.count()) await email.fill(student.email);
+      const ref = addForm.locator('input[name="candidate_ref"]');
+      if (await ref.count()) await ref.fill("PHASE6-STUDENT");
+      await addForm.locator('button[type="submit"]').first().click({ force: true });
+      for (let attempt = 0; attempt < 6 && !enrolled; attempt += 1) {
+        await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
+        enrolled = /Phase6 Student/i.test(await innerText(page));
+        if (!enrolled) await page.waitForTimeout(2500);
+      }
+    }
+    record("access", "the learner is enrolled on the paper", enrolled, enrolled ? "Phase6 Student on the candidate list" : "no candidate form, or the candidate never appeared");
+
     // ── 6-7. LEARNER REACHES THE EXAMINATION AND IS ADMITTED ───────────────
     let attemptId = null;
     if (!entry.invite_token) {
@@ -489,7 +513,7 @@ async function main() {
       REPORT.artifacts.joinPage = learnerPage.url().replace(BASE, "");
 
       await learnerPage.locator('input[placeholder="First name *"]').fill("Phase6").catch(() => {});
-      await learnerPage.locator('input[placeholder="Last name *"]').fill("Learner").catch(() => {});
+      await learnerPage.locator('input[placeholder="Last name *"]').fill("Student").catch(() => {});
       const classSelect = learnerPage.locator('select[aria-label="Class"]').first();
       if (await classSelect.count()) {
         const classValue = await classSelect
@@ -661,7 +685,7 @@ async function main() {
     const reviewText = await innerText(page);
     REPORT.artifacts.reviewLength = reviewText.length;
     record("review", "the submitted copy is visible to the teacher", Boolean(attemptId) && /attempt|submitted|candidate/i.test(reviewText), attemptId ?? "no attempt");
-    record("review", "the teacher sees candidate activity on this paper", /Phase6 Learner|candidate/i.test(reviewText), "");
+    record("review", "the teacher sees candidate activity on this paper", /Phase6 Student|candidate/i.test(reviewText), "");
 
     const scoreVisible = /\b\d+(\.\d+)?\s*\/\s*\d+\b/.test(reviewText) || /score|marked|graded/i.test(reviewText);
     record("grading", "the attempt carries a mark", scoreVisible, scoreVisible ? "a score is shown in the workspace" : "no score shown");
@@ -692,6 +716,13 @@ async function main() {
     if (validatePresent) {
       await validate.click({ force: true }).catch(() => {});
       await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
+      const afterClick = page.url().replace(BASE, "");
+      const notices = (await page.locator('[role="alert"], [role="status"]').allInnerTexts().catch(() => []))
+        .join(" / ")
+        .replace(/\s+/g, " ")
+        .slice(0, 160);
+      console.log(`  ↳ after Validate results: ${afterClick}${notices ? ` — ${notices}` : ""}`);
+      REPORT.artifacts.afterValidate = `${afterClick}${notices ? ` — ${notices}` : ""}`;
     }
     for (let attempt = 0; attempt < 6 && !validated; attempt += 1) {
       await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
