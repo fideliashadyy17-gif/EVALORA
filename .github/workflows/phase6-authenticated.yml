@@ -67,6 +67,11 @@ on:
 
 permissions:
   contents: read
+  # The report must be readable outside this run. Step summaries, logs and
+  # artifacts are served from Azure Blob, which the auditing environment cannot
+  # reach; the issue API is served directly. live-ai-verification.yml already
+  # publishes its evidence this way for the same reason.
+  issues: write
 
 jobs:
   validate:
@@ -187,6 +192,50 @@ jobs:
           path: phase6-authenticated-report.json
           retention-days: 90
           if-no-files-found: warn
+
+      - name: Publish the report as an issue comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "## Phase 6 live validation"
+            echo ""
+            echo "_Run: ${RUN_URL}_"
+            echo ""
+            if [ -f phase6-authenticated-report.json ]; then
+              node - <<'NODE'
+          const r = require("./phase6-authenticated-report.json");
+          const s = r.summary ?? { total: 0, passed: 0, failed: 0 };
+          console.log(`**Conclusion: ${r.conclusion}**${r.reason ? ` — ${r.reason}` : ""}`);
+          console.log("");
+          console.log(`${s.passed}/${s.total} checks passed, ${s.failed} failed.`);
+          console.log("");
+          console.log("| Area | Check | Result | Detail |");
+          console.log("|---|---|---|---|");
+          for (const c of r.checks ?? []) {
+            const d = String(c.detail ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ").slice(0, 220);
+            console.log(`| ${c.area} | ${String(c.name).replace(/\|/g, "\\|").slice(0, 120)} | ${c.passed ? "PASS" : "**FAIL**"} | ${d} |`);
+          }
+          NODE
+            else
+              echo "No JSON report was produced."
+            fi
+            echo ""
+            echo "### Harness output"
+            echo '```'
+            sed -e 's/[A-Za-z0-9._%+-]\+@[A-Za-z0-9.-]\+/***@***/g' /tmp/harness.out 2>/dev/null | head -150 || echo "(no output captured)"
+            echo '```'
+          } > /tmp/phase6-comment.md
+
+          TITLE="Phase 6 live validation report"
+          EXISTING=$(gh issue list --search "in:title \"$TITLE\"" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body-file /tmp/phase6-comment.md || echo "::warning::could not comment on #$EXISTING"
+          else
+            gh issue create --title "$TITLE" --body-file /tmp/phase6-comment.md || echo "::warning::could not create the report issue"
+          fi
 
       - name: Fail when nothing was verified
         if: always()
