@@ -67,6 +67,17 @@ async function reachable(url, attempts = 3) {
 }
 
 /**
+ * A staff sign-in lands on a role-routed page. When the product could not read
+ * the session it redirects to /login?error=profile instead of a dashboard, and
+ * that is a real failure the caller must see — not a successful login because the
+ * URL left /login.
+ */
+function isSignedIn(url) {
+  const path = String(url).replace(BASE, "");
+  return !/^\/login/.test(path) && !/error=profile|error=suspended/.test(path);
+}
+
+/**
  * Sign in through the product's own form. No token minting, no cookie writing.
  *
  * A transient failure is retried: the product itself answers "Your account or
@@ -83,18 +94,22 @@ async function signIn(page, who, attempts = 3) {
     await email.fill(who.email);
     await page.locator('input[type="password"]').first().fill(who.password);
     await page.locator('form button[type="submit"]').first().click();
-    const left = await page
-      .waitForFunction(() => !location.pathname.startsWith("/login"), null, { timeout: 90_000 })
-      .then(() => true)
-      .catch(() => false);
-    if (left) {
-      await page.waitForLoadState("networkidle", { timeout: 60_000 }).catch(() => {});
-      return page.url().replace(BASE, "");
-    }
+    await page
+      .waitForFunction(
+        () => !location.pathname.startsWith("/login") || /[?&]error=/.test(location.search),
+        null,
+        { timeout: 90_000 },
+      )
+      .catch(() => {});
+    await page.waitForLoadState("networkidle", { timeout: 60_000 }).catch(() => {});
+    const landed = page.url().replace(BASE, "");
+    if (isSignedIn(landed)) return landed;
     lastMessage = (await page.locator("form").first().innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200);
-    const transient = /could not be loaded|try again|timed out|network/i.test(lastMessage);
-    if (!transient) break;
-    await page.waitForTimeout(5000);
+    // Only an authentication refusal is permanent. A profile or membership read
+    // that failed is retried, because the product itself says "try again".
+    const permanent = /invalid login credentials|invalid email or password|email not confirmed/i.test(lastMessage);
+    if (permanent) break;
+    await page.waitForTimeout(4000);
   }
   throw new Error(`sign-in rejected for ${who.email} — ${lastMessage || "no response"}`);
 }
