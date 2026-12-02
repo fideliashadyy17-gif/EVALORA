@@ -1,0 +1,55 @@
+name: Phase 6 env probe
+
+# One-off diagnostic, deleted after use.
+#
+# The Phase 6 CI run failed at "Build and serve the application" before the
+# harness ever ran. The build needs NEXT_PUBLIC_SUPABASE_* at build time, and
+# the repository may have no such secrets configured. This prints PRESENCE and
+# LENGTH only — never a value — so the failure can be diagnosed without
+# exposing anything and without a second guess.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || vars.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      PHASE6_TEACHER_EMAIL: ${{ vars.PHASE6_TEACHER_EMAIL }}
+      PHASE6_TEACHER_PASSWORD: ${{ secrets.PHASE6_TEACHER_PASSWORD }}
+      PHASE6_STUDENT_EMAIL: ${{ vars.PHASE6_STUDENT_EMAIL }}
+      PHASE6_STUDENT_PASSWORD: ${{ secrets.PHASE6_STUDENT_PASSWORD }}
+      PHASE6_ADMIN_EMAIL: ${{ vars.PHASE6_ADMIN_EMAIL }}
+      PHASE6_ADMIN_PASSWORD: ${{ secrets.PHASE6_ADMIN_PASSWORD }}
+    steps:
+      - name: Report presence and length only
+        run: |
+          python3 - <<'PY'
+          import os
+          keys = [
+              "NEXT_PUBLIC_SUPABASE_URL",
+              "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+              "PHASE6_TEACHER_EMAIL", "PHASE6_TEACHER_PASSWORD",
+              "PHASE6_STUDENT_EMAIL", "PHASE6_STUDENT_PASSWORD",
+              "PHASE6_ADMIN_EMAIL", "PHASE6_ADMIN_PASSWORD",
+          ]
+          print("| Variable | Present | Length |")
+          print("|---|---|---|")
+          for k in keys:
+              v = os.environ.get(k) or ""
+              print(f"| `{k}` | {'yes' if v else '**NO**'} | {len(v)} |")
+          PY
+
+      - name: Check egress from the runner
+        run: |
+          set +e
+          for host in https://nqxqisjtbfsratgztmch.supabase.co/auth/v1/health https://evalora-edu.online/api/health; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$host")
+            echo "\`$host\` -> HTTP $code"
+          done
