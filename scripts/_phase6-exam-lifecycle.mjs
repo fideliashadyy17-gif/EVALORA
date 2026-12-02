@@ -106,8 +106,23 @@ async function signIn(page, who, attempts = 4) {
       )
       .catch(() => {});
     await page.waitForLoadState("networkidle", { timeout: 60_000 }).catch(() => {});
-    const landed = page.url().replace(BASE, "");
+    let landed = page.url().replace(BASE, "");
     if (isSignedIn(landed)) return landed;
+
+    // The credentials were accepted — the product says so by writing a session —
+    // and only the post-authentication profile/membership read came back empty.
+    // The product's own instruction is "try again", so the resolve step is
+    // re-requested exactly as a person would, before the attempt is called failed.
+    const hasSession = (await page.context().cookies()).some((c) => c.name.startsWith("sb-") && /auth-token/.test(c.name));
+    if (hasSession) {
+      for (let retry = 0; retry < 3; retry += 1) {
+        await page.goto(`${BASE}/auth/resolve`, { waitUntil: "domcontentloaded", timeout: 60_000 }).catch(() => {});
+        await page.waitForLoadState("networkidle", { timeout: 60_000 }).catch(() => {});
+        landed = page.url().replace(BASE, "");
+        if (isSignedIn(landed)) return landed;
+        await page.waitForTimeout(3000);
+      }
+    }
     lastMessage = (await page.locator("form").first().innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200);
     // What the browser actually saw, so a session-resolution failure is reported
     // with its own evidence rather than guessed at from the login page's text.
