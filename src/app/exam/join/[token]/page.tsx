@@ -3,8 +3,8 @@ import { Card } from "@/components/ui";
 import Link from "next/link";
 import {
   examAccessAvailability,
-  mergeEligibleClassIds,
   parseExamAccessSettings,
+  resolveEligibleClassIds,
   validUuid,
 } from "@/lib/exam-access";
 import { buildLockdownLaunchUrl, parseLockdownSettings } from "@/lib/lockdown";
@@ -124,7 +124,27 @@ export default async function SharedExamJoinPage({
   }
   if (exam.class_id) baseEligibleClassIds.add(exam.class_id);
   for (const id of access.linkedClassIds) baseEligibleClassIds.add(id);
-  const eligibleClassIds = mergeEligibleClassIds([...baseEligibleClassIds], access.eligibleClassIds);
+  // An examination with an explicit allowlist is narrowed to it; one with no
+  // link at all falls back to its own organization's classes, which is what
+  // makes a paper created in the product admissible at all. Either way every
+  // class is re-checked against `exam.organization_id` below.
+  let eligibleClassIds = resolveEligibleClassIds({
+    linkedClassIds: [...baseEligibleClassIds],
+    configuredClassIds: access.eligibleClassIds,
+  });
+  if (eligibleClassIds.length === 0) {
+    const { data: orgClassRows } = await admin
+      .from("classes")
+      .select("id")
+      .eq("organization_id", exam.organization_id)
+      .eq("status", "active")
+      .limit(500);
+    eligibleClassIds = resolveEligibleClassIds({
+      linkedClassIds: [],
+      configuredClassIds: [],
+      organizationClassIds: ((orgClassRows ?? []) as { id: string }[]).map((c) => c.id),
+    });
+  }
   const { data: classRows } = eligibleClassIds.length
     ? await admin.from("classes").select("id,name,organization_id").in("id", eligibleClassIds)
     : { data: [] };

@@ -168,6 +168,52 @@ export function mergeEligibleClassIds(base: string[], configured: string[]): str
 }
 
 /**
+ * The classes a candidate may be admitted into for one examination.
+ *
+ * Three sources, in this order of authority:
+ *
+ *   1. the examination's own links — `exams.class_id`, the stage's
+ *      `competition_phase_classes` rows, and `settings.linked_class_ids`;
+ *   2. `settings.eligible_class_ids` — the explicit allowlist an organizer
+ *      saved. When present it *restricts* (1), never widens it;
+ *   3. **the organization's own classes** — when an examination carries no
+ *      explicit allowlist and no link.
+ *
+ * (3) is the fix for a defect that made every paper created in the product
+ * inadmissible. Creation wrote neither `class_id` nor `linked_class_ids`, and
+ * the allowlist can only filter an existing base, so a newly created
+ * examination had an empty eligible set: its join page said "No eligible class
+ * is configured" and no candidate could ever be admitted. An examination
+ * belongs to one organization, and its classes are that organization's
+ * classes, so falling back to them is both correct and tenant-safe — the
+ * caller still resolves the chosen class against the organization and rejects
+ * a class from anywhere else (#(see admission routes)).
+ *
+ * `organizationClassIds` is passed by the caller because it needs a query; this
+ * function stays pure so the rule is testable in isolation.
+ */
+export function resolveEligibleClassIds(input: {
+  linkedClassIds?: string[];
+  configuredClassIds?: string[];
+  organizationClassIds?: string[];
+}): string[] {
+  const linked = normalizeUuidList(input.linkedClassIds ?? []);
+  const organization = normalizeUuidList(input.organizationClassIds ?? []);
+  const configured = normalizeUuidList(input.configuredClassIds ?? []);
+  // A link is more specific than the organization, so it is the universe an
+  // allowlist narrows. With no link, the organization is.
+  const universe = linked.length > 0 ? linked : organization;
+  if (configured.length > 0) {
+    // Intersection, never union: an id from another tenant (or one this
+    // examination is not linked to) is dropped, not added.
+    if (universe.length === 0) return configured;
+    const allowed = new Set(universe);
+    return configured.filter((id) => allowed.has(id));
+  }
+  return universe;
+}
+
+/**
  * Canonical form of a typed access code, for forgiving-but-safe comparison.
  *
  * Students type codes from a board or paper, often on touch keyboards with

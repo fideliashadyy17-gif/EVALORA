@@ -170,6 +170,7 @@ const sources = {
   accessCard: await file("src/components/ExaminationAccessCard.tsx"),
   linkApi: await file("src/app/api/exam/link-access/route.ts"),
   joinClient: await file("src/app/exam/join/[token]/JoinClient.tsx"),
+  joinPage: await file("src/app/exam/join/[token]/page.tsx"),
   invitations: await file("src/app/admin/examinations/invitations/page.tsx"),
   // The workspace create body moved into the shared creation service (the AI
   // core creates examinations through it), so the DB-generated-code contract is
@@ -187,7 +188,10 @@ check("Centralized entitlement wrapper exists", sources.entitlements.includes("g
 check("Feature flags have session-aware owner bypass", sources.platform.includes("isFeatureEnabledFor") && sources.platform.includes("ownerBypass"));
 check("Operational workspace includes Class Management and audited entry", sources.operations.includes("/dashboard/academics/classes") && sources.operations.includes("enterOrgWorkspace"));
 check("Exam access card has all three copy actions", ["Copy link", "Copy code", "Copy complete invitation"].every((s) => sources.accessCard.includes(s)));
-check("Link API enforces code hash, registered students and configured class allowlist", sources.linkApi.includes("access_code_hash") && sources.linkApi.includes("registered_students_only") && sources.linkApi.includes("mergeEligibleClassIds"));
+// The allowlist is enforced through the shared rule since the eligible-class
+// defect fix (a paper created in the product had no linkable class at all).
+check("Link API enforces code hash, registered students and configured class allowlist", sources.linkApi.includes("access_code_hash") && sources.linkApi.includes("registered_students_only") && sources.linkApi.includes("resolveEligibleClassIds") && sources.linkApi.includes("access.eligibleClassIds"));
+check("Join page and Link API share one eligible-class rule", sources.linkApi.includes("resolveEligibleClassIds") && sources.joinPage.includes("resolveEligibleClassIds"));
 check("Candidate client requires identity fields and registered-account notice", sources.joinClient.includes("identityFields") && sources.joinClient.includes("requiresAccount") && sources.joinClient.includes("identity,"));
 check("Invitation admin configures identity and class eligibility", sources.invitations.includes("identity_fields") && sources.invitations.includes("eligible_class_ids"));
 check(

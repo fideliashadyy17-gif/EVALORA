@@ -290,74 +290,53 @@ async function main() {
       entry.invite_token ? `link ok · code ${entry.access_code ? "ok" : "missing"}` : "no link field on the workspace",
     );
 
-    // ── 4b. ELIGIBLE CLASS, SET BY THE SUPER ADMIN ─────────────────────────
-    // A shared-link examination admits candidates only into an eligible class; a
-    // paper without one can never be entered ("No eligible class is configured").
-    // The platform console is the surface that owns that setting, so it is set
-    // there, by the super admin, through the product's own form.
+    // ── 4b. ELIGIBLE CLASSES, SET BY THE ORGANIZER ─────────────────────────
+    // A shared-link examination admits candidates only into one of its eligible
+    // classes. That selection is made by the examination's own organizer, on the
+    // paper's workspace, through the product's own form.
     let classConfigured = false;
-    let classCouldBeLinked = true;
     if (superAdmin) {
-      step("super admin makes the examination reachable by a class");
-      await signOut(page);
-      await signIn(page, superAdmin);
-      await page.goto(`${BASE}/admin/examinations/invitations?exam=${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
-      const form = page.locator(`form:has(input[name="exam_id"][value="${examId}"]):has(select[name="eligible_class_ids"])`).first();
-      const classSelect = form.locator('select[name="eligible_class_ids"]');
+      step("organizer selects the classes that may sit the paper");
+      await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
+      const classForm = page.locator(`form:has(input[name="exam_id"][value="${examId}"]):has(select[name="eligible_class_ids"])`).first();
+      const classSelect = classForm.locator('select[name="eligible_class_ids"]');
       if (await classSelect.count()) {
-        const options = await classSelect.locator("option").allInnerTexts();
-        const value = await classSelect.locator("option").first().getAttribute("value");
-        if (value) {
-          await classSelect.selectOption([value]);
-          await form.locator('select[name="shared_link_enabled"]').selectOption("1").catch(() => {});
-          await form.getByRole("button", { name: /save/i }).first().click();
+        const options = await classSelect.locator("option").evaluateAll((els) =>
+          els.map((o) => ({ value: o.value, text: o.textContent.trim() })),
+        );
+        const active = options.filter((o) => o.value && !/archived/i.test(o.text));
+        record("access", "the examination workspace offers eligible classes", active.length > 0, `${active.length} class(es) offered`);
+        // Pick exactly one class, so the candidate's choice is unambiguous and
+        // the persisted single value can be compared afterwards.
+        const chosen = active[0];
+        if (chosen) {
+          await classSelect.selectOption([chosen.value]);
+          await classForm.getByRole("button", { name: /save eligible classes/i }).first().click();
           await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
-          // The action is a server action; its commit can land a moment after the
-          // click. Poll the product's own form until the choice is persisted.
           for (let attempt = 0; attempt < 8 && !classConfigured; attempt += 1) {
-            await page.goto(`${BASE}/admin/examinations/invitations?exam=${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
+            await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
             const after = await page
-              .locator(`form:has(select[name="eligible_class_ids"]) select[name="eligible_class_ids"]`)
+              .locator('select[name="eligible_class_ids"]')
               .first()
               .evaluate((el) => [...el.selectedOptions].map((o) => o.value))
               .catch(() => []);
-            classConfigured = after.includes(value);
+            classConfigured = after.length === 1 && after[0] === chosen.value;
             if (!classConfigured) await page.waitForTimeout(2500);
           }
-          record("access", "an eligible class is set for the examination", classConfigured, `${options.length} class(es) offered`);
-        } else {
-          record("access", "an eligible class is set for the examination", false, "the console offers no class");
+          REPORT.artifacts.eligibleClass = `${chosen.text} (${chosen.value})`;
+          record("access", "the eligible class is saved", classConfigured, `${chosen.text} · reread after reload`);
         }
+        // Persistence is proven by a second, independent read: the selection is
+        // still there after the examination is published below.
       } else {
-        record("access", "an eligible class is set for the examination", false, "no eligible-class control on the invitations page");
+        record("access", "the examination workspace offers eligible classes", false, "no eligible-class control on the workspace");
       }
     } else {
-      record("access", "an eligible class is set for the examination", false, "no super admin credential supplied");
-      classCouldBeLinked = false;
+      record("access", "the eligible class is saved", false, "no super admin credential supplied");
     }
-
-    // The examination row itself carries `class_id`, but nothing in the product
-    // links a created examination to a class: creation writes `class_id: null`,
-    // the Super Admin console only *restricts* access to already-linked classes
-    // (`eligible_class_ids` filters; it never links), and only a competition
-    // event or a seeded fixture can write `exams.class_id`. A paper created in
-    // the product therefore reports "No eligible class is configured" and no
-    // candidate can ever be admitted. This is recorded as a product defect and
-    // the run stops here rather than inventing a link by writing production
-    // data with a service role the product itself never uses.
-    if (!classConfigured && classCouldBeLinked) {
-      record(
-        "admission",
-        "a newly created examination can be entered by a candidate",
-        false,
-        "BLOCKED — product defect: exams.class_id has no authoring surface, " +
-          "so a created paper has no linkable class and admission refuses every candidate " +
-          "(join page: 'No eligible class is configured')",
-      );
-      REPORT.blocker = "exams_class_id_not_linkable_from_the_product";
-      throw new Error(
-        "stop: the examination cannot be linked to a class through any product surface, so steps 6-13 cannot be executed",
-      );
+    if (!classConfigured) {
+      REPORT.blocker = "eligible_class_not_persisted";
+      throw new Error("stop: no eligible class could be persisted for the examination, so no candidate can be admitted");
     }
 
     // ── 5. LEARNER SIGNS IN ────────────────────────────────────────────────
@@ -380,7 +359,7 @@ async function main() {
 
       await page.locator('input[placeholder="First name *"]').fill("Phase6").catch(() => {});
       await page.locator('input[placeholder="Last name *"]').fill("Learner").catch(() => {});
-      const classSelect = page.locator("form select").first();
+      const classSelect = page.locator('select[aria-label="Class"]').first();
       if (await classSelect.count()) {
         const classValue = await classSelect
           .evaluate((el) => [...el.options].find((o) => o.value)?.value ?? "")
