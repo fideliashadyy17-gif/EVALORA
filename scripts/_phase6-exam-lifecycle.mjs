@@ -126,7 +126,8 @@ async function main() {
     const quizTitle = `${run}_quiz`;
     await page.goto(`${BASE}/dashboard/quizzes/new`, { waitUntil: "networkidle", timeout: 90_000 });
     await page.getByPlaceholder("Grade 7 Mathematics — Proportions Sprint").waitFor({ state: "visible", timeout: 60_000 });
-    const bankCards = page.locator("h2:has-text('Question bank') + div button");
+    // Each bank entry is a button whose caption ends with "— click to add".
+    const bankCards = page.locator("button").filter({ hasText: /click to add/i });
     const available = await bankCards.count();
     record("authoring", "the question bank offers published questions", available > 0, `${available} offered`);
     if (available === 0) throw new Error("the demo question bank offers no published question");
