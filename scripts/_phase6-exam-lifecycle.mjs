@@ -1,0 +1,367 @@
+/**
+ * Phase 6, second harness: the whole EXAMINATION lifecycle, end to end, against
+ * the deployed product.
+ *
+ * What this proves, in order, with a real browser and the product's own forms:
+ *   1. a teacher signs in                                          (auth)
+ *   2. creates and publishes a quiz (the examination paper)        (authoring)
+ *   3. creates an examination from that published paper            (creation)
+ *   4. opens the examination so a candidate may sit it             (publication)
+ *   5. a learner signs in                                          (auth)
+ *   6. sees the open examination                                   (access)
+ *   7. receives an attempt and the exam paper                      (admission)
+ *   8. has an answer autosaved and read back from the server       (persistence)
+ *   9. submits the attempt                                         (submission)
+ *  10. the teacher sees the submitted copy                        (review)
+ *  11. the attempt carries a mark                                 (grading)
+ *  12. results are validated and published                        (publication)
+ *  13. the learner reaches the released result                     (learner view)
+ *
+ * Safety rails, re-enforced in the workflow as well:
+ *   * Only accounts ending in @demo.evalora.example are accepted.
+ *   * Every artifact this harness writes is named PHASE6_E2E_<timestamp>_…, so
+ *     the cleanup step deletes exactly those rows and nothing else.
+ *   * Nothing here mints a token or writes a cookie: sign-in goes through the
+ *     product's /login form, and the attempt token is read from the product's
+ *     own localStorage record.
+ */
+
+import { createRequire } from "node:module";
+import fs from "node:fs";
+import path from "node:path";
+
+const localRequire = createRequire(path.join(process.cwd(), "package.json"));
+const BASE = (process.env.PHASE6_BASE_URL ?? "").replace(/\/$/, "");
+const TAG = "PHASE6_E2E";
+
+const REPORT = { kind: "exam-lifecycle", startedAt: new Date().toISOString(), checks: [], steps: [], artifacts: {} };
+
+function record(area, name, passed, detail = "") {
+  REPORT.checks.push({ area, name, passed: Boolean(passed), detail: String(detail).slice(0, 400) });
+  console.log(`  ${passed ? "✓" : "✗"} [${area}] ${name}${detail ? ` — ${String(detail).slice(0, 240)}` : ""}`);
+}
+function step(name, detail = "") {
+  REPORT.steps.push({ name, detail, at: new Date().toISOString() });
+  console.log(`→ ${name}${detail ? ` — ${detail}` : ""}`);
+}
+function creds(role) {
+  const key = role.toUpperCase();
+  const email = process.env[`PHASE6_${key}_EMAIL`];
+  const password = process.env[`PHASE6_${key}_PASSWORD`];
+  return email && password ? { email, password } : null;
+}
+const innerText = async (page) => ((await page.evaluate(() => document.body.innerText)) ?? "").replace(/\s+/g, " ");
+const stamp = () => new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+
+async function reachable(url, attempts = 3) {
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      const res = await fetch(url, { method: "GET", redirect: "manual" });
+      return { ok: true, status: res.status };
+    } catch (error) {
+      if (i === attempts - 1) return { ok: false, reason: error.cause?.code ?? error.message };
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  }
+  return { ok: false, reason: "unreachable" };
+}
+
+/** Sign in through the product's own form. No token minting, no cookie writing. */
+async function signIn(page, who) {
+  await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 90_000 });
+  const email = page.locator('input[type="email"]').first();
+  await email.waitFor({ state: "visible", timeout: 60_000 });
+  await email.fill(who.email);
+  await page.locator('input[type="password"]').first().fill(who.password);
+  await page.locator('form button[type="submit"]').first().click();
+  await page.waitForFunction(() => !location.pathname.startsWith("/login"), null, { timeout: 90_000 }).catch(async () => {
+    const text = await page.locator("form").first().innerText().catch(() => "");
+    throw new Error(`sign-in rejected for ${who.email} — ${text.replace(/\s+/g, " ").slice(0, 140)}`);
+  });
+  await page.waitForLoadState("networkidle", { timeout: 60_000 }).catch(() => {});
+  return page.url().replace(BASE, "");
+}
+
+async function signOut(page) {
+  await page.context().clearCookies();
+  await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 60_000 }).catch(() => {});
+}
+
+async function main() {
+  const teacher = creds("teacher");
+  const student = creds("student");
+  if (!teacher || !student) return finish("unavailable", "teacher and student credentials are both required");
+  for (const who of [teacher, student]) {
+    if (!/@demo\.evalora\.example$/.test(who.email)) return finish("unavailable", "refusing a non-demo account");
+  }
+  if (!BASE) return finish("unavailable", "PHASE6_BASE_URL is empty");
+
+  const app = await reachable(`${BASE}/login`);
+  record("precondition", "application reachable", app.ok, `${BASE}${app.ok ? ` (HTTP ${app.status})` : ` — ${app.reason}`}`);
+  if (!app.ok) return finish("unavailable", "the application is not reachable from this runner");
+
+  const { chromium: playwright } = localRequire("playwright-core");
+  const chromiumMod = localRequire("@sparticuz/chromium");
+  const chromium = chromiumMod.default ?? chromiumMod;
+  const browser = await playwright.launch({
+    headless: true,
+    executablePath: await chromium.executablePath(),
+    args: chromium.args,
+  });
+  const context = await browser.newContext({ viewport: { width: 1360, height: 960 } });
+  const page = await context.newPage();
+  const pageErrors = [];
+  page.on("pageerror", (e) => pageErrors.push(String(e.message).slice(0, 200)));
+
+  const run = `${TAG}_${stamp()}`;
+  REPORT.artifacts.runTag = run;
+
+  try {
+    // ── 1 ──────────────────────────────────────────────────────────────────
+    step("teacher signs in");
+    record("auth", "teacher signed in through the product form", true, await signIn(page, teacher));
+
+    // ── 2. CREATE AND PUBLISH THE PAPER ────────────────────────────────────
+    step("teacher creates and publishes a quiz");
+    const quizTitle = `${run}_quiz`;
+    await page.goto(`${BASE}/dashboard/quizzes/new`, { waitUntil: "networkidle", timeout: 90_000 });
+    await page.getByPlaceholder("Grade 7 Mathematics — Proportions Sprint").waitFor({ state: "visible", timeout: 60_000 });
+    const bankCards = page.locator("h2:has-text('Question bank') + div button");
+    const available = await bankCards.count();
+    record("authoring", "the question bank offers published questions", available > 0, `${available} offered`);
+    if (available === 0) throw new Error("the demo question bank offers no published question");
+    await bankCards.nth(0).click();
+    if (available > 1) await bankCards.nth(1).click();
+    await page.getByPlaceholder("Grade 7 Mathematics — Proportions Sprint").fill(quizTitle);
+    await page.locator("select").first().selectOption("published");
+    await page.getByRole("button", { name: /^Create quiz$/ }).click();
+    await page.waitForURL(/\/dashboard\/quizzes(\?|$)/, { timeout: 120_000 }).catch(() => {});
+    const quizListText = await innerText(page);
+    record("authoring", "quiz created and published", quizListText.includes(quizTitle), quizTitle);
+    if (!quizListText.includes(quizTitle)) throw new Error("the created quiz is not listed");
+
+    // ── 3. CREATE THE EXAMINATION FROM THE PUBLISHED PAPER ─────────────────
+    step("teacher creates an examination from the published paper");
+    const examTitle = `${run}_exam`;
+    await page.goto(`${BASE}/dashboard/exams/new`, { waitUntil: "networkidle", timeout: 90_000 });
+    await page.locator('input[name="title"]').waitFor({ state: "visible", timeout: 60_000 });
+    const paperValue = await page.evaluate(() => {
+      const select = document.querySelector('select[name="quiz_id"]');
+      const option = select ? [...select.options].find((o) => o.textContent.includes("PHASE6_E2E_")) : null;
+      return option ? { value: option.value, label: option.textContent } : null;
+    });
+    record("creation", "the published paper is offered to the examination", Boolean(paperValue), paperValue?.label ?? "not offered");
+    if (!paperValue) throw new Error("the published quiz is not offered as a paper");
+    await page.locator('input[name="title"]').fill(examTitle);
+    await page.locator('select[name="quiz_id"]').selectOption(paperValue.value);
+    await page.locator('input[name="duration_minutes"]').fill("30");
+    await page.locator('form button[type="submit"]').first().click();
+    await page.waitForURL(/\/dashboard\/exams\/[0-9a-f-]{36}/, { timeout: 150_000 });
+    const examId = page.url().split("/dashboard/exams/")[1].split(/[?#]/)[0];
+    REPORT.artifacts.examId = examId;
+    REPORT.artifacts.examTitle = examTitle;
+    record("creation", "examination created", /^[0-9a-f-]{36}$/.test(examId), examId);
+    record("creation", "the examination workspace shows the new paper", (await innerText(page)).includes(examTitle), examTitle);
+
+    // ── 4. OPEN THE EXAMINATION ────────────────────────────────────────────
+    step("teacher opens the examination");
+    const openButton = page.getByRole("button", { name: /^Open examination$/ });
+    if (await openButton.count()) {
+      await openButton.first().click();
+      await page.waitForLoadState("networkidle", { timeout: 60_000 }).catch(() => {});
+    }
+    await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 90_000 });
+    const openedText = await innerText(page);
+    record("publication", "examination is open for candidates", /Close examination/.test(openedText), /Open examination/.test(openedText) ? "still offers 'Open examination'" : "");
+
+    // The candidate entry point and access code come from the workspace itself.
+    const entry = await page.evaluate(() => {
+      const text = document.body.innerText;
+      const tokens = text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g) ?? [];
+      const invite_token = tokens.find((t) => t !== location.pathname.split("/").pop()) ?? tokens[0] ?? null;
+      const codes = [...new Set(text.match(/\b[A-Z0-9]{8,10}\b/g) ?? [])];
+      return { invite_token, codes };
+    });
+    REPORT.artifacts.inviteTokenSeen = Boolean(entry.invite_token);
+
+    // ── 5. LEARNER SIGNS IN ────────────────────────────────────────────────
+    step("learner signs in");
+    await signOut(page);
+    const studentLanded = await signIn(page, student);
+    record("auth", "learner signed in through the product form", true, studentLanded);
+    record("auth", "learner lands in a learner surface", /^\/(student|dashboard)/.test(studentLanded), studentLanded);
+
+    // ── 6-7. LEARNER REACHES THE EXAMINATION AND IS ADMITTED ───────────────
+    let attemptId = null;
+    if (!entry.invite_token) {
+      record("access", "the examination offers a candidate entry point", false, "no invite token found in the workspace");
+    } else {
+      step("learner reaches the examination and is admitted");
+      await page.goto(`${BASE}/exam/join/${entry.invite_token}`, { waitUntil: "networkidle", timeout: 90_000 });
+      const joinText = await innerText(page);
+      record("access", "learner sees the examination invitation", joinText.includes(examTitle), examTitle);
+      REPORT.artifacts.joinPage = page.url().replace(BASE, "");
+
+      const nameFields = page.locator('input[type="text"], input:not([type])');
+      if ((await nameFields.count()) >= 2) {
+        await nameFields.nth(0).fill("Phase6");
+        await nameFields.nth(1).fill("Learner");
+      }
+      const codeField = page.locator('input[name*="code" i], input[placeholder*="code" i]').first();
+      const codeValue = await page.evaluate(() => {
+        const nodes = [...document.querySelectorAll("input, code, span, p")].map((n) => n.value ?? n.textContent ?? "");
+        for (const node of nodes) {
+          const m = String(node).match(/\b[A-Z0-9]{8,10}\b/);
+          if (m) return m[0];
+        }
+        return "";
+      });
+      if ((await codeField.count()) && codeValue) await codeField.fill(codeValue);
+      REPORT.artifacts.codeUsed = codeValue ? `${codeValue.slice(0, 4)}…` : "(none found)";
+
+      const consent = page.locator('input[type="checkbox"]').first();
+      if (await consent.count()) await consent.check({ force: true }).catch(() => {});
+      const start = page.getByRole("button", { name: /start|begin|enter|continue|access|join/i }).first();
+      if (await start.count()) {
+        await start.click();
+        await page.waitForURL(/\/take-exam\/[0-9a-f-]{36}/, { timeout: 150_000 }).catch(() => {});
+      }
+      const afterAdmission = page.url();
+      const m = afterAdmission.match(/\/take-exam\/([0-9a-f-]{36})/);
+      attemptId = m ? m[1] : null;
+      REPORT.artifacts.attemptId = attemptId;
+      const body = await innerText(page);
+      record("admission", "learner receives a timed attempt", Boolean(attemptId), attemptId ?? body.slice(0, 220));
+    }
+
+    // ── 8-9. SIT, PERSIST, SUBMIT ──────────────────────────────────────────
+    if (attemptId) {
+      step("learner answers a question and the answer is persisted");
+      await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
+      await page.waitForTimeout(4000);
+      const paperText = await innerText(page);
+      record("sitting", "the examination paper renders for the candidate", paperText.length > 200, `${paperText.length} chars`);
+
+      const option = page.locator('input[type="radio"], input[type="checkbox"]').first();
+      let answered = false;
+      if (await option.count()) {
+        await option.check({ force: true }).catch(() => {});
+        answered = await option.isChecked().catch(() => false);
+      }
+      if (!answered) {
+        const box = page.locator("textarea").first();
+        if (await box.count()) {
+          await box.fill(`${run} answer`);
+          answered = (await box.inputValue().catch(() => "")).includes(run);
+        }
+      }
+      record("sitting", "an answer was entered through the paper's own controls", answered);
+
+      // The product records the attempt token in its own localStorage entry; the
+      // server state route is read with exactly that token, the same way the
+      // candidate's own client reads it.
+      await page.waitForTimeout(8000); // autosave is debounced
+      const persisted = await page.evaluate(async (id) => {
+        const raw = localStorage.getItem(`evalora-attempt-${id}`);
+        if (!raw) return { error: "no attempt session recorded by the product" };
+        const token = JSON.parse(raw).token;
+        const res = await fetch(`/api/exam/state?attempt_id=${encodeURIComponent(id)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json().catch(() => null);
+        const answers = data?.answers ?? data?.state?.answers ?? null;
+        return { status: res.status, hasAnswers: Boolean(answers && Object.keys(answers).length), sample: JSON.stringify(answers ?? null).slice(0, 200) };
+      }, attemptId).catch((error) => ({ error: String(error).slice(0, 160) }));
+      record(
+        "persistence",
+        "the saved answer is read back from the server",
+        Boolean(persisted.hasAnswers),
+        persisted.error ?? `HTTP ${persisted.status} · ${persisted.sample}`,
+      );
+
+      step("learner submits the attempt");
+      const submit = page.getByRole("button", { name: /submit|hand in|finish|end exam/i }).first();
+      let submitted = false;
+      if (await submit.count()) {
+        await submit.click().catch(() => {});
+        const confirm = page.getByRole("button", { name: /^(submit|confirm|hand in|yes)/i }).first();
+        if (await confirm.count()) await confirm.click().catch(() => {});
+        await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
+        const text = await innerText(page);
+        submitted = /submitted|handed in|received|thank/i.test(text) || !page.url().includes("/take-exam/");
+        record("submission", "the paper was submitted", submitted, page.url().replace(BASE, "").slice(0, 120));
+      }
+      if (!submitted) record("submission", "the paper was submitted", false, "no submit control, or no confirmation appeared");
+    }
+
+    // ── 10-12. REVIEW, MARK, PUBLISH ───────────────────────────────────────
+    step("teacher reviews the copy, marks it, and publishes results");
+    await signOut(page);
+    await signIn(page, teacher);
+    await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
+    const reviewText = await innerText(page);
+    REPORT.artifacts.reviewLength = reviewText.length;
+    record("review", "the submitted copy is visible to the teacher", Boolean(attemptId) && /attempt|submitted|candidate/i.test(reviewText), attemptId ?? "no attempt");
+    record("review", "the teacher sees candidate activity on this paper", /Phase6 Learner|candidate/i.test(reviewText), "");
+
+    const scoreVisible = /\b\d+(\.\d+)?\s*\/\s*\d+\b/.test(reviewText) || /score|marked|graded/i.test(reviewText);
+    record("grading", "the attempt carries a mark", scoreVisible, scoreVisible ? "a score is shown in the workspace" : "no score shown");
+
+    const validate = page.getByRole("button", { name: /^Validate results$/ });
+    if (await validate.count()) {
+      await validate.first().click();
+      await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
+    }
+    await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
+    record("publication", "results are validated", /validated/i.test(await innerText(page)));
+
+    const publish = page.getByRole("button", { name: /^Publish all results$|^Publish results$/ }).first();
+    if (await publish.count()) {
+      await publish.click({ force: true }).catch(() => {});
+      await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
+    }
+    await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
+    record("publication", "results are published to candidates", /Results are published|visible to candidates|Results Published/i.test(await innerText(page)));
+
+    // ── 13. LEARNER SEES THE RELEASED RESULT ───────────────────────────────
+    step("learner reaches the released result");
+    await signOut(page);
+    await signIn(page, student);
+    await page.goto(`${BASE}/student`, { waitUntil: "networkidle", timeout: 120_000 });
+    const hub = await innerText(page);
+    record("learner-view", "the learner workspace lists the examination", hub.includes(examTitle), hub.slice(0, 200));
+    if (attemptId) {
+      await page.goto(`${BASE}/student/results/${attemptId}`, { waitUntil: "networkidle", timeout: 120_000 });
+      const resultText = await innerText(page);
+      record("learner-view", "the learner reaches the published result", resultText.length > 150, resultText.slice(0, 200));
+    }
+
+    record("stability", "no uncaught page errors during the lifecycle", pageErrors.length === 0, pageErrors.join(" | "));
+  } finally {
+    await context.close().catch(() => {});
+    await browser.close().catch(() => {});
+  }
+
+  const failed = REPORT.checks.filter((c) => !c.passed).length;
+  return finish(failed === 0 ? "verified" : "failed", failed === 0 ? "" : `${failed} check(s) failed`);
+}
+
+function finish(conclusion, reason) {
+  REPORT.conclusion = conclusion;
+  REPORT.reason = reason;
+  REPORT.finishedAt = new Date().toISOString();
+  REPORT.summary = {
+    total: REPORT.checks.length,
+    passed: REPORT.checks.filter((c) => c.passed).length,
+    failed: REPORT.checks.filter((c) => !c.passed).length,
+  };
+  fs.writeFileSync("phase6-exam-lifecycle-report.json", JSON.stringify(REPORT, null, 2));
+  console.log(`\nLifecycle ${conclusion}: ${reason || "all checks passed"}`);
+  process.exit(conclusion === "verified" ? 0 : conclusion === "unavailable" ? 2 : 1);
+}
+
+main().catch((error) => {
+  console.error("harness crashed:", String(error).slice(0, 400));
+  record("harness", "the lifecycle harness ran to completion", false, String(error).slice(0, 300));
+  finish("failed", "the harness crashed");
+});
