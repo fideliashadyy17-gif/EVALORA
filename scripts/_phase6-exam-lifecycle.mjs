@@ -66,20 +66,37 @@ async function reachable(url, attempts = 3) {
   return { ok: false, reason: "unreachable" };
 }
 
-/** Sign in through the product's own form. No token minting, no cookie writing. */
-async function signIn(page, who) {
-  await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 90_000 });
-  const email = page.locator('input[type="email"]').first();
-  await email.waitFor({ state: "visible", timeout: 60_000 });
-  await email.fill(who.email);
-  await page.locator('input[type="password"]').first().fill(who.password);
-  await page.locator('form button[type="submit"]').first().click();
-  await page.waitForFunction(() => !location.pathname.startsWith("/login"), null, { timeout: 90_000 }).catch(async () => {
-    const text = await page.locator("form").first().innerText().catch(() => "");
-    throw new Error(`sign-in rejected for ${who.email} — ${text.replace(/\s+/g, " ").slice(0, 140)}`);
-  });
-  await page.waitForLoadState("networkidle", { timeout: 60_000 }).catch(() => {});
-  return page.url().replace(BASE, "");
+/**
+ * Sign in through the product's own form. No token minting, no cookie writing.
+ *
+ * A transient failure is retried: the product itself answers "Your account or
+ * membership details could not be loaded" when its own membership read hiccups,
+ * which is a real message (not a rejected password) and must not end a run. A
+ * genuinely rejected credential is reported on the first attempt.
+ */
+async function signIn(page, who, attempts = 3) {
+  let lastMessage = "";
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 90_000 });
+    const email = page.locator('input[type="email"]').first();
+    await email.waitFor({ state: "visible", timeout: 60_000 });
+    await email.fill(who.email);
+    await page.locator('input[type="password"]').first().fill(who.password);
+    await page.locator('form button[type="submit"]').first().click();
+    const left = await page
+      .waitForFunction(() => !location.pathname.startsWith("/login"), null, { timeout: 90_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (left) {
+      await page.waitForLoadState("networkidle", { timeout: 60_000 }).catch(() => {});
+      return page.url().replace(BASE, "");
+    }
+    lastMessage = (await page.locator("form").first().innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200);
+    const transient = /could not be loaded|try again|timed out|network/i.test(lastMessage);
+    if (!transient) break;
+    await page.waitForTimeout(5000);
+  }
+  throw new Error(`sign-in rejected for ${who.email} — ${lastMessage || "no response"}`);
 }
 
 async function signOut(page) {
