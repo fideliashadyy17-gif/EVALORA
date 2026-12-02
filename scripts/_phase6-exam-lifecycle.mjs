@@ -371,12 +371,47 @@ async function main() {
       if ((await codeField.count()) && codeValue) await codeField.fill(codeValue);
       REPORT.artifacts.codeUsed = codeValue ? `${codeValue.slice(0, 4)}…` : "(none found)";
 
-      const consent = page.locator('input[type="checkbox"]').first();
+      // Consent and the device-check acknowledgement are two different boxes; the
+      // first one on the page is not reliably either, so both are matched by
+      // their own text.
+      const consent = page
+        .locator("label")
+        .filter({ hasText: /I confirm these details are mine/i })
+        .first()
+        .locator('input[type="checkbox"]');
       if (await consent.count()) await consent.check({ force: true }).catch(() => {});
+
+      // The organization asks for pre-exam device checks (camera/browser). In a
+      // headless runner those cannot succeed, so the product holds the start
+      // button until the candidate acknowledges the failure — which is exactly
+      // what a candidate on a device without a camera does. The acknowledgement
+      // is ticked, never bypassed, and the start button is then re-resolved
+      // because it only becomes enabled after the report lands.
       const start = page.getByRole("button", { name: /start|begin|enter|continue|access|join/i }).first();
       if (await start.count()) {
-        await start.click();
-        await page.waitForURL(/\/take-exam\/[0-9a-f-]{36}/, { timeout: 150_000 }).catch(() => {});
+        for (let attempt = 0; attempt < 6; attempt += 1) {
+          if (await start.isEnabled().catch(() => false)) break;
+          const ack = page
+            .locator("label")
+            .filter({ hasText: /I understand these checks could not be completed/i })
+            .first()
+            .locator('input[type="checkbox"]');
+          if (await ack.count()) {
+            await ack.check({ force: true }).catch(() => {});
+            if (!(await ack.isChecked().catch(() => false))) {
+              await page.locator("label").filter({ hasText: /I understand these checks could not be completed/i }).first().click({ force: true }).catch(() => {});
+            }
+          }
+          await page.waitForTimeout(2500);
+        }
+        REPORT.artifacts.startEnabled = await start.isEnabled().catch(() => false);
+        if (REPORT.artifacts.startEnabled) {
+          await start.click();
+          await page.waitForURL(/\/take-exam\/[0-9a-f-]{36}/, { timeout: 180_000 }).catch(() => {});
+        } else {
+          const banner = await innerText(page);
+          record("admission", "the start control became enabled", false, banner.slice(0, 240));
+        }
       }
       const afterAdmission = page.url();
       const m = afterAdmission.match(/\/take-exam\/([0-9a-f-]{36})/);
