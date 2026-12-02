@@ -429,17 +429,25 @@ async function main() {
       const paperText = await innerText(page);
       record("sitting", "the examination paper renders for the candidate", paperText.length > 200, `${paperText.length} chars`);
 
-      const option = page.locator('input[type="radio"], input[type="checkbox"]').first();
+      // The runner's own controls: options are buttons with role="radio" inside
+      // the "Answer options" group, and a short answer is a labelled textbox that
+      // only becomes a stored answer once its Save button is pressed.
       let answered = false;
+      const option = page.getByRole("radio").first();
       if (await option.count()) {
-        await option.check({ force: true }).catch(() => {});
-        answered = await option.isChecked().catch(() => false);
+        await option.click({ force: true }).catch(() => {});
+        answered = (await option.getAttribute("aria-checked").catch(() => null)) === "true";
       }
       if (!answered) {
-        const box = page.locator("textarea").first();
+        const box = page
+          .locator('[aria-label="Short answer"], textarea, input[type="text"]')
+          .first();
         if (await box.count()) {
-          await box.fill(`${run} answer`);
-          answered = (await box.inputValue().catch(() => "")).includes(run);
+          await box.fill(`${run} answer`).catch(() => {});
+          const save = page.getByRole("button", { name: /save answer|submit answer|^save$|^submit$/i }).first();
+          if (await save.count()) await save.click({ force: true }).catch(() => {});
+          const value = await box.inputValue().catch(() => "");
+          answered = value.includes(run);
         }
       }
       record("sitting", "an answer was entered through the paper's own controls", answered);
@@ -467,18 +475,33 @@ async function main() {
       );
 
       step("learner submits the attempt");
-      const submit = page.getByRole("button", { name: /submit|hand in|finish|end exam/i }).first();
+      // Submission is a two-step control on purpose: "Submit examination" opens a
+      // confirmation, and only "Yes, submit" closes the attempt.
+      const submit = page.getByRole("button", { name: /submit examination|hand in|finish|end exam/i }).first();
       let submitted = false;
       if (await submit.count()) {
-        await submit.click().catch(() => {});
-        const confirm = page.getByRole("button", { name: /^(submit|confirm|hand in|yes)/i }).first();
-        if (await confirm.count()) await confirm.click().catch(() => {});
-        await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
-        const text = await innerText(page);
-        submitted = /submitted|handed in|received|thank/i.test(text) || !page.url().includes("/take-exam/");
+        await submit.click({ force: true }).catch(() => {});
+        const confirm = page
+          .getByRole("button", { name: /^(yes|confirm|submit)/i })
+          .last();
+        if (await confirm.count()) await confirm.click({ force: true }).catch(() => {});
+        for (let attempt = 0; attempt < 10 && !submitted; attempt += 1) {
+          const text = await innerText(page);
+          submitted = /examination submitted|submitted for marking|has been submitted/i.test(text) || !page.url().includes("/take-exam/");
+          if (!submitted) await page.waitForTimeout(3000);
+        }
         record("submission", "the paper was submitted", submitted, page.url().replace(BASE, "").slice(0, 120));
       }
       if (!submitted) record("submission", "the paper was submitted", false, "no submit control, or no confirmation appeared");
+
+      // A second submit must not create a second attempt or a second copy.
+      if (submitted) {
+        const before = await page.evaluate((id) => localStorage.getItem(`evalora-attempt-${id}`), attemptId).catch(() => null);
+        await page.goto(`${BASE}/take-exam/${attemptId}`, { waitUntil: "networkidle", timeout: 90_000 }).catch(() => {});
+        const reopened = await innerText(page);
+        const locked = /submitted|locked|already/i.test(reopened);
+        record("submission", "reopening the paper cannot start a second submission", locked, before ? "attempt session recorded" : "no session record");
+      }
     }
 
     // ── 10-12. REVIEW, MARK, PUBLISH ───────────────────────────────────────
