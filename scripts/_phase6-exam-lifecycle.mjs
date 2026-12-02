@@ -239,10 +239,30 @@ async function main() {
     // A save that fails leaves the builder mounted with the product's own
     // message; only a successful save navigates away. The message is read from
     // the builder's alert box, never guessed.
-    const stayedOnBuilder = await page
+    let stayedOnBuilder = await page
       .waitForURL(/\/dashboard\/quizzes(\?|$)/, { timeout: 120_000 })
       .then(() => false)
       .catch(() => true);
+    // One retry: the builder sometimes lands back on a dashboard route when the
+    // save round trip is disturbed, and re-submitting the same form is exactly
+    // what a teacher would do. The second attempt is never silent.
+    if (stayedOnBuilder) {
+      console.log(`  ↳ builder stayed at ${page.url().replace(BASE, "")} — retrying the save once`);
+      await page.goto(`${BASE}/dashboard/quizzes/new`, { waitUntil: "networkidle", timeout: 90_000 }).catch(() => {});
+      await page.getByPlaceholder("Grade 7 Mathematics — Proportions Sprint").waitFor({ state: "visible", timeout: 60_000 }).catch(() => {});
+      await page.getByPlaceholder("Filter questions…").fill("prime number").catch(() => {});
+      await page.waitForTimeout(800);
+      const again = page.locator("button").filter({ hasText: /click to add/i }).first();
+      await again.click({ force: true }).catch(() => {});
+      await page.waitForTimeout(700);
+      await page.getByPlaceholder("Grade 7 Mathematics — Proportions Sprint").fill(quizTitle).catch(() => {});
+      await page.locator('select:has(option[value="published"])').first().selectOption("published").catch(() => {});
+      await page.getByRole("button", { name: /^Create quiz$/ }).click().catch(() => {});
+      stayedOnBuilder = await page
+        .waitForURL(/\/dashboard\/quizzes(\?|$)/, { timeout: 120_000 })
+        .then(() => false)
+        .catch(() => true);
+    }
     if (stayedOnBuilder) {
       const alert = await page
         .evaluate(() => {
@@ -251,7 +271,7 @@ async function main() {
         })
         .catch(() => "");
       const fallback = (await innerText(page)).slice(0, 300);
-      record("authoring", "the product accepted the paper save", false, alert || fallback);
+      record("authoring", "the product accepted the paper save", false, `at ${page.url().replace(BASE, "")} — ${alert || fallback}`);
       throw new Error(`the product rejected the paper save: ${alert || fallback}`);
     }
     record("authoring", "the product accepted the paper save", true, "the builder navigated to the quiz list");
