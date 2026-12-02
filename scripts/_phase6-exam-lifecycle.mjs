@@ -944,10 +944,27 @@ async function main() {
 
     // Publication is gated on validation and is a server action: poll the
     // product's own read-back instead of sampling once.
-    const publish = page.getByRole("button", { name: /^Publish all results$|^Publish results$/ }).first();
+    // The publish control is re-resolved on a FRESH render each time: the click on
+    // "Validate results" lands on a page rendered before the validation commit
+    // was revalidated, where the publish button is still correctly disabled. A
+    // control that is merely stale is not a product refusal, so the workspace is
+    // reloaded until the enabled control appears.
+    let publish = page.getByRole("button", { name: /^Publish all results$|^Publish results$/ }).first();
     let publishGated = false;
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
+      publish = page.getByRole("button", { name: /^Publish all results$|^Publish results$/ }).first();
+      if (!(await publish.count())) {
+        publishGated = false;
+        await page.waitForTimeout(2500);
+        continue;
+      }
+      publishGated = await publish.isDisabled().catch(() => true);
+      if (!publishGated) break;
+      await page.waitForTimeout(2500);
+    }
+    REPORT.artifacts.publishGated = publishGated;
     if (await publish.count()) {
-      publishGated = await publish.isDisabled().catch(() => false);
       if (!publishGated) {
         await publish.click({ force: true }).catch(() => {});
         await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
