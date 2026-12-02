@@ -125,6 +125,10 @@ const GROUPS: NavGroup[] = [
       { href: "/admin/competitions/live", label: "Live Monitoring", labelKey: "admin.liveMonitoring", icon: Activity },
       { href: "/admin/competitions/results", label: "Rankings & Results", labelKey: "admin.rankingsResults", icon: Trophy },
       { href: "/admin/competitions/reports", label: "Competition Reports", labelKey: "admin.competitionReports", icon: TrendingUp },
+      // Competitions → Areas of Concentration: the academic preparation step
+      // that precedes question authoring. Placed last in the group because it
+      // is the newest stage of the workflow.
+      { href: "/admin/competitions/areas-of-concentration", label: "Areas of Concentration", icon: FileCheck2 },
     ],
   },
   {

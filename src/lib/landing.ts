@@ -416,7 +416,7 @@ export const ROLE_WORKSPACES = [
       "Payments queue with signed proof review; subscriptions and plan editor with live limits",
       "Modules & feature flags, audit logs, system health, support tickets, revenue",
     ],
-    evidence: "Verified in /admin (97 routes)",
+    evidence: "Verified in /admin (100 routes)",
   },
   {
     id: "school-admin",
@@ -591,7 +591,7 @@ export const DEPLOYMENT_FACTS = [
   // drift: adding a page fails the suite until the claim below moves with it.
   // (It had drifted — this said 185 while the tree held 189, and nothing
   // checked, because "asserted, not typed in by hand" was not yet true.)
-  { k: "Product routes", v: "209" },
+  { k: "Product routes", v: "213" },
 ];
 
 export const FOOTNOTES = [
