@@ -655,8 +655,17 @@ async function main() {
       await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
     }
     let validated = false;
+    let validatePresent = false;
+    // The control only exists once the submitted copy has been counted, and this
+    // is a fresh render after a sign-in: poll before concluding it is absent.
+    for (let attempt = 0; attempt < 6 && !validatePresent; attempt += 1) {
+      validatePresent = (await page.getByRole("button", { name: /^Validate results$/ }).count()) > 0;
+      if (!validatePresent) {
+        await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
+        await page.waitForTimeout(2500);
+      }
+    }
     const validate = page.getByRole("button", { name: /^Validate results$/ }).first();
-    const validatePresent = (await validate.count()) > 0;
     if (validatePresent) {
       await validate.click({ force: true }).catch(() => {});
       await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
@@ -671,7 +680,7 @@ async function main() {
       "publication",
       "results are validated",
       validated,
-      validatePresent ? "the product's own validate control was used" : "no validate control was offered",
+      validatePresent ? "the product's own validate control was used" : `no validate control offered (url ${page.url().replace(BASE, "")})`,
     );
 
     // Publication is gated on validation and is a server action: poll the
