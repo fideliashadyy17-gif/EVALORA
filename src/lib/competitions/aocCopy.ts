@@ -64,6 +64,8 @@ interface AocCopy {
     subjectTaught: string;
     classTaught: string;
     notProvided: string;
+    emailNotIssued: string;
+    emailNotIssuedHint: string;
     locked: string;
   };
   subject: {
@@ -278,14 +280,20 @@ const EN: AocCopy = {
   },
   teacher: {
     title: "Teacher identification",
-    hint: "Taken from your authenticated school account. It identifies the author of this submission.",
+    hint: "Your name and email identify the author of this submission. They come from the invitation issued to you, so they cannot be edited here.",
     fullName: "Full name",
     email: "Institutional email address",
-    fromProfile: "From your school account",
+    fromProfile: "From your invitation",
     subjectTaught: "Mathematics subject taught",
     classTaught: "Class / Grade taught",
-    notProvided: "Not recorded on your account",
-    locked: "This is set from your school account and cannot be edited here.",
+    notProvided: "Not recorded on the invitation",
+    // A seat invitation is issued to a class and subject, not to a named
+    // person, so there is genuinely no address to show. Saying so is honest;
+    // inventing one, or asking the teacher to type it, is not.
+    emailNotIssued: "Not linked to a teacher email",
+    emailNotIssuedHint:
+      "This seat was not addressed to a named teacher, so no email is recorded. Ask the Organizing Committee to link your name to this seat if the record matters to you.",
+    locked: "This comes from your invitation and cannot be edited here.",
   },
   subject: {
     title: "Mathematics subject",
@@ -539,14 +547,17 @@ const FR: AocCopy = {
   },
   teacher: {
     title: "Identification de l’enseignant",
-    hint: "Reprise de votre compte scolaire authentifié. Elle identifie l’auteur de cette soumission.",
+    hint: "Votre nom et votre adresse électronique identifient l’auteur de cette soumission. Ils proviennent de l’invitation qui vous a été adressée et ne peuvent pas être modifiés ici.",
     fullName: "Nom complet",
     email: "Adresse électronique institutionnelle",
-    fromProfile: "Depuis votre compte scolaire",
+    fromProfile: "Depuis votre invitation",
     subjectTaught: "Matière mathématique enseignée",
     classTaught: "Classe / Niveau enseigné",
-    notProvided: "Non renseigné sur votre compte",
-    locked: "Cette information provient de votre compte scolaire et ne peut pas être modifiée ici.",
+    notProvided: "Non renseigné sur l’invitation",
+    emailNotIssued: "Non rattaché à une adresse enseignante",
+    emailNotIssuedHint:
+      "Ce siège n’a pas été adressé à un enseignant nommé ; aucune adresse n’est donc enregistrée. Demandez au Comité d’organisation de rattacher votre nom à ce siège si ce rattachement compte pour vous.",
+    locked: "Cette information provient de votre invitation et ne peut pas être modifiée ici.",
   },
   subject: {
     title: "Matière mathématique",
