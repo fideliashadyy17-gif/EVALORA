@@ -177,11 +177,12 @@ async function main() {
   });
   const context = await browser.newContext({ viewport: { width: 1360, height: 960 } });
   const page = await context.newPage();
-  // The candidate sits in a browser of their own: the staff account keeps signing
-  // in and out of the first context, and a shared context would hand the learner
-  // staff cookies (and lose the attempt token on every sign-out).
-  const learnerContext = await browser.newContext({ viewport: { width: 1360, height: 960 } });
-  const learnerPage = await learnerContext.newPage();
+  // One browser context on purpose. A second context cannot resolve this
+  // deployment's session (`/auth/resolve` answers error=profile for a context that
+  // never went through the tenant middleware first), so the candidate's attempt
+  // session is carried across the staff sign-ins explicitly instead — the token is
+  // captured when it is written and re-seeded before the result is read.
+  const learnerPage = page;
   const pageErrors = [];
   page.on("pageerror", (e) => pageErrors.push(String(e.message).slice(0, 200)));
   // A trace of the last sign-in's navigations and failed responses. Without it a
@@ -200,9 +201,8 @@ async function main() {
     });
   }
   armTrace(page);
-  armTrace(learnerPage);
-  learnerPage.on("pageerror", (e) => pageErrors.push(String(e.message).slice(0, 200)));
 
+  let attemptSession = null;
   const run = `${TAG}_${stamp()}`;
   REPORT.artifacts.runTag = run;
 
@@ -450,7 +450,7 @@ async function main() {
 
     // ── 5. LEARNER SIGNS IN ────────────────────────────────────────────────
     step("learner signs in");
-    const studentLanded = await signIn(learnerPage, student);
+      const studentLanded = await signIn(page, student);
     record("auth", "learner signed in through the product form", true, studentLanded);
     record("auth", "learner lands in a learner surface", /^\/(student|dashboard)/.test(studentLanded), studentLanded);
 
@@ -525,6 +525,15 @@ async function main() {
       const m = afterAdmission.match(/\/take-exam\/([0-9a-f-]{36})/);
       attemptId = m ? m[1] : null;
       REPORT.artifacts.attemptId = attemptId;
+      // The candidate's own session is the only thing that can read the released
+      // result. It is captured here, while it exists, and re-seeded later — the
+      // staff sign-ins in between are what would otherwise destroy it.
+      if (attemptId) {
+        attemptSession = await page
+          .evaluate((id) => localStorage.getItem(`evalora-attempt-${id}`), attemptId)
+          .catch(() => null);
+        REPORT.artifacts.attemptSessionCaptured = Boolean(attemptSession);
+      }
       const body = await innerText(learnerPage);
       record("admission", "learner receives a timed attempt", Boolean(attemptId), attemptId ?? body.slice(0, 220));
     }
@@ -696,6 +705,11 @@ async function main() {
       // The attempt token belongs to the candidate's own browser, so the released
       // result is read in the context that sat the paper — not the teacher's.
       await learnerPage.goto(`${BASE}/take-exam/${attemptId}`, { waitUntil: "networkidle", timeout: 120_000 }).catch(() => {});
+      if (attemptSession) {
+        await learnerPage
+          .evaluate(([id, raw]) => localStorage.setItem(`evalora-attempt-${id}`, raw), [attemptId, attemptSession])
+          .catch(() => {});
+      }
       // The candidate sits anonymously in shared-link mode, so the attempt is not
       // tied to the learner's account and the personal-link result page has no
       // name to match. The released result is read where the API itself serves it:
@@ -731,7 +745,6 @@ async function main() {
 
     record("stability", "no uncaught page errors during the lifecycle", pageErrors.length === 0, pageErrors.join(" | "));
   } finally {
-    await learnerContext.close().catch(() => {});
     await context.close().catch(() => {});
     await browser.close().catch(() => {});
   }
