@@ -88,10 +88,13 @@ function isSignedIn(url) {
 async function signIn(page, who, attempts = 4) {
   let lastMessage = "";
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    // A previous account's session is cleared first: signing in over an existing
-    // session makes the product resolve the wrong identity, which reads as
-    // "your account could not be loaded" rather than as a credential problem.
-    if (attempt === 0) await page.context().clearCookies().catch(() => {});
+    // The previous account is fully cleared first. Clearing cookies alone is not
+    // enough: supabase-js keeps its own copy of the session in localStorage, so a
+    // browser that has already signed someone in keeps presenting that identity —
+    // which the server reads back as the wrong user ("your account could not be
+    // loaded", or another role's workspace). A real person switching accounts on a
+    // shared device goes through this same full clear.
+    if (attempt === 0) await clearBrowserIdentity(page);
     await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 90_000 });
     const email = page.locator('input[type="email"]').first();
     await email.waitFor({ state: "visible", timeout: 60_000 });
@@ -148,8 +151,28 @@ async function signIn(page, who, attempts = 4) {
 }
 
 async function signOut(page) {
-  await page.context().clearCookies();
+  await clearBrowserIdentity(page);
   await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 60_000 }).catch(() => {});
+}
+
+/**
+ * Remove every trace of the current account from the browser: cookies AND the
+ * client's own localStorage/sessionStorage session. Both must go, or the next
+ * account inherits the previous one's identity.
+ */
+async function clearBrowserIdentity(page) {
+  await page.context().clearCookies().catch(() => {});
+  await page
+    .evaluate(() => {
+      // Only the auth session and the candidate pointer: nothing else here is
+      // product state this harness needs to keep.
+      for (const store of [window.localStorage, window.sessionStorage]) {
+        for (const key of Object.keys(store)) {
+          if (/^sb-/.test(key) || /^evalora-attempt-/.test(key) || /evalora.*auth/i.test(key)) store.removeItem(key);
+        }
+      }
+    })
+    .catch(() => {});
 }
 
 async function main() {
@@ -707,6 +730,11 @@ async function main() {
 
     // ── 13. LEARNER SEES THE RELEASED RESULT ───────────────────────────────
     step("learner reaches the released result");
+    // The administrator is signed in at this point; the learner's own workspace is
+    // only meaningful under the learner's own session.
+    await signOut(learnerPage);
+    const backToLearner = await signIn(learnerPage, student);
+    REPORT.artifacts.learnerReturnedTo = backToLearner;
     await learnerPage.goto(`${BASE}/student`, { waitUntil: "networkidle", timeout: 120_000 });
     const hub = await innerText(learnerPage);
     record("learner-view", "the learner workspace lists the examination", hub.includes(examTitle), hub.slice(0, 200));
