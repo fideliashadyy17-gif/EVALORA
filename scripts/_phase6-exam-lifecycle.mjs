@@ -158,6 +158,9 @@ async function main() {
     // The first <select> on the page is the header language switcher, so the
     // status control is resolved by the option it offers, not by position.
     await page.locator('select:has(option[value="published"])').first().selectOption("published");
+    // Read the builder's own counter one last time, immediately before submit.
+    const countAtSubmit = await selectedCount();
+    record("authoring", "the builder still holds the selection at submit", countAtSubmit > 0, `${countAtSubmit} question(s)`);
     await page.getByRole("button", { name: /^Create quiz$/ }).click();
     await page.waitForURL(/\/dashboard\/quizzes(\?|$)/, { timeout: 120_000 }).catch(() => {});
     // A client-side navigation can serve the list from the router's cache, which
@@ -168,6 +171,25 @@ async function main() {
     const quizListText = await innerText(page);
     record("authoring", "quiz created and published", quizListText.includes(quizTitle), quizListText.includes(quizTitle) ? quizTitle : `${quizTitle} — list showed: ${quizListText.slice(0, 240)}`);
     if (!quizListText.includes(quizTitle)) throw new Error("the created quiz is not listed after a fresh render");
+    // Read the saved paper back from its own detail page: the questions must have
+    // been persisted, not merely held in the builder's state.
+    const quizHref = await page.evaluate((title) => {
+      const link = [...document.querySelectorAll("a[href^='/dashboard/quizzes/']")].find((a) => a.textContent.includes(title));
+      return link?.getAttribute("href") ?? null;
+    }, quizTitle);
+    REPORT.artifacts.quizHref = quizHref;
+    if (quizHref) {
+      await page.goto(`${BASE}${quizHref}`, { waitUntil: "networkidle", timeout: 90_000 });
+      const detail = await innerText(page);
+      const savedCount = Number((detail.match(/In this quiz \((\d+)\)/) ?? [])[1] ?? 0);
+      record("authoring", "the saved paper carries the questions", savedCount > 0, `${savedCount} question(s) persisted`);
+      if (savedCount === 0)
+        throw new Error(
+          `product defect: the builder held ${countAtSubmit} question(s) at submit, but the saved quiz has 0 — the examination cannot be created from an empty paper`,
+        );
+    } else {
+      record("authoring", "the saved paper carries the questions", false, "quiz detail link not found in the list");
+    }
 
     // ── 3. CREATE THE EXAMINATION FROM THE PUBLISHED PAPER ─────────────────
     step("teacher creates an examination from the published paper");
