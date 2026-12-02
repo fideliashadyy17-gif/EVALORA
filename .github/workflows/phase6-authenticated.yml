@@ -129,33 +129,53 @@ jobs:
       - name: Probe GoTrue directly (diagnostic)
         run: |
           # Separates "the product cannot sign in" from "this harness cannot sign
-          # in". Posts the same password grant the login form posts, and prints
-          # the HTTP status and the error CODE only — never the response body,
-          # which can contain tokens.
-          node - <<'NODE'
-          const roles = ["TEACHER", "STUDENT", "ADMIN", "SUPER_ADMIN"];
-          const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/token?grant_type=password`;
-          for (const role of roles) {
+          # in". Three probes per role, all through the same anon key the browser
+          # uses, printing only HTTP status and error code — never a body, which
+          # can carry a token:
+          #   1. password grant with the dispatched password;
+          #   2. password grant with a deliberately wrong password (control: it
+          #      must be rejected, otherwise the first result means nothing);
+          #   3. GET /auth/v1/settings, which reports which auth methods the
+          #      project actually exposes.
+          node - <<'NODE' | tee /tmp/probe.out
+          const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
+          const apikey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+          const code = async (res) => {
+            const text = await res.text();
+            try {
+              const j = JSON.parse(text);
+              return j.error_code || j.error_description || j.msg || j.error || "";
+            } catch { return ""; }
+          };
+          const grant = async (email, password) => {
+            const res = await fetch(`${base}/auth/v1/token?grant_type=password`, {
+              method: "POST",
+              headers: { apikey, "Content-Type": "application/json" },
+              body: JSON.stringify({ email, password }),
+            });
+            return `HTTP ${res.status} ${String(await code(res)).slice(0, 120)}`;
+          };
+          console.log(`auth host: ${base}`);
+          console.log(`anon key supplied: ${apikey ? `yes (${apikey.length} chars)` : "NO"}`);
+          try {
+            const settings = await fetch(`${base}/auth/v1/settings`, { headers: { apikey } });
+            const j = await settings.json().catch(() => ({}));
+            console.log(
+              `settings: HTTP ${settings.status} external_email=${j.external?.email} ` +
+                `mailer_autoconfirm=${j.mailer_autoconfirm} disable_signup=${j.disable_signup}`,
+            );
+          } catch (error) {
+            console.log(`settings: request failed ${error.cause?.code ?? error.message}`);
+          }
+          for (const role of ["TEACHER", "STUDENT", "ADMIN", "SUPER_ADMIN"]) {
             const email = process.env[`PHASE6_${role}_EMAIL`];
             const password = process.env[`PHASE6_${role}_PASSWORD`];
+            console.log(`--- ${role} — password length ${String(password ?? "").length}`);
             try {
-              const res = await fetch(url, {
-                method: "POST",
-                headers: {
-                  apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify({ email, password }),
-              });
-              const text = await res.text();
-              let code = "";
-              try {
-                const j = JSON.parse(text);
-                code = j.error_code || j.error_description || j.msg || j.error || "";
-              } catch {}
-              console.log(`${role.padEnd(12)} HTTP ${res.status}  ${String(code).slice(0, 80)}`);
+              console.log(`    real grant : ${await grant(email, password)}`);
+              console.log(`    wrong grant: ${await grant(email, `${password}-definitely-not-the-password`)}`);
             } catch (error) {
-              console.log(`${role.padEnd(12)} request failed: ${error.cause?.code ?? error.message}`);
+              console.log(`    request failed: ${error.cause?.code ?? error.message}`);
             }
           }
           NODE
@@ -194,6 +214,12 @@ jobs:
               echo "No JSON report was produced."
             fi
             echo ""
+            echo ""
+            echo "### GoTrue probe (HTTP status + error code only)"
+            echo '```'
+            sed -e 's/[A-Za-z0-9._%+-]\+@[A-Za-z0-9.-]\+/***@***/g' /tmp/probe.out 2>/dev/null | head -60 || true
+            echo '```'
+            echo ""
             echo "### Harness output"
             echo '```'
             sed -e 's/[A-Za-z0-9._%+-]\+@[A-Za-z0-9.-]\+/***@***/g' /tmp/harness.out 2>/dev/null | head -200 || true
@@ -208,7 +234,7 @@ jobs:
           const secrets = Object.entries(process.env)
             .filter(([k]) => /^PHASE6_.*PASSWORD$/.test(k) && process.env[k])
             .map(([, v]) => v);
-          const files = ["phase6-authenticated-report.json", "/tmp/harness.out"].filter((f) => fs.existsSync(f));
+          const files = ["phase6-authenticated-report.json", "/tmp/harness.out", "/tmp/probe.out"].filter((f) => fs.existsSync(f));
           let leaked = 0;
           for (const f of files) {
             const text = fs.readFileSync(f, "utf8");
@@ -256,6 +282,12 @@ jobs:
             else
               echo "No JSON report was produced."
             fi
+            echo ""
+            echo ""
+            echo "### GoTrue probe (HTTP status + error code only)"
+            echo '```'
+            sed -e 's/[A-Za-z0-9._%+-]\+@[A-Za-z0-9.-]\+/***@***/g' /tmp/probe.out 2>/dev/null | head -60 || true
+            echo '```'
             echo ""
             echo "### Harness output"
             echo '```'
