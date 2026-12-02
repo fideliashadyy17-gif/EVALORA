@@ -139,19 +139,14 @@ async function main() {
     await page.locator('select:has(option[value="published"])').first().selectOption("published");
     await page.getByRole("button", { name: /^Create quiz$/ }).click();
     await page.waitForURL(/\/dashboard\/quizzes(\?|$)/, { timeout: 120_000 }).catch(() => {});
-    // The list is server-rendered after the save action's revalidation; wait for
-    // the row itself instead of sampling the page the instant the URL changes.
-    await page
-      .getByText(quizTitle, { exact: false })
-      .first()
-      .waitFor({ state: "visible", timeout: 60_000 })
-      .catch(async () => {
-        await page.reload({ waitUntil: "networkidle", timeout: 90_000 }).catch(() => {});
-        await page.getByText(quizTitle, { exact: false }).first().waitFor({ state: "visible", timeout: 30_000 }).catch(() => {});
-      });
+    // A client-side navigation can serve the list from the router's cache, which
+    // predates the save. A fresh server render, filtered to this run's title, is
+    // the deterministic read.
+    await page.goto(`${BASE}/dashboard/quizzes?q=${encodeURIComponent(run)}`, { waitUntil: "networkidle", timeout: 90_000 });
+    await page.getByText(quizTitle, { exact: false }).first().waitFor({ state: "visible", timeout: 60_000 }).catch(() => {});
     const quizListText = await innerText(page);
-    record("authoring", "quiz created and published", quizListText.includes(quizTitle), quizTitle);
-    if (!quizListText.includes(quizTitle)) throw new Error("the created quiz is not listed");
+    record("authoring", "quiz created and published", quizListText.includes(quizTitle), quizListText.includes(quizTitle) ? quizTitle : `${quizTitle} — list showed: ${quizListText.slice(0, 240)}`);
+    if (!quizListText.includes(quizTitle)) throw new Error("the created quiz is not listed after a fresh render");
 
     // ── 3. CREATE THE EXAMINATION FROM THE PUBLISHED PAPER ─────────────────
     step("teacher creates an examination from the published paper");
