@@ -108,7 +108,11 @@ async function signIn(page, who, attempts = 3) {
     // What the browser actually saw, so a session-resolution failure is reported
     // with its own evidence rather than guessed at from the login page's text.
     const seen = page.__phase6Trace?.() ?? "";
-    if (seen) lastMessage = `${lastMessage} ⟵ ${seen}`;
+    if (seen) {
+      // The reporting step truncates messages, so the trace goes to stdout too.
+      console.log(`  ↳ sign-in trace for ${who.email}: ${seen}`);
+      lastMessage = `${lastMessage} ⟵ ${seen.slice(0, 300)}`;
+    }
     // Only an authentication refusal is permanent. A profile or membership read
     // that failed is retried, because the product itself says "try again".
     const permanent = /invalid login credentials|invalid email or password|email not confirmed/i.test(lastMessage);
