@@ -139,21 +139,26 @@ async function main() {
       const m = text.match(/In this quiz \((\d+)\)/);
       return m ? Number(m[1]) : 0;
     };
-    // The first bank entry is used. The bank order is not something this harness
-    // chooses, so if the paper is refused for immutability that is reported as
-    // the product's own answer rather than worked around.
-    async function addFirstQuestion() {
-      const card = bankCards.first();
-      await card.scrollIntoViewIfNeeded().catch(() => {});
+    // The bank lists newest first, and every demo question was seeded in the same
+    // second, so position is not a choice this harness can make. The builder's own
+    // filter is used instead, with a prompt only a never-used question carries:
+    // question membership freezes as soon as any attempt references it
+    // (guard_assessment_source_mutation), so a paper built from an attempt-bound
+    // question can never be saved -- a dead end, not a product failure.
+    const filterBox = page.getByPlaceholder("Filter questions…");
+    await filterBox.fill("prime number");
+    await page.waitForTimeout(800);
+    const filtered = page.locator("button").filter({ hasText: /click to add/i });
+    const filteredCount = await filtered.count();
+    record("authoring", "the builder can narrow the bank to a never-used question", filteredCount > 0, `${filteredCount} match(es) for 'prime number'`);
+    if (filteredCount === 0) throw new Error("no never-used published question is offered by the builder filter");
+    const card = filtered.first();
+    await card.scrollIntoViewIfNeeded().catch(() => {});
+    await card.click({ force: true }).catch(() => {});
+    await page.waitForTimeout(700);
+    if ((await selectedCount()) === 0) {
       await card.click({ force: true }).catch(() => {});
-      await page.waitForTimeout(500);
-      return card;
-    }
-    const before = await selectedCount();
-    const card = await addFirstQuestion();
-    if ((await selectedCount()) === before) {
-      await card.click({ force: true }).catch(() => {});
-      await page.waitForTimeout(800);
+      await page.waitForTimeout(900);
     }
     const inQuiz = await selectedCount();
     record("authoring", "the paper carries the chosen bank questions", inQuiz > 0, `${inQuiz} question(s) in the quiz`);
