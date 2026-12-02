@@ -427,6 +427,7 @@ async function main() {
     // classes. That selection is made by the examination's own organizer, on the
     // paper's workspace, through the product's own form.
     let classConfigured = false;
+    let eligibleClass = null;
     if (superAdmin) {
       step("organizer selects the classes that may sit the paper");
       await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
@@ -456,6 +457,7 @@ async function main() {
             if (!classConfigured) await page.waitForTimeout(2500);
           }
           REPORT.artifacts.eligibleClass = `${chosen.text} (${chosen.value})`;
+          eligibleClass = chosen;
           record("access", "the eligible class is saved", classConfigured, `${chosen.text} · reread after reload`);
         }
         // Persistence is proven by a second, independent read: the selection is
@@ -471,27 +473,104 @@ async function main() {
       throw new Error("stop: no eligible class could be persisted for the examination, so no candidate can be admitted");
     }
 
-    // The learner workspace lists examinations from the account's own roster row.
-    // The demo student account is not enrolled yet, so it is added the way an
-    // organizer adds a candidate — through the examination's own form.
-    step("organizer enrolls the demo learner on this paper");
-    await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
-    const addForm = page.locator('form:has(input[name="full_name"])').first();
-    let enrolled = false;
-    if (await addForm.count()) {
-      await addForm.locator('input[name="full_name"]').fill("Phase6 Student");
-      const email = addForm.locator('input[name="email"]');
-      if (await email.count()) await email.fill(student.email);
-      const ref = addForm.locator('input[name="candidate_ref"]');
-      if (await ref.count()) await ref.fill("PHASE6-STUDENT");
-      await addForm.locator('button[type="submit"]').first().click({ force: true });
-      for (let attempt = 0; attempt < 6 && !enrolled; attempt += 1) {
-        await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
-        enrolled = /Phase6 Student/i.test(await innerText(page));
-        if (!enrolled) await page.waitForTimeout(2500);
+    // ── 4c. THE DEMO LEARNER IS A REAL LEARNER OF THIS SCHOOL ────────────────
+    // Admission is decided on the roster, not on a name typed into the join form:
+    // a shared-link admission binds the candidate to the student account whose
+    // `students.user_id` matches the signed-in session, and the learner hub lists
+    // a paper only for that account's own attempts. The demo account therefore
+    // needs its roster row and its class enrollment, created the way a school
+    // creates them — through the product's own registration form — and only when
+    // it is missing, so a second run does not create a duplicate.
+    step("organizer registers the demo learner on the school roster");
+    await page.goto(`${BASE}/dashboard/students?q=phase6.student`, { waitUntil: "networkidle", timeout: 120_000 });
+    let onRoster = (await innerText(page)).includes(student.email);
+    REPORT.artifacts.learnerOnRoster = onRoster;
+    if (!onRoster) {
+      await page.goto(`${BASE}/dashboard/students`, { waitUntil: "networkidle", timeout: 120_000 });
+      const registerForm = page.locator('form:has(input[placeholder="Student\'s full name"])').first();
+      if (await registerForm.count()) {
+        await registerForm.locator('input[placeholder="Student\'s full name"]').fill("Phase6 Student");
+        await registerForm.locator('input[placeholder="e.g. STU-2026-001"]').fill("PHASE6-STUDENT");
+        await registerForm.locator('input[placeholder="student@example.com"]').fill(student.email);
+        if (eligibleClass) {
+          // The class control offers this school's active classes for the
+          // selected academic year; the eligible class chosen above is selected
+          // by value when it is offered.
+          await registerForm
+            .locator("select")
+            .last()
+            .selectOption(eligibleClass.value)
+            .catch(() => {});
+        }
+        await registerForm.getByRole("button", { name: /^Register student$/ }).click();
+        await page.waitForTimeout(4000);
+        const outcome = await page
+          .locator('[role="alert"], [role="status"]')
+          .allInnerTexts()
+          .catch(() => []);
+        console.log(`  ↳ registrar said: ${outcome.join(" / ").replace(/\s+/g, " ").slice(0, 200)}`);
+        REPORT.artifacts.registrationMessage = outcome.join(" / ").slice(0, 200);
       }
+      for (let attempt = 0; attempt < 6 && !onRoster; attempt += 1) {
+        await page.goto(`${BASE}/dashboard/students?q=phase6.student`, { waitUntil: "networkidle", timeout: 120_000 });
+        onRoster = (await innerText(page)).includes(student.email);
+        if (!onRoster) await page.waitForTimeout(2500);
+      }
+      REPORT.artifacts.learnerOnRoster = onRoster;
     }
-    record("access", "the learner is enrolled on the paper", enrolled, enrolled ? "Phase6 Student on the candidate list" : "no candidate form, or the candidate never appeared");
+    record("access", "the school roster carries the demo learner", onRoster, onRoster ? student.email : "the roster does not list the demo account");
+
+    // The roster row and the login are linked through the product's own control
+    // ("Create login" on the student list). Registration alone leaves `user_id`
+    // null, and an unlinked row is not the signed-in learner.
+    const rosterRow = () =>
+      page.locator("tr").filter({ hasText: student.email }).first();
+    if (onRoster) {
+      await page.goto(`${BASE}/dashboard/students?q=phase6.student`, { waitUntil: "networkidle", timeout: 120_000 });
+      // The row must sit in the examination's eligible class: admission compares
+      // the learner's verified class with the class chosen above, and a student
+      // with no enrollment is refused as "not in an eligible class".
+      const rowText = await rosterRow().innerText().catch(() => "");
+      REPORT.artifacts.rosterRow = rowText.replace(/\s+/g, " ").slice(0, 160);
+      if (/Not enrolled/i.test(rowText)) {
+        const moveSelect = rosterRow().locator('select[aria-label="Move to class"]').first();
+        if (eligibleClass && (await moveSelect.count())) {
+          await moveSelect.selectOption(eligibleClass.value).catch(() => {});
+          await rosterRow().getByRole("button", { name: /^Move$/ }).first().click({ force: true }).catch(() => {});
+          await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
+          await page.goto(`${BASE}/dashboard/students?q=phase6.student`, { waitUntil: "networkidle", timeout: 120_000 });
+        }
+      }
+      const enrolledText = await rosterRow().innerText().catch(() => "");
+      const inEligibleClass = Boolean(eligibleClass) && enrolledText.includes(eligibleClass.text);
+      REPORT.artifacts.learnerEnrolledInEligibleClass = inEligibleClass;
+      record(
+        "access",
+        "the demo learner is enrolled in the examination's eligible class",
+        inEligibleClass,
+        enrolledText.replace(/\s+/g, " ").slice(0, 120) || "no roster row",
+      );
+
+      const linkedBefore = /Linked/.test(enrolledText);
+      if (!linkedBefore) {
+        await page.getByRole("button", { name: /^Create login$/ }).first().click({ force: true }).catch(() => {});
+        await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
+        await page.waitForTimeout(3000);
+      }
+      let linked = linkedBefore;
+      for (let attempt = 0; attempt < 5 && !linked; attempt += 1) {
+        await page.goto(`${BASE}/dashboard/students?q=phase6.student`, { waitUntil: "networkidle", timeout: 120_000 });
+        linked = /Linked/.test(await rosterRow().innerText().catch(() => ""));
+        if (!linked) await page.waitForTimeout(2500);
+      }
+      REPORT.artifacts.learnerLoginLinked = linked;
+      record(
+        "access",
+        "the demo learner's roster row carries a portal login",
+        linked,
+        linked ? "the student list shows the login as linked" : "the student list does not show a linked login",
+      );
+    }
 
     // ── 5. LEARNER SIGNS IN ────────────────────────────────────────────────
     step("learner signs in");
@@ -540,7 +619,13 @@ async function main() {
       // what a candidate on a device without a camera does. The acknowledgement
       // is ticked, never bypassed, and the start button is then re-resolved
       // because it only becomes enabled after the report lands.
-      const start = learnerPage.getByRole("button", { name: /start|begin|enter|continue|access|join/i }).first();
+      // The admission control is the form's submit button. It is NOT any button
+      // whose caption mentions entering: a signed-in learner's page also offers
+      // "Not Phase6 Student? Enter as another student" above the form, and taking
+      // the first match clicked that instead — a wrong-student switch, never an
+      // admission.
+      const admissionForm = learnerPage.locator('form:has(input[placeholder="First name *"])').first();
+      const start = admissionForm.locator('button[type="submit"]').first();
       if (await start.count()) {
         for (let attempt = 0; attempt < 6; attempt += 1) {
           if (await start.isEnabled().catch(() => false)) break;
@@ -561,6 +646,18 @@ async function main() {
         if (REPORT.artifacts.startEnabled) {
           await start.click();
           await learnerPage.waitForURL(/\/take-exam\/[0-9a-f-]{36}/, { timeout: 180_000 }).catch(() => {});
+          // The admission endpoint's own refusal is what a candidate would read,
+          // so it is captured verbatim rather than left as a blank page.
+          if (!/\/take-exam\//.test(learnerPage.url())) {
+            const said = await learnerPage
+              .locator('[role="alert"], p.text-red-800, .bg-red-50')
+              .allInnerTexts()
+              .catch(() => []);
+            const refusal = said.join(" / ").replace(/\s+/g, " ").slice(0, 220);
+            if (refusal) console.log(`  ↳ admission refused: ${refusal}`);
+            REPORT.artifacts.admissionRefusal = refusal;
+            record("admission", "admission accepted the candidate", false, refusal || "no refusal message");
+          }
         } else {
           const banner = await innerText(learnerPage);
           record("admission", "the start control became enabled", false, banner.slice(0, 240));
@@ -684,6 +781,16 @@ async function main() {
     REPORT.artifacts.reviewLength = reviewText.length;
     record("review", "the submitted copy is visible to the teacher", Boolean(attemptId) && /attempt|submitted|candidate/i.test(reviewText), attemptId ?? "no attempt");
     record("review", "the teacher sees candidate activity on this paper", /Phase6 Student|candidate/i.test(reviewText), "");
+    // The candidate row is created by admission itself, not seeded by this
+    // harness: the organizer's own "add candidate" form would collide with the
+    // roster learner joining through the shared link, which the product refuses
+    // as a duplicate name (one participation per person per paper).
+    record(
+      "access",
+      "admission registered the learner on the paper",
+      /Phase6 Student/i.test(reviewText),
+      /Phase6 Student/i.test(reviewText) ? "Phase6 Student on the paper's candidate list" : "the candidate list does not list the learner",
+    );
 
     const scoreVisible = /\b\d+(\.\d+)?\s*\/\s*\d+\b/.test(reviewText) || /score|marked|graded/i.test(reviewText);
     record("grading", "the attempt carries a mark", scoreVisible, scoreVisible ? "a score is shown in the workspace" : "no score shown");
