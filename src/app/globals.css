@@ -2185,3 +2185,602 @@ body:has(.messenger-panel) .exam-workspace {
 /* The docked panel is full-bleed on a phone and inset from 640px up; either way
    it stops at the content column's own edge rather than overlapping it. */
 .messenger-panel { padding-bottom: env(safe-area-inset-bottom, 0); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Areas of Concentration — official submission portal
+   ──────────────────────────────────────────────────────────────────────────
+   A document surface, not a dashboard: warm paper, a single deep evergreen
+   masthead, heritage gold used only as a rule and a mark, serif display type
+   for the institutional voice and the platform sans for the form itself.
+
+   Every value below is expressed against the existing design tokens so a
+   Platform Control Center re-theme still recolours this portal. Colours were
+   chosen for AA contrast on the surfaces they sit on (see
+   scripts/check-contrast.mjs; the gold rule is decoration only and never
+   carries text).
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.aoc-shell {
+  --aoc-navy: #06351f;
+  --aoc-navy-deep: #042315;
+  --aoc-gold: #c9a227;
+  --aoc-gold-soft: #ecd98f;
+  --aoc-rule: rgb(6 53 31 / 0.12);
+  --aoc-rule-strong: rgb(6 53 31 / 0.22);
+  background:
+    radial-gradient(ellipse 70rem 32rem at 50% -8%, rgb(201 162 39 / 0.1), transparent 60%),
+    var(--color-cream);
+  color: var(--color-ink);
+  min-height: 100dvh;
+}
+
+/* ── Masthead ───────────────────────────────────────────────────────────── */
+
+.aoc-masthead {
+  position: relative;
+  background:
+    radial-gradient(ellipse at 88% -20%, rgb(201 162 39 / 0.22), transparent 32rem),
+    linear-gradient(150deg, #0b4530 0%, var(--aoc-navy) 46%, var(--aoc-navy-deep) 100%);
+  color: #fff;
+  overflow: hidden;
+}
+/* A hairline of gold at the foot of the masthead is the whole ornament. */
+.aoc-masthead::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--aoc-gold) 18%, var(--aoc-gold-soft) 50%, var(--aoc-gold) 82%, transparent);
+}
+.aoc-masthead-inner { padding-block: clamp(1.5rem, 3.4vw, 2.75rem); }
+.aoc-org-plate {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.75rem, 1.6vw, 1.25rem);
+  padding: 0.6rem 0.9rem;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 0.85rem;
+  background: rgb(255 255 255 / 0.06);
+}
+.aoc-org-logo {
+  height: clamp(2.75rem, 5vw, 3.5rem);
+  width: auto;
+  max-width: 15rem;
+  object-fit: contain;
+  /* The mark is coloured artwork on a dark plate: a light backing keeps the
+     evergreen shield and its lettering legible without recolouring it. */
+  background: #fff;
+  border-radius: 0.5rem;
+  padding: 0.3rem 0.45rem;
+}
+.aoc-org-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: clamp(2.75rem, 5vw, 3.5rem);
+  min-width: clamp(2.75rem, 5vw, 3.5rem);
+  border-radius: 0.5rem;
+  background: #fff;
+  color: var(--aoc-navy);
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.aoc-platform-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.62);
+}
+.aoc-kicker {
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--aoc-gold-soft);
+}
+.aoc-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.06;
+  font-size: clamp(1.6rem, 4.2vw, 2.9rem);
+  color: #fff;
+  text-wrap: balance;
+}
+.aoc-subtitle {
+  font-size: clamp(0.78rem, 1.5vw, 0.9rem);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.82);
+}
+.aoc-year-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  border: 1px solid rgb(201 162 39 / 0.55);
+  border-radius: 999px;
+  padding: 0.32rem 0.85rem;
+  background: rgb(4 35 21 / 0.45);
+  white-space: nowrap;
+}
+.aoc-year-chip dt { font-size: 0.56rem; font-weight: 800; letter-spacing: 0.16em; color: var(--aoc-gold-soft); }
+.aoc-year-chip dd { font-family: var(--font-display); font-size: 0.92rem; font-weight: 600; color: #fff; }
+
+/* Language switch — a real segmented control, not a dropdown: two languages
+   are two visible choices, and the switch must be obvious on a phone. */
+.aoc-lang {
+  display: inline-flex;
+  padding: 0.2rem;
+  gap: 0.15rem;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  border-radius: 999px;
+  background: rgb(4 35 21 / 0.35);
+}
+.aoc-lang button {
+  min-height: 2.1rem;
+  padding: 0 0.85rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: rgb(255 255 255 / 0.74);
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.aoc-lang button:hover { color: #fff; background: rgb(255 255 255 / 0.08); }
+.aoc-lang button[aria-pressed="true"] { background: #fff; color: var(--aoc-navy); }
+.aoc-lang button:focus-visible { outline: 2px solid var(--aoc-gold-soft); outline-offset: 2px; }
+
+/* ── Document body ──────────────────────────────────────────────────────── */
+
+.aoc-sheet {
+  background: var(--color-paper);
+  border: 1px solid var(--aoc-rule);
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgb(6 53 31 / 0.05), 0 26px 60px -44px rgb(4 35 21 / 0.5);
+}
+.aoc-band {
+  border-bottom: 1px solid var(--aoc-rule);
+  padding-bottom: 1rem;
+  margin-bottom: 1.5rem;
+}
+.aoc-section { padding-block: clamp(1.5rem, 3vw, 2.3rem); border-top: 1px solid var(--aoc-rule); }
+.aoc-section:first-of-type { border-top: 0; }
+.aoc-section-head { display: flex; align-items: flex-start; gap: 0.9rem; }
+.aoc-section-index {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 50%;
+  border: 1px solid rgb(6 53 31 / 0.2);
+  background: var(--color-evergreen-50);
+  color: var(--color-evergreen-800);
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.aoc-section-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.06rem, 2.2vw, 1.28rem);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--color-evergreen-950);
+}
+.aoc-section-hint { margin-top: 0.2rem; font-size: 0.85rem; line-height: 1.55; color: var(--color-ink-soft); max-width: 62ch; }
+
+.aoc-prose { font-size: 0.95rem; line-height: 1.72; color: #24352b; max-width: 68ch; }
+.aoc-prose p + p { margin-top: 0.85rem; }
+.aoc-salutation { font-family: var(--font-display); font-size: 1.1rem; font-weight: 600; color: var(--color-evergreen-950); }
+.aoc-notice {
+  border-left: 3px solid var(--aoc-gold);
+  background: var(--color-gold-50);
+  border-radius: 0 0.6rem 0.6rem 0;
+  padding: 0.95rem 1.1rem;
+}
+.aoc-notice-label {
+  display: block;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-gold-800);
+  margin-bottom: 0.3rem;
+}
+
+/* ── Fields ─────────────────────────────────────────────────────────────── */
+
+.aoc-label {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--color-evergreen-900);
+}
+.aoc-label .aoc-optional {
+  margin-left: 0.4rem;
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  color: var(--color-ink-soft);
+}
+.aoc-input,
+.aoc-textarea {
+  width: 100%;
+  margin-top: 0.4rem;
+  border: 1px solid rgb(6 53 31 / 0.22);
+  border-radius: 0.6rem;
+  background: #fff;
+  padding: 0.62rem 0.8rem;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--color-ink);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.aoc-input::placeholder,
+.aoc-textarea::placeholder { color: #7d8a82; }
+.aoc-input:focus,
+.aoc-textarea:focus {
+  outline: none;
+  border-color: var(--color-evergreen-600);
+  box-shadow: 0 0 0 3px rgb(20 102 63 / 0.14);
+}
+.aoc-input:read-only,
+.aoc-input:disabled { background: #f4f6f3; color: var(--color-ink); }
+.aoc-input[aria-invalid="true"],
+.aoc-textarea[aria-invalid="true"] { border-color: #b3261e; box-shadow: 0 0 0 3px rgb(179 38 30 / 0.12); }
+.aoc-error { margin-top: 0.35rem; font-size: 0.78rem; font-weight: 600; color: #8f1d17; }
+.aoc-hint { margin-top: 0.35rem; font-size: 0.76rem; color: var(--color-ink-soft); }
+.aoc-value {
+  margin-top: 0.4rem;
+  border: 1px dashed rgb(6 53 31 / 0.24);
+  border-radius: 0.6rem;
+  background: #f8faf7;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.9rem;
+  color: var(--color-ink);
+}
+.aoc-value small { display: block; font-size: 0.68rem; color: var(--color-ink-soft); margin-top: 0.1rem; }
+
+/* ── Subject cards ──────────────────────────────────────────────────────── */
+
+.aoc-subject-grid { display: grid; gap: 0.85rem; grid-template-columns: 1fr; }
+@media (min-width: 640px) { .aoc-subject-grid { grid-template-columns: 1fr 1fr; } }
+.aoc-subject {
+  position: relative;
+  display: block;
+  cursor: pointer;
+  border: 1px solid var(--aoc-rule-strong);
+  border-radius: 0.85rem;
+  background: #fff;
+  padding: 1rem 1.05rem 1.05rem;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+.aoc-subject:hover { border-color: var(--color-evergreen-400); background: #fbfcfa; }
+.aoc-subject input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.aoc-subject[data-selected="true"] {
+  border-color: var(--color-evergreen-700);
+  background: var(--color-evergreen-50);
+  box-shadow: 0 0 0 1px var(--color-evergreen-700) inset, 0 10px 26px -22px rgb(6 53 31 / 0.6);
+}
+.aoc-subject:has(input:focus-visible) { outline: 2px solid var(--color-evergreen-700); outline-offset: 2px; }
+.aoc-subject-title {
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--color-evergreen-950);
+  text-transform: uppercase;
+}
+.aoc-subject-body { margin-top: 0.35rem; font-size: 0.82rem; line-height: 1.55; color: var(--color-ink-soft); }
+.aoc-subject-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.6rem;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--color-evergreen-800);
+}
+.aoc-subject-mark {
+  position: absolute;
+  top: 0.85rem;
+  right: 0.9rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 50%;
+  border: 1.5px solid rgb(6 53 31 / 0.28);
+  background: #fff;
+}
+.aoc-subject[data-selected="true"] .aoc-subject-mark {
+  border-color: var(--color-evergreen-700);
+  background: var(--color-evergreen-700);
+  box-shadow: inset 0 0 0 3px #fff;
+}
+
+/* ── Topic cards ────────────────────────────────────────────────────────── */
+
+.aoc-topic {
+  border: 1px solid var(--aoc-rule);
+  border-radius: 0.8rem;
+  background: #fff;
+  padding: 0.9rem 0.95rem 1rem;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.aoc-topic:hover { border-color: var(--aoc-rule-strong); }
+.aoc-topic:focus-within { border-color: var(--color-evergreen-500); box-shadow: 0 0 0 3px rgb(20 102 63 / 0.1); }
+.aoc-topic-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
+.aoc-topic-number {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--color-evergreen-800);
+}
+.aoc-topic-number span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.45rem;
+  height: 1.45rem;
+  padding-inline: 0.3rem;
+  border-radius: 0.4rem;
+  background: var(--color-evergreen-50);
+  font-variant-numeric: tabular-nums;
+}
+.aoc-topic-tools { display: flex; align-items: center; gap: 0.15rem; }
+.aoc-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.45rem;
+  color: var(--color-ink-soft);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.aoc-icon-btn:hover { background: var(--color-evergreen-50); color: var(--color-evergreen-800); }
+.aoc-icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.aoc-icon-btn:focus-visible { outline: 2px solid var(--color-evergreen-700); outline-offset: 1px; }
+.aoc-icon-btn[data-danger="true"]:hover { background: #fdf1f0; color: #8f1d17; }
+
+.aoc-add {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.9rem;
+  border: 1px dashed rgb(6 53 31 / 0.34);
+  border-radius: 0.75rem;
+  background: transparent;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--color-evergreen-800);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.aoc-add:hover { background: var(--color-evergreen-50); border-color: var(--color-evergreen-500); }
+.aoc-add:focus-visible { outline: 2px solid var(--color-evergreen-700); outline-offset: 2px; }
+
+.aoc-empty {
+  border: 1px solid var(--aoc-rule);
+  border-radius: 0.8rem;
+  background: #fafbf8;
+  padding: 1.6rem 1.1rem;
+  text-align: center;
+}
+.aoc-empty-title { font-family: var(--font-display); font-size: 0.95rem; font-weight: 600; color: var(--color-evergreen-900); }
+.aoc-empty-body { margin: 0.3rem auto 0; max-width: 44ch; font-size: 0.82rem; line-height: 1.55; color: var(--color-ink-soft); }
+
+/* ── Progress rail ──────────────────────────────────────────────────────── */
+
+.aoc-progress { display: grid; gap: 0.5rem; }
+.aoc-progress-bar { height: 4px; border-radius: 999px; background: rgb(6 53 31 / 0.1); overflow: hidden; }
+.aoc-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--color-evergreen-700), var(--color-evergreen-500));
+  transition: width 320ms cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.aoc-steps { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; }
+.aoc-step { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.7rem; font-weight: 700; color: #7d8a82; }
+.aoc-step[data-done="true"] { color: var(--color-evergreen-800); }
+.aoc-step-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+}
+.aoc-step[data-done="true"] .aoc-step-dot { background: currentColor; }
+
+/* ── Status ─────────────────────────────────────────────────────────────── */
+
+.aoc-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  padding: 0.24rem 0.7rem 0.24rem 0.55rem;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.aoc-status::before { content: ""; width: 0.42rem; height: 0.42rem; border-radius: 50%; background: currentColor; }
+.aoc-status[data-status="draft"] { background: #eef1ee; color: #3f5348; }
+.aoc-status[data-status="submitted"] { background: var(--color-gold-100); color: var(--color-gold-800); }
+.aoc-status[data-status="under_review"] { background: #e8f0f9; color: #1d4b78; }
+.aoc-status[data-status="changes_requested"] { background: #fdeeed; color: #8f1d17; }
+.aoc-status[data-status="approved"] { background: var(--color-evergreen-100); color: var(--color-evergreen-800); }
+.aoc-status[data-status="missing"] { background: #f1f1ee; color: #6b6f69; }
+
+/* ── Buttons ────────────────────────────────────────────────────────────── */
+
+.aoc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.aoc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  padding: 0 1.15rem;
+  border-radius: 0.6rem;
+  font-size: 0.86rem;
+  font-weight: 700;
+  transition: background-color 150ms ease, box-shadow 150ms ease, color 150ms ease;
+}
+.aoc-btn:focus-visible { outline: 2px solid var(--color-evergreen-700); outline-offset: 2px; }
+.aoc-btn[disabled] { opacity: 0.55; cursor: not-allowed; }
+.aoc-btn-primary { background: var(--color-evergreen-700); color: #fff; box-shadow: 0 12px 26px -20px rgb(6 53 31 / 0.9); }
+.aoc-btn-primary:hover:not([disabled]) { background: var(--color-evergreen-800); }
+.aoc-btn-outline { border: 1px solid rgb(6 53 31 / 0.28); background: #fff; color: var(--color-evergreen-900); }
+.aoc-btn-outline:hover:not([disabled]) { background: var(--color-evergreen-50); }
+.aoc-btn-quiet { color: var(--color-evergreen-800); font-weight: 700; }
+.aoc-btn-quiet:hover { text-decoration: underline; }
+.aoc-btn-gold { background: var(--aoc-gold); color: #2b2205; }
+.aoc-btn-gold:hover:not([disabled]) { background: #d9b63f; }
+
+/* ── Banners ────────────────────────────────────────────────────────────── */
+
+.aoc-banner {
+  display: flex;
+  gap: 0.7rem;
+  border-radius: 0.7rem;
+  padding: 0.85rem 1rem;
+  font-size: 0.85rem;
+  line-height: 1.55;
+}
+.aoc-banner[data-tone="success"] { background: var(--color-evergreen-50); color: var(--color-evergreen-900); border: 1px solid rgb(20 102 63 / 0.25); }
+.aoc-banner[data-tone="warning"] { background: #fdf6e6; color: #6b5310; border: 1px solid rgb(201 162 39 / 0.4); }
+.aoc-banner[data-tone="danger"] { background: #fdf1f0; color: #8f1d17; border: 1px solid rgb(179 38 30 / 0.25); }
+.aoc-banner[data-tone="info"] { background: #f1f5fa; color: #1d3f61; border: 1px solid rgb(29 75 120 / 0.2); }
+.aoc-banner-title { font-weight: 800; }
+
+/* ── Official closing ───────────────────────────────────────────────────── */
+
+.aoc-signature {
+  position: relative;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgb(201 162 39 / 0.16), transparent 22rem),
+    linear-gradient(160deg, #0b4530, var(--aoc-navy) 60%, var(--aoc-navy-deep));
+  color: #fff;
+  border-radius: 0 0 1rem 1rem;
+  overflow: hidden;
+  text-align: center;
+}
+.aoc-signature::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--aoc-gold), transparent);
+}
+.aoc-signature-committee {
+  font-family: var(--font-display);
+  font-size: clamp(0.9rem, 2vw, 1.08rem);
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  color: #fff;
+}
+.aoc-signature-rule {
+  display: block;
+  width: 4.5rem;
+  height: 1px;
+  margin: 0.85rem auto;
+  background: var(--aoc-gold);
+}
+.aoc-signature-line { font-size: 0.84rem; color: rgb(255 255 255 / 0.88); }
+.aoc-signature-school { font-family: var(--font-display); font-size: 0.95rem; font-weight: 600; color: #fff; margin-top: 0.35rem; }
+.aoc-signature-supervised {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.9rem;
+  border: 1px solid rgb(201 162 39 / 0.45);
+  border-radius: 999px;
+  padding: 0.3rem 0.85rem;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--aoc-gold-soft);
+}
+.aoc-signature-confidential { margin-top: 1.1rem; font-size: 0.7rem; line-height: 1.5; color: rgb(255 255 255 / 0.6); max-width: 52ch; margin-inline: auto; }
+
+/* ── Success screen ─────────────────────────────────────────────────────── */
+
+.aoc-success-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--color-evergreen-50);
+  color: var(--color-evergreen-700);
+  border: 1px solid rgb(20 102 63 / 0.25);
+}
+.aoc-reference {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  color: var(--color-evergreen-900);
+  background: #f4f7f3;
+  border: 1px solid var(--aoc-rule);
+  border-radius: 0.45rem;
+  padding: 0.3rem 0.6rem;
+}
+
+/* ── Sticky action bar (phones and tablets) ─────────────────────────────── */
+
+.aoc-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  margin-inline: -1rem;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0));
+  border-top: 1px solid var(--aoc-rule);
+  background: rgb(255 255 255 / 0.96);
+  backdrop-filter: blur(8px);
+}
+@media (min-width: 1024px) { .aoc-dock { display: none; } }
+
+/* ── Print: the submission as an issued document ────────────────────────── */
+
+@media print {
+  .aoc-shell { background: #fff; }
+  .aoc-masthead { background: #fff !important; color: #000; }
+  .aoc-masthead::after { background: #000; }
+  .aoc-title, .aoc-subtitle, .aoc-kicker, .aoc-year-chip dd, .aoc-signature-committee { color: #000 !important; }
+  .aoc-lang, .aoc-dock, .aoc-actions, .aoc-topic-tools { display: none !important; }
+  .aoc-sheet, .aoc-signature { box-shadow: none; border: 1px solid #999; }
+  .aoc-signature { background: #fff !important; color: #000; }
+  .aoc-signature-line, .aoc-signature-confidential, .aoc-signature-supervised { color: #333 !important; }
+}
+
+/* ── Reduced motion ─────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .aoc-progress-fill,
+  .aoc-subject,
+  .aoc-topic,
+  .aoc-btn,
+  .aoc-add { transition: none; }
+}

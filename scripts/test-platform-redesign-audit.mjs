@@ -54,7 +54,7 @@ const otherPages = allPages.filter(
   (p) => !p.startsWith("src/app/admin/") && !p.startsWith("src/app/dashboard/"),
 );
 
-check("route inventory accounts for all 209 page.tsx routes (97 admin, 74 dashboard, 38 public/auth/student/portal)", () => {
+check("route inventory accounts for all 213 page.tsx routes (100 admin, 74 dashboard, 39 public/auth/student/portal)", () => {
   // 95 = 89 + the five Platform Control Center surfaces added for the centralized
   //      configuration architecture: /admin/control-center (global defaults),
   //      /admin/control-center/organizations (per-organization overrides list),
@@ -66,7 +66,13 @@ check("route inventory accounts for all 209 page.tsx routes (97 admin, 74 dashbo
   //      + /admin/control-center/notifications (the notification wording console:
   //        every event EVALORA generates, the copy in force for the platform or
   //        for one organization, a live preview and a test delivery).
-  assert.equal(adminPages.length, 97, `expected 97 admin pages, found ${adminPages.length}`);
+  // 100 = 97 + the three Areas of Concentration surfaces: the organizer
+  //      console (the class × subject completeness matrix), one submission's
+  //      review page (topics, decision, append-only revisions) and the
+  //      submission-links register (bind, revoke, rotate). They live under
+  //      /admin because the Committee reviews every school's contribution; the
+  //      school's own teachers use the public tokenized portal instead.
+  assert.equal(adminPages.length, 100, `expected 100 admin pages, found ${adminPages.length}`);
   // 57 = 46 + /dashboard/monitoring + /dashboard/exams/links + /dashboard/exams/[id]/hints
   //      + /dashboard/exams/[id]/adjustments (controlled score adjustments)
   //      + /dashboard/score-adjustments (the single workspace Score Adjustment studio;
@@ -112,9 +118,12 @@ check("route inventory accounts for all 209 page.tsx routes (97 admin, 74 dashbo
   //      while platform_behavior.maintenance_mode is on.
   // 38 = 37 + /student/homework, the learner's own deadlines, kept apart from
   //      the examination list so a homework due date cannot hide among papers.
-  assert.equal(otherPages.length, 38, `expected 38 public/student/portal pages, found ${otherPages.length}`);
-  // 209 product routes; the fourteen harness pages are counted separately at the top.
-  assert.equal(allPages.length, 209);
+  // 39 = 38 + /competitions/areas-of-concentration/[token], the tokenized
+  //      teacher portal. It sits outside /admin on purpose: a teacher opens a
+  //      link, not the Committee's console, and the token is what scopes it.
+  assert.equal(otherPages.length, 39, `expected 39 public/student/portal pages, found ${otherPages.length}`);
+  // 213 product routes; the fifteen harness pages are counted separately at the top.
+  assert.equal(allPages.length, 213);
 });
 
 check("the landing page counts the question types the registry actually offers", () => {
@@ -257,4 +266,4 @@ check("Student & candidate entry surfaces expose <main> landmarks and cross-link
   assert.ok(!pricingSrc.includes("<table"), "pricing/page.tsx should use <DataTable>");
 });
 
-console.log(`✓ platform redesign & 209-route audit — ${passed} checks passed`);
+console.log(`✓ platform redesign & 213-route audit — ${passed} checks passed`);
