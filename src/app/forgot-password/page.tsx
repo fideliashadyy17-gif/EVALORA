@@ -14,11 +14,16 @@ export default function ForgotPasswordPage() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const supabase = createClient();
-    await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
-    });
-    setBusy(false);
+    try {
+      const supabase = createClient();
+      await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
+      });
+    } catch {
+      // Client construction failed (env not inlined). Keep the neutral message.
+    } finally {
+      setBusy(false);
+    }
     setSent(true); // always show the same message (no account enumeration)
   }
 

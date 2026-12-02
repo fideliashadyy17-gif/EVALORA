@@ -52,12 +52,22 @@ export function LoginForm({
     e.preventDefault();
     setBusy(true);
     setMessage(null);
-    const supabase = createClient();
-    const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
-    setBusy(false);
+    let signInError: { message: string } | null = null;
+    try {
+      const supabase = createClient();
+      ({ error: signInError } = await supabase.auth.signInWithPassword({ email, password }));
+    } catch {
+      // The browser client throws when the Supabase env vars were not inlined
+      // at build time. Never leave the user on a dead button with no message.
+      signInError = { message: "Auth client unavailable" };
+    } finally {
+      setBusy(false);
+    }
     if (signInError) {
       setMessage(
-        signInError.message.toLowerCase().includes("confirm")
+        signInError.message.toLowerCase().includes("unavailable")
+          ? "Sign-in is temporarily unavailable. Please try again in a moment."
+          : signInError.message.toLowerCase().includes("confirm")
           ? "Please confirm your email address first — check your inbox for the verification link."
           : signInError.message.toLowerCase().includes("rate")
             ? "Too many attempts. Wait a moment and try again."

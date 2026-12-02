@@ -197,15 +197,31 @@ export function PlayClient({ code }: { code: string }) {
     if (!identity) return;
     const poll = setInterval(() => fetchState(), 1500);
     const tick = setInterval(() => setNow(Date.now()), 250);
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`live:${identity.session_id}`)
-      .on("broadcast", { event: "state-changed" }, () => fetchState())
-      .subscribe();
+    // Realtime is an accelerator here, never a requirement: the 1.5 s poll above
+    // already refreshes the state. The client is therefore built and subscribed
+    // defensively. `createBrowserClient` throws when the Supabase URL or anon key
+    // is missing from the bundle, and reaching it unguarded replaced the whole
+    // join/play page with "a client-side exception has occurred" — a student
+    // holding a valid join code could not get in at all because an optional
+    // broadcast channel could not be created.
+    let channel: { unsubscribe: () => void } | null = null;
+    try {
+      const supabase = createClient();
+      channel = supabase
+        .channel(`live:${identity.session_id}`)
+        .on("broadcast", { event: "state-changed" }, () => fetchState())
+        .subscribe();
+    } catch {
+      channel = null;
+    }
     return () => {
       clearInterval(poll);
       clearInterval(tick);
-      supabase.removeChannel(channel);
+      try {
+        if (channel) channel.unsubscribe();
+      } catch {
+        // Nothing to release.
+      }
     };
   }, [identity, fetchState]);
 

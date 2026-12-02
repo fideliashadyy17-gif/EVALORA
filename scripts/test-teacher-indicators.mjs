@@ -74,24 +74,54 @@ const work = (over = {}) => ({ recordedBy: null, publishedBy: null, examCreatedB
   eq(t2.assessmentsRecorded, 0, "and not with an assessment they did not enter");
 }
 
-// ── 4. SCRIPTS OWED ROLL UP ONLY THROUGH AUTHORED EXAMS ──────────────────
+// ── 4. SCRIPTS OWED FOLLOW THE CLASS, NOT THE AUTHOR ─────────────────────
+// The column used to charge an examination's whole unmarked backlog to whoever
+// created the paper. That is not who marks it: scripts are marked by the teachers
+// of the class, several of them, and the author is often the head of department.
+// The old rule also meant one author carried the entire school's backlog on a
+// single row, which reads as personal failure.
 {
   const list = buildTeacherIndicators({
-    assignments: [assignment()],
+    assignments: [
+      { teacherId: "t1", teacherName: "A", classId: "c1", className: "Class 1", role: null },
+      { teacherId: "t2", teacherName: "B", classId: "c1", className: "Class 1", role: null },
+      { teacherId: "t3", teacherName: "C", classId: "c2", className: "Class 2", role: null },
+    ],
     assessments: [],
     exams: [
-      work({ examCreatedBy: "t1", awaitingMarking: 12 }),
-      work({ examCreatedBy: "t1", awaitingMarking: 3 }),
-      // An examination authored by somebody else, still unmarked: none of it is
-      // t1's.
-      work({ examCreatedBy: "t2", awaitingMarking: 40 }),
+      // Authored by t3, but it is c1's paper: the marking is c1's teachers' work.
+      work({ examCreatedBy: "t3", classId: "c1", awaitingMarking: 10 }),
+      work({ examCreatedBy: "t1", classId: "c2", awaitingMarking: 6 }),
     ],
   });
   const t1 = list.find((t) => t.teacherId === "t1");
-  eq(t1.examsAuthored, 2, "t1 authored two examinations");
-  eq(t1.scriptsOnAuthoredExamsAwaitingMarking, 15, "and owes the scripts on those two only");
   const t2 = list.find((t) => t.teacherId === "t2");
-  eq(t2.scriptsOnAuthoredExamsAwaitingMarking, 40, "the other teacher's backlog stays theirs");
+  const t3 = list.find((t) => t.teacherId === "t3");
+
+  eq(t3.examsAuthored, 1, "the author is still credited with authoring");
+  eq(t3.scriptsAwaitingMarking, 6, "and owes all of c2's queue, being its only recorded teacher");
+  eq(t1.scriptsAwaitingMarking, 5, "t1 owes half of c1's queue, and nothing of c2's");
+  eq(t2.scriptsAwaitingMarking, 5, "t2 owes the other half of c1's queue");
+
+  // The queue is shared once, never double-counted: the rows sum back to what the
+  // school actually owes, so the table cannot invent work.
+  const total = list.reduce((sum, t) => sum + t.scriptsAwaitingMarking, 0);
+  eq(total, 16, "the rows sum to exactly the marking the school owes");
+
+  // An exam with no class, or a class with no recorded teacher, is not attributed.
+  const orphan = buildTeacherIndicators({
+    assignments: [{ teacherId: "t1", teacherName: "A", classId: "c1", className: "Class 1", role: null }],
+    assessments: [],
+    exams: [
+      work({ examCreatedBy: "t1", classId: null, awaitingMarking: 50 }),
+      work({ examCreatedBy: "t1", classId: "c9", awaitingMarking: 50 }),
+    ],
+  });
+  eq(
+    orphan.find((t) => t.teacherId === "t1").scriptsAwaitingMarking,
+    0,
+    "an exam whose class has no recorded teacher is left unattributed, not charged to the author",
+  );
 }
 
 // ── 5. TWO ROLES ON ONE CLASS BECOME ONE ROW ─────────────────────────────
@@ -188,7 +218,7 @@ const work = (over = {}) => ({ recordedBy: null, publishedBy: null, examCreatedB
       "examsAuthored",
       "name",
       "roles",
-      "scriptsOnAuthoredExamsAwaitingMarking",
+      "scriptsAwaitingMarking",
       "teacherId",
     ],
     "the indicator carries activity only — no average, no rank, no score",

@@ -24,7 +24,7 @@
  */
 
 import { audit } from "./admin";
-import { decideTeacherScope, isAdministrativeRole } from "./teacherScope";
+import { canSeeClass, canSeeSubject, decideTeacherScope, isAdministrativeRole, isRestrictedToNothing } from "./teacherScope";
 import { canOperate } from "./operationalAccess";
 import {
   computeConsolidation,
@@ -330,9 +330,7 @@ export async function loadAssessmentWorkspace(
   const visibleClasses = scope.restricted
     ? (classRows ?? []).filter((row) => scope.classIds.includes(String(row.id)))
     : (classRows ?? []);
-  const visibleSubjects = scope.restricted && scope.subjectIds.length > 0
-    ? (subjectRows ?? []).filter((row) => scope.subjectIds.includes(String(row.id)))
-    : (subjectRows ?? []);
+  const visibleSubjects = (subjectRows ?? []).filter((row) => canSeeSubject(scope, String(row.id)));
 
   const categories: AssessmentCategory[] = [
     ...(await builtInCategories()),
@@ -355,7 +353,11 @@ export async function loadAssessmentWorkspace(
     .order("assessed_on", { ascending: false })
     .limit(400);
 
-  if (scope.restricted && scope.classIds.length > 0) {
+  // Restricted-and-empty means no contributions at all. Skipping the filter here
+  // used to return the whole institution's assessments instead.
+  if (isRestrictedToNothing(scope)) {
+    contributionsQuery = contributionsQuery.eq("class_id", "00000000-0000-0000-0000-000000000000");
+  } else if (scope.restricted) {
     contributionsQuery = contributionsQuery.in("class_id", [...scope.classIds]);
   }
 
@@ -493,6 +495,10 @@ async function assertReferences(
   draft: AssessmentDraft,
   scope: { restricted: boolean; classIds: string[]; subjectIds: string[] },
 ): Promise<string | null> {
+  // An assessment with no class is still class-scoped data. A restricted actor
+  // may only create one if their assignment covers it; "no class recorded" is
+  // not permission to write against the whole institution.
+  if (!canSeeClass(scope, draft.classId)) return "class_not_assigned";
   if (draft.classId) {
     const { data } = await admin
       .from("classes")
@@ -500,7 +506,6 @@ async function assertReferences(
       .eq("id", draft.classId)
       .maybeSingle();
     if (!data || String(data.organization_id) !== organizationId) return "class_not_found";
-    if (scope.restricted && !scope.classIds.includes(draft.classId)) return "class_not_assigned";
   }
   if (draft.subjectId) {
     const { data } = await admin
@@ -509,9 +514,7 @@ async function assertReferences(
       .eq("id", draft.subjectId)
       .maybeSingle();
     if (!data || String(data.organization_id) !== organizationId) return "subject_not_found";
-    if (scope.restricted && scope.subjectIds.length > 0 && !scope.subjectIds.includes(draft.subjectId)) {
-      return "subject_not_assigned";
-    }
+    if (!canSeeSubject(scope, draft.subjectId)) return "subject_not_assigned";
   }
   if (draft.examId) {
     const { data } = await admin
@@ -977,13 +980,11 @@ export async function saveAssessmentScores(
   }
 
   const scope = await resolveTeacherScope(admin, organizationId, ctx);
-  if (scope.restricted) {
-    if (assessment.class_id && !scope.classIds.includes(String(assessment.class_id))) {
-      return { ok: false, status: 403, code: "class_not_assigned", error: "You are not assigned to this assessment's class." };
-    }
-    if (assessment.subject_id && scope.subjectIds.length > 0 && !scope.subjectIds.includes(String(assessment.subject_id))) {
-      return { ok: false, status: 403, code: "subject_not_assigned", error: "You are not assigned to this assessment's subject." };
-    }
+  if (!canSeeClass(scope, assessment.class_id ? String(assessment.class_id) : null)) {
+    return { ok: false, status: 403, code: "class_not_assigned", error: "You are not assigned to this assessment's class." };
+  }
+  if (!canSeeSubject(scope, assessment.subject_id ? String(assessment.subject_id) : null)) {
+    return { ok: false, status: 403, code: "subject_not_assigned", error: "You are not assigned to this assessment's subject." };
   }
 
   const result = await saveScoresInternal(

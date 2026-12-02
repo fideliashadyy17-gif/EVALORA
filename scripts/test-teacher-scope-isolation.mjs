@@ -121,4 +121,99 @@ const input = (over = {}) => ({
   check(!/restricted:\s*classIds\.length\s*>\s*0/.test(code), "the fail-open expression is gone from the loader's code");
 }
 
+
+// ══════════════════════════════════════════════════════════════════════
+// 2. THE SCOPE RULE HAS TO BE APPLIED, NOT JUST DECIDED.
+//
+// The first version of this fix corrected `decideTeacherScope` — and left six
+// call sites writing the narrowing by hand as
+// `restricted && classIds.length > 0 && !classIds.includes(id)`.
+//
+// Read that condition carefully: when a teacher has NO assigned class the middle
+// term is false, so the guard is false, so the request is ALLOWED. The loader
+// then queried with the service-role client, which bypasses RLS entirely. So the
+// gradebook, the assessment studio, the class workspace and the student record
+// each returned the whole institution's data to a teacher assigned to nothing.
+//
+// Fixing the decision was necessary and not sufficient. These checks assert the
+// shape of the *call sites*, because that is where the bug actually lived.
+// ══════════════════════════════════════════════════════════════════════
+{
+  const { canSeeClass, canSeeSubject, isRestrictedToNothing } = await import("../src/lib/teacherScope.ts");
+
+  const empty = { restricted: true, classIds: [], subjectIds: [] };
+  const oneClass = { restricted: true, classIds: ["c1"], subjectIds: [] };
+  const subjectScoped = { restricted: true, classIds: ["c1"], subjectIds: ["s1"] };
+  const admin = { restricted: false, classIds: [], subjectIds: [] };
+
+  // The helpers themselves: the empty case is the whole point.
+  check(canSeeClass(empty, "c1") === false, "a teacher assigned to nothing sees no class");
+  check(canSeeClass(empty, null) === false, "and no null-classed row either");
+  check(canSeeClass(oneClass, "c1") === true, "an assigned class is visible");
+  check(canSeeClass(oneClass, "c2") === false, "another class is not");
+  check(canSeeClass(admin, "c2") === true, "an administrator is unrestricted");
+  check(isRestrictedToNothing(empty) === true, "empty scope is flagged before a query is built");
+  check(isRestrictedToNothing(oneClass) === false, "a populated scope is not");
+  check(isRestrictedToNothing(admin) === false, "an administrator is never 'restricted to nothing'");
+
+  check(canSeeSubject(empty, "s1") === true, "a class-scoped teacher is not narrowed by subject");
+  check(canSeeSubject(subjectScoped, "s1") === true, "a subject-scoped teacher sees their subject");
+  check(canSeeSubject(subjectScoped, "s2") === false, "and not another subject");
+  check(canSeeSubject(subjectScoped, null) === false, "and not a subject-less row");
+  check(canSeeSubject(admin, null) === true, "an administrator is not narrowed by subject");
+
+  // No call site may re-type the fail-open condition. This is the exact string
+  // that caused the defect, and it must not appear anywhere in src/.
+  const files = [
+    "src/lib/gradebookServer.ts",
+    "src/lib/assessmentContributionsServer.ts",
+    "src/lib/assessmentHandinsServer.ts",
+    "src/lib/classWorkspaceServer.ts",
+    "src/lib/institutionServer.ts",
+    "src/app/dashboard/students/[id]/page.tsx",
+  ];
+  for (const file of files) {
+    const src = readFileSync(file, "utf8");
+    const code = src
+      .split("\n")
+      .filter((line) => !line.trim().startsWith("//") && !line.trim().startsWith("*"))
+      .join("\n");
+    check(
+      !/restricted\s*&&\s*[\w.]*classIds\.length\s*>\s*0/.test(code),
+      `${file} must not re-introduce 'restricted && classIds.length > 0'`,
+    );
+    check(
+      !/scope\.restricted\s*&&\s*scope\.subjectIds\.length\s*>\s*0/.test(code),
+      `${file} must not re-introduce 'restricted && subjectIds.length > 0'`,
+    );
+    check(
+      !/if\s*\(\s*(assessment|draft|contribution)\.class_id\s*&&\s*!\s*scope\.classIds/.test(code),
+      `${file} must not skip the class check when class_id is null`,
+    );
+  }
+
+  // And the guards that replaced them must actually be present, so a future edit
+  // that deletes the check fails here rather than in production.
+  check(
+    /if \(isRestrictedToNothing\(scope\)\)/.test(readFileSync("src/lib/gradebookServer.ts", "utf8")),
+    "the gradebook short-circuits an empty scope instead of dropping the filter",
+  );
+  check(
+    /if \(!canSeeClass\(scope, classId\)\) return null/.test(readFileSync("src/lib/classWorkspaceServer.ts", "utf8")),
+    "the class workspace refuses a class outside the scope",
+  );
+  check(
+    /canSeeClass\(scope, String\(klass\.id\)\)/.test(readFileSync("src/lib/institutionServer.ts", "utf8")),
+    "the institution overview filters classes through the helper",
+  );
+  check(
+    /if \(!canSeeClass\(scope, assessment\.class_id/.test(readFileSync("src/lib/assessmentContributionsServer.ts", "utf8")),
+    "saving scores checks the class even when the actor is unrestricted",
+  );
+  check(
+    /if \(!canSeeClass\(scope, assessment\.class_id/.test(readFileSync("src/lib/assessmentHandinsServer.ts", "utf8")),
+    "saving hand-ins checks the class too",
+  );
+}
+
 console.log(`\n✓ teacher scope isolation — ${n} checks passed\n`);

@@ -227,22 +227,38 @@ export function ExamMonitor({ examId, initial, canManage = true }: { examId: str
   // Presence/progress updates are reconciled by the 15s monitor loop below so
   // high-frequency student heartbeats do not fan out Realtime WAL/RLS storms.
   useEffect(() => {
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`exam-monitor-${examId}`)
+    // The 15 s loop below reconciles everything this channel carries, so a
+    // missing realtime client degrades the monitor to polling instead of
+    // replacing an organiser's entire invigilation screen with an exception.
+    let supabase: ReturnType<typeof createClient> | null = null;
+    let channel: { unsubscribe: () => void } | null = null;
+    try {
+      supabase = createClient();
+      channel = supabase
+        .channel(`exam-monitor-${examId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "exam_pause_events", filter: `exam_id=eq.${examId}` }, () => scheduleRefresh())
       .on("postgres_changes", { event: "*", schema: "public", table: "exam_messages", filter: `exam_id=eq.${examId}` }, (payload) => {
         scheduleRefresh();
         const attemptId = (payload.new as { attempt_id?: string } | null)?.attempt_id;
         if (attemptId && attemptId === selectedRef.current) void loadThread(attemptId);
       })
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") setLive("live");
-        else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") setLive("reconnecting");
-      });
+        .subscribe((status) => {
+          if (status === "SUBSCRIBED") setLive("live");
+          else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") setLive("reconnecting");
+        });
+    } catch {
+      // No realtime client: the reconcile loop below is already the source of truth.
+      supabase = null;
+      channel = null;
+      setLive("reconnecting");
+    }
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
-      void supabase.removeChannel(channel);
+      try {
+        if (supabase && channel) void supabase.removeChannel(channel as never);
+      } catch {
+        // Already closed.
+      }
     };
   }, [examId, scheduleRefresh, loadThread]);
 

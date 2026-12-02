@@ -325,11 +325,19 @@ export function analyseStudentPattern(
     .sort((a, b) => a.percent - b.percent || a.topic.localeCompare(b.topic));
 
   const tallyById = new Map(classTallies.map((t) => [t.questionId, t]));
-  const individualGaps = judged
-    .filter((answer) => !answer.correct)
-    .map((answer) => {
-      const tally = tallyById.get(answer.questionId);
-      return { answer, tally };
+  // One entry per question, not per wrong answer.
+  //
+  // A structured answer can be judged per criterion: a 6-mark question may have
+  // four judged rows, of which some are correct and some are not. Mapping over
+  // every wrong row listed the same question several times, sometimes twice with
+  // the same class counts, which reads as several distinct gaps. The student
+  // either got the question right or did not; if any criterion for it was wrong,
+  // it is a gap, and it is reported once.
+  const missedQuestionIds = new Set(judged.filter((a) => !a.correct).map((a) => a.questionId));
+  const individualGaps = [...missedQuestionIds]
+    .map((questionId) => {
+      const tally = tallyById.get(questionId);
+      return { questionId, tally };
     })
     .filter(({ tally }) => {
       if (!tally) return false;
@@ -337,12 +345,13 @@ export function analyseStudentPattern(
       // Only where the class as a whole managed it.
       return classJudged >= MIN_JUDGED_ANSWERS && percent(tally.correct, classJudged) >= 60;
     })
-    .map(({ answer, tally }) => ({
-      questionId: answer.questionId,
-      prompt: answer.prompt,
+    .map(({ questionId, tally }) => ({
+      questionId,
+      prompt: judged.find((a) => a.questionId === questionId)!.prompt,
       classCorrect: tally!.correct,
       classOf: tally!.correct + tally!.incorrect,
-    }));
+    }))
+    .sort((a, b) => a.questionId.localeCompare(b.questionId));
 
   const insufficientEvidence = judged.length < MIN_ANSWERS_FOR_STUDENT_CLAIM;
   return {

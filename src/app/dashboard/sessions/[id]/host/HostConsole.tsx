@@ -133,7 +133,20 @@ export function HostConsole({
   const [connectionError, setConnectionError] = useState(false);
   const [copied, setCopied] = useState(false);
   const [volume, setVolume] = useState(() => Math.round(parseLiveSettings(initial.settings).audio.volume * 100));
-  const supabaseRef = useRef(createClient());
+  // Built lazily and defensively: `createBrowserClient` throws when the public
+  // Supabase settings are absent from the bundle, and this call site runs during
+  // render — so a throw here replaced the host console with a client-side
+  // exception for the teacher running the quiz. Every realtime update in this
+  // console is also fetched by its polling loop, so a null client only costs
+  // latency.
+  const supabaseRef = useRef<ReturnType<typeof createClient> | null>(null);
+  if (supabaseRef.current === null) {
+    try {
+      supabaseRef.current = createClient();
+    } catch {
+      supabaseRef.current = null;
+    }
+  }
   const offsetRef = useRef(0);
   const displayVersionRef = useRef(Number(initial.display_token_version ?? 1));
 
@@ -156,7 +169,9 @@ export function HostConsole({
 
   const broadcast = useCallback(async () => {
     try {
-      await supabaseRef.current.channel(`live:${session.id}`).send({
+      const supabase = supabaseRef.current;
+      if (!supabase) return;
+      await supabase.channel(`live:${session.id}`).send({
         type: "broadcast",
         event: "state-changed",
         payload: { at: Date.now() },

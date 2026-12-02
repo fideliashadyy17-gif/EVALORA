@@ -222,6 +222,27 @@ const tally = (over = {}) => ({
   eq(pattern.individualGaps[0].classOf, 10, "and the class figure travels with it as evidence");
 }
 
+// ── 13b. ONE GAP PER QUESTION, EVEN WHEN IT IS JUDGED PER CRITERION ─────
+// A 6-mark structured question can be judged once per criterion, so a student
+// who missed it produces several wrong rows for the same question. Mapping over
+// rows rather than questions listed the same gap two or three times, with the
+// same class evidence repeated, which reads in the teacher's remediation list as
+// several separate weaknesses to prepare for.
+{
+  const classTallies = [tally({ questionId: "q1", correct: 18, incorrect: 2 })];
+  const answers = [
+    { questionId: "q1", correct: false, topic: "Algebra", prompt: "Factorise" },
+    { questionId: "q1", correct: false, topic: "Algebra", prompt: "Factorise" },
+    { questionId: "q1", correct: false, topic: "Algebra", prompt: "Factorise" },
+    { questionId: "q1", correct: true, topic: "Algebra", prompt: "Factorise" },
+    { questionId: "q2", correct: true, topic: "Algebra", prompt: "q2" },
+  ];
+  const pattern = analyseStudentPattern("st1", answers, classTallies);
+  eq(pattern.individualGaps.length, 1, "three wrong criteria rows on one question are one gap");
+  eq(pattern.individualGaps[0].questionId, "q1", "and it is the question that was actually missed");
+  eq(pattern.individualGaps[0].prompt, "Factorise", "carrying the prompt, not an empty string");
+}
+
 // ── 14. A STUDENT'S TOPICS USE THEIR OWN DENOMINATOR ─────────────────────
 {
   const answers = [
