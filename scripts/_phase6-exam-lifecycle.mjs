@@ -85,9 +85,13 @@ function isSignedIn(url) {
  * which is a real message (not a rejected password) and must not end a run. A
  * genuinely rejected credential is reported on the first attempt.
  */
-async function signIn(page, who, attempts = 3) {
+async function signIn(page, who, attempts = 4) {
   let lastMessage = "";
   for (let attempt = 0; attempt < attempts; attempt += 1) {
+    // A previous account's session is cleared first: signing in over an existing
+    // session makes the product resolve the wrong identity, which reads as
+    // "your account could not be loaded" rather than as a credential problem.
+    if (attempt === 0) await page.context().clearCookies().catch(() => {});
     await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 90_000 });
     const email = page.locator('input[type="email"]').first();
     await email.waitFor({ state: "visible", timeout: 60_000 });
