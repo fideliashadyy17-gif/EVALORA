@@ -108,7 +108,7 @@ async function localServerUp() {
 }
 
 function credentials(role) {
-  const key = role.toUpperCase();
+  const key = role.toUpperCase(); // super_admin -> PHASE6_SUPER_ADMIN_EMAIL
   const email = process.env[`PHASE6_${key}_EMAIL`];
   const password = process.env[`PHASE6_${key}_PASSWORD`];
   return email && password ? { email, password } : null;
@@ -236,6 +236,25 @@ const WORKFLOWS = [
     path: "/dashboard/leadership",
     expect: [/leadership|performance|indicator/i],
   },
+  // ── Super Admin ───────────────────────────────────────────────────────────
+  {
+    id: "super-admin-console",
+    role: "super_admin",
+    path: "/admin",
+    expect: [/organisation|organization|platform|admin/i],
+  },
+  {
+    id: "super-admin-organizations",
+    role: "super_admin",
+    path: "/admin/organizations",
+    expect: [/organisation|organization|school/i],
+  },
+  {
+    id: "super-admin-users",
+    role: "super_admin",
+    path: "/admin/users",
+    expect: [/user|member|account/i],
+  },
   // ── Student ───────────────────────────────────────────────────────────────
   {
     id: "student-dashboard",
@@ -269,7 +288,7 @@ async function main() {
   );
 
   const available = Object.fromEntries(
-    ["teacher", "student", "admin", "parent"].map((role) => [role, credentials(role)]).filter(([, c]) => c),
+    ["teacher", "student", "admin", "super_admin"].map((role) => [role, credentials(role)]).filter(([, c]) => c),
   );
   record(
     "precondition",
