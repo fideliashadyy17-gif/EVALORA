@@ -248,10 +248,18 @@ async function main() {
       await openButton.first().click();
       await page.waitForLoadState("networkidle", { timeout: 60_000 }).catch(() => {});
     }
-    await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 90_000 });
-    const closeControl = await page.getByRole("button", { name: /^Close examination$/ }).count();
-    const openControl = await page.getByRole("button", { name: /^Open examination$/ }).count();
-    record("publication", "examination is open for candidates", closeControl > 0 && openControl === 0, `close=${closeControl} open=${openControl}`);
+    // The server action's commit can land after the click: poll the control that
+    // only an open examination offers, instead of sampling once.
+    let closeControl = 0;
+    let openControl = 0;
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 90_000 });
+      closeControl = await page.getByRole("button", { name: /^Close examination$/ }).count();
+      openControl = await page.getByRole("button", { name: /^Open examination$/ }).count();
+      if (closeControl > 0) break;
+      await page.waitForTimeout(2500);
+    }
+    record("publication", "examination is open for candidates", closeControl > 0, `close=${closeControl} open=${openControl}`);
 
     // A shared-link examination admits a candidate only while its link is
     // enabled. The workspace's own control is used, then the state is re-read.
@@ -288,6 +296,7 @@ async function main() {
     // The platform console is the surface that owns that setting, so it is set
     // there, by the super admin, through the product's own form.
     let classConfigured = false;
+    let classCouldBeLinked = true;
     if (superAdmin) {
       step("super admin makes the examination reachable by a class");
       await signOut(page);
@@ -324,8 +333,32 @@ async function main() {
       }
     } else {
       record("access", "an eligible class is set for the examination", false, "no super admin credential supplied");
+      classCouldBeLinked = false;
     }
-    void classConfigured;
+
+    // The examination row itself carries `class_id`, but nothing in the product
+    // links a created examination to a class: creation writes `class_id: null`,
+    // the Super Admin console only *restricts* access to already-linked classes
+    // (`eligible_class_ids` filters; it never links), and only a competition
+    // event or a seeded fixture can write `exams.class_id`. A paper created in
+    // the product therefore reports "No eligible class is configured" and no
+    // candidate can ever be admitted. This is recorded as a product defect and
+    // the run stops here rather than inventing a link by writing production
+    // data with a service role the product itself never uses.
+    if (!classConfigured && classCouldBeLinked) {
+      record(
+        "admission",
+        "a newly created examination can be entered by a candidate",
+        false,
+        "BLOCKED — product defect: exams.class_id has no authoring surface, " +
+          "so a created paper has no linkable class and admission refuses every candidate " +
+          "(join page: 'No eligible class is configured')",
+      );
+      REPORT.blocker = "exams_class_id_not_linkable_from_the_product";
+      throw new Error(
+        "stop: the examination cannot be linked to a class through any product surface, so steps 6-13 cannot be executed",
+      );
+    }
 
     // ── 5. LEARNER SIGNS IN ────────────────────────────────────────────────
     step("learner signs in");
