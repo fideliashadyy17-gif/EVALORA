@@ -2,7 +2,8 @@
 
 Date: 2026-12-02 (evening, organization-level release)
 Branch: `arena/a0611a5f-evalora`
-Production deployment: `dpl_9RacjiCrqmKhAx6EvhXE4pd3ncdB` — **READY + PROMOTED**, sha `bf81470`
+Production deployment: `dpl_FrN9YFcKZsq3veCCEAK9VKM1kRpS` — **READY + PROMOTED**, sha `aecff11`
+(the code release itself shipped as `dpl_9RacjiCrqmKhAx6EvhXE4pd3ncdB`, sha `bf81470`)
 Supabase project: `nqxqisjtbfsratgztmch`
 
 This file records what was **verified against production**, and — just as
@@ -156,9 +157,11 @@ which binds one seat without touching the other 25, and the global registry at
 
 ## 7. Deployment, and what the live site showed afterwards
 
-- PR **#197 merged** into `main` (`bf81470`).
-- Production deployment `dpl_9RacjiCrqmKhAx6EvhXE4pd3ncdB` — **READY +
-  PROMOTED**, alias assigned; `evalora-edu.online`, `www.`, `ois.` and the
+- PR **#197 merged** into `main` (`bf81470`) and deployed as
+  `dpl_9RacjiCrqmKhAx6EvhXE4pd3ncdB` — READY + PROMOTED.
+- PR **#198** (this record) merged as `aecff11` and deployed as
+  `dpl_FrN9YFcKZsq3veCCEAK9VKM1kRpS` — **READY + PROMOTED**. That is the
+  current production deployment; `evalora-edu.online`, `www.`, `ois.` and the
   Git-branch alias all point at it.
 - `https://evalora-edu.online/api/health` → `{"ok":true,"status":"healthy"}`.
 - `https://evalora-edu.online/` → **217 product routes / 100 `/admin`**, i.e. the
