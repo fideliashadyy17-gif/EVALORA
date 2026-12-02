@@ -106,6 +106,12 @@ async function signIn(page, who, attempts = 4) {
       )
       .catch(() => {});
     await page.waitForLoadState("networkidle", { timeout: 60_000 }).catch(() => {});
+    // The product's own error element, captured before any retry navigates away.
+    const inlineReason = await page
+      .locator('[role="alert"], p.text-red-800, .bg-red-50')
+      .allInnerTexts()
+      .catch(() => []);
+    if (inlineReason.length) console.log(`  ↳ product said: ${inlineReason.join(" / ").replace(/\s+/g, " ").slice(0, 200)}`);
     let landed = page.url().replace(BASE, "");
     if (isSignedIn(landed)) return landed;
 
