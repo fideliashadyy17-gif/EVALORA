@@ -105,6 +105,10 @@ async function signIn(page, who, attempts = 3) {
     const landed = page.url().replace(BASE, "");
     if (isSignedIn(landed)) return landed;
     lastMessage = (await page.locator("form").first().innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200);
+    // What the browser actually saw, so a session-resolution failure is reported
+    // with its own evidence rather than guessed at from the login page's text.
+    const seen = page.__phase6Trace?.() ?? "";
+    if (seen) lastMessage = `${lastMessage} ⟵ ${seen}`;
     // Only an authentication refusal is permanent. A profile or membership read
     // that failed is retried, because the product itself says "try again".
     const permanent = /invalid login credentials|invalid email or password|email not confirmed/i.test(lastMessage);
@@ -151,6 +155,23 @@ async function main() {
   const learnerPage = await learnerContext.newPage();
   const pageErrors = [];
   page.on("pageerror", (e) => pageErrors.push(String(e.message).slice(0, 200)));
+  // A trace of the last sign-in's navigations and failed responses. Without it a
+  // failure looks like "the login page said no" when the truth was an /auth/resolve
+  // round trip that came back empty.
+  let trace = [];
+  function armTrace(target) {
+    trace = [];
+    target.__phase6Trace = () => trace.join(" | ");
+    target.on("framenavigated", (frame) => {
+      if (frame === target.mainFrame()) trace.push(`→ ${frame.url().replace(BASE, "")}`);
+    });
+    target.on("response", (res) => {
+      const url = res.url().replace(BASE, "");
+      if (res.status() >= 400 && /\/(auth|api)\//.test(url)) trace.push(`${res.status()} ${url}`);
+    });
+  }
+  armTrace(page);
+  armTrace(learnerPage);
   learnerPage.on("pageerror", (e) => pageErrors.push(String(e.message).slice(0, 200)));
 
   const run = `${TAG}_${stamp()}`;
