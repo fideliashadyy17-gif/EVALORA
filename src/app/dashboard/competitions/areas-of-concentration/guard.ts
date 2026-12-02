@@ -19,13 +19,16 @@ import { redirect } from "next/navigation";
  *      re-checked by `requireModule` in the page, so an organization that has the
  *      parent but not this surface is also turned away;
  *   4. an owner or administrator role — a teacher may submit through a link, and
- *      must not reach the organizer register.
+ *      must not reach the organizer register. A refusal goes to the competitions
+ *      page, never back to itself: redirecting a refused caller to the page that
+ *      just refused them is an infinite loop, and the browser reports it as a
+ *      broken page rather than as a missing permission.
  *
  * It returns them so a page does not repeat the work, and it is the only place
  * that decides these four things: four copies of this logic would drift, and the
  * first one to drift would be the one that forgot the role check.
  */
-export async function requireAocOrganizer(redirectBase = "/dashboard/competitions/areas-of-concentration") {
+export async function requireAocOrganizer(redirectBase = "/dashboard/competitions") {
   const ctx = await requireUser();
   const org = activeOrg(ctx);
   if (!org) redirect("/dashboard?e=org");

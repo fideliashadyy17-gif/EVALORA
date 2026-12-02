@@ -408,7 +408,7 @@ export async function resolveInvite(token: string): Promise<InviteState> {
   const admin = createAdminClient();
   const { data } = await admin
     .from("competition_submission_invites")
-    .select("*, competition_submission_rounds(id)")
+    .select("*")
     .eq("token", token)
     .maybeSingle();
   if (!data) return { kind: "invalid" };
@@ -416,7 +416,11 @@ export async function resolveInvite(token: string): Promise<InviteState> {
   if (invite.revokedAt) return { kind: "revoked" };
   if (new Date(invite.expiresAt).getTime() < Date.now()) return { kind: "expired" };
 
-  const round = await loadAocRound(invite.organizationId);
+  // The link names its OWN round. Resolving "the organization's round" instead
+  // would send a teacher holding a link for the second competition straight
+  // into the first one, where their seat does not exist — and would break the
+  // moment the school ran two collections in the same year.
+  const round = await loadAocRoundById(invite.roundId, invite.organizationId);
   if (!round) return { kind: "round_missing" };
   const identity = await resolveOrganizationIdentity(invite.organizationId, "Oak International School");
   if (!roundAcceptingSubmissions(round)) {

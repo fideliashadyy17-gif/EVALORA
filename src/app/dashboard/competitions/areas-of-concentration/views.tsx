@@ -117,6 +117,7 @@ export function RoundListView({
           <div className="px-5 py-4">
             <h2 className="font-display text-lg font-semibold text-evergreen-900">{t.list.title}</h2>
             <p className="text-sm text-ink-soft">{t.list.subtitle}</p>
+            <p className="mt-1 text-xs text-ink-soft">{t.list.caption}</p>
           </div>
           <div className="px-5 pb-5">
             <DataTable

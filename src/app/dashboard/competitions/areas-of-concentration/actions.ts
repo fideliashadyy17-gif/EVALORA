@@ -29,7 +29,10 @@ const BASE = "/dashboard/competitions/areas-of-concentration";
  * the query, so a forged id cannot reach a second tenant.
  */
 async function context() {
-  return requireAocOrganizer(BASE);
+  // Refusals land on the competitions page; the action then re-validates what
+  // came back through the form. A server action is a public endpoint, so the
+  // gate cannot live only in the page that renders the button.
+  return requireAocOrganizer();
 }
 
 function roundPath(roundId: string, query = ""): string {

@@ -364,7 +364,10 @@ export function RoundDetailView({
                 <td className="max-w-[260px]">
                   {seat.invite ? (
                     <div className="flex items-center gap-1">
-                      <CopyableLink url={portalUrl(seat.invite.token)} label={t.detail.copyLink} />
+                      <CopyableLink
+                        url={portalUrl(seat.invite.token)}
+                        label={`${t.detail.copyLink} — ${t.detail.copyLinkHint}`}
+                      />
                       <CopyLinkButton
                         url={portalUrl(seat.invite.token)}
                         label={t.detail.copyLink}

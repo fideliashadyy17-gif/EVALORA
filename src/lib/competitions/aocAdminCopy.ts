@@ -25,6 +25,7 @@ export interface AocAdminCopy {
   list: {
     title: string;
     subtitle: string;
+    caption: string;
     create: string;
     emptyTitle: string;
     emptyBody: string;
@@ -131,6 +132,7 @@ export interface AocAdminCopy {
     exportCsv: string;
     review: string;
     copyLink: string;
+    copyLinkHint: string;
     copied: string;
     inviteColumns: {
       seat: string;
@@ -221,6 +223,8 @@ const EN: AocAdminCopy = {
   list: {
     title: "Your collections",
     subtitle: "Every Areas of Concentration collection this organization runs.",
+    caption:
+      "Links shown for each collection count live invitations only. Missing submissions compare contributions received against the classes and subjects the collection covers.",
     create: "Create Area of Concentration",
     emptyTitle: "No collection yet",
     emptyBody:
@@ -317,6 +321,7 @@ const EN: AocAdminCopy = {
     exportCsv: "Export to CSV",
     review: "Review",
     copyLink: "Copy",
+    copyLinkHint: "Personal link. No account or sign-in is needed.",
     copied: "Copied",
     inviteColumns: {
       seat: "Class / subject",
@@ -407,6 +412,8 @@ const FR: AocAdminCopy = {
   list: {
     title: "Vos collectes",
     subtitle: "Toutes les collectes d’axes de concentration menées par cet établissement.",
+    caption:
+      "Les liens indiqués pour chaque collecte ne comptent que les invitations actives. Les soumissions manquantes comparent les contributions reçues aux classes et matières couvertes.",
     create: "Créer une collecte d’axes de concentration",
     emptyTitle: "Aucune collecte pour l’instant",
     emptyBody:
@@ -508,6 +515,7 @@ const FR: AocAdminCopy = {
     exportCsv: "Exporter en CSV",
     review: "Examiner",
     copyLink: "Copier",
+    copyLinkHint: "Lien personnel. Aucun compte ni connexion n’est nécessaire.",
     copied: "Copié",
     inviteColumns: {
       seat: "Classe / matière",
