@@ -171,25 +171,22 @@ async function main() {
     const quizListText = await innerText(page);
     record("authoring", "quiz created and published", quizListText.includes(quizTitle), quizListText.includes(quizTitle) ? quizTitle : `${quizTitle} — list showed: ${quizListText.slice(0, 240)}`);
     if (!quizListText.includes(quizTitle)) throw new Error("the created quiz is not listed after a fresh render");
-    // Read the saved paper back from its own detail page: the questions must have
-    // been persisted, not merely held in the builder's state.
-    const quizHref = await page.evaluate((title) => {
-      const link = [...document.querySelectorAll("a[href^='/dashboard/quizzes/']")].find((a) => a.textContent.includes(title));
-      return link?.getAttribute("href") ?? null;
-    }, quizTitle);
-    REPORT.artifacts.quizHref = quizHref;
-    if (quizHref) {
-      await page.goto(`${BASE}${quizHref}`, { waitUntil: "networkidle", timeout: 90_000 });
-      const detail = await innerText(page);
-      const savedCount = Number((detail.match(/In this quiz \((\d+)\)/) ?? [])[1] ?? 0);
-      record("authoring", "the saved paper carries the questions", savedCount > 0, `${savedCount} question(s) persisted`);
-      if (savedCount === 0)
-        throw new Error(
-          `product defect: the builder held ${countAtSubmit} question(s) at submit, but the saved quiz has 0 — the examination cannot be created from an empty paper`,
-        );
-    } else {
-      record("authoring", "the saved paper carries the questions", false, "quiz detail link not found in the list");
-    }
+    // The list states each paper's question count on its own card, so the
+    // persisted count is read from the product's own summary of the saved row.
+    const savedCount = await page.evaluate((title) => {
+      const cards = [...document.querySelectorAll("h2")].filter((h) => h.textContent.includes(title));
+      for (const h2 of cards) {
+        const card = h2.closest("div")?.parentElement?.parentElement ?? h2.parentElement;
+        const m = (card?.textContent ?? "").match(/(\d+)\s*questions?\s*·/);
+        if (m) return Number(m[1]);
+      }
+      return null;
+    }, quizTitle).catch(() => null);
+    record("authoring", "the saved paper carries the questions", (savedCount ?? 0) > 0, savedCount === null ? "question count not readable" : `${savedCount} question(s) persisted`);
+    if ((savedCount ?? 0) === 0)
+      throw new Error(
+        `product defect: the builder held ${countAtSubmit} question(s) at submit, but the saved quiz reports ${savedCount} — the examination cannot be created from an empty paper`,
+      );
 
     // ── 3. CREATE THE EXAMINATION FROM THE PUBLISHED PAPER ─────────────────
     step("teacher creates an examination from the published paper");
