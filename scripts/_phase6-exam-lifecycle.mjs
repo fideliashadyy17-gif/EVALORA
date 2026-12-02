@@ -139,6 +139,16 @@ async function main() {
     await page.locator('select:has(option[value="published"])').first().selectOption("published");
     await page.getByRole("button", { name: /^Create quiz$/ }).click();
     await page.waitForURL(/\/dashboard\/quizzes(\?|$)/, { timeout: 120_000 }).catch(() => {});
+    // The list is server-rendered after the save action's revalidation; wait for
+    // the row itself instead of sampling the page the instant the URL changes.
+    await page
+      .getByText(quizTitle, { exact: false })
+      .first()
+      .waitFor({ state: "visible", timeout: 60_000 })
+      .catch(async () => {
+        await page.reload({ waitUntil: "networkidle", timeout: 90_000 }).catch(() => {});
+        await page.getByText(quizTitle, { exact: false }).first().waitFor({ state: "visible", timeout: 30_000 }).catch(() => {});
+      });
     const quizListText = await innerText(page);
     record("authoring", "quiz created and published", quizListText.includes(quizTitle), quizTitle);
     if (!quizListText.includes(quizTitle)) throw new Error("the created quiz is not listed");
