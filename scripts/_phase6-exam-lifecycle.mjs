@@ -471,18 +471,10 @@ async function main() {
       throw new Error("stop: no eligible class could be persisted for the examination, so no candidate can be admitted");
     }
 
-    // ── 5. LEARNER SIGNS IN ────────────────────────────────────────────────
-    step("learner signs in");
-      const studentLanded = await signIn(page, student);
-    record("auth", "learner signed in through the product form", true, studentLanded);
-    record("auth", "learner lands in a learner surface", /^\/(student|dashboard)/.test(studentLanded), studentLanded);
-
     // The learner workspace lists examinations from the account's own roster row.
     // The demo student account is not enrolled yet, so it is added the way an
     // organizer adds a candidate — through the examination's own form.
     step("organizer enrolls the demo learner on this paper");
-    await signOut(page);
-    await signIn(page, teacher);
     await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
     const addForm = page.locator('form:has(input[name="full_name"])').first();
     let enrolled = false;
@@ -500,6 +492,12 @@ async function main() {
       }
     }
     record("access", "the learner is enrolled on the paper", enrolled, enrolled ? "Phase6 Student on the candidate list" : "no candidate form, or the candidate never appeared");
+
+    // ── 5. LEARNER SIGNS IN ────────────────────────────────────────────────
+    step("learner signs in");
+      const studentLanded = await signIn(page, student);
+    record("auth", "learner signed in through the product form", true, studentLanded);
+    record("auth", "learner lands in a learner surface", /^\/(student|dashboard)/.test(studentLanded), studentLanded);
 
     // ── 6-7. LEARNER REACHES THE EXAMINATION AND IS ADMITTED ───────────────
     let attemptId = null;
