@@ -7,7 +7,8 @@ import { requestFormatter } from "@/lib/formattingRequest";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
-import { AocAdminProvider, languageFromCookie } from "../../../console";
+import { AocAdminProvider } from "../../../console";
+import { languageFromCookie } from "@/lib/competitions/aocLang";
 import { requireAocOrganizer } from "../../../guard";
 import { SubmissionReviewView } from "../../../views-review";
 
