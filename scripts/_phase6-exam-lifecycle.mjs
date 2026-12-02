@@ -251,15 +251,34 @@ async function main() {
     const openedText = await innerText(page);
     record("publication", "examination is open for candidates", /Close examination/.test(openedText), /Open examination/.test(openedText) ? "still offers 'Open examination'" : "");
 
-    // The candidate entry point and access code come from the workspace itself.
+    // A shared-link examination admits a candidate only while its link is
+    // enabled. The workspace's own control is used, then the state is re-read.
+    const enable = page.getByRole("button", { name: /^Enable shared link$/ });
+    if (await enable.count()) {
+      await enable.first().click();
+      await page.waitForLoadState("networkidle", { timeout: 90_000 }).catch(() => {});
+      await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 90_000 });
+    }
+
+    // The candidate entry point comes from the product's own read-only link field
+    // (ExaminationAccessCard), and the access code from the legacy-entry line the
+    // workspace prints next to it.
     const entry = await page.evaluate(() => {
-      const text = document.body.innerText;
-      const tokens = text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g) ?? [];
-      const invite_token = tokens.find((t) => t !== location.pathname.split("/").pop()) ?? tokens[0] ?? null;
-      const codes = [...new Set(text.match(/\b[A-Z0-9]{8,10}\b/g) ?? [])];
-      return { invite_token, codes };
+      const linkField = document.querySelector('input[aria-label="Unique examination access link"]');
+      const link = linkField?.value ?? "";
+      const codeMatch = linkField
+        ? document.body.innerText.match(/with exam code\s+([A-Z0-9]{6,12})/i)
+        : null;
+      return { link, invite_token: (link.match(/\/exam\/join\/([0-9a-f-]{36})/) ?? [])[1] ?? null, access_code: codeMatch ? codeMatch[1] : null };
     });
     REPORT.artifacts.inviteTokenSeen = Boolean(entry.invite_token);
+    REPORT.artifacts.accessCodeSeen = Boolean(entry.access_code);
+    record(
+      "access",
+      "the workspace publishes a candidate entry link and code",
+      Boolean(entry.invite_token && entry.access_code),
+      entry.invite_token ? `link ok · code ${entry.access_code ? "ok" : "missing"}` : "no link field on the workspace",
+    );
 
     // ── 5. LEARNER SIGNS IN ────────────────────────────────────────────────
     step("learner signs in");
@@ -285,14 +304,7 @@ async function main() {
         await nameFields.nth(1).fill("Learner");
       }
       const codeField = page.locator('input[name*="code" i], input[placeholder*="code" i]').first();
-      const codeValue = await page.evaluate(() => {
-        const nodes = [...document.querySelectorAll("input, code, span, p")].map((n) => n.value ?? n.textContent ?? "");
-        for (const node of nodes) {
-          const m = String(node).match(/\b[A-Z0-9]{8,10}\b/);
-          if (m) return m[0];
-        }
-        return "";
-      });
+      const codeValue = entry.access_code ?? "";
       if ((await codeField.count()) && codeValue) await codeField.fill(codeValue);
       REPORT.artifacts.codeUsed = codeValue ? `${codeValue.slice(0, 4)}…` : "(none found)";
 
