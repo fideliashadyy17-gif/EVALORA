@@ -91,6 +91,7 @@ async function main() {
   const teacher = creds("teacher");
   const student = creds("student");
   const superAdmin = creds("super_admin");
+  const adminHeld = creds("admin");
   if (!teacher || !student) return finish("unavailable", "teacher and student credentials are both required");
   for (const who of [teacher, student]) {
     if (!/@demo\.evalora\.example$/.test(who.email)) return finish("unavailable", "refusing a non-demo account");
@@ -111,8 +112,14 @@ async function main() {
   });
   const context = await browser.newContext({ viewport: { width: 1360, height: 960 } });
   const page = await context.newPage();
+  // The candidate sits in a browser of their own: the staff account keeps signing
+  // in and out of the first context, and a shared context would hand the learner
+  // staff cookies (and lose the attempt token on every sign-out).
+  const learnerContext = await browser.newContext({ viewport: { width: 1360, height: 960 } });
+  const learnerPage = await learnerContext.newPage();
   const pageErrors = [];
   page.on("pageerror", (e) => pageErrors.push(String(e.message).slice(0, 200)));
+  learnerPage.on("pageerror", (e) => pageErrors.push(String(e.message).slice(0, 200)));
 
   const run = `${TAG}_${stamp()}`;
   REPORT.artifacts.runTag = run;
@@ -341,8 +348,7 @@ async function main() {
 
     // ── 5. LEARNER SIGNS IN ────────────────────────────────────────────────
     step("learner signs in");
-    await signOut(page);
-    const studentLanded = await signIn(page, student);
+    const studentLanded = await signIn(learnerPage, student);
     record("auth", "learner signed in through the product form", true, studentLanded);
     record("auth", "learner lands in a learner surface", /^\/(student|dashboard)/.test(studentLanded), studentLanded);
 
@@ -352,21 +358,21 @@ async function main() {
       record("access", "the examination offers a candidate entry point", false, "no invite token found in the workspace");
     } else {
       step("learner reaches the examination and is admitted");
-      await page.goto(`${BASE}/exam/join/${entry.invite_token}`, { waitUntil: "networkidle", timeout: 90_000 });
-      const joinText = await innerText(page);
+      await learnerPage.goto(`${BASE}/exam/join/${entry.invite_token}`, { waitUntil: "networkidle", timeout: 90_000 });
+      const joinText = await innerText(learnerPage);
       record("access", "learner sees the examination invitation", joinText.includes(examTitle), examTitle);
-      REPORT.artifacts.joinPage = page.url().replace(BASE, "");
+      REPORT.artifacts.joinPage = learnerPage.url().replace(BASE, "");
 
-      await page.locator('input[placeholder="First name *"]').fill("Phase6").catch(() => {});
-      await page.locator('input[placeholder="Last name *"]').fill("Learner").catch(() => {});
-      const classSelect = page.locator('select[aria-label="Class"]').first();
+      await learnerPage.locator('input[placeholder="First name *"]').fill("Phase6").catch(() => {});
+      await learnerPage.locator('input[placeholder="Last name *"]').fill("Learner").catch(() => {});
+      const classSelect = learnerPage.locator('select[aria-label="Class"]').first();
       if (await classSelect.count()) {
         const classValue = await classSelect
           .evaluate((el) => [...el.options].find((o) => o.value)?.value ?? "")
           .catch(() => "");
         if (classValue) await classSelect.selectOption(classValue).catch(() => {});
       }
-      const codeField = page.locator('input[name*="code" i], input[placeholder*="code" i]').first();
+      const codeField = learnerPage.locator('input[name*="code" i], input[placeholder*="code" i]').first();
       const codeValue = entry.access_code ?? "";
       if ((await codeField.count()) && codeValue) await codeField.fill(codeValue);
       REPORT.artifacts.codeUsed = codeValue ? `${codeValue.slice(0, 4)}…` : "(none found)";
@@ -387,7 +393,7 @@ async function main() {
       // what a candidate on a device without a camera does. The acknowledgement
       // is ticked, never bypassed, and the start button is then re-resolved
       // because it only becomes enabled after the report lands.
-      const start = page.getByRole("button", { name: /start|begin|enter|continue|access|join/i }).first();
+      const start = learnerPage.getByRole("button", { name: /start|begin|enter|continue|access|join/i }).first();
       if (await start.count()) {
         for (let attempt = 0; attempt < 6; attempt += 1) {
           if (await start.isEnabled().catch(() => false)) break;
@@ -399,41 +405,41 @@ async function main() {
           if (await ack.count()) {
             await ack.check({ force: true }).catch(() => {});
             if (!(await ack.isChecked().catch(() => false))) {
-              await page.locator("label").filter({ hasText: /I understand these checks could not be completed/i }).first().click({ force: true }).catch(() => {});
+              await learnerPage.locator("label").filter({ hasText: /I understand these checks could not be completed/i }).first().click({ force: true }).catch(() => {});
             }
           }
-          await page.waitForTimeout(2500);
+          await learnerPage.waitForTimeout(2500);
         }
         REPORT.artifacts.startEnabled = await start.isEnabled().catch(() => false);
         if (REPORT.artifacts.startEnabled) {
           await start.click();
-          await page.waitForURL(/\/take-exam\/[0-9a-f-]{36}/, { timeout: 180_000 }).catch(() => {});
+          await learnerPage.waitForURL(/\/take-exam\/[0-9a-f-]{36}/, { timeout: 180_000 }).catch(() => {});
         } else {
-          const banner = await innerText(page);
+          const banner = await innerText(learnerPage);
           record("admission", "the start control became enabled", false, banner.slice(0, 240));
         }
       }
-      const afterAdmission = page.url();
+      const afterAdmission = learnerPage.url();
       const m = afterAdmission.match(/\/take-exam\/([0-9a-f-]{36})/);
       attemptId = m ? m[1] : null;
       REPORT.artifacts.attemptId = attemptId;
-      const body = await innerText(page);
+      const body = await innerText(learnerPage);
       record("admission", "learner receives a timed attempt", Boolean(attemptId), attemptId ?? body.slice(0, 220));
     }
 
     // ── 8-9. SIT, PERSIST, SUBMIT ──────────────────────────────────────────
     if (attemptId) {
       step("learner answers a question and the answer is persisted");
-      await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
-      await page.waitForTimeout(4000);
-      const paperText = await innerText(page);
+      await learnerPage.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
+      await learnerPage.waitForTimeout(4000);
+      const paperText = await innerText(learnerPage);
       record("sitting", "the examination paper renders for the candidate", paperText.length > 200, `${paperText.length} chars`);
 
       // The runner's own controls: options are buttons with role="radio" inside
       // the "Answer options" group, and a short answer is a labelled textbox that
       // only becomes a stored answer once its Save button is pressed.
       let answered = false;
-      const option = page.getByRole("radio").first();
+      const option = learnerPage.getByRole("radio").first();
       if (await option.count()) {
         await option.click({ force: true }).catch(() => {});
         answered = (await option.getAttribute("aria-checked").catch(() => null)) === "true";
@@ -444,7 +450,7 @@ async function main() {
           .first();
         if (await box.count()) {
           await box.fill(`${run} answer`).catch(() => {});
-          const save = page.getByRole("button", { name: /save answer|submit answer|^save$|^submit$/i }).first();
+          const save = learnerPage.getByRole("button", { name: /save answer|submit answer|^save$|^submit$/i }).first();
           if (await save.count()) await save.click({ force: true }).catch(() => {});
           const value = await box.inputValue().catch(() => "");
           answered = value.includes(run);
@@ -455,8 +461,8 @@ async function main() {
       // The product records the attempt token in its own localStorage entry; the
       // server state route is read with exactly that token, the same way the
       // candidate's own client reads it.
-      await page.waitForTimeout(8000); // autosave is debounced
-      const persisted = await page.evaluate(async (id) => {
+      await learnerPage.waitForTimeout(8000); // autosave is debounced
+      const persisted = await learnerPage.evaluate(async (id) => {
         const raw = localStorage.getItem(`evalora-attempt-${id}`);
         if (!raw) return { error: "no attempt session recorded by the product" };
         const token = JSON.parse(raw).token;
@@ -486,7 +492,7 @@ async function main() {
       step("learner submits the attempt");
       // Submission is a two-step control on purpose: "Submit examination" opens a
       // confirmation, and only "Yes, submit" closes the attempt.
-      const submit = page.getByRole("button", { name: /submit examination|hand in|finish|end exam/i }).first();
+      const submit = learnerPage.getByRole("button", { name: /submit examination|hand in|finish|end exam/i }).first();
       let submitted = false;
       if (await submit.count()) {
         await submit.click({ force: true }).catch(() => {});
@@ -495,19 +501,19 @@ async function main() {
           .last();
         if (await confirm.count()) await confirm.click({ force: true }).catch(() => {});
         for (let attempt = 0; attempt < 10 && !submitted; attempt += 1) {
-          const text = await innerText(page);
-          submitted = /examination submitted|submitted for marking|has been submitted/i.test(text) || !page.url().includes("/take-exam/");
-          if (!submitted) await page.waitForTimeout(3000);
+          const text = await innerText(learnerPage);
+          submitted = /examination submitted|submitted for marking|has been submitted/i.test(text) || !learnerPage.url().includes("/take-exam/");
+          if (!submitted) await learnerPage.waitForTimeout(3000);
         }
-        record("submission", "the paper was submitted", submitted, page.url().replace(BASE, "").slice(0, 120));
+        record("submission", "the paper was submitted", submitted, learnerPage.url().replace(BASE, "").slice(0, 120));
       }
       if (!submitted) record("submission", "the paper was submitted", false, "no submit control, or no confirmation appeared");
 
       // A second submit must not create a second attempt or a second copy.
       if (submitted) {
-        const before = await page.evaluate((id) => localStorage.getItem(`evalora-attempt-${id}`), attemptId).catch(() => null);
-        await page.goto(`${BASE}/take-exam/${attemptId}`, { waitUntil: "networkidle", timeout: 90_000 }).catch(() => {});
-        const reopened = await innerText(page);
+        const before = await learnerPage.evaluate((id) => localStorage.getItem(`evalora-attempt-${id}`), attemptId).catch(() => null);
+        await learnerPage.goto(`${BASE}/take-exam/${attemptId}`, { waitUntil: "networkidle", timeout: 90_000 }).catch(() => {});
+        const reopened = await innerText(learnerPage);
         const locked = /submitted|locked|already/i.test(reopened);
         record("submission", "reopening the paper cannot start a second submission", locked, before ? "attempt session recorded" : "no session record");
       }
@@ -526,8 +532,17 @@ async function main() {
     const scoreVisible = /\b\d+(\.\d+)?\s*\/\s*\d+\b/.test(reviewText) || /score|marked|graded/i.test(reviewText);
     record("grading", "the attempt carries a mark", scoreVisible, scoreVisible ? "a score is shown in the workspace" : "no score shown");
 
-    // "Validate results" exists only for a results manager, and only before
-    // publication. It is a server action, so the badge is polled afterwards.
+    // "Validate results" and "Publish all results" are reserved to a results
+    // manager (org_admin / org_owner / super_admin), which a teacher is not — the
+    // controls are absent for a teacher by design, not broken. The organization
+    // administrator signs in and does both on the same workspace.
+    const resultsManager = adminHeld ?? teacher;
+    if (adminHeld) {
+      step("administrator takes over the results workflow");
+      await signOut(page);
+      await signIn(page, adminHeld);
+      await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
+    }
     let validated = false;
     const validate = page.getByRole("button", { name: /^Validate results$/ }).first();
     const validatePresent = (await validate.count()) > 0;
@@ -572,18 +587,19 @@ async function main() {
 
     // ── 13. LEARNER SEES THE RELEASED RESULT ───────────────────────────────
     step("learner reaches the released result");
-    await signOut(page);
-    await signIn(page, student);
-    await page.goto(`${BASE}/student`, { waitUntil: "networkidle", timeout: 120_000 });
-    const hub = await innerText(page);
+    await learnerPage.goto(`${BASE}/student`, { waitUntil: "networkidle", timeout: 120_000 });
+    const hub = await innerText(learnerPage);
     record("learner-view", "the learner workspace lists the examination", hub.includes(examTitle), hub.slice(0, 200));
     if (attemptId) {
+      // The attempt token belongs to the candidate's own browser, so the released
+      // result is read in the context that sat the paper — not the teacher's.
+      await learnerPage.goto(`${BASE}/take-exam/${attemptId}`, { waitUntil: "networkidle", timeout: 120_000 }).catch(() => {});
       // The candidate sits anonymously in shared-link mode, so the attempt is not
       // tied to the learner's account and the personal-link result page has no
       // name to match. The released result is read where the API itself serves it:
       // with the attempt's own token, which the product stored on this browser.
       await page.goto(`${BASE}/take-exam/${attemptId}`, { waitUntil: "networkidle", timeout: 120_000 }).catch(() => {});
-      const released = await page
+      const released = await learnerPage
         .evaluate(async (id) => {
           const raw = localStorage.getItem(`evalora-attempt-${id}`);
           if (!raw) return { ok: false, reason: "no attempt token on this browser" };
@@ -613,6 +629,7 @@ async function main() {
 
     record("stability", "no uncaught page errors during the lifecycle", pageErrors.length === 0, pageErrors.join(" | "));
   } finally {
+    await learnerContext.close().catch(() => {});
     await context.close().catch(() => {});
     await browser.close().catch(() => {});
   }
