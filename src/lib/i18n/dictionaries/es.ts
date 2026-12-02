@@ -113,6 +113,7 @@ export const es = {
     examinations: "Exámenes",
     questionBank: "Banco de preguntas",
     competitions: "Competiciones en vivo",
+    areasOfConcentration: "Áreas de concentración",
     aiAssistant: "Asistente IA",
     aiAgents: "Agentes de IA",
     aiApprovals: "Aprobaciones de IA",

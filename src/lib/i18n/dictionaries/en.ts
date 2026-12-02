@@ -120,6 +120,7 @@ export const en = {
     examinations: "Examinations",
     questionBank: "Question Bank",
     competitions: "Live Competitions",
+    areasOfConcentration: "Areas of Concentration",
     aiAssistant: "AI Assistant",
     aiAgents: "AI Agents",
     aiApprovals: "AI Approvals",

@@ -364,8 +364,16 @@ async function entitlementFor(override, planModules) {
         const pageFile = `src/app/dashboard${rel}/page.tsx`;
         ok(existsSync(pageFile), `H: ${href} has an organization route`);
         if (existsSync(pageFile)) {
+          // The page itself may delegate to a shared guard, as long as that
+          // guard performs the same `requireModule` check. Following one level
+          // is enough: a guard is the stricter pattern (it also checks the role),
+          // not a way to skip the entitlement.
+          const src = read(pageFile);
+          const delegated = /requireAocOrganizer/.test(src) &&
+            read("src/app/dashboard/competitions/areas-of-concentration/guard.ts")
+              .includes(`requireModule(entitlement, "${m.key}"`);
           ok(
-            read(pageFile).includes(`requireModule(entitlement, "${m.key}"`),
+            src.includes(`requireModule(entitlement, "${m.key}"`) || delegated,
             `H: ${href} redirects when ${m.key} is disabled (direct URL blocked)`,
           );
         }

@@ -66,3 +66,5 @@ openrouter-build-proof.json
 
 # Local output of scripts/resolve-gemini-model.mjs
 gemini-model-resolution.json
+scripts/.aoc-org-build/
+scripts/.aoc-route-build/

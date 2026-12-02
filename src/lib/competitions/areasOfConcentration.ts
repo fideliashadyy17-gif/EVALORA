@@ -31,22 +31,69 @@ import {
   type AocSubject,
 } from "./aocCopy";
 
+/**
+ * The competition this platform was first built for.
+ *
+ * These are no longer the identity of the module: a round is addressed by its
+ * own id, and any organization that holds the `competitions` entitlement can
+ * create one. They survive as the default for a round created without an
+ * explicit key, and as the fallback the single-round Super Admin console uses
+ * when it is not told which round to show.
+ */
 export const AOC_COMPETITION_KEY = "abacus-mental-maths";
 export const AOC_ACADEMIC_YEAR = "2026–2027";
-/** Oak International School. Resolved by slug so a re-seed cannot orphan it. */
+/** Oak International School, the school the 2026–2027 competition belongs to. */
 export const AOC_ORG_SLUG = "ois";
+
+/**
+ * Per-round configuration, stored in `competition_submission_rounds.settings`.
+ *
+ * It is data, not code: which classes a competition covers and which of the two
+ * mathematics curricula it accepts are the organizer's decision, and the
+ * database CHECK constraint refuses a value that would generate a link for a
+ * class or a subject that does not exist.
+ */
+export interface AocRoundSettings {
+  /** Canonical grades, e.g. ["Grade 1", "Grade 6"]. Absent ⇒ every grade. */
+  grades: AocGrade[];
+  /** Acceptable curricula. Absent ⇒ both. */
+  subjects: AocSubject[];
+  /** How long a generated link stays valid, in days. */
+  inviteLifetimeDays: number;
+  /**
+   * Whether a seat issued without a named teacher may have the teacher type
+   * their own name once. Turning this off makes every seat require a name at
+   * generation time, which is stricter, never looser.
+   */
+  allowTeacherNameEntry: boolean;
+}
+
+export const AOC_DEFAULT_SETTINGS: AocRoundSettings = {
+  grades: [...AOC_GRADES],
+  subjects: [...AOC_SUBJECTS],
+  inviteLifetimeDays: 150,
+  allowTeacherNameEntry: true,
+};
 
 export interface AocRound {
   id: string;
   organizationId: string;
   organizationName: string;
   organizationSlug: string;
+  /** Stable per-organization identity, e.g. "abacus-mental-maths-2026-2027". */
+  roundKey: string;
+  slug: string;
   title: string;
   academicYearLabel: string;
   academicYearId: string | null;
+  /** The brief the teacher reads on the portal. */
+  description: string | null;
+  instructions: string | null;
+  deadlineLabel: string | null;
   opensAt: string | null;
   closesAt: string | null;
   status: "draft" | "open" | "closed" | "archived";
+  settings: AocRoundSettings;
 }
 
 export interface AocTopic {
@@ -153,41 +200,165 @@ export async function loadAocOrganization(): Promise<{ id: string; name: string;
   return (data as { id: string; name: string; slug: string } | null) ?? null;
 }
 
-export async function loadAocRound(organizationId?: string): Promise<AocRound | null> {
-  const admin = createAdminClient();
-  const org = organizationId ? { id: organizationId } : await loadAocOrganization();
-  if (!org) return null;
-  const { data } = await admin
-    .from("competition_submission_rounds")
-    .select("id, organization_id, title, academic_year_label, academic_year_id, opens_at, closes_at, status, organizations(name, slug)")
-    .eq("organization_id", org.id)
-    .eq("competition_key", AOC_COMPETITION_KEY)
-    .eq("academic_year_label", AOC_ACADEMIC_YEAR)
-    .maybeSingle();
-  if (!data) return null;
-  const row = data as unknown as {
-    id: string;
-    organization_id: string;
-    title: string;
-    academic_year_label: string;
-    academic_year_id: string | null;
-    opens_at: string | null;
-    closes_at: string | null;
-    status: AocRound["status"];
-    organizations: { name: string; slug: string } | null;
+/**
+ * Coerce whatever is stored in `settings` into the round's configuration.
+ *
+ * A round written before this contract existed has `{}` and must keep working,
+ * so every field falls back to the documented default rather than to
+ * `undefined`. An unrecognised grade or subject is dropped, never guessed: a
+ * value the database constraint would reject must not reach a link generator.
+ */
+export function normalizeAocSettings(raw: unknown): AocRoundSettings {
+  const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const grades = Array.isArray(value.grades)
+    ? value.grades.filter((g): g is AocGrade => isAocGrade(g))
+    : [];
+  const subjects = Array.isArray(value.subjects)
+    ? value.subjects.filter((x): x is AocSubject => isAocSubject(x))
+    : [];
+  const lifetime = Number(value.invite_lifetime_days ?? value.inviteLifetimeDays);
+  return {
+    grades: grades.length ? grades : [...AOC_DEFAULT_SETTINGS.grades],
+    subjects: subjects.length ? subjects : [...AOC_DEFAULT_SETTINGS.subjects],
+    inviteLifetimeDays:
+      Number.isFinite(lifetime) && lifetime >= 1 && lifetime <= 730
+        ? Math.round(lifetime)
+        : AOC_DEFAULT_SETTINGS.inviteLifetimeDays,
+    allowTeacherNameEntry:
+      typeof value.allow_teacher_name_entry === "boolean"
+        ? value.allow_teacher_name_entry
+        : AOC_DEFAULT_SETTINGS.allowTeacherNameEntry,
   };
+}
+
+/** The JSON shape written to `settings` for a set of settings. */
+export function serializeAocSettings(settings: AocRoundSettings): Record<string, unknown> {
+  return {
+    grades: settings.grades,
+    subjects: settings.subjects,
+    invite_lifetime_days: settings.inviteLifetimeDays,
+    allow_teacher_name_entry: settings.allowTeacherNameEntry,
+  };
+}
+
+const ROUND_COLUMNS =
+  "id, organization_id, competition_key, round_key, slug, title, description, instructions, " +
+  "deadline_label, academic_year_label, academic_year_id, opens_at, closes_at, status, settings, " +
+  "organizations(name, slug)";
+
+type RoundRow = {
+  id: string;
+  organization_id: string;
+  competition_key: string;
+  round_key: string | null;
+  slug: string | null;
+  title: string;
+  description: string | null;
+  instructions: string | null;
+  deadline_label: string | null;
+  academic_year_label: string;
+  academic_year_id: string | null;
+  opens_at: string | null;
+  closes_at: string | null;
+  status: AocRound["status"];
+  settings: unknown;
+  organizations: { name: string; slug: string } | null;
+};
+
+function mapRound(row: RoundRow): AocRound {
   return {
     id: row.id,
     organizationId: row.organization_id,
     organizationName: row.organizations?.name ?? "Oak International School",
     organizationSlug: row.organizations?.slug ?? AOC_ORG_SLUG,
+    roundKey: row.round_key ?? `${row.competition_key}-${row.academic_year_label}`,
+    slug: row.slug ?? row.round_key ?? row.id,
     title: row.title,
     academicYearLabel: row.academic_year_label,
     academicYearId: row.academic_year_id,
+    description: row.description,
+    instructions: row.instructions,
+    deadlineLabel: row.deadline_label,
     opensAt: row.opens_at,
     closesAt: row.closes_at,
     status: row.status,
+    settings: normalizeAocSettings(row.settings),
   };
+}
+
+/**
+ * One round by id.
+ *
+ * `organizationId` is not decoration: it is the tenancy check. A caller that
+ * passes the organization it is allowed to act in gets `null` for a round that
+ * belongs to someone else, so a mistyped id can never open another school's
+ * competition — the query simply does not match.
+ */
+export async function loadAocRoundById(
+  roundId: string,
+  organizationId?: string,
+): Promise<AocRound | null> {
+  if (!isUuid(roundId)) return null;
+  const admin = createAdminClient();
+  let query = admin.from("competition_submission_rounds").select(ROUND_COLUMNS).eq("id", roundId);
+  if (organizationId) query = query.eq("organization_id", organizationId);
+  const { data } = await query.maybeSingle();
+  return data ? mapRound(data as unknown as RoundRow) : null;
+}
+
+/**
+ * Every round of one organization, newest first — the organization console's
+ * list. Scoped by organization in the query itself, not filtered afterwards.
+ */
+export async function listAocRoundsForOrganization(organizationId: string): Promise<AocRound[]> {
+  if (!isUuid(organizationId)) return [];
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("competition_submission_rounds")
+    .select(ROUND_COLUMNS)
+    .eq("organization_id", organizationId)
+    .order("created_at", { ascending: false });
+  return ((data ?? []) as unknown as RoundRow[]).map(mapRound);
+}
+
+/**
+ * The round the single-round Super Admin console shows.
+ *
+ * It used to be "the one round, found by two hard-coded constants". Once a
+ * school can hold several rounds those constants no longer identify anything,
+ * so the console is given an explicit round whenever it has one and falls back
+ * to the newest round of the reference school otherwise. Deterministic in both
+ * cases: never "whatever row came back first".
+ */
+export async function loadAocRound(organizationId?: string): Promise<AocRound | null> {
+  const admin = createAdminClient();
+  const org = organizationId ? { id: organizationId } : await loadAocOrganization();
+  if (!org) return null;
+
+  if (organizationId) {
+    // Explicitly scoped: prefer the round the competition constants name, so a
+    // school that later creates a second round does not silently change which
+    // one its public portal resolves.
+    const { data: canonical } = await admin
+      .from("competition_submission_rounds")
+      .select(ROUND_COLUMNS)
+      .eq("organization_id", org.id)
+      .eq("competition_key", AOC_COMPETITION_KEY)
+      .eq("academic_year_label", AOC_ACADEMIC_YEAR)
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (canonical) return mapRound(canonical as unknown as RoundRow);
+  }
+
+  const { data } = await admin
+    .from("competition_submission_rounds")
+    .select(ROUND_COLUMNS)
+    .eq("organization_id", org.id)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data ? mapRound(data as unknown as RoundRow) : null;
 }
 
 /**
@@ -237,7 +408,7 @@ export async function resolveInvite(token: string): Promise<InviteState> {
   const admin = createAdminClient();
   const { data } = await admin
     .from("competition_submission_invites")
-    .select("*, competition_submission_rounds(id)")
+    .select("*")
     .eq("token", token)
     .maybeSingle();
   if (!data) return { kind: "invalid" };
@@ -245,7 +416,11 @@ export async function resolveInvite(token: string): Promise<InviteState> {
   if (invite.revokedAt) return { kind: "revoked" };
   if (new Date(invite.expiresAt).getTime() < Date.now()) return { kind: "expired" };
 
-  const round = await loadAocRound(invite.organizationId);
+  // The link names its OWN round. Resolving "the organization's round" instead
+  // would send a teacher holding a link for the second competition straight
+  // into the first one, where their seat does not exist — and would break the
+  // moment the school ran two collections in the same year.
+  const round = await loadAocRoundById(invite.roundId, invite.organizationId);
   if (!round) return { kind: "round_missing" };
   const identity = await resolveOrganizationIdentity(invite.organizationId, "Oak International School");
   if (!roundAcceptingSubmissions(round)) {
@@ -658,10 +833,20 @@ export function classForGrade(
 
   // Grade N ↔ grade_order N. The canonical list starts at KG (index 0), which
   // is also the school's grade_order 0, so the index IS the expected order.
+  //
+  // `classes` arrives ordered by grade_order, and several rows may tie on it
+  // (Junior and Senior Kindergarten both sit at 0). Reading the Nth *distinct*
+  // grade_order therefore lands on the first of the tie, which is the one an
+  // administrator would pick from the list. A plain `find` on the value would
+  // return whichever row the database happened to emit first.
   const position = (AOC_GRADES as readonly string[]).indexOf(grade);
   if (position >= 0) {
-    const byOrder = classes.find((c) => c.gradeOrder === position);
-    if (byOrder) return byOrder;
+    const orders = [...new Set(classes.map((c) => c.gradeOrder).filter((o): o is number => typeof o === "number"))]
+      .sort((a, b) => a - b);
+    if (position < orders.length) {
+      const byOrder = classes.find((c) => c.gradeOrder === orders[position]);
+      if (byOrder) return byOrder;
+    }
   }
 
   if (grade === "KG") {
