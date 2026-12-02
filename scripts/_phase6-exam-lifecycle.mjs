@@ -303,9 +303,18 @@ async function main() {
           await form.locator('select[name="shared_link_enabled"]').selectOption("1").catch(() => {});
           await form.getByRole("button", { name: /save/i }).first().click();
           await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
-          await page.goto(`${BASE}/admin/examinations/invitations?exam=${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
-          const after = await page.locator('select[name="eligible_class_ids"]').first().evaluate((el) => [...el.selectedOptions].map((o) => o.value));
-          classConfigured = after.includes(value);
+          // The action is a server action; its commit can land a moment after the
+          // click. Poll the product's own form until the choice is persisted.
+          for (let attempt = 0; attempt < 8 && !classConfigured; attempt += 1) {
+            await page.goto(`${BASE}/admin/examinations/invitations?exam=${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
+            const after = await page
+              .locator(`form:has(select[name="eligible_class_ids"]) select[name="eligible_class_ids"]`)
+              .first()
+              .evaluate((el) => [...el.selectedOptions].map((o) => o.value))
+              .catch(() => []);
+            classConfigured = after.includes(value);
+            if (!classConfigured) await page.waitForTimeout(2500);
+          }
           record("access", "an eligible class is set for the examination", classConfigured, `${options.length} class(es) offered`);
         } else {
           record("access", "an eligible class is set for the examination", false, "the console offers no class");
@@ -336,10 +345,14 @@ async function main() {
       record("access", "learner sees the examination invitation", joinText.includes(examTitle), examTitle);
       REPORT.artifacts.joinPage = page.url().replace(BASE, "");
 
-      const nameFields = page.locator('input[type="text"], input:not([type])');
-      if ((await nameFields.count()) >= 2) {
-        await nameFields.nth(0).fill("Phase6");
-        await nameFields.nth(1).fill("Learner");
+      await page.locator('input[placeholder="First name *"]').fill("Phase6").catch(() => {});
+      await page.locator('input[placeholder="Last name *"]').fill("Learner").catch(() => {});
+      const classSelect = page.locator("form select").first();
+      if (await classSelect.count()) {
+        const classValue = await classSelect
+          .evaluate((el) => [...el.options].find((o) => o.value)?.value ?? "")
+          .catch(() => "");
+        if (classValue) await classSelect.selectOption(classValue).catch(() => {});
       }
       const codeField = page.locator('input[name*="code" i], input[placeholder*="code" i]').first();
       const codeValue = entry.access_code ?? "";
