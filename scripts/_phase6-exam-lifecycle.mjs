@@ -134,7 +134,9 @@ async function main() {
     await bankCards.nth(0).click();
     if (available > 1) await bankCards.nth(1).click();
     await page.getByPlaceholder("Grade 7 Mathematics — Proportions Sprint").fill(quizTitle);
-    await page.locator("select").first().selectOption("published");
+    // The first <select> on the page is the header language switcher, so the
+    // status control is resolved by the option it offers, not by position.
+    await page.locator('select:has(option[value="published"])').first().selectOption("published");
     await page.getByRole("button", { name: /^Create quiz$/ }).click();
     await page.waitForURL(/\/dashboard\/quizzes(\?|$)/, { timeout: 120_000 }).catch(() => {});
     const quizListText = await innerText(page);
