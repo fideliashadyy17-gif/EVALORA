@@ -139,17 +139,21 @@ async function main() {
       const m = text.match(/In this quiz \((\d+)\)/);
       return m ? Number(m[1]) : 0;
     };
-    for (let target = Math.min(2, available); target > 0; target -= 1) {
-      const before = await selectedCount();
-      if (before >= target) continue;
-      const card = bankCards.nth(0);
+    // The first bank entry is used. The bank order is not something this harness
+    // chooses, so if the paper is refused for immutability that is reported as
+    // the product's own answer rather than worked around.
+    async function addFirstQuestion() {
+      const card = bankCards.first();
       await card.scrollIntoViewIfNeeded().catch(() => {});
       await card.click({ force: true }).catch(() => {});
       await page.waitForTimeout(500);
-      if ((await selectedCount()) === before) {
-        await card.click({ force: true }).catch(() => {});
-        await page.waitForTimeout(800);
-      }
+      return card;
+    }
+    const before = await selectedCount();
+    const card = await addFirstQuestion();
+    if ((await selectedCount()) === before) {
+      await card.click({ force: true }).catch(() => {});
+      await page.waitForTimeout(800);
     }
     const inQuiz = await selectedCount();
     record("authoring", "the paper carries the chosen bank questions", inQuiz > 0, `${inQuiz} question(s) in the quiz`);
