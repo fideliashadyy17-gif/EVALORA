@@ -35,16 +35,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      # `secrets.*` wins when configured; `vars.*` is the public-repository path.
-      # `||` means an empty secret cleanly falls through to the variable.
+      # The project URL is not a credential; a variable is fine and survives for
+      # readers who cannot see secrets. The anon key and every password are.
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || vars.NEXT_PUBLIC_SUPABASE_URL }}
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      # Emails are not secret: they may live in variables.
       PHASE6_TEACHER_EMAIL: ${{ vars.PHASE6_TEACHER_EMAIL }}
-      PHASE6_TEACHER_PASSWORD: ${{ vars.PHASE6_TEACHER_PASSWORD }}
       PHASE6_STUDENT_EMAIL: ${{ vars.PHASE6_STUDENT_EMAIL }}
-      PHASE6_STUDENT_PASSWORD: ${{ vars.PHASE6_STUDENT_PASSWORD }}
       PHASE6_ADMIN_EMAIL: ${{ vars.PHASE6_ADMIN_EMAIL }}
-      PHASE6_ADMIN_PASSWORD: ${{ vars.PHASE6_ADMIN_PASSWORD }}
+      # Passwords MUST be secrets. A repository VARIABLE is stored and displayed
+      # in plaintext to anyone who can read repository settings, which for a
+      # public repository is a meaningful set of people; a secret is masked in
+      # logs and write-only once saved. The harness still never prints them.
+      PHASE6_TEACHER_PASSWORD: ${{ secrets.PHASE6_TEACHER_PASSWORD }}
+      PHASE6_STUDENT_PASSWORD: ${{ secrets.PHASE6_STUDENT_PASSWORD }}
+      PHASE6_ADMIN_PASSWORD: ${{ secrets.PHASE6_ADMIN_PASSWORD }}
       PHASE6_BASE_URL: ${{ github.event.inputs.base_url }}
       CI: "1"
 

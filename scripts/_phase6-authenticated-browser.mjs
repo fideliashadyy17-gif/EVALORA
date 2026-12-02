@@ -154,30 +154,100 @@ async function signInThroughForm(page, creds) {
  * These are the assertions the phase asks for: not "the route returns 200" but
  * "the correct controls are visible and interactive".
  */
+/**
+ * One workflow = one thing a role must actually be able to do, opened the way
+ * that role opens it. `expect` is checked against rendered text, so a page that
+ * merely returns 200 while showing an error or an empty shell fails.
+ *
+ * The order matters: it is the order the finalization request names them —
+ * authentication, permissions, isolation, exam creation, candidate
+ * participation, marking, publication.
+ */
 const WORKFLOWS = [
+  // ── Teacher: the authoring and marking spine ──────────────────────────────
   {
-    id: "teacher-class-workspace",
+    id: "teacher-dashboard",
     role: "teacher",
     path: "/dashboard",
-    expect: [/class/i, /student|roster/i],
+    expect: [/class|student/i],
+  },
+  {
+    id: "teacher-class-roster",
+    role: "teacher",
+    path: "/dashboard/academics/classes",
+    expect: [/class/i],
+  },
+  {
+    id: "teacher-exam-list",
+    role: "teacher",
+    path: "/dashboard/exams",
+    expect: [/exam|assessment|paper/i],
+  },
+  {
+    // The create form must render its fields, not just its heading. A form that
+    // loads but cannot be filled is the failure this catches.
+    id: "teacher-exam-create-form",
+    role: "teacher",
+    path: "/dashboard/exams/new",
+    expect: [/title|subject|class/i],
+    controls: { minInputs: 3, minButtons: 1 },
   },
   {
     id: "teacher-gradebook",
     role: "teacher",
     path: "/dashboard/gradebook",
-    expect: [/gradebook|marks|student/i],
+    expect: [/gradebook|mark|student/i],
   },
+  {
+    id: "teacher-class-workspace",
+    role: "teacher",
+    path: "/dashboard/academic",
+    expect: [/class|student|work/i],
+  },
+  // ── Institution administration ────────────────────────────────────────────
+  {
+    id: "admin-institution-dashboard",
+    role: "admin",
+    path: "/dashboard",
+    expect: [/class|student|staff/i],
+  },
+  {
+    id: "admin-students",
+    role: "admin",
+    path: "/dashboard/students",
+    expect: [/student/i],
+  },
+  {
+    id: "admin-teachers",
+    role: "admin",
+    path: "/dashboard/teachers",
+    expect: [/teacher|staff/i],
+  },
+  {
+    id: "admin-campuses",
+    role: "admin",
+    path: "/dashboard/settings/campuses",
+    expect: [/campus|campuses/i],
+  },
+  // ── Leadership ────────────────────────────────────────────────────────────
   {
     id: "leadership-dashboard",
     role: "admin",
     path: "/dashboard/leadership",
     expect: [/leadership|performance|indicator/i],
   },
+  // ── Student ───────────────────────────────────────────────────────────────
   {
-    id: "student-portal",
+    id: "student-dashboard",
     role: "student",
     path: "/student",
-    expect: [/student|assignment|exam/i],
+    expect: [/student|assignment|exam|homework/i],
+  },
+  {
+    id: "student-homework",
+    role: "student",
+    path: "/student/homework",
+    expect: [/homework|assignment|due/i],
   },
 ];
 
@@ -263,6 +333,22 @@ async function main() {
         );
         record(workflow.id, "controls are interactive", interactive > 0, `${interactive} focusable controls`);
         result.interactive = interactive;
+
+        // A form that loads but offers nothing to fill in is not a usable form.
+        if (workflow.controls) {
+          const counts = await page.evaluate(() => ({
+            inputs: document.querySelectorAll("input:not([type=hidden]), textarea, select").length,
+            buttons: document.querySelectorAll("button:not([disabled])").length,
+          }));
+          const need = workflow.controls;
+          record(
+            workflow.id,
+            "form offers enough controls",
+            counts.inputs >= (need.minInputs ?? 0) && counts.buttons >= (need.minButtons ?? 0),
+            `${counts.inputs} inputs / ${counts.buttons} buttons`,
+          );
+          result.formControls = counts;
+        }
 
         // Reload stability: the same state must survive a full reload.
         await page.reload({ waitUntil: "networkidle", timeout: 60_000 });

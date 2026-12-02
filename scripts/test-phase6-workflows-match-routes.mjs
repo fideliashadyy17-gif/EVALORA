@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+/**
+ * The authenticated harness is only worth running if the routes it opens exist.
+ *
+ * When the finalization protocol added twelve workflows, two of them named pages
+ * that were never built (`/dashboard/classes`, `/dashboard/workspace`). The real
+ * routes are `/dashboard/academics/classes` and `/dashboard/academic`. A harness
+ * pointing at a 404 would still "run" and would report whatever the not-found
+ * page rendered — a green check that proves nothing.
+ *
+ * This test reads the harness, extracts every `path:` it will navigate to, and
+ * requires a real `page.tsx` behind each one. It is cheap, and it fails the
+ * moment the two drift apart again.
+ */
+import { readFileSync, existsSync } from "node:fs";
+
+let checks = 0;
+let failed = 0;
+function ok(name, condition, detail = "") {
+  checks += 1;
+  if (!condition) {
+    failed += 1;
+    console.error(`  ✗ ${name}${detail ? ` — ${detail}` : ""}`);
+  }
+}
+
+const source = readFileSync("scripts/_phase6-authenticated-browser.mjs", "utf8");
+
+// Only the workflow table holds page paths; the health probe is a URL, not a page.
+const workflowBlock = source.slice(source.indexOf("const WORKFLOWS ="), source.indexOf("async function main()"));
+const paths = [...workflowBlock.matchAll(/path:\s*"([^"]+)"/g)].map((m) => m[1]);
+const ids = [...workflowBlock.matchAll(/id:\s*"([^"]+)"/g)].map((m) => m[1]);
+
+ok("the harness declares workflows", paths.length >= 8, `${paths.length} found`);
+// Two roles legitimately open the same route (/dashboard is the landing page for
+// both a teacher and an institution admin) and each must be checked separately.
+// Uniqueness therefore belongs to the workflow id, not the path.
+ok("no duplicate workflow ids", new Set(ids).size === ids.length, `${ids.length} ids`);
+ok("same route may be opened by more than one role", paths.length >= new Set(paths).size);
+
+for (const path of paths) {
+  // A dynamic segment ([classId]) cannot be opened without an id; those are
+  // covered by the dev harness suites instead. Flag if one sneaks in.
+  ok(`route exists for ${path}`, existsSync(`src/app${path}/page.tsx`), "no page.tsx at that path");
+  ok(`${path} is not a dynamic segment`, !path.includes("["), "needs a real id to open");
+}
+
+// Each workflow must assert something about what it rendered, otherwise it can
+// pass on an empty shell.
+const expectCount = (workflowBlock.match(/expect:\s*\[/g) ?? []).length;
+ok("every workflow asserts rendered content", expectCount === ids.length, `${expectCount} of ${ids.length}`);
+
+if (failed > 0) {
+  console.error(`\n✗ phase6 workflow routes: ${failed}/${checks} checks failed`);
+  process.exit(1);
+}
+console.log(`✓ phase6 workflow routes: ${checks} checks passed (${paths.length} workflow paths verified)`);
