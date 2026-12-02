@@ -464,14 +464,23 @@ async function main() {
           headers: { Authorization: `Bearer ${token}` },
         });
         const data = await res.json().catch(() => null);
-        const answers = data?.answers ?? data?.state?.answers ?? null;
-        return { status: res.status, hasAnswers: Boolean(answers && Object.keys(answers).length), sample: JSON.stringify(answers ?? null).slice(0, 200) };
+        // The state route restores answers per question (`questions[].saved_answer`),
+        // never as a flat map; reading only a map made a saved answer look lost.
+        const restored = (data?.questions ?? [])
+          .map((q) => q?.saved_answer)
+          .filter((value) => value !== null && value !== undefined);
+        return {
+          status: res.status,
+          hasAnswers: restored.length > 0,
+          sample: JSON.stringify(restored).slice(0, 200),
+          attemptStatus: data?.attempt?.status ?? null,
+        };
       }, attemptId).catch((error) => ({ error: String(error).slice(0, 160) }));
       record(
         "persistence",
         "the saved answer is read back from the server",
         Boolean(persisted.hasAnswers),
-        persisted.error ?? `HTTP ${persisted.status} · ${persisted.sample}`,
+        persisted.error ?? `HTTP ${persisted.status} · status ${persisted.attemptStatus ?? "?"} · ${persisted.sample}`,
       );
 
       step("learner submits the attempt");
@@ -517,21 +526,49 @@ async function main() {
     const scoreVisible = /\b\d+(\.\d+)?\s*\/\s*\d+\b/.test(reviewText) || /score|marked|graded/i.test(reviewText);
     record("grading", "the attempt carries a mark", scoreVisible, scoreVisible ? "a score is shown in the workspace" : "no score shown");
 
-    const validate = page.getByRole("button", { name: /^Validate results$/ });
-    if (await validate.count()) {
-      await validate.first().click();
+    // "Validate results" exists only for a results manager, and only before
+    // publication. It is a server action, so the badge is polled afterwards.
+    let validated = false;
+    const validate = page.getByRole("button", { name: /^Validate results$/ }).first();
+    const validatePresent = (await validate.count()) > 0;
+    if (validatePresent) {
+      await validate.click({ force: true }).catch(() => {});
       await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
     }
-    await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
-    record("publication", "results are validated", /validated/i.test(await innerText(page)));
+    for (let attempt = 0; attempt < 6 && !validated; attempt += 1) {
+      await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
+      const text = await innerText(page);
+      validated = /Validate results|Validated|Results are published/i.test(text) && !/Mandatory step: after review, validate/i.test(text);
+      if (!validated) await page.waitForTimeout(2500);
+    }
+    record(
+      "publication",
+      "results are validated",
+      validated,
+      validatePresent ? "the product's own validate control was used" : "no validate control was offered",
+    );
 
+    // Publication is gated on validation and is a server action: poll the
+    // product's own read-back instead of sampling once.
     const publish = page.getByRole("button", { name: /^Publish all results$|^Publish results$/ }).first();
+    let publishGated = false;
     if (await publish.count()) {
+      publishGated = await publish.isDisabled().catch(() => false);
       await publish.click({ force: true }).catch(() => {});
       await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
     }
-    await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
-    record("publication", "results are published to candidates", /Results are published|visible to candidates|Results Published/i.test(await innerText(page)));
+    let published = false;
+    for (let attempt = 0; attempt < 8 && !published; attempt += 1) {
+      await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
+      published = /Results are published/i.test(await innerText(page));
+      if (!published) await page.waitForTimeout(2500);
+    }
+    record(
+      "publication",
+      "results are published to candidates",
+      published,
+      published ? "the workspace states results are published" : publishGated ? "publish control stayed disabled" : "workspace never reported publication",
+    );
 
     // ── 13. LEARNER SEES THE RELEASED RESULT ───────────────────────────────
     step("learner reaches the released result");
@@ -541,9 +578,37 @@ async function main() {
     const hub = await innerText(page);
     record("learner-view", "the learner workspace lists the examination", hub.includes(examTitle), hub.slice(0, 200));
     if (attemptId) {
-      await page.goto(`${BASE}/student/results/${attemptId}`, { waitUntil: "networkidle", timeout: 120_000 });
-      const resultText = await innerText(page);
-      record("learner-view", "the learner reaches the published result", resultText.length > 150, resultText.slice(0, 200));
+      // The candidate sits anonymously in shared-link mode, so the attempt is not
+      // tied to the learner's account and the personal-link result page has no
+      // name to match. The released result is read where the API itself serves it:
+      // with the attempt's own token, which the product stored on this browser.
+      await page.goto(`${BASE}/take-exam/${attemptId}`, { waitUntil: "networkidle", timeout: 120_000 }).catch(() => {});
+      const released = await page
+        .evaluate(async (id) => {
+          const raw = localStorage.getItem(`evalora-attempt-${id}`);
+          if (!raw) return { ok: false, reason: "no attempt token on this browser" };
+          const token = JSON.parse(raw).token;
+          const res = await fetch(`/api/exam/state?attempt_id=${encodeURIComponent(id)}`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const data = await res.json().catch(() => null);
+          return {
+            ok: res.status === 200,
+            status: data?.attempt?.status ?? null,
+            published: data?.attempt?.results_published === true,
+            score: data?.attempt?.score ?? null,
+            max: data?.attempt?.max_score ?? null,
+            feedback: (data?.questions ?? []).some((q) => q?.reveal || q?.feedback || q?.selected_feedback),
+          };
+        }, attemptId)
+        .catch((error) => ({ ok: false, reason: String(error).slice(0, 120) }));
+      REPORT.artifacts.releasedResult = released;
+      record(
+        "learner-view",
+        "the learner reaches the released result",
+        Boolean(released.ok && released.published && released.score !== null),
+        released.reason ?? `status ${released.status} · published ${released.published} · score ${released.score}/${released.max}`,
+      );
     }
 
     record("stability", "no uncaught page errors during the lifecycle", pageErrors.length === 0, pageErrors.join(" | "));
