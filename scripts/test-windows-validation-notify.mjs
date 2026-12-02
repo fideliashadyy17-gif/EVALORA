@@ -166,6 +166,21 @@ try {
   check("only FAIL/Invalid rows count as failures", loaded.failures.length === 1);
   check("the stored fingerprint is used", loaded.fingerprint === "Version B actual candidate admission=FAIL");
 
+  const contradictoryPath = path.join(dir, "contradictory.json");
+  writeFileSync(
+    contradictoryPath,
+    JSON.stringify({
+      overallStatus: "PASS",
+      failureFingerprint: "",
+      tests: [{ name: "Version B actual candidate admission", status: "FAIL", evidence: "red row" }],
+    }),
+  );
+  const contradictory = loadCurrent(contradictoryPath);
+  check(
+    "a red test row can never be hidden by a contradictory summary field",
+    contradictory.status === "FAIL" && contradictory.fingerprint === "Version B actual candidate admission=FAIL",
+  );
+
   const missing = loadCurrent(path.join(dir, "missing.json"));
   check("a missing report is a failure, never a silent pass", missing.status === "FAIL" && missing.missing === true);
 
@@ -191,5 +206,24 @@ try {
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
+
+// --- workflow wiring ---------------------------------------------------------
+const workflow = readFileSync(".github/workflows/windows-secure-browser.yml", "utf8");
+const validationScript = readFileSync("desktop/test/windows-e2e-validation.ps1", "utf8");
+check("the workflow has no unconditional PR comment", !/gh pr comment/.test(workflow));
+check("the validation script has no unconditional PR comment", !/gh pr comment/.test(validationScript));
+check("the Windows runner installs the root test dependencies", /npm ci --no-audit --no-fund/.test(workflow));
+check(
+  "notification runs after a failed validation but not after cancellation",
+  /if: always\(\) && !cancelled\(\)/.test(workflow),
+);
+check(
+  "push and pull_request share a per-branch concurrency group",
+  /cancel-in-progress: true/.test(workflow) && /github\.event\.pull_request\.head\.ref/.test(workflow),
+);
+check(
+  "the validation script exits non-zero on a real failure",
+  /if \([$]OverallStatus -eq "FAIL"\)[\s\S]*?exit 1/.test(validationScript),
+);
 
 console.log(`\n${checks} checks passed`);

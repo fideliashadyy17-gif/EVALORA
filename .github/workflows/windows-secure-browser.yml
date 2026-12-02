@@ -20,12 +20,13 @@ permissions:
   pull-requests: write
   issues: write
 
-# A push to a branch with an open PR and the pull_request event for the same
-# commit are the same validation execution. Share one concurrency group so the
-# duplicate run is cancelled instead of reporting twice. Distinct commits keep
-# distinct groups, so no validation of a new commit is cancelled.
+# A push to a branch with an open PR and the pull_request event for that branch
+# are the same validation execution. Share one concurrency group per branch so
+# the duplicate run is cancelled instead of reporting twice, and so a superseded
+# run cannot emit a stale notification after a newer commit has already been
+# validated. The newest commit on a branch is always validated.
 concurrency:
-  group: windows-secure-browser-${{ github.event.pull_request.head.sha || github.sha }}
+  group: windows-secure-browser-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -114,7 +115,7 @@ jobs:
       # the durable evidence; the notification step below only decides whether
       # the result is material enough to email.
       - name: Upload validation report
-        if: always()
+        if: always() && !cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: windows-validation-report-${{ github.run_id }}-${{ github.run_attempt }}
@@ -124,7 +125,7 @@ jobs:
       # Conditional notification: new/changed failure or recovery only.
       # `always()` is required so a failed validation still sends its alert.
       - name: Notify on material validation changes
-        if: always()
+        if: always() && !cancelled()
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

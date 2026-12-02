@@ -172,7 +172,7 @@ export function loadCurrent(resultsPath) {
   const failures = tests.filter((test) => test.status === "FAIL" || test.status === "Invalid");
   // Never let a contradictory summary field hide a red row.
   const status = data.overallStatus === "FAIL" || failures.length > 0 ? "FAIL" : "PASS";
-  let fingerprint = typeof data.failureFingerprint === "string"
+  let fingerprint = typeof data.failureFingerprint === "string" && data.failureFingerprint.trim()
     ? data.failureFingerprint
     : failures.map((test) => `${test.name}=${test.status}`).sort().join(";");
   if (status === "FAIL" && !fingerprint) fingerprint = "validation-failure-unspecified=FAIL";
