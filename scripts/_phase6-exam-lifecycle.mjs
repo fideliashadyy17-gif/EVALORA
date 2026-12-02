@@ -162,7 +162,19 @@ async function main() {
     const countAtSubmit = await selectedCount();
     record("authoring", "the builder still holds the selection at submit", countAtSubmit > 0, `${countAtSubmit} question(s)`);
     await page.getByRole("button", { name: /^Create quiz$/ }).click();
-    await page.waitForURL(/\/dashboard\/quizzes(\?|$)/, { timeout: 120_000 }).catch(() => {});
+    // A save that fails leaves the builder mounted with the product's own
+    // message; only a successful save navigates away.
+    const stayedOnBuilder = await page
+      .waitForURL(/\/dashboard\/quizzes(\?|$)/, { timeout: 60_000 })
+      .then(() => false)
+      .catch(() => true);
+    if (stayedOnBuilder) {
+      const message = await innerText(page);
+      const alert = message.slice(Math.max(0, message.indexOf("quiz") - 80), 400);
+      record("authoring", "the product accepted the paper save", false, `builder stayed: ${alert.slice(0, 300)}`);
+      throw new Error(`the product rejected the paper save: ${alert.slice(0, 300)}`);
+    }
+    record("authoring", "the product accepted the paper save", true, "navigated to the quiz list");
     // A client-side navigation can serve the list from the router's cache, which
     // predates the save. A fresh server render, filtered to this run's title, is
     // the deterministic read.
