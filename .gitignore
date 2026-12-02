@@ -55,6 +55,9 @@ tmp/
 # Isolated browser evidence (never deployed)
 .cache/
 
+# Windows validation reports (uploaded as CI artifacts, never committed)
+validation-output/
+
 # Landing verification screenshots and report: written by scripts/verify-landing.mjs
 # and uploaded as a CI build artifact, never committed.
 verification/
