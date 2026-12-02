@@ -1082,6 +1082,75 @@ export async function updateExamProctoring(formData: FormData) {
   redirect(`${back}?ok=proctoring`);
 }
 
+const UUID_ONLY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Choose which of the organization's classes may sit this examination.
+ *
+ * This is the authoring surface the product was missing: creation wrote no class
+ * link at all, and the only other class control (the Super Admin console's
+ * "Eligible classes") can merely *narrow* an existing link, so a paper created
+ * here had no admissible class and told every candidate "No eligible class is
+ * configured".
+ *
+ * The selection is validated server-side against the caller's own organization:
+ * ids that do not belong to `org.id` are dropped rather than stored, so this can
+ * never widen an examination to another tenant's class.
+ */
+export async function updateExamEligibleClasses(formData: FormData) {
+  const ctx = await requireUser();
+  const org = activeOrg(ctx);
+  const id = String(formData.get("exam_id") ?? "");
+  if (!UUID_ONLY.test(id)) redirect("/dashboard/exams");
+  const back = `/dashboard/exams/${id}`;
+  if (!org || (org.status !== "active" && ctx.profile.platform_role !== "super_admin") || !(await canOperate(ctx, org.id, "exams.edit", "examinations"))) redirect("/dashboard/exams");
+
+  const requested = [...new Set(
+    formData.getAll("eligible_class_ids").map((value) => String(value).trim()).filter((value) => UUID_ONLY.test(value)),
+  )];
+  const supabase = await createClient();
+  const { data: owned } = requested.length
+    ? await supabase.from("classes").select("id").eq("organization_id", org.id).in("id", requested)
+    : { data: [] };
+  const allowed = new Set(((owned ?? []) as { id: string }[]).map((row) => row.id));
+  const eligibleClassIds = requested.filter((value) => allowed.has(value));
+
+  // Read-modify-write on settings only: every other key the organizer stored
+  // (language, calculator, lockdown, identity fields…) is preserved verbatim.
+  const { data: exam } = await supabase
+    .from("exams")
+    .select("id, settings")
+    .eq("id", id)
+    .eq("organization_id", org.id)
+    .maybeSingle();
+  if (!exam) redirect(`${back}?access_error=failed`);
+  const settings = { ...((exam!.settings ?? {}) as Record<string, unknown>) };
+  settings.eligible_class_ids = eligibleClassIds;
+  // The legacy `class_id` column holds at most one class; keep it pointing at a
+  // class that is still selected so both readers agree. It is never used to
+  // widen access — admission always intersects with the allowlist.
+  const patch: Record<string, unknown> = { settings };
+  const { data: current } = await supabase.from("exams").select("class_id").eq("id", id).maybeSingle();
+  const currentClassId = (current?.class_id as string | null) ?? null;
+  if (eligibleClassIds.length === 1) patch.class_id = eligibleClassIds[0];
+  else if (currentClassId && !eligibleClassIds.includes(currentClassId)) patch.class_id = eligibleClassIds[0] ?? null;
+
+  const { data: updated, error } = await supabase
+    .from("exams")
+    .update(patch)
+    .eq("id", id)
+    .eq("organization_id", org.id)
+    .select("id")
+    .maybeSingle();
+  if (error || !updated) redirect(`${back}?access_error=failed`);
+
+  // `audit` records its own failure and never throws, so the saved selection is
+  // reported as saved -- the audit row is not a precondition of the edit.
+  await audit(ctx, "exam.eligible_classes_updated", "exams", id, org.id, { eligible_class_ids: eligibleClassIds });
+  revalidatePath(back);
+  redirect(`${back}?access_ok=classes`);
+}
+
 /** Limited organizer invitation controls. Other advanced settings remain in the global console. */
 export async function updateWorkspaceExamAccess(formData: FormData) {
   const ctx = await requireUser();

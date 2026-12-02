@@ -11,8 +11,8 @@ import {
   accessCodeMatches,
   examAccessAvailability,
   identityDataEqual,
-  mergeEligibleClassIds,
   parseExamAccessSettings,
+  resolveEligibleClassIds,
   sanitizeIdentityData,
 } from "@/lib/exam-access";
 import { findUsableGrant, startRetakeAttempt, type RetakeCandidateRow } from "@/lib/examRetakeServer";
@@ -403,7 +403,14 @@ export async function POST(request: Request) {
     }
     if (exam.class_id) baseEligibleClasses.add(exam.class_id);
     for (const id of access.linkedClassIds) baseEligibleClasses.add(id);
-    const mergedEligible = mergeEligibleClassIds([...baseEligibleClasses], access.eligibleClassIds);
+    // Explicit allowlist narrows; a paper with no link falls back to its own
+    // organization's classes (see resolveEligibleClassIds). The class actually
+    // chosen is still re-verified against `exam.organization_id` below, so a
+    // fallback can never admit a class from another tenant.
+    const mergedEligible = resolveEligibleClassIds({
+      linkedClassIds: [...baseEligibleClasses],
+      configuredClassIds: access.eligibleClassIds,
+    });
     const eligibleSet = new Set(mergedEligible);
     const classesById = new Map<string, { id: string; organization_id: string; curriculum_track?: string | null; name?: string | null }>();
 

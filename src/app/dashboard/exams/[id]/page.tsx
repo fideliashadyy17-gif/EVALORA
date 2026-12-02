@@ -8,6 +8,7 @@ import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, PageTitle, Se
 import { activeOrg, requireUser } from "@/lib/auth";
 import { resolveAssessmentConfig } from "@/lib/assessmentConfig";
 import { passMarkFrom } from "@/lib/examFeedback";
+import { parseExamAccessSettings } from "@/lib/exam-access";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { getEntitlement } from "@/lib/entitlements";
 import { isScoreAdjustmentPlanEligible } from "@/lib/scoreAdjustments";
@@ -35,7 +36,7 @@ import { DeleteExamDialog } from "@/components/DeleteExamDialog";
 import { buildLockdownLaunchUrl, parseLockdownSettings } from "@/lib/lockdown";
 import {
   addCandidate, addCandidatesBulk, decideAiProposal, deleteExam, markAnswer, markWithRubric, moderateAnswer,
-  pauseExam, proposeAiMarks, publishResults, removeCandidate, reviewIncident, setExamStatus, updateExamCalculator, updateExamLockdown, updateExamProctoring, updateWorkspaceExamAccess, validateResults, unvalidateResults,
+  pauseExam, proposeAiMarks, publishResults, removeCandidate, reviewIncident, setExamStatus, updateExamCalculator, updateExamEligibleClasses, updateExamLockdown, updateExamProctoring, updateWorkspaceExamAccess, validateResults, unvalidateResults,
 } from "../actions";
 import { requestFormatter } from "@/lib/formattingRequest";
 import { AssistantPanel } from "@/components/dashboard/AssistantPanel";
@@ -76,6 +77,16 @@ export default async function ExamDetailPage({
   // used to be a literal 50.
   const assessmentCfg = await resolveAssessmentConfig(org.id);
   const lockdown = parseLockdownSettings(settings.lockdown);
+  // The classes this paper may admit. Read from the same settings the admission
+  // routes enforce, so the panel never shows a class those routes would reject.
+  const accessSettings = parseExamAccessSettings(settings);
+  const eligibleClassIds = accessSettings.eligibleClassIds;
+  const { data: orgClassRows } = await supabase
+    .from("classes")
+    .select("id, name, status")
+    .eq("organization_id", org.id)
+    .order("name");
+  const orgClasses = (orgClassRows ?? []) as { id: string; name: string; status: string | null }[];
   const { data: templates } = await supabase
     .from("exam_paper_templates")
     .select("id, name, is_default")
@@ -371,7 +382,7 @@ export default async function ExamDetailPage({
       {sp.incident_error && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">The review could not be confirmed. The observation may have changed; reload before trying again.</p>}
       {sp.candidate_ok && <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Candidate removed.</p>}
       {sp.candidate_error && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">The candidate could not be removed. Candidates with recorded attempts are protected; check permissions and try again only if appropriate.</p>}
-      {sp.access_ok && <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Examination access updated.</p>}
+      {sp.access_ok && <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">{sp.access_ok === "classes" ? "Eligible classes saved. Candidates now see exactly these classes on the shared link." : "Examination access updated."}</p>}
       {sp.access_error && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{sp.access_error === "audit" ? "Access changed, but the audit entry could not be confirmed. Do not retry a rotation until you check the current link and code; contact an administrator." : "Access could not be updated. Check your permissions and retry."}</p>}
       {sp.publish_error === "validation" && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{t("results.validationFirstError")}</p>}
       {sp.publish_error && sp.publish_error !== "validation" && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">Results visibility could not be confirmed. Reload and try again.</p>}
@@ -561,6 +572,45 @@ export default async function ExamDetailPage({
           Results are currently <strong>{settings.results_published ? "visible to candidates" : "hidden from candidates"}</strong>.
           Objective questions are marked automatically on submission; written answers appear in the marking queue below.
         </p>
+      </Card>
+
+      <Card className="mb-6 p-6" id="eligible-classes">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-evergreen-900/10 pb-4">
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="font-display text-lg font-semibold text-evergreen-950">Classes that may sit this paper</h2>
+              <Badge tone={eligibleClassIds.length ? "green" : "gold"}>
+                {eligibleClassIds.length ? `${eligibleClassIds.length} class(es) selected` : "All organization classes"}
+              </Badge>
+            </div>
+            <p className="mt-1 text-xs text-ink-soft">
+              Candidates pick their class when they open the shared link. Select the classes this paper is for and only
+              those will be offered; leave every class unselected to offer all of this organization&rsquo;s classes.
+              Classes from another organization can never be selected.
+            </p>
+          </div>
+        </div>
+        {canEditExam ? (
+          <form action={updateExamEligibleClasses} className="mt-4 space-y-3">
+            <input type="hidden" name="exam_id" value={id} />
+            <Field label="Eligible classes" hint="Ctrl/Cmd-click to select more than one.">
+              <Select name="eligible_class_ids" multiple defaultValue={eligibleClassIds} aria-label="Eligible classes" className="h-40">
+                {orgClasses.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}{c.status === "archived" ? " (archived)" : ""}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Button type="submit" variant="gold">Save eligible classes</Button>
+          </form>
+        ) : (
+          <p className="mt-3 text-sm text-ink-soft">
+            {eligibleClassIds.length === 0
+              ? "No class is selected: every class in this organization is offered."
+              : `Offered classes: ${orgClasses.filter((c) => eligibleClassIds.includes(c.id)).map((c) => c.name).join(", ") || "—"}`}
+          </p>
+        )}
       </Card>
 
       {/* Secure Lockdown Environment Configuration */}

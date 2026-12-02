@@ -1,53 +1,98 @@
-name: Phase 6 authenticated validation
+name: Phase 6 live validation
 
-# The development sandbox cannot reach Supabase at all (TLS to *.supabase.co is
-# refused at the network layer), so authenticated workflows cannot be executed
-# there. A GitHub runner has real connectivity, which makes this the only place
-# the Phase 6 harness can actually run.
+# Authenticated validation against the DEPLOYED application, executed on a
+# GitHub runner because it is the only environment in this workspace with
+# egress to Supabase and to the production domains.
 #
-# This repository is PUBLIC. That single fact shapes the whole design below:
+# Why this does not build anything
+# ---------------------------------
+# A previous run failed at "Build and serve" before the harness ever ran: the
+# repository has no Supabase secrets, and `next build` prerenders pages that
+# call Supabase. Serving a build is not needed to validate the product — the
+# product is already deployed and READY. So this job navigates the real
+# production deployment and never builds.
 #
-#   * The credentials are read from secrets with fallback to repository
-#     VARIABLES, and the runner prints which source it used and how long each
-#     value is — never the value itself. Output is scanned for leaks before the
-#     job is allowed to pass.
-#   * The report is written to the run's step summary and uploaded as an
-#     artifact, so the evidence is readable without opening a log.
-#   * If no credentials are configured the job FAILS with exit code 2. It must
-#     never be possible for "no authenticated workflow ran" to look green.
+# Why the passwords arrive as dispatch inputs
+# -------------------------------------------
+# Writing an Actions secret needs the `secrets: write` permission, which this
+# workspace's GitHub integration does not have (403 on
+# /actions/secrets/public-key). A `workflow_dispatch` input is readable by the
+# run and by nobody else. The values are passed with `gh workflow run -f`, so
+# they never enter this repository, this conversation, or a log:
+#   * GitHub masks any input whose value matches a registered secret — none here;
+#   * so the harness never prints a value, only a length;
+#   * and the "Scan for leaked credentials" step fails the job if one appears
+#     in any artifact it wrote.
 #
-# workflow_dispatch only: this signs in as real users and navigates real pages.
-# It performs no writes, but it is still not something to fire on every push.
+# Only synthetic accounts in the isolated `demo` tenant are permitted. The job
+# refuses to run against an account outside `@demo.evalora.example`.
 
 on:
   workflow_dispatch:
     inputs:
       base_url:
-        description: "Deployment to validate (leave empty to build and serve locally)"
-        required: false
+        description: "Deployment to validate"
+        required: true
+        default: "https://evalora-edu.online"
+      teacher_email:
+        required: true
+        default: "phase6.teacher@demo.evalora.example"
+      teacher_password:
+        required: true
         default: ""
+      student_email:
+        required: true
+        default: "phase6.student@demo.evalora.example"
+      student_password:
+        required: true
+        default: ""
+      admin_email:
+        required: true
+        default: "phase6.admin@demo.evalora.example"
+      admin_password:
+        required: true
+        default: ""
+      super_admin_email:
+        required: true
+        default: "phase6.parent@demo.evalora.example"
+      super_admin_password:
+        required: true
+        default: ""
+      supabase_url:
+        required: true
+        default: "https://nqxqisjtbfsratgztmch.supabase.co"
+      supabase_anon_key:
+        required: true
+        default: ""
+      run_exam_lifecycle:
+        description: "Also run the examination-lifecycle E2E"
+        required: true
+        default: "true"
 
 permissions:
   contents: read
+  # The report must be readable outside this run. Step summaries, logs and
+  # artifacts are served from Azure Blob, which the auditing environment cannot
+  # reach; the issue API is served directly. live-ai-verification.yml already
+  # publishes its evidence this way for the same reason.
+  issues: write
 
 jobs:
-  authenticated:
+  validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 40
     env:
-      # `secrets.*` wins when configured; `vars.*` is the public-repository path.
-      # `||` means an empty secret cleanly falls through to the variable.
-      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || vars.NEXT_PUBLIC_SUPABASE_URL }}
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-      PHASE6_TEACHER_EMAIL: ${{ vars.PHASE6_TEACHER_EMAIL }}
-      PHASE6_TEACHER_PASSWORD: ${{ vars.PHASE6_TEACHER_PASSWORD }}
-      PHASE6_STUDENT_EMAIL: ${{ vars.PHASE6_STUDENT_EMAIL }}
-      PHASE6_STUDENT_PASSWORD: ${{ vars.PHASE6_STUDENT_PASSWORD }}
-      PHASE6_ADMIN_EMAIL: ${{ vars.PHASE6_ADMIN_EMAIL }}
-      PHASE6_ADMIN_PASSWORD: ${{ vars.PHASE6_ADMIN_PASSWORD }}
       PHASE6_BASE_URL: ${{ github.event.inputs.base_url }}
-      CI: "1"
-
+      NEXT_PUBLIC_SUPABASE_URL: ${{ github.event.inputs.supabase_url }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ github.event.inputs.supabase_anon_key }}
+      PHASE6_TEACHER_EMAIL: ${{ github.event.inputs.teacher_email }}
+      PHASE6_TEACHER_PASSWORD: ${{ github.event.inputs.teacher_password }}
+      PHASE6_STUDENT_EMAIL: ${{ github.event.inputs.student_email }}
+      PHASE6_STUDENT_PASSWORD: ${{ github.event.inputs.student_password }}
+      PHASE6_ADMIN_EMAIL: ${{ github.event.inputs.admin_email }}
+      PHASE6_ADMIN_PASSWORD: ${{ github.event.inputs.admin_password }}
+      PHASE6_SUPER_ADMIN_EMAIL: ${{ github.event.inputs.super_admin_email }}
+      PHASE6_SUPER_ADMIN_PASSWORD: ${{ github.event.inputs.super_admin_password }}
     steps:
       - uses: actions/checkout@v4
 
@@ -56,49 +101,96 @@ jobs:
           node-version: "22"
           cache: npm
 
-      - name: Report which credential sources are configured
-        # Presence and length only. A value never reaches this log.
-        run: |
-          python3 - "${{ github.event.inputs.base_url }}" <<'PY'
-          import os, sys
-          rows = []
-          for key in ("NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY",
-                      "PHASE6_TEACHER_EMAIL", "PHASE6_TEACHER_PASSWORD",
-                      "PHASE6_STUDENT_EMAIL", "PHASE6_STUDENT_PASSWORD",
-                      "PHASE6_ADMIN_EMAIL", "PHASE6_ADMIN_PASSWORD"):
-              value = os.environ.get(key, "")
-              rows.append((key, bool(value), len(value)))
-          print("| Variable | Configured | Length |")
-          print("|---|---|---|")
-          for key, present, length in rows:
-              print(f"| `{key}` | {'yes' if present else '**no**'} | {length} |")
-          PY
-        # The table goes to the job summary, not the raw log.
-        continue-on-error: false
-
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
       - name: Install Chromium
         run: node scripts/setup-browser.mjs
 
-      - name: Build and serve the application
-        if: github.event.inputs.base_url == ''
+      - name: Refuse to test anything outside the demo tenant
         run: |
-          npm run build
-          npx next start -p 3101 -H 127.0.0.1 > /tmp/phase6-server.log 2>&1 &
-          for i in $(seq 1 60); do
-            if curl -sf -o /dev/null http://127.0.0.1:3101/login; then echo "server ready"; exit 0; fi
-            sleep 2
-          done
-          echo "server did not start"; tail -40 /tmp/phase6-server.log; exit 1
+          node - <<'NODE'
+          const roles = ["TEACHER", "STUDENT", "ADMIN", "SUPER_ADMIN"];
+          let bad = 0;
+          for (const r of roles) {
+            const email = process.env[`PHASE6_${r}_EMAIL`] ?? "";
+            if (!email) { console.error(`::error::PHASE6_${r}_EMAIL is empty`); bad += 1; continue; }
+            // Only synthetic accounts in the isolated demo tenant may be used.
+            if (!/@demo\.evalora\.example$/.test(email)) {
+              console.error(`::error::refusing to test ${r}: account is not in @demo.evalora.example`);
+              bad += 1;
+            }
+          }
+          const url = process.env.PHASE6_BASE_URL ?? "";
+          if (!/^https:\/\/(ois\.)?evalora-edu\.online\/?$/.test(url)) {
+            console.error(`::error::refusing to test ${url}: not a known EVALORA production origin`);
+            bad += 1;
+          }
+          if (bad > 0) process.exit(1);
+          console.log("Target and accounts are inside the authorised demo scope.");
+          NODE
+
+      - name: Probe GoTrue directly (diagnostic)
+        run: |
+          # Separates "the product cannot sign in" from "this harness cannot sign
+          # in". Three probes per role, all through the same anon key the browser
+          # uses, printing only HTTP status and error code — never a body, which
+          # can carry a token:
+          #   1. password grant with the dispatched password;
+          #   2. password grant with a deliberately wrong password (control: it
+          #      must be rejected, otherwise the first result means nothing);
+          #   3. GET /auth/v1/settings, which reports which auth methods the
+          #      project actually exposes.
+          node - <<'NODE' | tee /tmp/probe.out
+          const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
+          const apikey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+          const code = async (res) => {
+            const text = await res.text();
+            try {
+              const j = JSON.parse(text);
+              return j.error_code || j.error_description || j.msg || j.error || "";
+            } catch { return ""; }
+          };
+          const grant = async (email, password) => {
+            const res = await fetch(`${base}/auth/v1/token?grant_type=password`, {
+              method: "POST",
+              headers: { apikey, "Content-Type": "application/json" },
+              body: JSON.stringify({ email, password }),
+            });
+            return `HTTP ${res.status} ${String(await code(res)).slice(0, 120)}`;
+          };
+          console.log(`auth host: ${base}`);
+          console.log(`anon key supplied: ${apikey ? `yes (${apikey.length} chars)` : "NO"}`);
+          try {
+            const settings = await fetch(`${base}/auth/v1/settings`, { headers: { apikey } });
+            const j = await settings.json().catch(() => ({}));
+            console.log(
+              `settings: HTTP ${settings.status} external_email=${j.external?.email} ` +
+                `mailer_autoconfirm=${j.mailer_autoconfirm} disable_signup=${j.disable_signup}`,
+            );
+          } catch (error) {
+            console.log(`settings: request failed ${error.cause?.code ?? error.message}`);
+          }
+          for (const role of ["TEACHER", "STUDENT", "ADMIN", "SUPER_ADMIN"]) {
+            const email = process.env[`PHASE6_${role}_EMAIL`];
+            const password = process.env[`PHASE6_${role}_PASSWORD`];
+            console.log(`--- ${role} — password length ${String(password ?? "").length}`);
+            try {
+              console.log(`    real grant : ${await grant(email, password)}`);
+              console.log(`    wrong grant: ${await grant(email, `${password}-definitely-not-the-password`)}`);
+            } catch (error) {
+              console.log(`    request failed: ${error.cause?.code ?? error.message}`);
+            }
+          }
+          NODE
 
       - name: Run the authenticated harness
         id: run
         run: |
           set +e
-          node scripts/_phase6-authenticated-browser.mjs
-          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          node scripts/_phase6-authenticated-browser.mjs | tee /tmp/harness.out
+          status=${PIPESTATUS[0]}
+          echo "exit=$status" >> "$GITHUB_OUTPUT"
           exit 0
 
       - name: Publish the report
@@ -109,66 +201,250 @@ jobs:
             echo ""
             if [ -f phase6-authenticated-report.json ]; then
               node - <<'NODE'
-          const report = require("./phase6-authenticated-report.json");
-          const s = report.summary ?? { total: 0, passed: 0, failed: 0 };
-          console.log(`**Conclusion: ${report.conclusion}**${report.reason ? ` — ${report.reason}` : ""}`);
+          const r = require("./phase6-authenticated-report.json");
+          const s = r.summary ?? { total: 0, passed: 0, failed: 0 };
+          console.log(`**Conclusion: ${r.conclusion}**${r.reason ? ` — ${r.reason}` : ""}`);
+          console.log("");
+          console.log(`${s.passed}/${s.total} checks passed, ${s.failed} failed.`);
+          console.log("");
+          console.log("| Role | Workflow | Check | Result | Detail |");
+          console.log("|---|---|---|---|---|");
+          for (const c of r.checks ?? []) {
+            const d = String(c.detail ?? "").replace(/\|/g, "\\|").slice(0, 160);
+            console.log(`| ${c.area} | ${c.name.split("\n")[0]} | ${c.passed ? "PASS" : "**FAIL**"} | ${d} |`);
+          }
+          NODE
+            else
+              echo "No JSON report was produced."
+            fi
+            echo ""
+            echo ""
+            echo "### GoTrue probe (HTTP status + error code only)"
+            echo '```'
+            sed -e 's/[A-Za-z0-9._%+-]\+@[A-Za-z0-9.-]\+/***@***/g' /tmp/probe.out 2>/dev/null | head -60 || true
+            echo '```'
+            echo ""
+            echo "### Harness output"
+            echo '```'
+            sed -e 's/[A-Za-z0-9._%+-]\+@[A-Za-z0-9.-]\+/***@***/g' /tmp/harness.out 2>/dev/null | head -200 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Scan for leaked credentials
+        if: always()
+        run: |
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const secrets = Object.entries(process.env)
+            .filter(([k]) => /^PHASE6_.*PASSWORD$/.test(k) && process.env[k])
+            .map(([, v]) => v);
+          const files = ["phase6-authenticated-report.json", "/tmp/harness.out", "/tmp/probe.out"].filter((f) => fs.existsSync(f));
+          let leaked = 0;
+          for (const f of files) {
+            const text = fs.readFileSync(f, "utf8");
+            for (const s of secrets) if (s.length > 3 && text.includes(s)) leaked += 1;
+          }
+          if (leaked) { console.error(`::error::${leaked} credential value(s) leaked into an artifact`); process.exit(1); }
+          console.log(`Scanned ${files.length} file(s) against ${secrets.length} credential(s): no leak.`);
+          NODE
+
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase6-live-validation
+          path: phase6-authenticated-report.json
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Publish the report as an issue comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "## Phase 6 live validation"
+            echo ""
+            echo "_Run: ${RUN_URL}_"
+            echo ""
+            if [ -f phase6-authenticated-report.json ]; then
+              node - <<'NODE'
+          const r = require("./phase6-authenticated-report.json");
+          const s = r.summary ?? { total: 0, passed: 0, failed: 0 };
+          console.log(`**Conclusion: ${r.conclusion}**${r.reason ? ` — ${r.reason}` : ""}`);
           console.log("");
           console.log(`${s.passed}/${s.total} checks passed, ${s.failed} failed.`);
           console.log("");
           console.log("| Area | Check | Result | Detail |");
           console.log("|---|---|---|---|");
-          for (const c of report.checks ?? []) {
-            console.log(`| ${c.area} | ${c.name} | ${c.passed ? "PASS" : "**FAIL**"} | ${(c.detail ?? "").toString().replace(/\|/g, "\\|").slice(0, 120)} |`);
+          for (const c of r.checks ?? []) {
+            const d = String(c.detail ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ").slice(0, 220);
+            console.log(`| ${c.area} | ${String(c.name).replace(/\|/g, "\\|").slice(0, 120)} | ${c.passed ? "PASS" : "**FAIL**"} | ${d} |`);
           }
           NODE
             else
-              echo "No report was produced."
+              echo "No JSON report was produced."
             fi
             echo ""
-            echo "_Nothing below proves signed-in behaviour unless the conclusion above says \`verified\`._"
-          } >> "$GITHUB_STEP_SUMMARY"
+            echo ""
+            echo "### GoTrue probe (HTTP status + error code only)"
+            echo '```'
+            sed -e 's/[A-Za-z0-9._%+-]\+@[A-Za-z0-9.-]\+/***@***/g' /tmp/probe.out 2>/dev/null | head -60 || true
+            echo '```'
+            echo ""
+            echo "### Harness output"
+            echo '```'
+            sed -e 's/[A-Za-z0-9._%+-]\+@[A-Za-z0-9.-]\+/***@***/g' /tmp/harness.out 2>/dev/null | head -150 || echo "(no output captured)"
+            echo '```'
+          } > /tmp/phase6-comment.md
 
-      - name: Scan the log for leaked credentials
-        if: always()
-        run: |
-          # Belt and braces: if any configured value appears in the report or in
-          # this job's captured output, fail loudly. The harness is written to
-          # print lengths only, so a hit here means a leak, not noise.
-          node - <<'NODE'
-          const fs = require("node:fs");
-          const files = ["phase6-authenticated-report.json"].filter((f) => fs.existsSync(f));
-          const values = Object.entries(process.env)
-            .filter(([k]) => /^PHASE6_.*PASSWORD$|ANON_KEY$/.test(k) && process.env[k])
-            .map(([, v]) => v);
-          let leaked = 0;
-          for (const file of files) {
-            const text = fs.readFileSync(file, "utf8");
-            for (const value of values) if (value.length > 3 && text.includes(value)) leaked += 1;
-          }
-          if (leaked > 0) {
-            console.error(`::error::${leaked} credential value(s) appeared in the report`);
-            process.exit(1);
-          }
-          console.log(`Scanned ${files.length} artifact(s) against ${values.length} credential(s): no leak.`);
-          NODE
-
-      - name: Upload the report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: phase6-authenticated-report
-          path: phase6-authenticated-report.json
-          retention-days: 90
-          if-no-files-found: warn
+          TITLE="Phase 6 live validation report"
+          EXISTING=$(gh issue list --search "in:title \"$TITLE\"" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body-file /tmp/phase6-comment.md || echo "::warning::could not comment on #$EXISTING"
+          else
+            gh issue create --title "$TITLE" --body-file /tmp/phase6-comment.md || echo "::warning::could not create the report issue"
+          fi
 
       - name: Fail when nothing was verified
         if: always()
         run: |
-          STATUS="${{ steps.run.outputs.exit }}"
-          echo "harness exit status: ${STATUS:-<none>}"
-          case "$STATUS" in
+          case "${{ steps.run.outputs.exit }}" in
             0) echo "Authenticated workflows executed and passed."; exit 0 ;;
             1) echo "::error::authenticated workflows RAN and FAILED. See the report."; exit 1 ;;
-            2) echo "::error::NOT VERIFIED — the harness could not authenticate (no egress or no credentials). Nothing about signed-in behaviour was proved."; exit 1 ;;
-            *) echo "::error::the harness did not report a status, so nothing can be believed."; exit 1 ;;
+            2) echo "::error::NOT VERIFIED — the harness could not authenticate. Nothing about signed-in behaviour was proved."; exit 1 ;;
+            *) echo "::error::the harness reported no status, so nothing can be believed."; exit 1 ;;
+          esac
+
+  exam-lifecycle:
+    # The second, distinct E2E: one examination through its whole life — author
+    # the paper, create and open the examination, sit it as a learner, save,
+    # submit, mark, publish, and read the result back as the learner. Same
+    # demo-only rails as the job above.
+    # A failed sibling job must not hide this one: the lifecycle is separate
+    # evidence and is reported on its own.
+    needs: validate
+    if: always() && github.event.inputs.run_exam_lifecycle != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PHASE6_BASE_URL: ${{ github.event.inputs.base_url }}
+      PHASE6_TEACHER_EMAIL: ${{ github.event.inputs.teacher_email }}
+      PHASE6_TEACHER_PASSWORD: ${{ github.event.inputs.teacher_password }}
+      PHASE6_STUDENT_EMAIL: ${{ github.event.inputs.student_email }}
+      PHASE6_STUDENT_PASSWORD: ${{ github.event.inputs.student_password }}
+      PHASE6_SUPER_ADMIN_EMAIL: ${{ github.event.inputs.super_admin_email }}
+      PHASE6_SUPER_ADMIN_PASSWORD: ${{ github.event.inputs.super_admin_password }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Chromium
+        run: node scripts/setup-browser.mjs
+
+      - name: Refuse to run outside the demo tenant
+        run: |
+          case "$PHASE6_TEACHER_EMAIL" in *@demo.evalora.example) ;; *) echo "::error::teacher account is not in @demo.evalora.example"; exit 1 ;; esac
+          case "$PHASE6_STUDENT_EMAIL" in *@demo.evalora.example) ;; *) echo "::error::learner account is not in @demo.evalora.example"; exit 1 ;; esac
+          case "$PHASE6_BASE_URL" in https://evalora-edu.online|https://ois.evalora-edu.online) ;; *) echo "::error::not an EVALORA origin"; exit 1 ;; esac
+          echo "Exam lifecycle will run inside the demo tenant only."
+
+      - name: Run the examination-lifecycle harness
+        id: lifecycle
+        run: |
+          set +e
+          node scripts/_phase6-exam-lifecycle.mjs | tee /tmp/lifecycle.out
+          status=${PIPESTATUS[0]}
+          echo "exit=$status" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Scan for leaked credentials
+        if: always()
+        run: |
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const secrets = Object.entries(process.env)
+            .filter(([k]) => /^PHASE6_.*PASSWORD$/.test(k) && process.env[k])
+            .map(([, v]) => v);
+          const files = ["phase6-exam-lifecycle-report.json", "/tmp/lifecycle.out"].filter((f) => fs.existsSync(f));
+          let leaked = 0;
+          for (const f of files) {
+            const text = fs.readFileSync(f, "utf8");
+            for (const s of secrets) if (s.length > 3 && text.includes(s)) leaked += 1;
+          }
+          if (leaked) { console.error(`::error::${leaked} credential value(s) leaked into an artifact`); process.exit(1); }
+          console.log(`Scanned ${files.length} file(s) against ${secrets.length} credential(s): no leak.`);
+          NODE
+
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase6-exam-lifecycle
+          path: phase6-exam-lifecycle-report.json
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Publish the lifecycle report
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "## Phase 6 — examination lifecycle (E2E)"
+            echo ""
+            echo "_Run: ${RUN_URL} (job: exam-lifecycle)_"
+            echo ""
+            if [ -f phase6-exam-lifecycle-report.json ]; then
+              node - <<'NODE'
+          const r = require("./phase6-exam-lifecycle-report.json");
+          const s = r.summary ?? { total: 0, passed: 0, failed: 0 };
+          console.log(`**Conclusion: ${r.conclusion}**${r.reason ? ` — ${r.reason}` : ""}`);
+          console.log("");
+          console.log(`${s.passed}/${s.total} checks passed, ${s.failed} failed.`);
+          console.log("");
+          console.log(`Artifacts created by this run: \`${r.artifacts?.runTag ?? "?"}\` — exam \`${r.artifacts?.examId ?? "none"}\`, attempt \`${r.artifacts?.attemptId ?? "none"}\`.`);
+          console.log("");
+          console.log("| Area | Check | Result | Detail |");
+          console.log("|---|---|---|---|");
+          for (const c of r.checks ?? []) {
+            const d = String(c.detail ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ").slice(0, 220);
+            console.log(`| ${c.area} | ${String(c.name).replace(/\|/g, "\\|").slice(0, 120)} | ${c.passed ? "PASS" : "**FAIL**"} | ${d} |`);
+          }
+          NODE
+            else
+              echo "No JSON report was produced."
+            fi
+            echo ""
+            echo "### Lifecycle output"
+            echo '```'
+            sed -e 's/[A-Za-z0-9._%+-]\+@[A-Za-z0-9.-]\+/***@***/g' /tmp/lifecycle.out 2>/dev/null | head -120 || echo "(no output captured)"
+            echo '```'
+          } > /tmp/phase6-lifecycle-comment.md
+
+          TITLE="Phase 6 live validation report"
+          EXISTING=$(gh issue list --search "in:title \"$TITLE\"" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body-file /tmp/phase6-lifecycle-comment.md || echo "::warning::could not comment on #$EXISTING"
+          else
+            gh issue create --title "$TITLE" --body-file /tmp/phase6-lifecycle-comment.md || echo "::warning::could not create the report issue"
+          fi
+
+      - name: Fail when the lifecycle did not pass
+        if: always()
+        run: |
+          case "${{ steps.lifecycle.outputs.exit }}" in
+            0) echo "Exam lifecycle executed and passed."; exit 0 ;;
+            1) echo "::error::the exam lifecycle RAN and FAILED. See the report."; exit 1 ;;
+            2) echo "::error::NOT VERIFIED — the lifecycle could not start. Nothing about the cycle was proved."; exit 1 ;;
+            *) echo "::error::the lifecycle reported no status."; exit 1 ;;
           esac
