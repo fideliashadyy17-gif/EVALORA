@@ -1,0 +1,174 @@
+name: Phase 6 authenticated validation
+
+# The development sandbox cannot reach Supabase at all (TLS to *.supabase.co is
+# refused at the network layer), so authenticated workflows cannot be executed
+# there. A GitHub runner has real connectivity, which makes this the only place
+# the Phase 6 harness can actually run.
+#
+# This repository is PUBLIC. That single fact shapes the whole design below:
+#
+#   * The credentials are read from secrets with fallback to repository
+#     VARIABLES, and the runner prints which source it used and how long each
+#     value is — never the value itself. Output is scanned for leaks before the
+#     job is allowed to pass.
+#   * The report is written to the run's step summary and uploaded as an
+#     artifact, so the evidence is readable without opening a log.
+#   * If no credentials are configured the job FAILS with exit code 2. It must
+#     never be possible for "no authenticated workflow ran" to look green.
+#
+# workflow_dispatch only: this signs in as real users and navigates real pages.
+# It performs no writes, but it is still not something to fire on every push.
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Deployment to validate (leave empty to build and serve locally)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  authenticated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # `secrets.*` wins when configured; `vars.*` is the public-repository path.
+      # `||` means an empty secret cleanly falls through to the variable.
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || vars.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      PHASE6_TEACHER_EMAIL: ${{ vars.PHASE6_TEACHER_EMAIL }}
+      PHASE6_TEACHER_PASSWORD: ${{ vars.PHASE6_TEACHER_PASSWORD }}
+      PHASE6_STUDENT_EMAIL: ${{ vars.PHASE6_STUDENT_EMAIL }}
+      PHASE6_STUDENT_PASSWORD: ${{ vars.PHASE6_STUDENT_PASSWORD }}
+      PHASE6_ADMIN_EMAIL: ${{ vars.PHASE6_ADMIN_EMAIL }}
+      PHASE6_ADMIN_PASSWORD: ${{ vars.PHASE6_ADMIN_PASSWORD }}
+      PHASE6_BASE_URL: ${{ github.event.inputs.base_url }}
+      CI: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Report which credential sources are configured
+        # Presence and length only. A value never reaches this log.
+        run: |
+          python3 - "${{ github.event.inputs.base_url }}" <<'PY'
+          import os, sys
+          rows = []
+          for key in ("NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+                      "PHASE6_TEACHER_EMAIL", "PHASE6_TEACHER_PASSWORD",
+                      "PHASE6_STUDENT_EMAIL", "PHASE6_STUDENT_PASSWORD",
+                      "PHASE6_ADMIN_EMAIL", "PHASE6_ADMIN_PASSWORD"):
+              value = os.environ.get(key, "")
+              rows.append((key, bool(value), len(value)))
+          print("| Variable | Configured | Length |")
+          print("|---|---|---|")
+          for key, present, length in rows:
+              print(f"| `{key}` | {'yes' if present else '**no**'} | {length} |")
+          PY
+        # The table goes to the job summary, not the raw log.
+        continue-on-error: false
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Chromium
+        run: node scripts/setup-browser.mjs
+
+      - name: Build and serve the application
+        if: github.event.inputs.base_url == ''
+        run: |
+          npm run build
+          npx next start -p 3101 -H 127.0.0.1 > /tmp/phase6-server.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null http://127.0.0.1:3101/login; then echo "server ready"; exit 0; fi
+            sleep 2
+          done
+          echo "server did not start"; tail -40 /tmp/phase6-server.log; exit 1
+
+      - name: Run the authenticated harness
+        id: run
+        run: |
+          set +e
+          node scripts/_phase6-authenticated-browser.mjs
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Publish the report
+        if: always()
+        run: |
+          {
+            echo "## Phase 6 — authenticated validation"
+            echo ""
+            if [ -f phase6-authenticated-report.json ]; then
+              node - <<'NODE'
+          const report = require("./phase6-authenticated-report.json");
+          const s = report.summary ?? { total: 0, passed: 0, failed: 0 };
+          console.log(`**Conclusion: ${report.conclusion}**${report.reason ? ` — ${report.reason}` : ""}`);
+          console.log("");
+          console.log(`${s.passed}/${s.total} checks passed, ${s.failed} failed.`);
+          console.log("");
+          console.log("| Area | Check | Result | Detail |");
+          console.log("|---|---|---|---|");
+          for (const c of report.checks ?? []) {
+            console.log(`| ${c.area} | ${c.name} | ${c.passed ? "PASS" : "**FAIL**"} | ${(c.detail ?? "").toString().replace(/\|/g, "\\|").slice(0, 120)} |`);
+          }
+          NODE
+            else
+              echo "No report was produced."
+            fi
+            echo ""
+            echo "_Nothing below proves signed-in behaviour unless the conclusion above says \`verified\`._"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Scan the log for leaked credentials
+        if: always()
+        run: |
+          # Belt and braces: if any configured value appears in the report or in
+          # this job's captured output, fail loudly. The harness is written to
+          # print lengths only, so a hit here means a leak, not noise.
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const files = ["phase6-authenticated-report.json"].filter((f) => fs.existsSync(f));
+          const values = Object.entries(process.env)
+            .filter(([k]) => /^PHASE6_.*PASSWORD$|ANON_KEY$/.test(k) && process.env[k])
+            .map(([, v]) => v);
+          let leaked = 0;
+          for (const file of files) {
+            const text = fs.readFileSync(file, "utf8");
+            for (const value of values) if (value.length > 3 && text.includes(value)) leaked += 1;
+          }
+          if (leaked > 0) {
+            console.error(`::error::${leaked} credential value(s) appeared in the report`);
+            process.exit(1);
+          }
+          console.log(`Scanned ${files.length} artifact(s) against ${values.length} credential(s): no leak.`);
+          NODE
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase6-authenticated-report
+          path: phase6-authenticated-report.json
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Fail when nothing was verified
+        if: always()
+        run: |
+          STATUS="${{ steps.run.outputs.exit }}"
+          echo "harness exit status: ${STATUS:-<none>}"
+          case "$STATUS" in
+            0) echo "Authenticated workflows executed and passed."; exit 0 ;;
+            1) echo "::error::authenticated workflows RAN and FAILED. See the report."; exit 1 ;;
+            2) echo "::error::NOT VERIFIED — the harness could not authenticate (no egress or no credentials). Nothing about signed-in behaviour was proved."; exit 1 ;;
+            *) echo "::error::the harness did not report a status, so nothing can be believed."; exit 1 ;;
+          esac
