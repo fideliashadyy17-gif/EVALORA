@@ -234,6 +234,54 @@ async function main() {
     step("teacher signs in");
     record("auth", "teacher signed in through the product form", true, await signIn(page, teacher));
 
+    // ── 1b. AUTHOR A FRESH QUESTION ────────────────────────────────────────
+    // The demo bank is a finite, shared fixture: every paper that sits a paper
+    // makes its questions immutable (guard_assessment_source_mutation), so each
+    // run consumes the questions it uses. A school does not run out of questions
+    // because it authors one whenever it needs one — and so does this harness,
+    // through the product's own Question Studio. This is authoring, not seeding:
+    // the question is written in the same form a teacher writes it.
+    step("teacher authors a fresh question");
+    const questionPrompt = `${run}_question — The chemical formula of water is:`;
+    await page.goto(`${BASE}/dashboard/questions/new`, { waitUntil: "networkidle", timeout: 120_000 });
+    let authored = false;
+    const promptBox = page.locator('[aria-label="Question prompt"]').first();
+    if (await promptBox.count()) {
+      await promptBox.click();
+      await promptBox.type(questionPrompt, { delay: 8 }).catch(() => {});
+      const optionA = page.locator('[aria-label="Option A"]').first();
+      const optionB = page.locator('[aria-label="Option B"]').first();
+      if ((await optionA.count()) && (await optionB.count())) {
+        await optionA.click();
+        await optionA.type("H2O", { delay: 8 }).catch(() => {});
+        await optionB.click();
+        await optionB.type("CO2", { delay: 8 }).catch(() => {});
+        // The correct answer is ticked, never pre-set by the harness.
+        const correctFirst = page.locator('input[name="correct"]').first();
+        if (await correctFirst.count()) await correctFirst.check({ force: true }).catch(() => {});
+      }
+      // Publish it, so the question bank and the builder can offer it.
+      const statusSelect = page.locator('select:has(option[value="published"])').first();
+      if (await statusSelect.count()) await statusSelect.selectOption("published").catch(() => {});
+      await page.getByRole("button", { name: /^Save question$/ }).first().click();
+      await page
+        .waitForURL(/\/dashboard\/questions(\?|$)/, { timeout: 120_000 })
+        .catch(() => {});
+      const said = (await page.locator('[role="alert"], [role="status"]').allInnerTexts().catch(() => []))
+        .join(" / ")
+        .replace(/\s+/g, " ")
+        .slice(0, 160);
+      if (said) console.log(`  ↳ Question Studio said: ${said}`);
+      REPORT.artifacts.authoredQuestion = questionPrompt;
+      authored = page.url().includes("/dashboard/questions") && !page.url().includes("/dashboard/questions/new");
+    }
+    record(
+      "authoring",
+      "a fresh question is authored through Question Studio",
+      authored,
+      authored ? questionPrompt.slice(0, 90) : "the question form was not usable",
+    );
+
     // ── 2. CREATE AND PUBLISH THE PAPER ────────────────────────────────────
     step("teacher creates and publishes a quiz");
     const quizTitle = `${run}_quiz`;
@@ -259,15 +307,20 @@ async function main() {
     // (guard_assessment_source_mutation), so a paper built from an attempt-bound
     // question can never be saved -- a dead end, not a product failure.
     const findCard = () => page.locator("button").filter({ hasText: /click to add/i }).first();
+    // The question authored above is used first: it is guaranteed unused, so its
+    // membership in a new paper can always be written.
+    const firstTerm = authored ? questionPrompt.split(" — ")[0] : "prime number";
     // The guard locks CONTENT (question membership) of a paper that an attempt
     // already references, so adding a question to such a paper can never be
     // saved — a dead end, not a product failure. The bank holds several
     // never-used published questions; the first one that actually sticks is
     // taken, and every attempt is reported.
     const filterBox = page.getByPlaceholder("Filter questions…");
-    const candidates = ["prime number", "closest in meaning", "chemical formula"];
+    const candidates = authored
+      ? [questionPrompt.split(" — ")[0], "prime number", "closest in meaning", "chemical formula"]
+      : ["prime number", "closest in meaning", "chemical formula"];
     let inQuiz = 0;
-    let chosenFilter = candidates[0];
+    let chosenFilter = candidates[0] ?? firstTerm;
     for (const term of candidates) {
       await filterBox.fill(term);
       await page.waitForTimeout(900);
