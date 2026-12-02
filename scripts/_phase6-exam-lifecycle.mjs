@@ -131,8 +131,29 @@ async function main() {
     const available = await bankCards.count();
     record("authoring", "the question bank offers published questions", available > 0, `${available} offered`);
     if (available === 0) throw new Error("the demo question bank offers no published question");
-    await bankCards.nth(0).click();
-    if (available > 1) await bankCards.nth(1).click();
+    // Adding a bank question re-filters the bank, so the list is re-resolved for
+    // every click and the result is read back from the builder's own counter --
+    // never assumed. An empty paper would make the examination uncreatable.
+    const selectedCount = async () => {
+      const text = await innerText(page);
+      const m = text.match(/In this quiz \((\d+)\)/);
+      return m ? Number(m[1]) : 0;
+    };
+    for (let target = Math.min(2, available); target > 0; target -= 1) {
+      const before = await selectedCount();
+      if (before >= target) continue;
+      const card = bankCards.nth(0);
+      await card.scrollIntoViewIfNeeded().catch(() => {});
+      await card.click({ force: true }).catch(() => {});
+      await page.waitForTimeout(500);
+      if ((await selectedCount()) === before) {
+        await card.click({ force: true }).catch(() => {});
+        await page.waitForTimeout(800);
+      }
+    }
+    const inQuiz = await selectedCount();
+    record("authoring", "the paper carries the chosen bank questions", inQuiz > 0, `${inQuiz} question(s) in the quiz`);
+
     await page.getByPlaceholder("Grade 7 Mathematics — Proportions Sprint").fill(quizTitle);
     // The first <select> on the page is the header language switcher, so the
     // status control is resolved by the option it offers, not by position.
