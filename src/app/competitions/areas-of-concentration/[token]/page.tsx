@@ -1,5 +1,4 @@
 import { Logo } from "@/components/Logo";
-import { getSessionContext } from "@/lib/auth";
 import { BRAND } from "@/lib/brand";
 import {
   AOC_COPY,
@@ -11,7 +10,8 @@ import {
 } from "@/lib/competitions/aocCopy";
 import {
   aocBranding,
-  loadOwnSubmission,
+  loadSubmissionForInvite,
+  markInviteOpened,
   resolveInvite,
 } from "@/lib/competitions/areasOfConcentration";
 import { cookies } from "next/headers";
@@ -21,15 +21,20 @@ import { AreasOfConcentrationPortal } from "./AreasOfConcentrationPortal";
 /**
  * The official Areas of Concentration submission portal.
  *
- * Reachable with a secure, expiring, revocable link — no account needed to READ
- * the official request, so a teacher can be handed the link and see what it is
- * before deciding to sign in. Saving requires a signed-in school account: that
- * is what makes the contribution attributable and keeps two teachers' work
- * apart.
+ * The link IS the credential. A mathematics teacher receives one secure,
+ * expiring, revocable URL; it names their class and their mathematics subject,
+ * and it carries their registered name. No EVALORA account, sign-in, username
+ * or password is required at any point — which is the explicit access model the
+ * Committee asked for.
  *
- * The link itself can be bound by the organizer to a grade and/or a subject. A
- * bound link fixes that field, so a teacher handed "Grade 5 · English
- * Mathematics" cannot accidentally submit under Mathématiques en français.
+ * Nothing about the seat is editable: the class and the subject are read from
+ * the invitation server-side and rendered locked, and the save route re-derives
+ * them from the same token, so an edited payload cannot move a contribution to
+ * another class or to the other mathematics subject.
+ *
+ * A session is still honoured if the visitor happens to be signed in as a
+ * teacher of the school (their name and address are then shown as verified),
+ * but it is never required and never changes what the link grants.
  */
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -66,67 +71,42 @@ export default async function AreasOfConcentrationPage({
   const round = state.round;
   const invite = state.invite;
 
-  const ctx = await getSessionContext();
   const branded = await aocBranding(round.organizationId);
 
-  // A teacher signed into a DIFFERENT school must not see or write this
-  // organization's submission. The check is on membership of the round's own
-  // organization, not on "some session exists".
-  const memberOfRoundOrg = ctx?.memberships.some((m) => m.organization_id === round.organizationId) ?? false;
-  const signedIn = Boolean(ctx) && memberOfRoundOrg;
+  // The invitation, not a session, decides who this is and what they may write.
+  const inviteeName = (invite.teacherName ?? "").trim();
+  const inviteeEmail = (invite.teacherEmail ?? "").trim();
 
-  // A bound link is reserved for one colleague by institutional address.
-  const boundEmail = (invite.teacherEmail ?? "").trim().toLowerCase();
-  const callerEmail = (ctx?.profile.email ?? "").trim().toLowerCase();
-  const boundToSomeoneElse = Boolean(boundEmail) && signedIn && boundEmail !== callerEmail;
+  // Best-effort audit stamp; never blocks the page.
+  await markInviteOpened(invite.id).catch(() => undefined);
 
   const lockedSubject = isAocSubject(invite.subject) ? invite.subject : null;
   const lockedGrade = invite.classGrade || null;
 
   const own =
-    signedIn && ctx && !boundToSomeoneElse
-      ? await loadOwnSubmission({
-          roundId: round.id,
-          classGrade: lockedGrade ?? "",
-          subject: lockedSubject ?? "english_maths",
-          teacherUserId: ctx.user.id,
+    lockedSubject && lockedGrade
+      ? await loadSubmissionForInvite(round.id, {
+          classGrade: lockedGrade,
+          subject: lockedSubject,
+          teacherName: inviteeName || null,
         })
       : null;
 
   const readOnlyReason: "approved" | "round_closed" | null =
     own?.status === "approved" ? "approved" : state.kind === "round_closed" ? "round_closed" : null;
 
-  if (boundToSomeoneElse) {
-    return (
-      <InviteProblem
-        kind="bound_other"
-        lang={lang}
-        schoolName={branded.schoolName}
-        logoUrl={branded.schoolLogoUrl}
-      />
-    );
-  }
-
-  if (ctx && !memberOfRoundOrg) {
-    return (
-      <InviteProblem
-        kind="wrong_school"
-        lang={lang}
-        schoolName={branded.schoolName}
-        logoUrl={branded.schoolLogoUrl}
-      />
-    );
-  }
-
   return (
     <AreasOfConcentrationPortal
       inviteToken={invite.token}
       initialLang={lang}
       identity={{
-        fullName: ctx?.profile.full_name?.trim() || "",
-        email: ctx?.profile.email ?? "",
-        fromProfile: Boolean(ctx?.profile.full_name?.trim()),
-        signedIn,
+        fullName: inviteeName,
+        email: inviteeEmail,
+        // True when the invitation names the teacher: the portal then shows the
+        // name as a locked value instead of asking for it.
+        fromProfile: Boolean(inviteeName),
+        // A teacher is never asked to sign in to use this portal.
+        signedIn: true,
       }}
       grades={lockedGrade ? [lockedGrade] : AOC_GRADES}
       lockedGrade={lockedGrade}
@@ -152,7 +132,6 @@ export default async function AreasOfConcentrationPage({
       }
       readOnly={readOnlyReason !== null}
       readOnlyReason={readOnlyReason}
-      signInHref={`/login?next=${encodeURIComponent(`/competitions/areas-of-concentration/${invite.token}`)}`}
       schoolName={branded.schoolName}
       schoolLogoUrl={branded.schoolLogoUrl}
       platformLogoUrl={BRAND.logo.icon}

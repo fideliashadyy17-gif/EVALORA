@@ -1,5 +1,11 @@
-import { getSessionContext } from "@/lib/auth";
-import { buildRevisionSnapshot, classForGrade, isUuid, listAocClasses, resolveInvite } from "@/lib/competitions/areasOfConcentration";
+import {
+  buildRevisionSnapshot,
+  classForGrade,
+  isUuid,
+  listAocClasses,
+  resolveInvite,
+  touchInviteActivity,
+} from "@/lib/competitions/areasOfConcentration";
 import { isAocSubject } from "@/lib/competitions/aocCopy";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -9,11 +15,20 @@ export const runtime = "nodejs";
 /**
  * Save or submit an Areas of Concentration contribution.
  *
- * The browser is never trusted for identity: the teacher is taken from the
- * verified session cookie, the seat is taken from the invitation, and the
- * authorization is re-established here on every call. A forwarded link, an
- * edited payload or a replayed request therefore cannot write into another
- * teacher's contribution.
+ * The invitation token IS the credential. A mathematics teacher is handed one
+ * link and must not have to create an EVALORA account to propose chapters, so
+ * there is no session check here — the token is validated server-side on every
+ * call, and everything else follows from it:
+ *
+ *   · the seat (round, class, subject) comes from the invitation, never from
+ *     the payload, so an edited request cannot post into another class or the
+ *     other mathematics subject;
+ *   · the teacher's identity comes from the invitation, so it cannot be edited;
+ *   · the token can be revoked or expired by the organizer, and both are
+ *     enforced here rather than only in the page.
+ *
+ * A token grants access to exactly one seat and nothing else: there is no way
+ * to enumerate, read or write another teacher's contribution through it.
  *
  * Idempotent by seat: one contribution per (round, grade, subject, teacher).
  * Saving again updates that row and appends a revision; it never inserts a
@@ -71,18 +86,6 @@ export async function POST(request: Request) {
 
   const { invite, round } = state;
 
-  const ctx = await getSessionContext();
-  if (!ctx) return Response.json({ ok: false, error: "not_signed_in" }, { status: 401 });
-  if (ctx.profile.status === "suspended") return Response.json({ ok: false, error: "forbidden" }, { status: 403 });
-
-  const isMember = ctx.memberships.some((m) => m.organization_id === round.organizationId);
-  if (!isMember) return Response.json({ ok: false, error: "wrong_school" }, { status: 403 });
-
-  const boundEmail = (invite.teacherEmail ?? "").trim().toLowerCase();
-  if (boundEmail && boundEmail !== (ctx.profile.email ?? "").trim().toLowerCase()) {
-    return Response.json({ ok: false, error: "bound_to_other" }, { status: 403 });
-  }
-
   // The seat comes from the invitation, not from the payload: a bound link
   // cannot be redirected to another grade or subject by editing the request.
   const grade = invite.classGrade;
@@ -97,7 +100,13 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, error: "grade_mismatch" }, { status: 400 });
   }
 
-  const fullName = typeof body.fullName === "string" ? body.fullName.trim() : "";
+  // Identity: the name printed on the invitation wins. When the organizer has
+  // not named the teacher yet, the teacher types it once and it is stored on
+  // that seat — it is still never able to differ from the invitation on a later
+  // save, because the invitation is authoritative as soon as it carries a name.
+  const invitedName = (invite.teacherName ?? "").trim();
+  const typedName = typeof body.fullName === "string" ? body.fullName.trim() : "";
+  const fullName = invitedName || typedName;
   if (fullName.length < 2) return Response.json({ ok: false, error: "name_required" }, { status: 400 });
 
   const generalCommentRaw = typeof body.generalComment === "string" ? body.generalComment.trim() : "";
@@ -115,13 +124,16 @@ export async function POST(request: Request) {
   const admin = createAdminClient();
 
   /* ── The teacher's own seat ───────────────────────────────────────────── */
+  // One seat, one contribution. The lookup is on the invitation's seat; it does
+  // not filter by user, because a token-bound seat has no user.
   const { data: existing } = await admin
     .from("competition_submissions")
     .select("id, status, revision")
     .eq("round_id", round.id)
     .eq("class_grade", grade)
     .eq("subject", subject)
-    .eq("teacher_user_id", ctx.user.id)
+    .order("revision", { ascending: false })
+    .limit(1)
     .maybeSingle();
 
   const current = existing as { id: string; status: string; revision: number } | null;
@@ -162,9 +174,9 @@ export async function POST(request: Request) {
         class_grade: grade,
         class_label: matched?.name ?? grade,
         subject,
-        teacher_user_id: ctx.user.id,
+        teacher_user_id: null,
         teacher_name: fullName,
-        teacher_email: ctx.profile.email,
+        teacher_email: invite.teacherEmail ?? null,
         status: nextStatus,
         general_comment: generalComment,
         submitted_at: mode === "submit" ? nowIso : null,
@@ -181,7 +193,8 @@ export async function POST(request: Request) {
         .eq("round_id", round.id)
         .eq("class_grade", grade)
         .eq("subject", subject)
-        .eq("teacher_user_id", ctx.user.id)
+        .order("revision", { ascending: false })
+        .limit(1)
         .maybeSingle();
       if (!raced) {
         return Response.json({ ok: false, error: "save_failed" }, { status: 500 });
@@ -245,8 +258,12 @@ export async function POST(request: Request) {
     status: nextStatus,
     snapshot: buildRevisionSnapshot(topics),
     change_kind: mode === "submit" ? "submitted" : "draft_saved",
-    changed_by: ctx.user.id,
+    // No user behind a token-held seat: the invitation is the actor.
+    changed_by: null,
   });
+
+  // A saved contribution is activity the organizer can see on the link sheet.
+  await touchInviteActivity(invite.id);
 
   return Response.json({
     ok: true,

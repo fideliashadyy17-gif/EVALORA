@@ -21,6 +21,9 @@ import { PGlite } from "@electric-sql/pglite";
 
 const MIGRATION = readFileSync("supabase/migrations/20261202120000_areas_of_concentration.sql", "utf8");
 const ROLLBACK = readFileSync("supabase/migrations/ROLLBACK_areas_of_concentration.sql", "utf8");
+// The token-access follow-up: teachers reach the portal by invitation, not by
+// account. It must apply on top of the base migration and stay reversible.
+const TOKEN_MIGRATION = readFileSync("supabase/migrations/20261202130000_aoc_token_access.sql", "utf8");
 
 let passed = 0;
 const failures = [];
@@ -109,6 +112,21 @@ await check("the migration is idempotent (re-applies without error)", async () =
   await db.exec(MIGRATION);
 });
 
+await check("the token-access migration applies cleanly on top of the base one", async () => {
+  await db.exec(TOKEN_MIGRATION);
+});
+
+await check("a contribution is attributable to an invitation instead of a user", async () => {
+  const col = (
+    await db.query(
+      `select is_nullable from information_schema.columns
+        where table_schema='public' and table_name='competition_submissions'
+          and column_name='teacher_user_id'`,
+    )
+  ).rows[0];
+  assert.equal(col?.is_nullable, "YES", "teacher_user_id must accept a token-held seat");
+});
+
 await check("the five tables and their RLS are in place", async () => {
   const tables = (
     await db.query(
@@ -152,6 +170,85 @@ await db.exec(`
   values
     ('${ROUND}', '${ORG}', 'Abacus Mental Maths Competition', '2026–2027', 'open');
 `);
+
+await check("the attribution check exists on the table", async () => {
+  const check = (
+    await db.query(
+      `select pg_get_constraintdef(oid) as def from pg_constraint
+        where conrelid = 'public.competition_submissions'::regclass
+          and conname = 'competition_submissions_attribution_check'`,
+    )
+  ).rows[0];
+  assert.ok(check, "the attribution check must be present");
+  assert.match(check.def, /teacher_user_id IS NOT NULL/i);
+  assert.match(check.def, /teacher_name/i);
+});
+
+await check("an anonymous contribution with no name is refused by the table itself", async () => {
+  // A round is created inside the transaction so the insert really reaches the
+  // table: an earlier version of this test inserted nothing at all (no round
+  // existed yet) and silently "passed" the negative path.
+  await db.exec("begin");
+  const round = (
+    await db.query(
+      `insert into public.competition_submission_rounds
+         (organization_id, competition_key, title, academic_year_label, status)
+       values ('${ORG}', 'aoc-attribution-probe', 'Probe', 'probe-year', 'open')
+       returning id`,
+    )
+  ).rows[0];
+
+  let refused = false;
+  try {
+    await db.query(
+      `insert into public.competition_submissions
+         (round_id, organization_id, class_grade, class_label, subject, teacher_user_id, teacher_name)
+       values ($1, '${ORG}', 'Grade 3', 'CE1',
+               'english_maths', null, '   ')`,
+      [round.id],
+    );
+  } catch (error) {
+    refused = /attribution_check|violates check constraint/i.test(String(error?.message ?? error));
+  }
+  await db.query("rollback").catch(() => undefined);
+  assert.ok(refused, "a nameless, userless seat must be rejected");
+});
+
+await check("a named seat held by a link is accepted, and keeps its own identity", async () => {
+  await db.exec("begin");
+  const round = (
+    await db.query(
+      `insert into public.competition_submission_rounds
+         (organization_id, competition_key, title, academic_year_label, status)
+       values ('${ORG}', 'aoc-token-probe', 'Probe', 'probe-yeartwo', 'open')
+       returning id`,
+    )
+  ).rows[0];
+  const row = (
+    await db.query(
+      `insert into public.competition_submissions
+         (round_id, organization_id, class_grade, class_label, subject, teacher_user_id, teacher_name, teacher_email)
+       values ($1, '${ORG}', 'Grade 3', 'CE1',
+               'english_maths', null, 'LOGBO Joel', 'joel@oisbenin.com')
+       returning teacher_user_id, teacher_name`,
+      [round.id],
+    )
+  ).rows[0];
+  assert.equal(row.teacher_user_id, null);
+  assert.equal(row.teacher_name, "LOGBO Joel");
+  await db.query("rollback").catch(() => undefined);
+});
+
+await check("the token migration reverses without touching the module tables", async () => {
+  await db.exec(readFileSync("supabase/migrations/ROLLBACK_aoc_token_access.sql", "utf8"));
+  const tables = (
+    await db.query(
+      `select count(*)::int as n from pg_class c join pg_namespace n on n.oid=c.relnamespace
+        where n.nspname='public' and c.relkind='r' and c.relname like 'competition_submission%'`,
+    )
+  ).rows[0];
+  assert.equal(tables.n, 5, "the five module tables must survive the follow-up rollback");
+});
 
 await check("the same grade + subject cannot be seeded twice per teacher", async () => {
   await db.exec(`

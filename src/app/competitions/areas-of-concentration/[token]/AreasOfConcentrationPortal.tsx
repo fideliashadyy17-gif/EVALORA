@@ -80,7 +80,6 @@ export interface PortalProps {
   submission: PortalSubmission | null;
   readOnly: boolean;
   readOnlyReason: "approved" | "round_closed" | null;
-  signInHref: string;
   /** The school's own logo, from organizations.logo_url. Never a placeholder. */
   schoolName: string;
   schoolLogoUrl: string | null;
@@ -117,7 +116,6 @@ export function AreasOfConcentrationPortal(props: PortalProps) {
     submission,
     readOnly,
     readOnlyReason,
-    signInHref,
     schoolName,
     schoolLogoUrl,
     platformLogoUrl,
@@ -301,10 +299,6 @@ export function AreasOfConcentrationPortal(props: PortalProps) {
 
   async function persist(mode: "draft" | "submit") {
     if (readOnly) return;
-    if (!identity.signedIn) {
-      router.push(signInHref);
-      return;
-    }
     if (!validate(mode === "submit")) return;
 
     setSaving(mode);
@@ -634,7 +628,7 @@ export function AreasOfConcentrationPortal(props: PortalProps) {
                     <span className="aoc-label">{t.teacher.email}</span>
                     <div className="aoc-value" data-aoc-email>
                       {identity.email || t.teacher.notProvided}
-                      {identity.signedIn && <small>{t.teacher.fromProfile}</small>}
+                      {identity.email && <small>{t.teacher.fromProfile}</small>}
                     </div>
                   </div>
                 </div>

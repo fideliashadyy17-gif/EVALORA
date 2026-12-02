@@ -274,11 +274,22 @@ ok(
 /* ── 8. The submit route derives the seat from the invitation ───────────── */
 
 const route = readFileSync("src/app/api/competitions/areas-of-concentration/submit/route.ts", "utf8");
-ok(/getSessionContext/.test(route), "the teacher is taken from the session");
+// The token is the credential: no session, no cookie, no login redirect.
+ok(/resolveInvite\(body\.token\)/.test(route), "the token is validated server-side on every save");
+ok(!/getSessionContext|getUser\(/.test(route), "a save never requires an EVALORA session");
+ok(!/not_signed_in|signInHref|\/login/.test(route), "a save never redirects a teacher to a login page");
 ok(/const grade = invite\.classGrade/.test(route), "grade comes from the invitation");
 ok(/const subject = invite\.subject/.test(route), "subject comes from the invitation");
 ok(/subject_mismatch/.test(route) && /grade_mismatch/.test(route), "a redirected payload is refused");
-ok(/boundEmail/.test(route), "a bound link is enforced on write, not only on render");
+// Identity comes from the invitation and cannot be overridden by the payload.
+ok(/const invitedName = \(invite\.teacherName \?\? ""\)\.trim\(\)/.test(route),
+  "the teacher's name comes from the invitation");
+ok(/const fullName = invitedName \|\| typedName/.test(route),
+  "a named invitation wins over anything the payload says");
+ok(/teacher_user_id: null/.test(route), "a token-held seat is not attributed to a user");
+ok(/teacher_email: invite\.teacherEmail/.test(route), "the address comes from the invitation");
+ok(/changed_by: null/.test(route), "a revision made through a link records no user");
+ok(/touchInviteActivity\(invite\.id\)/.test(route), "a save stamps the invitation");
 ok(/read_only/.test(route), "an approved contribution cannot be edited");
 ok(/competition_submission_revisions/.test(route) && /buildRevisionSnapshot/.test(route),
   "every save appends a revision");
@@ -335,11 +346,26 @@ ok(!/placeholder-logo|dummy|via\.placeholder/i.test(portal), "no placeholder log
 /* ── 11. The page never fabricates an identity ──────────────────────────── */
 
 const page = readFileSync("src/app/competitions/areas-of-concentration/[token]/page.tsx", "utf8");
-ok(/resolveInvite/.test(page), "the page resolves the invitation server-side");
-ok(/memberOfRoundOrg/.test(page), "a teacher of another school is refused");
-ok(/boundToSomeoneElse/.test(page), "a bound link is refused for the wrong teacher");
+ok(/resolveInvite\(token\)/.test(page), "the page resolves the invitation server-side");
 ok(/robots: \{ index: false/.test(page), "the portal is not indexed");
-ok(/getSessionContext/.test(page), "identity comes from the verified session");
+// The critical requirement: a teacher needs no account at all.
+ok(!/getSessionContext/.test(page), "the portal renders without an EVALORA session");
+ok(!/signInHref|\/login/.test(page), "the portal never sends a teacher to sign in");
+ok(!/boundToSomeoneElse|memberOfRoundOrg/.test(page), "no session-shaped gate is left on the portal");
+ok(/const inviteeName = \(invite\.teacherName \?\? ""\)\.trim\(\)/.test(page),
+  "the registered name is read from the invitation");
+ok(/const lockedGrade = invite\.classGrade/.test(page), "the class is locked from the invitation");
+ok(/const lockedSubject = isAocSubject\(invite\.subject\)/.test(page),
+  "the mathematics subject is locked from the invitation");
+ok(/markInviteOpened\(invite\.id\)/.test(page), "opening the link is recorded for the organizer");
+
+// The published opening date is enforced, not decorative.
+const domain2 = readFileSync("src/lib/competitions/areasOfConcentration.ts", "utf8");
+ok(/if \(round\.opensAt && new Date\(round\.opensAt\)\.getTime\(\) > now\) return false/.test(domain2),
+  "a round does not accept submissions before opens_at");
+ok(/loadSubmissionForInvite/.test(domain2), "a contribution can be loaded by its invitation");
+ok(/is\("teacher_user_id", null\)/.test(domain2),
+  "a token-held seat is found with IS NULL, never with = null");
 
 /* ── 11b. Grade ↔ the school's own class rows ──────────────────────────── */
 // Oak teaches KG, CI, CP, CE1, CE2, CM1, then Grade 6–12, and numbers them

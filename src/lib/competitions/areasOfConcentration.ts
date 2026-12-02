@@ -64,7 +64,8 @@ export interface AocSubmission {
   classGrade: string;
   classLabel: string;
   subject: AocSubject;
-  teacherUserId: string;
+  /** Null when the seat is held by an invitation link rather than a user. */
+  teacherUserId: string | null;
   teacherName: string;
   teacherEmail: string | null;
   status: AocStatus;
@@ -86,10 +87,19 @@ export interface AocInvite {
   classGrade: string;
   classId: string | null;
   subject: AocSubject;
+  /** The teacher's institutional address, as the organizer recorded it. */
   teacherEmail: string | null;
+  /**
+   * The teacher's own name, printed on the link by the organizer. When set, the
+   * portal displays it as the registered identity and never asks the teacher to
+   * type or edit it.
+   */
+  teacherName: string | null;
   label: string | null;
   expiresAt: string;
   revokedAt: string | null;
+  openedAt: string | null;
+  lastActivityAt: string | null;
   createdAt: string;
 }
 
@@ -180,10 +190,20 @@ export async function loadAocRound(organizationId?: string): Promise<AocRound | 
   };
 }
 
+/**
+ * A round accepts a contribution only inside its published window.
+ *
+ * `opens_at` is part of that window and is enforced, not decorative: the
+ * Committee announces an opening date, and a link that quietly accepted
+ * submissions a day early would make the announcement untrue. Both bounds are
+ * inclusive of the day; `closes_at` is stored as end-of-day.
+ */
 function roundAcceptingSubmissions(round: AocRound): boolean {
+  const now = Date.now();
   if (round.status !== "open") return false;
-  if (!round.closesAt) return true;
-  return new Date(round.closesAt).getTime() > Date.now();
+  if (round.opensAt && new Date(round.opensAt).getTime() > now) return false;
+  if (round.closesAt && new Date(round.closesAt).getTime() <= now) return false;
+  return true;
 }
 
 /* ── Invitations ────────────────────────────────────────────────────────── */
@@ -198,9 +218,12 @@ function mapInvite(row: Record<string, unknown>): AocInvite {
     classId: (row.class_id as string | null) ?? null,
     subject: row.subject as AocSubject,
     teacherEmail: (row.teacher_email as string | null) ?? null,
+    teacherName: (row.teacher_name as string | null) ?? null,
     label: (row.label as string | null) ?? null,
     expiresAt: String(row.expires_at),
     revokedAt: (row.revoked_at as string | null) ?? null,
+    openedAt: (row.opened_at as string | null) ?? null,
+    lastActivityAt: (row.last_activity_at as string | null) ?? null,
     createdAt: String(row.created_at),
   };
 }
@@ -231,6 +254,68 @@ export async function resolveInvite(token: string): Promise<InviteState> {
   return { kind: "valid", invite, round, identity };
 }
 
+/**
+ * Record that the teacher opened this link.
+ *
+ * Best-effort and non-blocking by design: an auditor's convenience must never
+ * stop a teacher from reading the official request. `opened_at` is set once and
+ * never overwritten, so it keeps meaning "first visit".
+ */
+export async function markInviteOpened(inviteId: string): Promise<void> {
+  const admin = createAdminClient();
+  await admin
+    .from("competition_submission_invites")
+    .update({ opened_at: new Date().toISOString(), last_activity_at: new Date().toISOString() })
+    .eq("id", inviteId)
+    .is("opened_at", null);
+}
+
+/** Stamp the invitation when its teacher saves. Callers ignore failures. */
+export async function touchInviteActivity(inviteId: string): Promise<void> {
+  const admin = createAdminClient();
+  await admin
+    .from("competition_submission_invites")
+    .update({ last_activity_at: new Date().toISOString() })
+    .eq("id", inviteId);
+}
+
+/**
+ * The contribution a given invitation owns.
+ *
+ * A token may only ever see the seat it was issued for. When the organizer has
+ * named the teacher on the link, the row is additionally matched on that name,
+ * so re-addressing a link to a different colleague does not hand them the
+ * previous holder's work.
+ */
+export async function loadSubmissionForInvite(
+  roundId: string,
+  invite: { classGrade: string; subject: AocSubject; teacherName: string | null },
+): Promise<AocSubmission | null> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("competition_submissions")
+    .select("*")
+    .eq("round_id", roundId)
+    .eq("class_grade", invite.classGrade)
+    .eq("subject", invite.subject)
+    .order("revision", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!data) return null;
+
+  const row = data as Record<string, unknown>;
+  const named = (invite.teacherName ?? "").trim().toLowerCase();
+  const stored = String(row.teacher_name ?? "").trim().toLowerCase();
+  if (named && stored && named !== stored) return null;
+
+  const { data: topics } = await admin
+    .from("competition_submission_topics")
+    .select("id, position, title, description")
+    .eq("submission_id", String(row.id))
+    .order("position");
+  return mapSubmission(row, mapTopics((topics ?? []) as Record<string, unknown>[]));
+}
+
 /** Every invitation of a round, for the organizer's link sheet. */
 export async function listInvites(roundId: string): Promise<AocInvite[]> {
   const admin = createAdminClient();
@@ -254,7 +339,7 @@ function mapSubmission(row: Record<string, unknown>, topics: AocTopic[]): AocSub
     classGrade: String(row.class_grade),
     classLabel: String(row.class_label),
     subject: row.subject as AocSubject,
-    teacherUserId: String(row.teacher_user_id),
+    teacherUserId: (row.teacher_user_id as string | null) ?? null,
     teacherName: String(row.teacher_name),
     teacherEmail: (row.teacher_email as string | null) ?? null,
     status: (isAocStatus(row.status) ? row.status : "draft") as AocStatus,
@@ -289,17 +374,23 @@ export async function loadOwnSubmission(input: {
   roundId: string;
   classGrade: string;
   subject: AocSubject;
-  teacherUserId: string;
+  /** A signed-in teacher's id, or null for a seat held by an invitation link. */
+  teacherUserId: string | null;
 }): Promise<AocSubmission | null> {
   const admin = createAdminClient();
-  const { data } = await admin
+  let query = admin
     .from("competition_submissions")
     .select("*")
     .eq("round_id", input.roundId)
     .eq("class_grade", input.classGrade)
-    .eq("subject", input.subject)
-    .eq("teacher_user_id", input.teacherUserId)
-    .maybeSingle();
+    .eq("subject", input.subject);
+
+  // `teacher_user_id = null` matches nothing in SQL, so a token-held seat is
+  // selected with `is null` — otherwise the teacher would silently start from
+  // a blank form every time they reopened their own link.
+  query = input.teacherUserId ? query.eq("teacher_user_id", input.teacherUserId) : query.is("teacher_user_id", null);
+
+  const { data } = await query.maybeSingle();
   if (!data) return null;
   const { data: topics } = await admin
     .from("competition_submission_topics")
