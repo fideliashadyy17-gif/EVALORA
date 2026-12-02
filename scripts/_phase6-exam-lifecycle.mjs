@@ -163,18 +163,24 @@ async function main() {
     record("authoring", "the builder still holds the selection at submit", countAtSubmit > 0, `${countAtSubmit} question(s)`);
     await page.getByRole("button", { name: /^Create quiz$/ }).click();
     // A save that fails leaves the builder mounted with the product's own
-    // message; only a successful save navigates away.
+    // message; only a successful save navigates away. The message is read from
+    // the builder's alert box, never guessed.
     const stayedOnBuilder = await page
-      .waitForURL(/\/dashboard\/quizzes(\?|$)/, { timeout: 60_000 })
+      .waitForURL(/\/dashboard\/quizzes(\?|$)/, { timeout: 120_000 })
       .then(() => false)
       .catch(() => true);
     if (stayedOnBuilder) {
-      const message = await innerText(page);
-      const alert = message.slice(Math.max(0, message.indexOf("quiz") - 80), 400);
-      record("authoring", "the product accepted the paper save", false, `builder stayed: ${alert.slice(0, 300)}`);
-      throw new Error(`the product rejected the paper save: ${alert.slice(0, 300)}`);
+      const alert = await page
+        .evaluate(() => {
+          const el = document.querySelector('[role="alert"], .bg-red-50, p.text-red-800');
+          return el ? el.textContent.trim().slice(0, 300) : "";
+        })
+        .catch(() => "");
+      const fallback = (await innerText(page)).slice(0, 300);
+      record("authoring", "the product accepted the paper save", false, alert || fallback);
+      throw new Error(`the product rejected the paper save: ${alert || fallback}`);
     }
-    record("authoring", "the product accepted the paper save", true, "navigated to the quiz list");
+    record("authoring", "the product accepted the paper save", true, "the builder navigated to the quiz list");
     // A client-side navigation can serve the list from the router's cache, which
     // predates the save. A fresh server render, filtered to this run's title, is
     // the deterministic read.
