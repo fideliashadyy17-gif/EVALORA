@@ -90,7 +90,13 @@ jobs:
       - name: Build and serve the application
         if: github.event.inputs.base_url == ''
         run: |
-          npm run build
+          # Fail with the reason, not just a red X. A build rejection here is
+          # almost always a missing NEXT_PUBLIC_SUPABASE_* value, which aborts
+          # Next's prerender on the first page that touches Supabase.
+          if ! npm run build 2>&1 | tee /tmp/phase6-build.log | tail -40; then
+            echo "::error::the production build failed — see the last 40 lines above"
+            exit 1
+          fi
           npx next start -p 3101 -H 127.0.0.1 > /tmp/phase6-server.log 2>&1 &
           for i in $(seq 1 60); do
             if curl -sf -o /dev/null http://127.0.0.1:3101/login; then echo "server ready"; exit 0; fi
