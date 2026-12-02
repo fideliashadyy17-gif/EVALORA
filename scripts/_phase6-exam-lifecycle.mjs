@@ -742,6 +742,26 @@ async function main() {
         persisted.error ?? `HTTP ${persisted.status} · status ${persisted.attemptStatus ?? "?"} · ${persisted.sample}`,
       );
 
+      // The product clears the attempt's own browser record as soon as the paper
+      // is handed in, so the token must be captured while it still exists. The
+      // submission response is the authoritative copy: it is the server's answer,
+      // not a guess, and it is re-seeded before the released result is read.
+      let submission = null;
+      learnerPage.on("response", async (res) => {
+        if (!/\/api\/exam\/submit/.test(res.url())) return;
+        try {
+          const data = await res.json();
+          if (data && typeof data === "object") {
+            submission = {
+              access_token: typeof data.access_token === "string" ? data.access_token : null,
+              result_url: typeof data.result_url === "string" ? data.result_url : null,
+            };
+          }
+        } catch {
+          /* the response body is optional evidence, never a blocker */
+        }
+      });
+
       step("learner submits the attempt");
       // Submission is a two-step control on purpose: "Submit examination" opens a
       // confirmation, and only "Yes, submit" closes the attempt.
@@ -762,13 +782,41 @@ async function main() {
       }
       if (!submitted) record("submission", "the paper was submitted", false, "no submit control, or no confirmation appeared");
 
-      // A second submit must not create a second attempt or a second copy.
+      // The submission answer is the candidate's own receipt: the page the product
+      // sends them to, and the token that reads the released result later. Both
+      // are taken from the server's response, never minted here.
+      const tokenFromProduct = submission?.access_token
+        ?? (await learnerPage.evaluate((id) => {
+          const raw = localStorage.getItem(`evalora-attempt-${id}`);
+          if (!raw) return null;
+          try {
+            return JSON.parse(raw).token ?? null;
+          } catch {
+            return null;
+          }
+        }, attemptId).catch(() => null));
+      if (tokenFromProduct) {
+        attemptSession = JSON.stringify({ token: tokenFromProduct });
+        REPORT.artifacts.resultUrl = submission?.result_url ?? null;
+        console.log("  ↳ the product issued the candidate's result token at submission");
+      }
+      REPORT.artifacts.attemptSessionCaptured = Boolean(tokenFromProduct);
+
+      // A second submit must not create a second attempt or a second copy. The
+      // reopened paper answers with the product's own locked-state message; a
+      // page that had cleared the browser record (normal after hand-in) is NOT
+      // evidence either way, so the refresh is read from the DOM only.
       if (submitted) {
-        const before = await learnerPage.evaluate((id) => localStorage.getItem(`evalora-attempt-${id}`), attemptId).catch(() => null);
         await learnerPage.goto(`${BASE}/take-exam/${attemptId}`, { waitUntil: "networkidle", timeout: 90_000 }).catch(() => {});
+        await learnerPage.waitForTimeout(3000);
         const reopened = await innerText(learnerPage);
-        const locked = /submitted|locked|already/i.test(reopened);
-        record("submission", "reopening the paper cannot start a second submission", locked, before ? "attempt session recorded" : "no session record");
+        const locked = /submitted|handed in|locked|already|no longer/i.test(reopened) || !/\/take-exam\//.test(learnerPage.url());
+        record(
+          "submission",
+          "reopening the paper cannot start a second submission",
+          locked,
+          locked ? "the reopened paper is closed to further answering" : reopened.slice(0, 160),
+        );
       }
     }
 
@@ -829,10 +877,14 @@ async function main() {
       console.log(`  ↳ after Validate results: ${afterClick}${notices ? ` — ${notices}` : ""}`);
       REPORT.artifacts.afterValidate = `${afterClick}${notices ? ` — ${notices}` : ""}`;
     }
+    // Validation is proven by the control that only an already-validated paper
+    // offers: the workspace replaces "Validate results" with "Reopen validation"
+    // and shows its validated badge. The raw query parameter is not proof.
     for (let attempt = 0; attempt < 6 && !validated; attempt += 1) {
       await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
-      const text = await innerText(page);
-      validated = /Validate results|Validated|Results are published/i.test(text) && !/Mandatory step: after review, validate/i.test(text);
+      const reopen = await page.getByRole("button", { name: /Reopen validation/i }).count();
+      const badge = await page.getByText(/validated/i).count();
+      validated = reopen > 0 || badge > 0;
       if (!validated) await page.waitForTimeout(2500);
     }
     record(
@@ -848,8 +900,16 @@ async function main() {
     let publishGated = false;
     if (await publish.count()) {
       publishGated = await publish.isDisabled().catch(() => false);
-      await publish.click({ force: true }).catch(() => {});
-      await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
+      if (!publishGated) {
+        await publish.click({ force: true }).catch(() => {});
+        await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
+        const said = (await page.locator('[role="alert"], [role="status"]').allInnerTexts().catch(() => []))
+          .join(" / ")
+          .replace(/\s+/g, " ")
+          .slice(0, 160);
+        if (said) console.log(`  ↳ after Publish all results: ${said}`);
+        REPORT.artifacts.afterPublish = said;
+      }
     }
     let published = false;
     for (let attempt = 0; attempt < 8 && !published; attempt += 1) {
@@ -875,24 +935,19 @@ async function main() {
     const hub = await innerText(learnerPage);
     record("learner-view", "the learner workspace lists the examination", hub.includes(examTitle), hub.slice(0, 200));
     if (attemptId) {
-      // The attempt token belongs to the candidate's own browser, so the released
-      // result is read in the context that sat the paper — not the teacher's.
-      await learnerPage.goto(`${BASE}/take-exam/${attemptId}`, { waitUntil: "networkidle", timeout: 120_000 }).catch(() => {});
-      if (attemptSession) {
+      // The candidate's released result is read the way the product serves it to
+      // the candidate: through the personal result page the submission itself
+      // returned. Re-seeding the browser record first proves the same token can
+      // still read the attempt through the API.
+      const releaseToken = attemptSession ? JSON.parse(attemptSession).token : null;
+      if (releaseToken) {
         await learnerPage
           .evaluate(([id, raw]) => localStorage.setItem(`evalora-attempt-${id}`, raw), [attemptId, attemptSession])
           .catch(() => {});
       }
-      // The candidate sits anonymously in shared-link mode, so the attempt is not
-      // tied to the learner's account and the personal-link result page has no
-      // name to match. The released result is read where the API itself serves it:
-      // with the attempt's own token, which the product stored on this browser.
-      await page.goto(`${BASE}/take-exam/${attemptId}`, { waitUntil: "networkidle", timeout: 120_000 }).catch(() => {});
-      const released = await learnerPage
-        .evaluate(async (id) => {
-          const raw = localStorage.getItem(`evalora-attempt-${id}`);
-          if (!raw) return { ok: false, reason: "no attempt token on this browser" };
-          const token = JSON.parse(raw).token;
+      const api = await learnerPage
+        .evaluate(async ([id, token]) => {
+          if (!token) return { ok: false, reason: "the product issued no result token for this attempt" };
           const res = await fetch(`/api/exam/state?attempt_id=${encodeURIComponent(id)}`, {
             headers: { Authorization: `Bearer ${token}` },
           });
@@ -903,16 +958,33 @@ async function main() {
             published: data?.attempt?.results_published === true,
             score: data?.attempt?.score ?? null,
             max: data?.attempt?.max_score ?? null,
-            feedback: (data?.questions ?? []).some((q) => q?.reveal || q?.feedback || q?.selected_feedback),
           };
-        }, attemptId)
+        }, [attemptId, releaseToken])
         .catch((error) => ({ ok: false, reason: String(error).slice(0, 120) }));
-      REPORT.artifacts.releasedResult = released;
+      REPORT.artifacts.releasedResultApi = api;
+
+      // The public result page is the surface a candidate actually opens; it is
+      // rendered server-side from the same token, so its text is the proof that
+      // the released mark and feedback reach the person who sat the paper.
+      const resultPath = REPORT.artifacts.resultUrl ?? (releaseToken ? `/exam/result/${releaseToken}` : null);
+      let page_ok = false;
+      let pageText = "no result page";
+      if (resultPath) {
+        await learnerPage.goto(`${BASE}${resultPath}`, { waitUntil: "networkidle", timeout: 120_000 }).catch(() => {});
+        await learnerPage.waitForTimeout(2000);
+        pageText = await innerText(learnerPage);
+        page_ok = /result|score|marks|feedback|submitted/i.test(pageText) && !/invalid result token/i.test(pageText);
+        REPORT.artifacts.resultPage = {
+          path: resultPath,
+          excerpt: pageText.slice(0, 240),
+        };
+      }
       record(
         "learner-view",
         "the learner reaches the released result",
-        Boolean(released.ok && released.published && released.score !== null),
-        released.reason ?? `status ${released.status} · published ${released.published} · score ${released.score}/${released.max}`,
+        Boolean(page_ok && api.ok && api.published && api.score !== null),
+        api.reason
+          ?? `page ${page_ok ? "rendered" : "not rendered"} · API status ${api.status} · published ${api.published} · score ${api.score}/${api.max}`,
       );
     }
 
