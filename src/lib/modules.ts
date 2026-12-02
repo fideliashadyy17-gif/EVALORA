@@ -151,6 +151,23 @@ export const MODULE_CATALOG: readonly ModuleDef[] = [
     surface: { kind: "page", href: "/dashboard/competitions", where: "the attached question pool and mark breakdown on each competition detail page" },
   },
   {
+    key: "competition_areas_of_concentration",
+    group: "assessments",
+    label: "Areas of Concentration",
+    description:
+      "Collect the chapters and topics mathematics teachers want examined. One personal, revocable link per class and subject; teachers need no account.",
+    recommendedPlan: "institution",
+    availability: "implemented",
+    workspacePath: "Dashboard → Live Competitions → Areas of Concentration",
+    adminReferenceHref: "/admin/competitions/areas-of-concentration",
+    capability: "live_competitions",
+    surface: {
+      kind: "nav",
+      hrefs: ["/dashboard/competitions/areas-of-concentration"],
+      requires: "competitions",
+    },
+  },
+  {
     key: "competition_results",
     group: "assessments",
     label: "Rankings & results",

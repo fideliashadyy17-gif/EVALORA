@@ -54,7 +54,7 @@ const otherPages = allPages.filter(
   (p) => !p.startsWith("src/app/admin/") && !p.startsWith("src/app/dashboard/"),
 );
 
-check("route inventory accounts for all 213 page.tsx routes (100 admin, 74 dashboard, 39 public/auth/student/portal)", () => {
+check("route inventory accounts for all 217 page.tsx routes (100 admin, 78 dashboard, 39 public/auth/student/portal)", () => {
   // 95 = 89 + the five Platform Control Center surfaces added for the centralized
   //      configuration architecture: /admin/control-center (global defaults),
   //      /admin/control-center/organizations (per-organization overrides list),
@@ -113,7 +113,15 @@ check("route inventory accounts for all 213 page.tsx routes (100 admin, 74 dashb
   //      computed from exam_answers; no new finding is stored and no mark moves.
   // 74 = 73 + Phase 5's campus administration (/dashboard/settings/campuses):
   //      several sites inside one institution, without a second tenant.
-  assert.equal(dashboardPages.length, 74, `expected 74 dashboard pages, found ${dashboardPages.length}`);
+  // 78 = 74 + the four organization-level Areas of Concentration surfaces:
+  //      the collection list (every round this school runs, with link and
+  //      submission counts), the create form (title, year, window, classes,
+  //      subjects, free-text brief), one collection's management page (links,
+  //      statistics, missing seats, filters, export, close/reopen) and one
+  //      contribution's review page (topics, decision, revision history).
+  //      They are the organizer's own surfaces and share their tables with the
+  //      /admin console above; see 20261203090000_aoc_org_management.sql.
+  assert.equal(dashboardPages.length, 78, `expected 78 dashboard pages, found ${dashboardPages.length}`);
   // 37 = 36 + /maintenance, the public holding page the middleware rewrites to
   //      while platform_behavior.maintenance_mode is on.
   // 38 = 37 + /student/homework, the learner's own deadlines, kept apart from
@@ -122,8 +130,8 @@ check("route inventory accounts for all 213 page.tsx routes (100 admin, 74 dashb
   //      teacher portal. It sits outside /admin on purpose: a teacher opens a
   //      link, not the Committee's console, and the token is what scopes it.
   assert.equal(otherPages.length, 39, `expected 39 public/student/portal pages, found ${otherPages.length}`);
-  // 213 product routes; the fifteen harness pages are counted separately at the top.
-  assert.equal(allPages.length, 213);
+  // 217 product routes; the fifteen harness pages are counted separately at the top.
+  assert.equal(allPages.length, 217);
 });
 
 check("the landing page counts the question types the registry actually offers", () => {
@@ -266,4 +274,4 @@ check("Student & candidate entry surfaces expose <main> landmarks and cross-link
   assert.ok(!pricingSrc.includes("<table"), "pricing/page.tsx should use <DataTable>");
 });
 
-console.log(`✓ platform redesign & 213-route audit — ${passed} checks passed`);
+console.log(`✓ platform redesign & 217-route audit — ${passed} checks passed`);

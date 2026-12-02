@@ -70,7 +70,7 @@ const C = require(`${process.cwd()}/.tmp-test-pmw/capability-rules.js`);
 
   ok(freeCount === 13, `Free enables 13 essential modules (got ${freeCount})`);
   ok(premCount === 27, `Premium enables 27 modules (got ${premCount})`);
-  ok(instCount === M.MODULE_CATALOG.length && instCount === 43, `Institution enables all ${M.MODULE_CATALOG.length} org modules (got ${instCount})`);
+  ok(instCount === M.MODULE_CATALOG.length && instCount === 44, `Institution enables all ${M.MODULE_CATALOG.length} org modules (got ${instCount})`);
   ok(freeCount < premCount && premCount < instCount, "Strict tier progression: Free < Premium < Institution");
 
   // Strict subset hierarchy: Free ⊂ Premium ⊂ Institution.
@@ -122,6 +122,7 @@ const C = require(`${process.cwd()}/.tmp-test-pmw/capability-rules.js`);
     read("supabase/migrations/20261125180000_differentiated_plan_modules.sql"),
     read("supabase/migrations/20261127181000_ai_assistant_plan_module.sql"),
     read("supabase/migrations/20261129091000_attendance_plan_module.sql"),
+    read("supabase/migrations/20261203091000_aoc_management_plan_module.sql"),
   ].join("\n");
   const stmts = sql.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n");
   ok(!/\bDROP\b|\bDELETE\b|\bTRUNCATE\b/i.test(stmts), "Migration contains zero DROP/DELETE/TRUNCATE");
@@ -253,16 +254,20 @@ const C = require(`${process.cwd()}/.tmp-test-pmw/capability-rules.js`);
   const freeCov = M.computePlanCoverage(M.recommendedModulesForPlan("free"));
   const premCov = M.computePlanCoverage(M.recommendedModulesForPlan("premium"));
   const instCov = M.computePlanCoverage(M.recommendedModulesForPlan("institution"));
+  // The denominators follow the catalog so a new module cannot be added without
+  // this suite noticing; the numerators are the tier policy and stay explicit.
+  const TOTAL = M.MODULE_CATALOG.length;
+  const pct = (n) => `${((n / TOTAL) * 100).toFixed(2)}%`;
   ok(
-    freeCov.enabled === 13 && freeCov.total === 43 && freeCov.percentLabel === "30.23%",
+    freeCov.enabled === 13 && freeCov.total === TOTAL && freeCov.percentLabel === pct(13),
     `Free plan coverage computed dynamically: ${freeCov.enabled}/${freeCov.total} (${freeCov.percentLabel})`,
   );
   ok(
-    premCov.enabled === 27 && premCov.total === 43 && premCov.percentLabel === "62.79%",
+    premCov.enabled === 27 && premCov.total === TOTAL && premCov.percentLabel === pct(27),
     `Premium plan coverage computed dynamically: ${premCov.enabled}/${premCov.total} (${premCov.percentLabel})`,
   );
   ok(
-    instCov.enabled === 43 && instCov.total === 43 && instCov.percentLabel === "100%",
+    instCov.enabled === TOTAL && instCov.total === TOTAL && instCov.percentLabel === "100%",
     `Institution plan coverage computed dynamically: ${instCov.enabled}/${instCov.total} (${instCov.percentLabel})`,
   );
 
@@ -270,28 +275,28 @@ const C = require(`${process.cwd()}/.tmp-test-pmw/capability-rules.js`);
   const customMap = Object.fromEntries(M.MODULE_KEYS.map((k, idx) => [k, idx < 16]));
   const customCov = M.computePlanCoverage(customMap);
   ok(
-    customCov.enabled === 16 && customCov.total === 43 && customCov.percentLabel === "37.21%",
+    customCov.enabled === 16 && customCov.total === TOTAL && customCov.percentLabel === pct(16),
     `Custom saved plan map recalculates dynamically: ${customCov.enabled}/${customCov.total} (${customCov.percentLabel})`,
   );
 
   // Institution with NULL modules (pure default inheritance) ALSO yields 43/43 — 100%.
   const nullPlanCov = M.computePlanCoverage(null);
   ok(
-    nullPlanCov.enabled === 43 && nullPlanCov.total === 43 && nullPlanCov.percentLabel === "100%",
+    nullPlanCov.enabled === TOTAL && nullPlanCov.total === TOTAL && nullPlanCov.percentLabel === "100%",
     `Null plan modules default-inherit all ${M.MODULE_CATALOG.length} modules (100%)`,
   );
 
   // Override breakdown for Oak International School (Institution + null overrides)
   const oakBreakdown = M.computeOverrideBreakdown(M.recommendedModulesForPlan("institution"), null);
   ok(
-    oakBreakdown.enabled === 43 &&
-      oakBreakdown.total === 43 &&
+    oakBreakdown.enabled === TOTAL &&
+      oakBreakdown.total === TOTAL &&
       oakBreakdown.percentLabel === "100%" &&
-      oakBreakdown.inherited === 43 &&
-      oakBreakdown.inheritedEnabled === 43 &&
+      oakBreakdown.inherited === TOTAL &&
+      oakBreakdown.inheritedEnabled === TOTAL &&
       oakBreakdown.explicitOn === 0 &&
       oakBreakdown.explicitOff === 0,
-    "Oak Institution breakdown: 43/43 (100%), 43 inherited, 0 explicitly enabled, 0 explicitly disabled",
+    `Oak Institution breakdown: ${TOTAL}/${TOTAL} (100%), ${TOTAL} inherited, 0 explicitly enabled, 0 explicitly disabled`,
   );
 
   // Override breakdown for Free with 2 explicitly enabled & 1 explicitly disabled
@@ -300,10 +305,12 @@ const C = require(`${process.cwd()}/.tmp-test-pmw/capability-rules.js`);
     exam_monitoring: true,
     quizzes: false,
   });
+  // Derived so adding a module does not silently invalidate the arithmetic:
+  // 13 modules on in Free, one of them switched off here, two switched on.
   ok(
-    mixedBreakdown.enabled === 14 &&
-      mixedBreakdown.inherited === 40 &&
-      mixedBreakdown.inheritedEnabled === 12 &&
+    mixedBreakdown.enabled === 13 - 1 + 2 &&
+      mixedBreakdown.inherited === TOTAL - 3 &&
+      mixedBreakdown.inheritedEnabled === 13 - 1 &&
       mixedBreakdown.explicitOn === 2 &&
       mixedBreakdown.explicitOff === 1,
     `Mixed override breakdown accurately separates inherited vs explicit on/off (got enabled=${mixedBreakdown.enabled})`,
