@@ -135,5 +135,7 @@ Une limite à connaître : le harnais crée une fiche élève et un enrôlement 
 | Migrations de base | aucune (le correctif était applicatif) |
 | Tenant réel | intact, aucune activité |
 | CI sur la PR #190 | verte (`build-windows`, `exam-browser`) |
+| Déploiement production | `dpl_HZzqgtVRGJmBahaMM7aicZ99UZFW` — `READY`, `PROMOTED`, build 157 s, commit `a72e389` |
+| Domaines servis | `evalora-edu.online`, `www` (308 → apex), `*.evalora-edu.online`, `ois.evalora-edu.online`, `evalora-six.vercel.app` — tous vérifiés, alias attribué |
 
 **La Phase 6 est close.** Ce qui reste ouvert n'est pas un défaut à corriger mais un travail à planifier : le message d'interface pour les sujets gelés (F1), un test de notation juste (F2), et la migration des identifiants vers des secrets Actions (F4).
