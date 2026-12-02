@@ -359,6 +359,27 @@ ok(/const lockedSubject = isAocSubject\(invite\.subject\)/.test(page),
   "the mathematics subject is locked from the invitation");
 ok(/markInviteOpened\(invite\.id\)/.test(page), "opening the link is recorded for the organizer");
 
+/* ── 11b. The copy tells the truth about where identity comes from ──────── */
+
+// The portal no longer runs on a session, so any sentence claiming the name
+// comes from "your authenticated school account" is simply false, and a
+// teacher would be told to go and fix an account they do not have.
+const copySource = readFileSync("src/lib/competitions/aocCopy.ts", "utf8");
+ok(!/authenticated school account|compte scolaire authentifi/i.test(copySource),
+  "no copy claims the identity comes from an authenticated account");
+ok(/cannot be edited here/.test(copySource), "the copy says the identity is not editable here");
+ok(/provenance de l’invitation|proviennent de l’invitation/.test(copySource) &&
+   /from the invitation/.test(copySource), "both languages say the identity comes from the invitation");
+// A seat invitation issued to a class has no teacher email. The portal must
+// say so rather than print an empty field or invent an address.
+const portalSource = readFileSync(
+  "src/app/competitions/areas-of-concentration/[token]/AreasOfConcentrationPortal.tsx",
+  "utf8",
+);
+ok(/emailNotIssued/.test(portalSource), "an unaddressed seat says no email was issued");
+ok((copySource.match(/^\s+emailNotIssued: "/gm) ?? []).length === 2,
+  "both languages carry the unaddressed-seat wording");
+
 // The published opening date is enforced, not decorative.
 const domain2 = readFileSync("src/lib/competitions/areasOfConcentration.ts", "utf8");
 ok(/if \(round\.opensAt && new Date\(round\.opensAt\)\.getTime\(\) > now\) return false/.test(domain2),

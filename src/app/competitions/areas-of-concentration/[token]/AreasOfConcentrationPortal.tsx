@@ -627,9 +627,12 @@ export function AreasOfConcentrationPortal(props: PortalProps) {
                   <div>
                     <span className="aoc-label">{t.teacher.email}</span>
                     <div className="aoc-value" data-aoc-email>
-                      {identity.email || t.teacher.notProvided}
+                      {identity.email || t.teacher.emailNotIssued}
                       {identity.email && <small>{t.teacher.fromProfile}</small>}
                     </div>
+                    {!identity.email && !identity.fromProfile && (
+                      <p className="aoc-hint">{t.teacher.emailNotIssuedHint}</p>
+                    )}
                   </div>
                 </div>
               </section>
