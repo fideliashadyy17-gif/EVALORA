@@ -220,11 +220,13 @@ async function main() {
     const examTitle = `${run}_exam`;
     await page.goto(`${BASE}/dashboard/exams/new`, { waitUntil: "networkidle", timeout: 90_000 });
     await page.locator('input[name="title"]').waitFor({ state: "visible", timeout: 60_000 });
-    const paperValue = await page.evaluate(() => {
+    // Exactly this run's paper -- not any older PHASE6_E2E_ paper left behind by
+    // an earlier attempt, which would be an empty or immutable paper.
+    const paperValue = await page.evaluate((title) => {
       const select = document.querySelector('select[name="quiz_id"]');
-      const option = select ? [...select.options].find((o) => o.textContent.includes("PHASE6_E2E_")) : null;
+      const option = select ? [...select.options].find((o) => o.textContent.trim() === title) : null;
       return option ? { value: option.value, label: option.textContent } : null;
-    });
+    }, quizTitle);
     record("creation", "the published paper is offered to the examination", Boolean(paperValue), paperValue?.label ?? "not offered");
     if (!paperValue) throw new Error("the published quiz is not offered as a paper");
     await page.locator('input[name="title"]').fill(examTitle);
