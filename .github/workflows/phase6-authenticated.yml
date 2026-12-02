@@ -126,6 +126,40 @@ jobs:
           console.log("Target and accounts are inside the authorised demo scope.");
           NODE
 
+      - name: Probe GoTrue directly (diagnostic)
+        run: |
+          # Separates "the product cannot sign in" from "this harness cannot sign
+          # in". Posts the same password grant the login form posts, and prints
+          # the HTTP status and the error CODE only — never the response body,
+          # which can contain tokens.
+          node - <<'NODE'
+          const roles = ["TEACHER", "STUDENT", "ADMIN", "SUPER_ADMIN"];
+          const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/token?grant_type=password`;
+          for (const role of roles) {
+            const email = process.env[`PHASE6_${role}_EMAIL`];
+            const password = process.env[`PHASE6_${role}_PASSWORD`];
+            try {
+              const res = await fetch(url, {
+                method: "POST",
+                headers: {
+                  apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ email, password }),
+              });
+              const text = await res.text();
+              let code = "";
+              try {
+                const j = JSON.parse(text);
+                code = j.error_code || j.error_description || j.msg || j.error || "";
+              } catch {}
+              console.log(`${role.padEnd(12)} HTTP ${res.status}  ${String(code).slice(0, 80)}`);
+            } catch (error) {
+              console.log(`${role.padEnd(12)} request failed: ${error.cause?.code ?? error.message}`);
+            }
+          }
+          NODE
+
       - name: Run the authenticated harness
         id: run
         run: |
