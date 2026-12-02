@@ -157,6 +157,29 @@ check(
   /verify-gemini-build\.mjs\s*&&/.test(pkg.scripts?.build ?? ""),
   pkg.scripts?.build,
 );
+// A transient provider blip must not block a release unrelated to AI, but the
+// retry must not turn a rejected key into a pass either: the gate stays, and one
+// explicit retry is the only relaxation.
+const verifierSource = readFileSync(path.join(REPO_ROOT, "scripts/verify-gemini-build.mjs"), "utf8");
+check(
+  "a transient live-proof failure is retried once, on purpose",
+  /live proof failed transiently/.test(verifierSource) &&
+    /retrying once/.test(verifierSource),
+  "one retry path present",
+);
+check(
+  "the retry does not cover a rejected key",
+  /transient = \(outcome\) =>[\s\S]{0,300}\["timeout", "provider_error", "rate_limited", "quota_exhausted", ""\]/.test(
+    verifierSource,
+  ),
+  "an auth failure is excluded from the retry list",
+);
+check(
+  "a failed proof still fails the build after the retry",
+  /if \(!verified\) \{[\s\S]{0,1200}process\.exit\(1\)/.test(verifierSource),
+  "the gate still exits non-zero",
+);
+
 check(
   "the verifier can also be run on demand",
   typeof pkg.scripts?.["verify:gemini"] === "string",

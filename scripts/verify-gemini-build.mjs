@@ -151,6 +151,36 @@ try {
   failure = err;
 }
 
+// A single transient blip from a free-tier provider must not block a release
+// that has nothing to do with AI. The probe is retried once on a transient
+// failure; a rejected key or a wrong provider model still fails immediately,
+// because retrying those would only delay a real diagnosis.
+{
+  const transient = (outcome) =>
+    ["timeout", "provider_error", "rate_limited", "quota_exhausted", ""].includes(
+      String(outcome?.failure?.kind ?? ""),
+    ) && outcome?.ok !== true;
+  if (transient(answer)) {
+    console.log(
+      `\n⟳ live proof failed transiently (${answer?.failure?.kind ?? "no answer"}); retrying once in 5s.`,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    failure = null;
+    try {
+      answer = await manager.generateWithProviders({
+        system: "You are a connectivity probe for a school management system. Reply with a single JSON object and nothing else.",
+        user: SYNTHETIC_PROMPT,
+        purpose: "planner",
+        containsStudentData: false,
+        timeoutMs: probeTimeoutMs,
+        retries: Number(process.env.AI_CORE_PROBE_RETRIES ?? 2),
+      });
+    } catch (err) {
+      failure = err;
+    }
+  }
+}
+
 const elapsedMs = Date.now() - startedProbe;
 
 record(
@@ -246,6 +276,9 @@ writeFileSync(REPORT_PATH, JSON.stringify(out, null, 2));
 console.log("");
 for (const c of checks) console.log(`${c.passed ? "✓" : "✗"} [${c.area}] ${c.name} — ${c.detail}`);
 console.log(`\n${passed}/${checks.length} checks passed. CONCLUSION: ${out.conclusion}`);
+if (out.conclusion !== "verified") {
+  console.log(`Failure kind: ${answer?.failure?.kind ?? "none"} — ${answer?.failure?.message ?? "(no message)"}`);
+}
 
 // Fail the build loudly rather than ship a deployment whose AI is silently dead.
 if (!verified) {
