@@ -93,12 +93,6 @@ jobs:
       PHASE6_ADMIN_PASSWORD: ${{ github.event.inputs.admin_password }}
       PHASE6_SUPER_ADMIN_EMAIL: ${{ github.event.inputs.super_admin_email }}
       PHASE6_SUPER_ADMIN_PASSWORD: ${{ github.event.inputs.super_admin_password }}
-      # The results workflow (validate + publish) is reserved to a results
-      # manager, so the lifecycle's last stage needs the administrator's own
-      # credential. Without it the job signed in as the teacher and every
-      # publication control was — correctly — absent.
-      PHASE6_ADMIN_EMAIL: ${{ github.event.inputs.admin_email }}
-      PHASE6_ADMIN_PASSWORD: ${{ github.event.inputs.admin_password }}
     steps:
       - uses: actions/checkout@v4
 
