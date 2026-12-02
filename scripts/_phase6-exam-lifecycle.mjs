@@ -360,11 +360,15 @@ async function main() {
     // One retry: the builder sometimes lands back on a dashboard route when the
     // save round trip is disturbed, and re-submitting the same form is exactly
     // what a teacher would do. The second attempt is never silent.
+    // Only the builder's own error line is read: the demo tenant renders a
+    // persistent `role="alert"` banner, so a page-wide alert query returns the
+    // banner and hides the refusal the save actually produced.
     const saveMessage = async () =>
-      (await page.locator('[role="alert"], .bg-red-50, [role="status"]').allInnerTexts().catch(() => []))
+      (await page.locator(".bg-red-50, p.text-red-800, [role=\"alert\"] .text-red-800").allInnerTexts().catch(() => []))
+        .filter((t) => !/DEMONSTRATION SCHOOL|fictional sample data/i.test(t))
         .join(" / ")
         .replace(/\s+/g, " ")
-        .slice(0, 200);
+        .slice(0, 240);
     if (stayedOnBuilder) {
       const firstRefusal = await saveMessage();
       console.log(`  ↳ builder stayed at ${page.url().replace(BASE, "")} — ${firstRefusal || "no message"}`);
@@ -413,15 +417,14 @@ async function main() {
         .catch(() => true);
     }
     if (stayedOnBuilder) {
-      const alert = await page
-        .evaluate(() => {
-          const el = document.querySelector('[role="alert"], .bg-red-50, p.text-red-800');
-          return el ? el.textContent.trim().slice(0, 300) : "";
-        })
-        .catch(() => "");
-      const fallback = (await innerText(page)).slice(0, 300);
-      record("authoring", "the product accepted the paper save", false, `at ${page.url().replace(BASE, "")} — ${alert || fallback}`);
-      throw new Error(`the product rejected the paper save: ${alert || fallback}`);
+      const alert = await saveMessage();
+      record(
+        "authoring",
+        "the product accepted the paper save",
+        false,
+        `at ${page.url().replace(BASE, "")} — ${alert || "the builder gave no message"}`,
+      );
+      throw new Error(`the product rejected the paper save: ${alert || "no message from the builder"}`);
     }
     record("authoring", "the product accepted the paper save", true, "the builder navigated to the quiz list");
     // A client-side navigation can serve the list from the router's cache, which
