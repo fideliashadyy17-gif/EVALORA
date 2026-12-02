@@ -249,8 +249,9 @@ async function main() {
       await page.waitForLoadState("networkidle", { timeout: 60_000 }).catch(() => {});
     }
     await page.goto(`${BASE}/dashboard/exams/${examId}`, { waitUntil: "networkidle", timeout: 90_000 });
-    const openedText = await innerText(page);
-    record("publication", "examination is open for candidates", /Close examination/.test(openedText), /Open examination/.test(openedText) ? "still offers 'Open examination'" : "");
+    const closeControl = await page.getByRole("button", { name: /^Close examination$/ }).count();
+    const openControl = await page.getByRole("button", { name: /^Open examination$/ }).count();
+    record("publication", "examination is open for candidates", closeControl > 0 && openControl === 0, `close=${closeControl} open=${openControl}`);
 
     // A shared-link examination admits a candidate only while its link is
     // enabled. The workspace's own control is used, then the state is re-read.
@@ -292,17 +293,14 @@ async function main() {
       await signOut(page);
       await signIn(page, superAdmin);
       await page.goto(`${BASE}/admin/examinations/invitations?exam=${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
-      const form = page.locator(`form:has(input[name="exam_id"][value="${examId}"])`).first();
+      const form = page.locator(`form:has(input[name="exam_id"][value="${examId}"]):has(select[name="eligible_class_ids"])`).first();
       const classSelect = form.locator('select[name="eligible_class_ids"]');
       if (await classSelect.count()) {
         const options = await classSelect.locator("option").allInnerTexts();
         const value = await classSelect.locator("option").first().getAttribute("value");
         if (value) {
           await classSelect.selectOption([value]);
-          const linkToggle = form.locator('input[name="shared_link_enabled"]');
-          if ((await linkToggle.count()) && (await linkToggle.isChecked().catch(() => false)) === false) {
-            await linkToggle.check({ force: true }).catch(() => {});
-          }
+          await form.locator('select[name="shared_link_enabled"]').selectOption("1").catch(() => {});
           await form.getByRole("button", { name: /save/i }).first().click();
           await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
           await page.goto(`${BASE}/admin/examinations/invitations?exam=${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
