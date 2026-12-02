@@ -108,13 +108,53 @@ constraint while a second round for the same year exists.
 | `test-areas-of-concentration.mjs` | 660 | Portal copy and domain rules, both languages |
 | `test-areas-of-concentration-submit-route.mjs` | 12 | The **actual POST handler** against real SQL: draft with no account, forged seat rejected, revocation, closure, revision history |
 | `test-areas-of-concentration-migration.mjs` | 25 | The original module's DDL and its rollback |
+| `test-client-server-boundary.mjs` | 5 | No server module imports a plain value from a `"use client"` module; calibrated against the incident in §4b |
 
-**Full suite: 247 suites, 12 965 checks, 0 failed, 17 skipped** (the 17 skipped
+**Full suite: 248 suites, 12 970 checks, 0 failed, 17 skipped** (the 17 skipped
 are browser suites that need Chromium and three local servers).
 
 `tsc --noEmit`: 0 errors. `eslint` on the new module: 0 problems.
 
 ---
+
+## 4b. Production incident: the organization console crashed on first open
+
+**What the school saw.** Opening `Competitions → Areas of Concentration` as an Oak
+administrator rendered the generic dashboard error boundary — "Temporary Backend
+Delay … Reference: 963329082" — instead of the collections list.
+
+**Cause.** `languageFromCookie` was a plain function exported from `console.tsx`,
+which carries `"use client"`. A client module forwards only COMPONENTS and server
+actions across the boundary; a plain function imported by a server component is
+`undefined` at run time. All four organization pages called it during render, so
+all four threw `languageFromCookie is not a function`. The build was green, `tsc`
+was green, and every suite was green — none of them opens the page as a signed-in
+administrator.
+
+**Fix.** The reader, the cookie name and the cookie writer moved to
+`src/lib/competitions/aocLang.ts`, a module with no `"use client"`. The four pages
+import from there; `console.tsx` no longer exports it.
+
+**Why it was not caught, and what now catches it.** My earlier claim that the
+route "exists because it redirects to /login instead of 404" was **wrong**: the
+middleware redirects *every* unauthenticated `/dashboard/*` path, including paths
+that do not exist. I verified that by requesting
+`/dashboard/this-path-does-not-exist-xyz` and getting the same `/login` redirect.
+An unauthenticated probe cannot distinguish a working page from a broken one.
+
+`scripts/test-client-server-boundary.mjs` now enforces the rule across all of
+`src/`: a server module may not import a non-component value from a client
+module. It carries two calibrations that fail loudly if the detector stops seeing
+reality — and it was itself calibrated against this regression: reintroducing the
+bug makes it fail, restoring the fix makes it pass.
+
+### Honest assessment of the earlier report
+
+The previous report to the user said "vérifié en production : /dashboard/… →
+redirection /login, pas 404" and listed the authenticated click-through as the
+only gap. The second part was right; the first was presented with more confidence
+than it deserved, because that evidence could not have failed. The gap named was
+real and it is exactly where the bug was.
 
 ## 5. NOT verified — stated plainly
 
@@ -197,5 +237,6 @@ node scripts/test-areas-of-concentration-org-actions.mjs     #  20 checks
 node scripts/test-areas-of-concentration-org-console.mjs     #  33 checks
 node scripts/test-areas-of-concentration.mjs                 # 660 checks
 node scripts/test-areas-of-concentration-submit-route.mjs    #  12 checks
-node scripts/run-tests.mjs                                   # 247 suites
+node scripts/test-client-server-boundary.mjs                 #   5 checks
+node scripts/run-tests.mjs                                   # 248 suites
 ```

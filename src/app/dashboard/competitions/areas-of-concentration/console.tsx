@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { Badge } from "@/components/ui";
 import { AOC_ADMIN_COPY, type AocAdminCopy } from "@/lib/competitions/aocAdminCopy";
 import type { AocLang } from "@/lib/competitions/aocCopy";
+import { languageCookie } from "@/lib/competitions/aocLang";
 
 /**
  * Client-side shell of the organization Areas of Concentration console.
@@ -19,6 +20,11 @@ import type { AocLang } from "@/lib/competitions/aocCopy";
  * The choice is remembered in a cookie so the next page load starts in the same
  * language. The cookie is display preference only; it is never read by anything
  * that authorizes.
+ *
+ * `languageFromCookie` deliberately does NOT live here. This is a client
+ * module, and a server component importing a plain function from it receives
+ * `undefined` — see `@/lib/competitions/aocLang`, which is where the reader and
+ * the cookie name now live.
  */
 
 interface AocAdminContext {
@@ -29,17 +35,14 @@ interface AocAdminContext {
 
 const Context = createContext<AocAdminContext | null>(null);
 
-export function languageFromCookie(value: string | undefined): AocLang {
-  return value === "fr" ? "fr" : "en";
-}
-
 export function AocAdminProvider({ initialLang, children }: { initialLang: AocLang; children: ReactNode }) {
   const [lang, setLangState] = useState<AocLang>(initialLang);
 
   const setLang = useCallback((next: AocLang) => {
     setLangState(next);
-    // Not httpOnly: a display preference, not a credential.
-    document.cookie = `evalora_aoc_lang=${next}; path=/; max-age=31536000; samesite=lax`;
+    // The cookie string comes from the shared module so the server reader and
+    // the client writer cannot disagree about its name or flags.
+    document.cookie = languageCookie(next);
   }, []);
 
   const value = useMemo(() => ({ lang, t: AOC_ADMIN_COPY[lang], setLang }), [lang, setLang]);

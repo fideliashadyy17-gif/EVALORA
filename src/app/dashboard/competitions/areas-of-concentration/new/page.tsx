@@ -3,7 +3,8 @@ import { requestFormatter } from "@/lib/formattingRequest";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { AocAdminProvider, languageFromCookie } from "../console";
+import { AocAdminProvider } from "../console";
+import { languageFromCookie } from "@/lib/competitions/aocLang";
 import { requireAocOrganizer } from "../guard";
 import { CreateRoundView } from "../views";
 
