@@ -90,6 +90,7 @@ async function signOut(page) {
 async function main() {
   const teacher = creds("teacher");
   const student = creds("student");
+  const superAdmin = creds("super_admin");
   if (!teacher || !student) return finish("unavailable", "teacher and student credentials are both required");
   for (const who of [teacher, student]) {
     if (!/@demo\.evalora\.example$/.test(who.email)) return finish("unavailable", "refusing a non-demo account");
@@ -279,6 +280,45 @@ async function main() {
       Boolean(entry.invite_token && entry.access_code),
       entry.invite_token ? `link ok · code ${entry.access_code ? "ok" : "missing"}` : "no link field on the workspace",
     );
+
+    // ── 4b. ELIGIBLE CLASS, SET BY THE SUPER ADMIN ─────────────────────────
+    // A shared-link examination admits candidates only into an eligible class; a
+    // paper without one can never be entered ("No eligible class is configured").
+    // The platform console is the surface that owns that setting, so it is set
+    // there, by the super admin, through the product's own form.
+    let classConfigured = false;
+    if (superAdmin) {
+      step("super admin makes the examination reachable by a class");
+      await signOut(page);
+      await signIn(page, superAdmin);
+      await page.goto(`${BASE}/admin/examinations/invitations?exam=${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
+      const form = page.locator(`form:has(input[name="exam_id"][value="${examId}"])`).first();
+      const classSelect = form.locator('select[name="eligible_class_ids"]');
+      if (await classSelect.count()) {
+        const options = await classSelect.locator("option").allInnerTexts();
+        const value = await classSelect.locator("option").first().getAttribute("value");
+        if (value) {
+          await classSelect.selectOption([value]);
+          const linkToggle = form.locator('input[name="shared_link_enabled"]');
+          if ((await linkToggle.count()) && (await linkToggle.isChecked().catch(() => false)) === false) {
+            await linkToggle.check({ force: true }).catch(() => {});
+          }
+          await form.getByRole("button", { name: /save/i }).first().click();
+          await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
+          await page.goto(`${BASE}/admin/examinations/invitations?exam=${examId}`, { waitUntil: "networkidle", timeout: 120_000 });
+          const after = await page.locator('select[name="eligible_class_ids"]').first().evaluate((el) => [...el.selectedOptions].map((o) => o.value));
+          classConfigured = after.includes(value);
+          record("access", "an eligible class is set for the examination", classConfigured, `${options.length} class(es) offered`);
+        } else {
+          record("access", "an eligible class is set for the examination", false, "the console offers no class");
+        }
+      } else {
+        record("access", "an eligible class is set for the examination", false, "no eligible-class control on the invitations page");
+      }
+    } else {
+      record("access", "an eligible class is set for the examination", false, "no super admin credential supplied");
+    }
+    void classConfigured;
 
     // ── 5. LEARNER SIGNS IN ────────────────────────────────────────────────
     step("learner signs in");

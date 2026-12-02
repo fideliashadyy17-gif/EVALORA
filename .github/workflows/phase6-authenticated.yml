@@ -334,6 +334,8 @@ jobs:
       PHASE6_TEACHER_PASSWORD: ${{ github.event.inputs.teacher_password }}
       PHASE6_STUDENT_EMAIL: ${{ github.event.inputs.student_email }}
       PHASE6_STUDENT_PASSWORD: ${{ github.event.inputs.student_password }}
+      PHASE6_SUPER_ADMIN_EMAIL: ${{ github.event.inputs.super_admin_email }}
+      PHASE6_SUPER_ADMIN_PASSWORD: ${{ github.event.inputs.super_admin_password }}
     steps:
       - uses: actions/checkout@v4
 
