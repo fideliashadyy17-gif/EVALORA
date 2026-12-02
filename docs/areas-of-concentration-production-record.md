@@ -2,6 +2,7 @@
 
 Date: 2026-12-02 (evening, organization-level release)
 Branch: `arena/a0611a5f-evalora`
+Production deployment: `dpl_9RacjiCrqmKhAx6EvhXE4pd3ncdB` — **READY + PROMOTED**, sha `bf81470`
 Supabase project: `nqxqisjtbfsratgztmch`
 
 This file records what was **verified against production**, and — just as
@@ -32,8 +33,8 @@ competition.** Release B adds that surface without a second implementation.
 | --- | --- |
 | Migration `20261203090000_aoc_org_management.sql` | **applied to production** |
 | Migration `20261203091000_aoc_management_plan_module.sql` | **applied to production** |
-| Organization console `/dashboard/competitions/areas-of-concentration` | shipped in PR #197 |
-| Shared export builder (`aocExport.ts`) used by **both** consoles | shipped in PR #197 |
+| Organization console `/dashboard/competitions/areas-of-concentration` | **merged** in PR #197 (`bf81470`) |
+| Shared export builder (`aocExport.ts`) used by **both** consoles | **merged** in PR #197 |
 
 ---
 
@@ -153,15 +154,35 @@ which binds one seat without touching the other 25, and the global registry at
 
 ---
 
-## 7. State observed at the end of this session
+## 7. Deployment, and what the live site showed afterwards
 
-- Branch `arena/a0611a5f-evalora`; PR **#197** open against `main`.
-- Schema in production already matches the branch.
-- The organization console code is on the branch and passes its suites; it is
-  **not** yet on `main` and therefore **not** yet on the production alias.
+- PR **#197 merged** into `main` (`bf81470`).
+- Production deployment `dpl_9RacjiCrqmKhAx6EvhXE4pd3ncdB` — **READY +
+  PROMOTED**, alias assigned; `evalora-edu.online`, `www.`, `ois.` and the
+  Git-branch alias all point at it.
+- `https://evalora-edu.online/api/health` → `{"ok":true,"status":"healthy"}`.
+- `https://evalora-edu.online/` → **217 product routes / 100 `/admin`**, i.e. the
+  production counter now includes the new organization surfaces. It read 213
+  before this release; the routes added are the console home, the create form,
+  the round detail page, the contribution review page and the organization
+  export. The counter moved by four rather than five because the audited route
+  inventory counts the review page as part of the round detail subtree — the
+  important fact is that the number the banner advertises is the number the
+  audit proves, not that the arithmetic matches the file list.
+- `https://evalora-edu.online/dashboard/competitions/areas-of-concentration` →
+  redirects to `/login?next=…`, **not** a 404: the route exists in the deployed
+  build and is protected.
+- The public teacher portal at
+  `/competitions/areas-of-concentration/681e2af7-…` still renders in full with
+  the copy from release A ("come from the invitation issued to you", "Not linked
+  to a teacher email", "no predefined list and no fixed number of chapters"), and
+  is still open without an account.
 
-Anything further requires a merge, a production deployment, and — for the
-browser-level criteria — a signed-in Oak administrator.
+Re-checked after deployment: **1 round, 26 invitations, 0 revoked,
+0 submissions, 0 topics, 0 revisions** — unchanged.
+
+What remains unverified is exactly §5: the authenticated click-through. That
+needs a signed-in Oak administrator, which this environment does not have.
 
 ---
 
