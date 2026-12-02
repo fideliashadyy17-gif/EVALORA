@@ -258,23 +258,36 @@ async function main() {
     // question membership freezes as soon as any attempt references it
     // (guard_assessment_source_mutation), so a paper built from an attempt-bound
     // question can never be saved -- a dead end, not a product failure.
+    const findCard = () => page.locator("button").filter({ hasText: /click to add/i }).first();
+    // The guard locks CONTENT (question membership) of a paper that an attempt
+    // already references, so adding a question to such a paper can never be
+    // saved — a dead end, not a product failure. The bank holds several
+    // never-used published questions; the first one that actually sticks is
+    // taken, and every attempt is reported.
     const filterBox = page.getByPlaceholder("Filter questions…");
-    await filterBox.fill("prime number");
-    await page.waitForTimeout(800);
-    const filtered = page.locator("button").filter({ hasText: /click to add/i });
-    const filteredCount = await filtered.count();
-    record("authoring", "the builder can narrow the bank to a never-used question", filteredCount > 0, `${filteredCount} match(es) for 'prime number'`);
-    if (filteredCount === 0) throw new Error("no never-used published question is offered by the builder filter");
-    const card = filtered.first();
-    await card.scrollIntoViewIfNeeded().catch(() => {});
-    await card.click({ force: true }).catch(() => {});
-    await page.waitForTimeout(700);
-    if ((await selectedCount()) === 0) {
+    const candidates = ["prime number", "closest in meaning", "chemical formula"];
+    let inQuiz = 0;
+    let chosenFilter = candidates[0];
+    for (const term of candidates) {
+      await filterBox.fill(term);
+      await page.waitForTimeout(900);
+      const filtered = page.locator("button").filter({ hasText: /click to add/i });
+      const filteredCount = await filtered.count();
+      record("authoring", "the builder can narrow the bank to a never-used question", filteredCount > 0, `${filteredCount} match(es) for '${term}'`);
+      if (filteredCount === 0) continue;
+      const card = filtered.first();
+      await card.scrollIntoViewIfNeeded().catch(() => {});
       await card.click({ force: true }).catch(() => {});
       await page.waitForTimeout(900);
+      if ((await selectedCount()) === 0) {
+        await card.click({ force: true }).catch(() => {});
+        await page.waitForTimeout(1200);
+      }
+      inQuiz = await selectedCount();
+      chosenFilter = term;
+      if (inQuiz > 0) break;
     }
-    const inQuiz = await selectedCount();
-    record("authoring", "the paper carries the chosen bank questions", inQuiz > 0, `${inQuiz} question(s) in the quiz`);
+    record("authoring", "the paper carries the chosen bank questions", inQuiz > 0, `${inQuiz} question(s) in the quiz · from '${chosenFilter}'`);
 
     await page.getByPlaceholder("Grade 7 Mathematics — Proportions Sprint").fill(quizTitle);
     // The first <select> on the page is the header language switcher, so the
@@ -294,11 +307,46 @@ async function main() {
     // One retry: the builder sometimes lands back on a dashboard route when the
     // save round trip is disturbed, and re-submitting the same form is exactly
     // what a teacher would do. The second attempt is never silent.
+    const saveMessage = async () =>
+      (await page.locator('[role="alert"], .bg-red-50, [role="status"]').allInnerTexts().catch(() => []))
+        .join(" / ")
+        .replace(/\s+/g, " ")
+        .slice(0, 200);
+    if (stayedOnBuilder) {
+      const firstRefusal = await saveMessage();
+      console.log(`  ↳ builder stayed at ${page.url().replace(BASE, "")} — ${firstRefusal || "no message"}`);
+      REPORT.artifacts.saveRefusal = firstRefusal;
+      // A paper whose membership cannot be saved is a locked paper, not a
+      // transient failure: the next unused question is tried before giving up.
+      if (/immutable/i.test(firstRefusal)) {
+        await page.goto(`${BASE}/dashboard/quizzes/new`, { waitUntil: "networkidle", timeout: 90_000 }).catch(() => {});
+        await page.getByPlaceholder("Grade 7 Mathematics — Proportions Sprint").waitFor({ state: "visible", timeout: 60_000 }).catch(() => {});
+        for (const term of ["closest in meaning", "chemical formula"]) {
+          await page.getByPlaceholder("Filter questions…").fill(term);
+          await page.waitForTimeout(900);
+          const card = findCard();
+          if (!(await card.count())) continue;
+          await card.click({ force: true }).catch(() => {});
+          await page.waitForTimeout(1200);
+          if ((await selectedCount()) > 0) {
+            console.log(`  ↳ re-built the paper from '${term}' after the locked-membership refusal`);
+            break;
+          }
+        }
+        await page.getByPlaceholder("Grade 7 Mathematics — Proportions Sprint").fill(quizTitle);
+        await page.locator('select:has(option[value="published"])').first().selectOption("published");
+        await page.getByRole("button", { name: /^Create quiz$/ }).click();
+        stayedOnBuilder = await page
+          .waitForURL(/\/dashboard\/quizzes(\?|$)/, { timeout: 120_000 })
+          .then(() => false)
+          .catch(() => true);
+      }
+    }
     if (stayedOnBuilder) {
       console.log(`  ↳ builder stayed at ${page.url().replace(BASE, "")} — retrying the save once`);
       await page.goto(`${BASE}/dashboard/quizzes/new`, { waitUntil: "networkidle", timeout: 90_000 }).catch(() => {});
       await page.getByPlaceholder("Grade 7 Mathematics — Proportions Sprint").waitFor({ state: "visible", timeout: 60_000 }).catch(() => {});
-      await page.getByPlaceholder("Filter questions…").fill("prime number").catch(() => {});
+      await page.getByPlaceholder("Filter questions…").fill(chosenFilter).catch(() => {});
       await page.waitForTimeout(800);
       const again = page.locator("button").filter({ hasText: /click to add/i }).first();
       await again.click({ force: true }).catch(() => {});
