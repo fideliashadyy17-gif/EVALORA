@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   description: "Official secure examination application for Windows and desktop devices.",
 };
 
-const RELEASE_VERSION = "1.1.0";
+const RELEASE_VERSION = "1.1.1";
 const RELEASE_EXE_URL = `https://github.com/fideliashadyy17-gif/EVALORA/releases/download/v${RELEASE_VERSION}/EVALORA-Secure-Browser-${RELEASE_VERSION}-Setup.exe`;
 const RELEASE_SHA_URL = `${RELEASE_EXE_URL}.sha256`;
 
