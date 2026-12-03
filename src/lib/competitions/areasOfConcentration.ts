@@ -322,6 +322,47 @@ export async function listAocRoundsForOrganization(organizationId: string): Prom
 }
 
 /**
+ * Every round on the platform, newest first — the cross-organization Super
+ * Admin register.
+ *
+ * This loader is deliberately not scoped to one organization: a Super Admin
+ * manages the module across tenants. It is still server-only, and every caller
+ * must pass through `requireSuperAdmin()` before reaching it. The organization
+ * name travels with each round so a global list can never present one school's
+ * collection as another's.
+ */
+export async function listAocRoundsForSuperAdmin(): Promise<AocRound[]> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("competition_submission_rounds")
+    .select(ROUND_COLUMNS)
+    .order("created_at", { ascending: false });
+  return ((data ?? []) as unknown as RoundRow[]).map(mapRound);
+}
+
+export interface AocOrganizationOption {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+}
+
+/** Organizations a Super Admin may create a collection for. */
+export async function listAocOrganizationOptions(): Promise<AocOrganizationOption[]> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("organizations")
+    .select("id, name, slug, status")
+    .order("name", { ascending: true });
+  return ((data ?? []) as AocOrganizationOption[]).map((org) => ({
+    id: org.id,
+    name: org.name,
+    slug: org.slug,
+    status: org.status,
+  }));
+}
+
+/**
  * The round the single-round Super Admin console shows.
  *
  * It used to be "the one round, found by two hard-coded constants". Once a

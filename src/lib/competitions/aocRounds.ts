@@ -334,3 +334,45 @@ export function selectableGrades(): readonly AocGrade[] {
 export function selectableSubjects(): readonly AocSubject[] {
   return AOC_SUBJECTS;
 }
+
+export interface AocRoundCounts {
+  invites: number;
+  submissions: number;
+  approved: number;
+  opened: number;
+}
+
+/**
+ * Live link and contribution counts for a set of rounds, in one round trip.
+ *
+ * The organization console and the Super Admin register both need the same
+ * numbers, so the aggregation lives here rather than in either page: a revoked
+ * link is not a live link, and a seat counts as approved only through a real
+ * submission row. One implementation means the two dashboards cannot disagree.
+ */
+export async function summarizeAocRounds(roundIds: string[]): Promise<Map<string, AocRoundCounts>> {
+  const counts = new Map<string, AocRoundCounts>();
+  for (const id of roundIds) counts.set(id, { invites: 0, submissions: 0, approved: 0, opened: 0 });
+  if (!roundIds.length) return counts;
+
+  const admin = createAdminClient();
+  const [{ data: inviteRows }, { data: submissionRows }] = await Promise.all([
+    admin.from("competition_submission_invites").select("round_id, revoked_at, opened_at").in("round_id", roundIds),
+    admin.from("competition_submissions").select("round_id, status").in("round_id", roundIds),
+  ]);
+
+  for (const row of (inviteRows ?? []) as { round_id: string; revoked_at: string | null; opened_at: string | null }[]) {
+    if (row.revoked_at) continue;
+    const c = counts.get(row.round_id);
+    if (!c) continue;
+    c.invites += 1;
+    if (row.opened_at) c.opened += 1;
+  }
+  for (const row of (submissionRows ?? []) as { round_id: string; status: string }[]) {
+    const c = counts.get(row.round_id);
+    if (!c) continue;
+    c.submissions += 1;
+    if (row.status === "approved") c.approved += 1;
+  }
+  return counts;
+}

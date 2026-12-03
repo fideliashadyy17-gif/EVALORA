@@ -8,9 +8,19 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { AocAdminProvider } from "../../../console";
+import * as aocActions from "../../../actions";
 import { languageFromCookie } from "@/lib/competitions/aocLang";
 import { requireAocOrganizer } from "../../../guard";
 import { SubmissionReviewView } from "../../../views-review";
+const consoleActions = {
+  createRound: aocActions.createRound,
+  generateLinks: aocActions.generateLinks,
+  changeRoundStatus: aocActions.changeRoundStatus,
+  updateScope: aocActions.updateScope,
+  manageInvite: aocActions.manageInvite,
+  reviewSubmission: aocActions.reviewSubmission,
+};
+
 
 export const metadata: Metadata = { title: "Review contribution" };
 export const dynamic = "force-dynamic";
@@ -52,7 +62,13 @@ export default async function AocSubmissionReviewPage({
   ]);
 
   return (
-    <AocAdminProvider initialLang={lang}>
+    <AocAdminProvider
+      initialLang={lang}
+      basePath="/dashboard/competitions/areas-of-concentration"
+      exportBase="/dashboard/competitions/areas-of-concentration/export"
+      homeHref="/dashboard/competitions"
+      actions={consoleActions}
+    >
       <SubmissionReviewView
         round={{
           id: round.id,

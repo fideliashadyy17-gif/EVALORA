@@ -15,11 +15,11 @@ import { useAocAdmin } from "./console";
  * states, notices — without a request and without touching a single form field.
  */
 
-const BASE = "/dashboard/competitions/areas-of-concentration";
-
 export interface RoundCardModel {
   id: string;
   title: string;
+  /** Present only in the cross-organization Super Admin list. */
+  organizationName?: string;
   slug: string;
   academicYearLabel: string;
   status: string;
@@ -55,14 +55,18 @@ export function RoundListView({
   ok,
   error,
   linksGenerated,
+  scope = "organization",
 }: {
   rounds: RoundCardModel[];
   ok: string | null;
   error: string | null;
   linksGenerated: number | null;
+  /** The Super Admin register lists every organization; the org console does not. */
+  scope?: "organization" | "global";
 }) {
-  const { t } = useAocAdmin();
+  const { t, basePath } = useAocAdmin();
   const notice = useNotice(ok, error);
+  const global = scope === "global";
 
   const totalLinks = rounds.reduce((n, r) => n + r.invites, 0);
   const totalSubmitted = rounds.reduce((n, r) => n + r.submissions, 0);
@@ -73,9 +77,9 @@ export function RoundListView({
       <PageTitle
         eyebrow={t.header.eyebrow}
         title={t.header.title}
-        subtitle={t.header.subtitle}
+        subtitle={global ? t.header.globalSubtitle : t.header.subtitle}
         action={
-          <ButtonLink href={`${BASE}/new`} variant="primary">
+          <ButtonLink href={`${basePath}/new`} variant="primary">
             {t.list.create}
           </ButtonLink>
         }
@@ -107,7 +111,7 @@ export function RoundListView({
           title={t.list.emptyTitle}
           body={t.list.emptyBody}
           action={
-            <ButtonLink href={`${BASE}/new`} variant="primary">
+            <ButtonLink href={`${basePath}/new`} variant="primary">
               {t.list.create}
             </ButtonLink>
           }
@@ -115,9 +119,11 @@ export function RoundListView({
       ) : (
         <Card className="p-0">
           <div className="px-5 py-4">
-            <h2 className="font-display text-lg font-semibold text-evergreen-900">{t.list.title}</h2>
-            <p className="text-sm text-ink-soft">{t.list.subtitle}</p>
-            <p className="mt-1 text-xs text-ink-soft">{t.list.caption}</p>
+            <h2 className="font-display text-lg font-semibold text-evergreen-900">
+              {global ? t.list.globalTitle : t.list.title}
+            </h2>
+            <p className="text-sm text-ink-soft">{global ? t.list.globalSubtitle : t.list.subtitle}</p>
+            <p className="mt-1 text-xs text-ink-soft">{global ? t.list.globalCaption : t.list.caption}</p>
           </div>
           <div className="px-5 pb-5">
             <DataTable
@@ -136,11 +142,14 @@ export function RoundListView({
                 <tr key={round.id}>
                   <td>
                     <Link
-                      href={`${BASE}/${round.id}`}
+                      href={`${basePath}/${round.id}`}
                       className="font-medium text-evergreen-900 underline decoration-evergreen-900/30 underline-offset-2 hover:decoration-evergreen-900"
                     >
                       {round.title}
                     </Link>
+                    {round.organizationName && (
+                      <p className="text-xs font-medium text-evergreen-800">{round.organizationName}</p>
+                    )}
                     <p className="text-xs text-ink-soft">{round.slug}</p>
                   </td>
                   <td className="whitespace-nowrap text-ink-soft">{round.academicYearLabel}</td>
@@ -170,7 +179,7 @@ export function RoundListView({
                   </td>
                   <td>
                     <Link
-                      href={`${BASE}/${round.id}`}
+                      href={`${basePath}/${round.id}`}
                       className="text-sm font-medium text-evergreen-800 underline decoration-evergreen-900/30 underline-offset-2"
                     >
                       {t.list.manage}

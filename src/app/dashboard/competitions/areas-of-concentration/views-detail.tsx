@@ -5,17 +5,8 @@ import { AOC_GRADES, AOC_SUBJECTS, type AocGrade, type AocSubject } from "@/lib/
 import { CalendarClock, CheckCircle2, Inbox, Link2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import {
-  changeRoundStatus,
-  generateLinks,
-  manageInvite,
-  reviewSubmission,
-  updateScope,
-} from "./actions";
 import { CopyableLink, CopyLinkButton, useAocAdmin } from "./console";
 import { ConsoleFrame, ConsoleNotice } from "./frames";
-
-const BASE = "/dashboard/competitions/areas-of-concentration";
 
 export interface SeatModel {
   grade: AocGrade;
@@ -121,7 +112,7 @@ export function RoundDetailView({
   error: string | null;
   linksGenerated: number | null;
 }) {
-  const { t } = useAocAdmin();
+  const { t, basePath, exportBase, actions } = useAocAdmin();
   const [scopeGrades, setScopeGrades] = useState<AocGrade[]>(round.grades);
   const [scopeSubjects, setScopeSubjects] = useState<AocSubject[]>(round.subjects);
 
@@ -152,7 +143,7 @@ export function RoundDetailView({
       if (value) next.set(key, value);
     }
     const query = next.toString();
-    window.location.href = `${BASE}/${round.id}${query ? `?${query}` : ""}`;
+    window.location.href = `${basePath}/${round.id}${query ? `?${query}` : ""}`;
   };
 
   return (
@@ -185,7 +176,7 @@ export function RoundDetailView({
           </div>
           <div className="flex flex-wrap gap-2">
             {round.status === "open" || round.status === "draft" ? (
-              <form action={changeRoundStatus}>
+              <form action={actions.changeRoundStatus}>
                 <input type="hidden" name="round_id" value={round.id} />
                 <input type="hidden" name="status" value="closed" />
                 <Button type="submit" variant="danger">
@@ -194,7 +185,7 @@ export function RoundDetailView({
               </form>
             ) : null}
             {round.status === "closed" ? (
-              <form action={changeRoundStatus}>
+              <form action={actions.changeRoundStatus}>
                 <input type="hidden" name="round_id" value={round.id} />
                 <input type="hidden" name="status" value="open" />
                 <Button type="submit" variant="primary">
@@ -203,7 +194,7 @@ export function RoundDetailView({
               </form>
             ) : null}
             {round.status === "draft" && (
-              <form action={changeRoundStatus}>
+              <form action={actions.changeRoundStatus}>
                 <input type="hidden" name="round_id" value={round.id} />
                 <input type="hidden" name="status" value="open" />
                 <Button type="submit" variant="primary">
@@ -212,7 +203,7 @@ export function RoundDetailView({
               </form>
             )}
             {round.status !== "archived" && (
-              <form action={changeRoundStatus}>
+              <form action={actions.changeRoundStatus}>
                 <input type="hidden" name="round_id" value={round.id} />
                 <input type="hidden" name="status" value="archived" />
                 <Button type="submit" variant="ghost">
@@ -233,13 +224,13 @@ export function RoundDetailView({
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <ButtonLink href={`${BASE}/export?round=${round.id}&format=xlsx`} variant="outline">
+        <ButtonLink href={`${exportBase}?round=${round.id}&format=xlsx`} variant="outline">
           {t.detail.exportExcel}
         </ButtonLink>
-        <ButtonLink href={`${BASE}/export?round=${round.id}&format=csv`} variant="outline">
+        <ButtonLink href={`${exportBase}?round=${round.id}&format=csv`} variant="outline">
           {t.detail.exportCsv}
         </ButtonLink>
-        <form action={generateLinks}>
+        <form action={actions.generateLinks}>
           <input type="hidden" name="round_id" value={round.id} />
           <Button type="submit" variant="outline">
             {t.detail.generate}
@@ -250,7 +241,7 @@ export function RoundDetailView({
       {/* ── Scope ───────────────────────────────────────────────────────── */}
       <Card className="space-y-4 p-5">
         <h2 className="font-display text-lg font-semibold text-evergreen-900">{t.detail.scope}</h2>
-        <form action={updateScope} className="space-y-4">
+        <form action={actions.updateScope} className="space-y-4">
           <input type="hidden" name="round_id" value={round.id} />
           <div>
             <p className="mb-2 text-sm font-medium text-evergreen-900">{t.create.fields.grades}</p>
@@ -345,7 +336,7 @@ export function RoundDetailView({
                     <span className="text-xs text-ink-soft">—</span>
                   )}
                   {seat.invite && (
-                    <form action={manageInvite} className="mt-1 flex items-center gap-1">
+                    <form action={actions.manageInvite} className="mt-1 flex items-center gap-1">
                       <input type="hidden" name="invite_id" value={seat.invite.id} />
                       <input type="hidden" name="action" value="bind" />
                       <input
@@ -400,14 +391,14 @@ export function RoundDetailView({
                 <td>
                   {seat.invite && (
                     <div className="flex flex-wrap gap-1">
-                      <form action={manageInvite}>
+                      <form action={actions.manageInvite}>
                         <input type="hidden" name="invite_id" value={seat.invite.id} />
                         <input type="hidden" name="action" value={seat.invite.revoked ? "restore" : "revoke"} />
                         <button type="submit" className="rounded border border-evergreen-900/25 px-2 py-0.5 text-xs">
                           {seat.invite.revoked ? t.detail.restore : t.detail.revoke}
                         </button>
                       </form>
-                      <form action={manageInvite}>
+                      <form action={actions.manageInvite}>
                         <input type="hidden" name="invite_id" value={seat.invite.id} />
                         <input type="hidden" name="action" value="rotate" />
                         <button type="submit" className="rounded border border-evergreen-900/25 px-2 py-0.5 text-xs">
@@ -493,7 +484,7 @@ export function RoundDetailView({
             <Button type="submit" variant="outline">
               {t.detail.filters.apply}
             </Button>
-            <ButtonLink href={`${BASE}/${round.id}`} variant="ghost">
+            <ButtonLink href={`${basePath}/${round.id}`} variant="ghost">
               {t.detail.filters.clear}
             </ButtonLink>
           </form>
@@ -523,7 +514,7 @@ export function RoundDetailView({
                   <td className="whitespace-nowrap text-xs text-ink-soft">{s.updatedLabel}</td>
                   <td>
                     <Link
-                      href={`${BASE}/${round.id}/submissions/${s.id}`}
+                      href={`${basePath}/${round.id}/submissions/${s.id}`}
                       className="text-sm font-medium text-evergreen-800 underline"
                     >
                       {t.detail.review}
@@ -542,7 +533,7 @@ export function RoundDetailView({
           <h2 className="font-display text-lg font-semibold text-evergreen-900">{t.review.requestChanges}</h2>
           <p className="text-sm text-ink-soft">{t.review.noteHint}</p>
           {filtered.slice(0, 10).map((s) => (
-            <form key={`quick-${s.id}`} action={reviewSubmission} className="flex flex-wrap items-end gap-2 border-t border-evergreen-900/10 pt-3">
+            <form key={`quick-${s.id}`} action={actions.reviewSubmission} className="flex flex-wrap items-end gap-2 border-t border-evergreen-900/10 pt-3">
               <input type="hidden" name="submission_id" value={s.id} />
               <div className="min-w-0 flex-1">
                 <p className="text-sm text-evergreen-900">
