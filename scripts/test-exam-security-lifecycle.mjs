@@ -206,7 +206,7 @@ try {
       attemptId: ATTEMPT_A,
       token: "valid-token",
       eventId: EVENT_1,
-      reason: "WINDOW_FOCUS_LOST",
+      reason: "WINDOW_MINIMIZED",
       source: "lockdown_native",
       occurredAt: new Date(nowMs).toISOString(),
     });
@@ -215,19 +215,72 @@ try {
     assert.equal(result.alreadyRecorded, false);
     const attempt = state.exam_attempts[0];
     assert.equal(attempt.status, "auto_submitted");
-    assert.equal(attempt.security_reason, "WINDOW_FOCUS_LOST");
+    assert.equal(attempt.security_reason, "WINDOW_MINIMIZED");
     assert.equal(attempt.security_remaining_seconds, 2220);
     assert.equal(attempt.security_resume_question, 2);
     assert.equal(attempt.score, 3);
     assert.equal(state.exam_candidates[0].status, "submitted");
     assert.equal(state.exam_security_incidents.length, 1);
-    assert.equal(state.exam_security_incidents[0].reason, "WINDOW_FOCUS_LOST");
+    assert.equal(state.exam_security_incidents[0].reason, "WINDOW_MINIMIZED");
     assert.equal(state.exam_security_incidents[0].status, "open");
     assert.equal(state.exam_result_events.length, 1);
     assert.equal(state.exam_result_events[0].metadata.reason, "security_interruption");
   });
 
+  await test("Windows key / Start menu / harmless focus change never auto-submits — answers preserved", async () => {
+    resetAttempt();
+    // Even with answered questions present
+    assert.equal(state.exam_answers.length, 1);
+    const beforeStatus = state.exam_attempts[0].status;
+    const result = await recordSecurityInterruption(db, {
+      attemptId: ATTEMPT_A,
+      token: "valid-token",
+      eventId: crypto.randomUUID(),
+      reason: "WINDOW_FOCUS_LOST",
+      source: "lockdown_native",
+      occurredAt: new Date(nowMs).toISOString(),
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.ignored, true);
+    assert.equal(result.reason, "harmless_focus_change");
+    assert.equal(state.exam_attempts[0].status, beforeStatus, "examination must remain intact");
+    assert.equal(state.exam_attempts[0].security_reason, null);
+    assert.equal(state.exam_security_incidents.length, 0, "no incident for harmless focus change");
+    assert.equal(state.exam_answers[0].answer.choice, "B", "answers preserved");
+
+    // FULLSCREEN_EXIT is also harmless
+    const result2 = await recordSecurityInterruption(db, {
+      attemptId: ATTEMPT_A,
+      token: "valid-token",
+      eventId: crypto.randomUUID(),
+      reason: "FULLSCREEN_EXIT",
+      source: "lockdown_native",
+      occurredAt: new Date(nowMs).toISOString(),
+    });
+    assert.equal(result2.ok, true);
+    assert.equal(result2.ignored, true);
+    assert.equal(state.exam_attempts[0].status, "in_progress");
+    assert.equal(state.exam_security_incidents.length, 0);
+
+    // Repeating the Windows-key press does not create duplicates either
+    const result3 = await recordSecurityInterruption(db, {
+      attemptId: ATTEMPT_A,
+      token: "valid-token",
+      eventId: crypto.randomUUID(),
+      reason: "WINDOW_FOCUS_LOST",
+      source: "lockdown_renderer",
+      occurredAt: new Date(nowMs).toISOString(),
+    });
+    assert.equal(result3.ignored, true);
+    assert.equal(state.exam_security_incidents.length, 0);
+  });
+
   await test("answers are never deleted or rewritten by the security procedure", async () => {
+    // Return to a submitted state for this check (harmless test left it in_progress)
+    await recordSecurityInterruption(db, {
+      attemptId: ATTEMPT_A, token: "valid-token", eventId: EVENT_1,
+      reason: "WINDOW_MINIMIZED", source: "lockdown_native",
+    });
     assert.equal(state.exam_answers.length, 1);
     assert.deepEqual(state.exam_answers[0].answer, { choice: "B" });
     assert.equal(writes.some((write) => write.table === "exam_answers"), false);
@@ -236,7 +289,7 @@ try {
   await test("the same event is idempotent; a later native signal deduplicates to one incident", async () => {
     const same = await recordSecurityInterruption(db, {
       attemptId: ATTEMPT_A, token: "valid-token", eventId: EVENT_1,
-      reason: "WINDOW_FOCUS_LOST", source: "lockdown_renderer",
+      reason: "WINDOW_MINIMIZED", source: "lockdown_renderer",
     });
     assert.equal(same.ok, true);
     assert.equal(same.alreadyRecorded, true);
@@ -268,7 +321,7 @@ try {
     resetAttempt();
     await recordSecurityInterruption(db, {
       attemptId: ATTEMPT_A, token: "valid-token", eventId: EVENT_1,
-      reason: "WINDOW_FOCUS_LOST", source: "lockdown_native",
+      reason: "WINDOW_MINIMIZED", source: "lockdown_native",
     });
     const originalStartedAt = state.exam_attempts[0].started_at;
     nowMs = Date.parse("2026-12-03T10:30:00.000Z");
@@ -318,7 +371,7 @@ try {
     resetAttempt();
     await recordSecurityInterruption(db, {
       attemptId: ATTEMPT_A, token: "valid-token", eventId: EVENT_1,
-      reason: "WINDOW_FOCUS_LOST", source: "lockdown_native",
+      reason: "WINDOW_MINIMIZED", source: "lockdown_native",
     });
     const before = state.exam_attempts[0].status;
     const result = await authorizeSecurityRecovery(db, {

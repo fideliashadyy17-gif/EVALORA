@@ -1,4 +1,4 @@
-import { isSupportedSecurityReason, recordSecurityInterruption } from "@/lib/examSecurityServer";
+import { isHarmlessSecurityReason, isSupportedSecurityReason, recordSecurityInterruption } from "@/lib/examSecurityServer";
 import { parseSecurityReason, type SecuritySource } from "@/lib/examSecurity";
 import { createAdminClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
@@ -30,7 +30,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid security event." }, { status: 400, headers: NO_STORE });
   }
   const reason = parseSecurityReason(parsed.data.reason);
-  if (!reason || !isSupportedSecurityReason(parsed.data.reason)) {
+  if (!reason) {
+    return NextResponse.json({ error: "Unsupported security event." }, { status: 400, headers: NO_STORE });
+  }
+  // Harmless focus changes (Windows key / Start menu / transient UI) are not
+  // rejected as 400 — they are passed to the server which returns 200 ignored
+  // so the client can ack without creating an incident. Only truly unsupported
+  // reasons are 400.
+  if (!isHarmlessSecurityReason(parsed.data.reason) && !isSupportedSecurityReason(parsed.data.reason)) {
     return NextResponse.json({ error: "Unsupported security event." }, { status: 400, headers: NO_STORE });
   }
 

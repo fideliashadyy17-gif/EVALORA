@@ -346,9 +346,19 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
     return onNativeSecurityEvent((event: NativeSecurityEvent) => {
       const interruptedAttempt = event.attempt_id ?? attemptId;
       if (interruptedAttempt !== attemptId) return;
-      setNativeSecurityNotice(
-        "The secure examination window was interrupted. The paper is being submitted automatically with your saved answers; an authorized administrator must continue or restart it.",
-      );
+      // The native layer now only emits true security reasons (minimized,
+      // hidden, confirmed external app). WINDOW_FOCUS_LOST / FULLSCREEN_EXIT
+      // from Windows-key / Start-menu are REVIEW-only and never reach here.
+      // Only show the banner for confirmed security interruptions.
+      const isConfirmedSecurityReason =
+        event.reason === "WINDOW_MINIMIZED" ||
+        event.reason === "WINDOW_HIDDEN" ||
+        event.reason === "EXAM_WINDOW_INTERRUPTED";
+      if (isConfirmedSecurityReason) {
+        setNativeSecurityNotice(
+          "The secure examination window was interrupted. The paper is being submitted automatically with your saved answers; an authorized administrator must continue or restart it.",
+        );
+      }
       void (async () => {
         await reportSecurityInterruption({
           ...event,
@@ -357,7 +367,8 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
         });
         // Re-read the authoritative state so the page cannot keep accepting
         // answers after the automatic security submission, even if it stayed
-        // visible during the interruption.
+        // visible during the interruption. For harmless events the server
+        // returns ignored and the attempt stays in_progress with answers preserved.
         await loadRef.current?.();
       })();
     });

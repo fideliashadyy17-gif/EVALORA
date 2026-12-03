@@ -18,13 +18,21 @@ import {
   type SecurityResolution,
 } from "./examSecurity";
 
+// CRITICAL: Only verified exits may auto-submit. WINDOW_FOCUS_LOST (blur from
+// Windows key / Start menu / permission dialogs) and FULLSCREEN_EXIT are
+// explicitly NOT security violations. They are logged for integrity review
+// and must never trigger automatic submission. Only minimized, hidden, and a
+// confirmed external application (EXAM_WINDOW_INTERRUPTED) may auto-submit.
 const INCIDENT_REASONS = new Set([
-  "WINDOW_FOCUS_LOST",
   "WINDOW_MINIMIZED",
   "WINDOW_HIDDEN",
-  "FULLSCREEN_EXIT",
   "EXAM_WINDOW_INTERRUPTED",
 ]);
+
+// Harmless focus/interface events that must never auto-submit — explicit
+// allow-list for the 400-rejection message so the client knows not to retry
+// them as security events (they remain integrity-review only).
+const HARMLESS_REASONS = new Set(["WINDOW_FOCUS_LOST", "FULLSCREEN_EXIT"]);
 
 export interface SecurityInterruptionResult {
   ok: boolean;
@@ -164,6 +172,12 @@ export async function recordSecurityInterruption(
   const ctx = await loadAttemptContext(admin, input.attemptId, input.token);
   if (!ctx?.attempt || !ctx.exam || !ctx.candidate) {
     return { ok: false, status: 404, error: "Attempt not found." };
+  }
+  // Defense in depth: harmless focus/system UI must never auto-submit even if
+  // a stale or tampered client bypasses the route guard and older native build
+  // still sends WINDOW_FOCUS_LOST. These are integrity-review only.
+  if (HARMLESS_REASONS.has(input.reason)) {
+    return { ok: true, status: 200, ignored: true, reason: "harmless_focus_change", attemptStatus: String((ctx.attempt as Record<string, unknown>).status) };
   }
   const { attempt, exam, candidate } = ctx;
   const nowMs = Date.now();
@@ -726,4 +740,9 @@ export async function listSecurityIncidents(
 /** Guard used by the route: the reason must be one the native layer can emit. */
 export function isSupportedSecurityReason(value: unknown): boolean {
   return typeof value === "string" && INCIDENT_REASONS.has(value);
+}
+
+/** Harmless focus/interface events that must never auto-submit — used for explicit 400 message. */
+export function isHarmlessSecurityReason(value: unknown): boolean {
+  return typeof value === "string" && HARMLESS_REASONS.has(value);
 }
