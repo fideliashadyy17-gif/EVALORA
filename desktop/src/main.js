@@ -334,8 +334,33 @@ function recordNativeSecurityInterruption(kind) {
 }
 
 function registerGlobalShortcuts() {
-  ["Alt+F4", "F11", "F12", "CommandOrControl+Shift+I", "CommandOrControl+Shift+J", "CommandOrControl+R", "F5"]
-    .forEach((accelerator) => { try { globalShortcut.register(accelerator, () => {}); } catch {} });
+  // ── CRITICAL: Windows key alone must NEVER trigger auto-submission ──────
+  // The Windows key (Super/Meta) showing the Start menu is not cheating, not
+  // proof of bypass, and not a security violation. Suppress it at the OS
+  // level so the Start overlay never appears. Even if suppression fails,
+  // classifyWindowObservation treats blur/Start-menu as REVIEW, not SECURITY,
+  // so the paper and answers are preserved and the student can return.
+  // Verified external app access (non-Windows path or known interactive tool)
+  // and actual window exit (minimized/hidden) remain SECURITY.
+  [
+    "Super",
+    "Meta",
+    "Alt+Tab",
+    "Alt+Escape",
+    "Ctrl+Escape",
+    "Super+Tab",
+    "Alt+F4",
+    "F11",
+    "F12",
+    "CommandOrControl+Shift+I",
+    "CommandOrControl+Shift+J",
+    "CommandOrControl+R",
+    "F5",
+  ].forEach((accelerator) => {
+    try {
+      globalShortcut.register(accelerator, () => {});
+    } catch {}
+  });
 }
 
 function createWindow() {
@@ -432,7 +457,25 @@ function createWindow() {
     });
   } catch {}
 
-  mainWindow.on("blur", () => recordNativeSecurityInterruption("blur"));
+  // Window-event wiring: only minimized/hidden prove the secure window is
+  // gone and may become SECURITY. Blur (including Windows-key → Start menu)
+  // and leave-full-screen are REVIEW — a key press is not proof, a system
+  // interface is not proof. The candidate can return and continue with
+  // answers preserved. Confirmed unauthorized foreground apps remain SECURITY.
+  mainWindow.on("blur", () => {
+    recordNativeSecurityInterruption("blur");
+    // If the Start overlay was transient and the window is still available,
+    // gently restore focus so an accidental Windows-key press does not leave
+    // the candidate stranded. This does not create an incident.
+    setTimeout(() => {
+      try {
+        if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized() && !mainWindow.isFocused()) {
+          mainWindow.show();
+          mainWindow.focus();
+        }
+      } catch {}
+    }, 500);
+  });
   mainWindow.on("minimize", () => recordNativeSecurityInterruption("minimize"));
   mainWindow.on("hide", () => recordNativeSecurityInterruption("hide"));
   mainWindow.on("leave-full-screen", () => recordNativeSecurityInterruption("leave-full-screen"));
