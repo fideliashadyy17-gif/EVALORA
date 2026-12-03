@@ -87,6 +87,7 @@ jobs:
             desktop/dist/*.exe.sha256
 
       - name: Publish to GitHub Release
+        if: false # TEST-ONLY BUILD — artifact only, do not publish Release per owner instruction
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.release_tag || 'v1.1.0' }}

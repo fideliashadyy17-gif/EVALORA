@@ -458,23 +458,38 @@ function createWindow() {
   } catch {}
 
   // Window-event wiring: only minimized/hidden prove the secure window is
-  // gone and may become SECURITY. Blur (including Windows-key → Start menu)
-  // and leave-full-screen are REVIEW — a key press is not proof, a system
-  // interface is not proof. The candidate can return and continue with
-  // answers preserved. Confirmed unauthorized foreground apps remain SECURITY.
+  // gone and may become SECURITY. Blur (including Windows-key → Start menu,
+  // and Ctrl+Alt+Delete → Winlogon secure desktop) and leave-full-screen are
+  // REVIEW — a key press is not proof, a system interface is not proof. The
+  // candidate can return and continue with answers preserved. Confirmed
+  // unauthorized foreground apps remain SECURITY.
+  //
+  // Ctrl+Alt+Delete (Secure Attention Sequence): Windows handles this at the
+  // kernel/Winlogon layer. No ordinary Electron/Win32 app can intercept or
+  // block SAS, even with kiosk:true / alwaysOnTop:true. The resulting blur is
+  // REVIEW-only (never auto-submit). The window stays intact and answers are
+  // preserved. Restoration is attempted below so dismissing the SAS overlay
+  // (Esc) returns the candidate to the active examination page.
   mainWindow.on("blur", () => {
     recordNativeSecurityInterruption("blur");
-    // If the Start overlay was transient and the window is still available,
-    // gently restore focus so an accidental Windows-key press does not leave
-    // the candidate stranded. This does not create an incident.
-    setTimeout(() => {
-      try {
-        if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized() && !mainWindow.isFocused()) {
-          mainWindow.show();
-          mainWindow.focus();
-        }
-      } catch {}
-    }, 500);
+    // Restore focus after transient loss (Windows-key Start overlay, and
+    // Ctrl+Alt+Delete secure desktop dismissed via Esc). A single 500 ms
+    // retry is insufficient for SAS — Winlogon holds the secure desktop
+    // until the candidate dismisses it, so retry at 500 ms, 1500 ms, and
+    // 3000 ms. Each attempt is guarded: still visible, not minimized, not
+    // already focused. This never creates an incident; genuine Task Manager
+    // access remains SECURITY via foreground probing when available.
+    const restoreDelays = [500, 1500, 3000];
+    for (const delay of restoreDelays) {
+      setTimeout(() => {
+        try {
+          if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized() && !mainWindow.isFocused()) {
+            mainWindow.show();
+            mainWindow.focus();
+          }
+        } catch {}
+      }, delay);
+    }
   });
   mainWindow.on("minimize", () => recordNativeSecurityInterruption("minimize"));
   mainWindow.on("hide", () => recordNativeSecurityInterruption("hide"));

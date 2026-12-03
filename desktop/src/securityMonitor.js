@@ -23,6 +23,21 @@
  * or a confirmed external unauthorized application owns the foreground — may
  * trigger automatic submission. A key press is not proof. A system interface
  * is not proof.
+ *
+ * CTRL+ALT+DELETE / SECURE ATTENTION SEQUENCE (2026-12-03): Ctrl+Alt+Delete
+ * is a Windows Secure Attention Sequence (SAS) handled at the kernel/Winlogon
+ * level. No ordinary Win32/Electron application — regardless of kiosk:true,
+ * alwaysOnTop:true, frame:false, or globalShortcut registration — can
+ * intercept, suppress, or cancel this sequence. Pressing Ctrl+Alt+Delete
+ * itself produces only a temporary focus loss (WINDOW_FOCUS_LOST), which is
+ * REVIEW-only and never auto-submits. If Winlogon shows its secure desktop
+ * (Lock / Switch user / Sign out / Task Manager), the examination window
+ * remains intact with answers preserved; the candidate can dismiss the overlay
+ * (Esc) and continue. Selecting Task Manager or another external app via that
+ * menu is a genuine unauthorized-application access and remains subject to
+ * existing security controls when foreground probing is available. Stronger
+ * prevention of the SAS screen requires OS-level Assigned Access / Kiosk
+ * single-app configuration, not an application workaround.
  */
 
 const REASONS = Object.freeze({

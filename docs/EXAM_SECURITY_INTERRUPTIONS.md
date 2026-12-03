@@ -18,9 +18,32 @@ Only states that prove the secure window is no longer available (minimized, hidd
 
 A Windows precision-touchpad three-finger swipe commonly changes the foreground window, opens Task View, or minimizes the foreground window. When that happens to the lockdown window, the native `blur` / `minimize` / `hide` event is what EVALORA records; only those that produce a provable window exit become a security incident. A transient overlay that leaves the window visible is not a violation — the candidate can return and continue with answers preserved.
 
+### Ctrl+Alt+Delete (Secure Attention Sequence)
+
+Pressing **Ctrl+Alt+Delete** invokes the Windows Secure Attention Sequence (SAS). This is handled by the kernel and Winlogon on a dedicated secure desktop and presents options such as Lock, Switch user, Sign out, and Task Manager.
+
+**What an ordinary Windows application can and cannot do:**
+
+- **Cannot intercept, suppress, or cancel** the SAS. No Win32/Electron application — even with `kiosk: true`, `alwaysOnTop: true`, `frame: false`, `fullscreen`, or `globalShortcut` registration — can prevent Winlogon from taking foreground. This is a deliberate OS security boundary to ensure a user can always reach Task Manager / Lock. EVALORA does not claim otherwise and does not attempt an unsafe keyboard hook to fake it.
+- **Can observe the resulting window state.** Pressing Ctrl+Alt+Delete itself causes only a `blur` / `WINDOW_FOCUS_LOST`, which EVALORA treats as **REVIEW-only** (logged for integrity review, never an automatic submission). The examination window stays intact, answers remain preserved, and no incident is created.
+- **Can attempt to restore focus.** If the candidate dismisses the secure desktop with `Esc` or without choosing an app, the browser retries focus at 500 ms, 1500 ms, and 3000 ms (`mainWindow.show()` + `mainWindow.focus()` guarded by visible/not-minimized/not-focused). The student returns to the same active examination page and can continue with all saved answers.
+- **Cannot prevent Task Manager if the candidate selects it.** Choosing Task Manager / another app from the SAS menu is a genuine departure from the secure environment. It is subject to existing security controls when foreground probing is available (`EXAM_WINDOW_INTERRUPTED` / `WINDOW_MINIMIZED` / `WINDOW_HIDDEN`). The event remains recorded for review.
+
+**Stronger prevention requires OS-level configuration, not an application workaround:**
+
+| Mechanism | What it does | When to use |
+| --- | --- | --- |
+| **Windows Assigned Access / Kiosk — single-app** (Settings → Accounts → Other users → Assigned access, or via Intune/MDM `AssignedAccess` CSP) | The device boots directly into EVALORA Secure Exam Browser as the only available shell; the SAS Task Manager path is confined by policy. The user cannot reach Explorer or arbitrary apps. | Dedicated exam labs, managed Windows 10/11 Pro/Enterprise/Education devices. Recommended for high-stakes in-person exams. |
+| **Shell Launcher + custom shell** | Replaces `explorer.exe` with the exam browser for the kiosk account. | Similar to Assigned Access; requires Enterprise/Education. |
+| **Intune / Group Policy hardening** | Disables Task Manager (`Ctrl+Alt+Del` → Task Manager), registry editor, etc., via `User Configuration → Administrative Templates → System → Ctrl+Alt+Del Options`. | Managed organizational devices where full kiosk is not desired but Task Manager should be unavailable during exams. |
+
+These are OS deployments, not code changes in this repository. Without them, EVALORA provides detection + restoration + review, not hardware-enforced blocking of the SAS screen.
+
 ### Explicit limitation
 
 **Windows and Electron do not expose a supported API that identifies a three-finger touchpad gesture.** EVALORA therefore does not claim to recognise the gesture itself and never writes `THREE_FINGER_GESTURE`. It records the resulting native window interruption. A gesture that produces no observable window interruption is not detectable by this application. A user who performs a gesture that the OS handles without changing the examination window will not generate an incident.
+
+**Windows does not allow an ordinary application to block Ctrl+Alt+Delete.** See the section above. Any claim to the contrary would be unsafe and is not made by this implementation.
 
 Camera, microphone, screen-share/capture permission grants, browser/OS authorization dialogs, legitimate notifications, initialization dialogs, normal media activation, and the Windows Start menu / transient shell overlays (StartMenuExperienceHost, SearchHost, ShellExperienceHost, Explorer taskbar surface) never cause automatic submission: they are either owned by the Secure Browser process itself (ignored) or appear as an ambiguous Windows-owned foreground surface (review-only). The classifier explicitly treats `C:\Windows\…` system surfaces without a known interactive application as review-only.
 

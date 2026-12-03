@@ -167,6 +167,45 @@ ok('confirmed external application is security, Windows system dialogs are revie
   assert.equal(classifyForegroundWindow(null, 1234).action, OBSERVATION.REVIEW);
 });
 
+ok('CRITICAL: Ctrl+Alt+Delete (Secure Attention Sequence) never auto-submits — blur is REVIEW and restoration is attempted', () => {
+  // SAS is handled at kernel/Winlogon; no ordinary app can intercept it.
+  // The resulting blur → WINDOW_FOCUS_LOST must be REVIEW, never SECURITY.
+  const sasBlur = classifyWindowObservation({ armed: true, focused: false, visible: true, minimized: false });
+  assert.equal(sasBlur.action, OBSERVATION.REVIEW);
+  assert.equal(sasBlur.reason, REASONS.FOCUS_LOST);
+  assert.equal(classifyWindowInterruption({ armed: true, focused: false, visible: true, minimized: false }), null, 'SAS blur must not be SECURITY');
+
+  // Dismissing the secure desktop (Esc) and returning to exam: no incident
+  const returned = classifyWindowObservation({ armed: true, focused: true, visible: true, minimized: false });
+  assert.equal(returned.action, OBSERVATION.IGNORE);
+
+  // If candidate instead selects Task Manager via SAS, that IS security
+  const taskMgr = classifyForegroundWindow(
+    { available: true, pid: 999, process: 'Taskmgr.exe', path: 'C:\\\\Windows\\\\System32\\\\Taskmgr.exe' }, 1234,
+  );
+  assert.equal(taskMgr.action, OBSERVATION.SECURITY);
+  assert.equal(taskMgr.reason, REASONS.INTERRUPTED);
+
+  // Monitor and main must document the SAS limitation truthfully
+  const monitor = fs.readFileSync(path.join(__dirname, '../src/securityMonitor.js'), 'utf8');
+  assert.match(monitor, /Secure Attention Sequence/i);
+  assert.match(monitor, /No ordinary/i);
+  assert.match(monitor, /can[\s\S]*intercept[\s\S]*suppress|intercept.*suppress/i);
+  assert.match(monitor, /Ctrl\+Alt\+Delete/i);
+
+  const main = fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8');
+  assert.match(main, /Secure Attention Sequence/i);
+  assert.match(main, /No ordinary/i);
+  assert.match(main, /cannot intercept|can.*intercept/i);
+  // Restoration must retry (500, 1500, 3000) for SAS dismissal delay
+  assert.match(main, /restoreDelays/);
+  assert.match(main, /500/);
+  assert.match(main, /1500/);
+  assert.match(main, /3000/);
+  assert.match(main, /mainWindow\.show\(\)/);
+  assert.match(main, /mainWindow\.focus\(\)/);
+});
+
 ok('main process wires native window events, suppresses Windows key, and DPAPI-protected delivery — no fabricated gesture', () => {
   const main = fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8');
   const preload = fs.readFileSync(path.join(__dirname, '../src/preload.js'), 'utf8');
