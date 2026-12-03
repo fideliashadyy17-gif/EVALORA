@@ -1,5 +1,5 @@
 import { attemptDeadline } from "@/lib/exam";
-import { manualPauseMs } from "@/lib/examPause";
+import { authoritativeAttemptDeadline } from "@/lib/examSecurity";
 import { accessCodeMatches } from "@/lib/exam-access";
 import { admissionTrack, paperForTrack, trackSelectionEnabled } from "@/lib/examTrack";
 import { findUsableGrant, startRetakeAttempt, type RetakeCandidateRow } from "@/lib/examRetakeServer";
@@ -152,7 +152,7 @@ export async function POST(request: Request) {
           { error: "This attempt has already been submitted. Duplicate attempts are not permitted. Request a retake from your submitted examination page; only a Super Admin approval authorizes another attempt." },
           { status: 409 },
         );
-      const deadline = attemptDeadline(exam, String(latestAttempt.started_at ?? ""), Number(latestAttempt.extension_minutes ?? 0));
+      const deadline = authoritativeAttemptDeadline(exam, latestAttempt, Date.now());
       return NextResponse.json({
         attempt_id: latestAttempt.id,
         access_token: latestAttempt.access_token,
@@ -252,11 +252,10 @@ export async function POST(request: Request) {
   if (!finalAttempt) return NextResponse.json({ error: "Could not start your attempt." }, { status: 500 });
   // A resumed attempt carrying an open manual pause echoes the pause-aware
   // deadline so the countdown never shows time the freeze already preserved.
-  const deadline = attemptDeadline(
+  const deadline = authoritativeAttemptDeadline(
     exam,
-    String(finalAttempt.started_at ?? ""),
-    Number(finalAttempt.extension_minutes ?? 0),
-    manualPauseMs(finalAttempt as { pause_reasons?: string[] | null; paused_at?: string | null }, Date.now()),
+    finalAttempt as { started_at?: string | null; extension_minutes?: number | null; pause_reasons?: string[] | null; paused_at?: string | null; security_deadline_at?: string | null },
+    Date.now(),
   );
   return NextResponse.json({
     attempt_id: finalAttempt.id,

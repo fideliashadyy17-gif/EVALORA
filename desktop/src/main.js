@@ -1,4 +1,5 @@
 const { app, BrowserWindow, globalShortcut, screen, ipcMain, dialog, safeStorage } = require("electron");
+const { classifyWindowInterruption, createSecurityOutbox } = require("./securityMonitor");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
@@ -18,6 +19,20 @@ const PROFILE_KEY_PATH = path.join(app.getPath("userData"), "device-key.dpapi");
 let mainWindow = null;
 let launchTargetUrl = null;
 let keyPairCache = null;
+
+// ── Native security interruption state ─────────────────────────────────
+// Windows does not expose a supported three-finger gesture API to Electron.
+// We observe the resulting top-level window interruption instead. The queue
+// is keyed by event id and persisted with Windows DPAPI so a temporary network
+// outage cannot lose the event; connectivity itself is never an input.
+const SECURITY_OUTBOX_PATH = path.join(app.getPath("userData"), "security-outbox.dpapi");
+const securityOutbox = createSecurityOutbox();
+let securityArmed = false;
+let securitySession = null;
+let securityFlushTimer = null;
+let appExiting = false;
+let securitySuppressed = 0;
+let lastSecuritySignal = null;
 
 // Ensure single instance across Windows
 const gotLock = app.requestSingleInstanceLock();
@@ -189,6 +204,135 @@ async function createAttestation(examCode, context) {
   return { ...unsigned, signature };
 }
 
+function persistSecurityOutbox() {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return;
+    const payload = JSON.stringify(securityOutbox.toJSON());
+    fs.writeFileSync(SECURITY_OUTBOX_PATH, safeStorage.encryptString(payload), { mode: 0o600 });
+  } catch (error) {
+    console.warn("Could not persist security event queue:", error?.message || error);
+  }
+}
+
+function restoreSecurityOutbox() {
+  try {
+    if (!safeStorage.isEncryptionAvailable() || !fs.existsSync(SECURITY_OUTBOX_PATH)) return;
+    const parsed = JSON.parse(safeStorage.decryptString(fs.readFileSync(SECURITY_OUTBOX_PATH)));
+    securityOutbox.restore(parsed);
+    if (!securityOutbox.size()) {
+      try { fs.unlinkSync(SECURITY_OUTBOX_PATH); } catch {}
+    }
+  } catch (error) {
+    console.warn("Could not restore security event queue:", error?.message || error);
+  }
+}
+
+function emitSecurityEventToPage(payload) {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("lockdown:security-event", payload);
+    }
+  } catch {}
+}
+
+async function flushSecurityOutbox() {
+  const pending = securityOutbox.pending();
+  if (!pending.length) {
+    persistSecurityOutbox();
+    return;
+  }
+  for (const item of pending) {
+    try {
+      const origin = typeof item.origin === "string" ? item.origin : DEFAULT_EVALORA_HOST;
+      const response = await fetch(`${origin}/api/exam/security/interruption`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          attempt_id: item.attemptId,
+          token: item.token,
+          event_id: item.id,
+          reason: item.reason,
+          source: "lockdown_native",
+          occurred_at: item.occurredAt,
+          detail: item.detail || undefined,
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      // Any definitive HTTP answer means the server has evaluated (or refused)
+      // the event. Only transient 408/429/5xx responses are retried.
+      if (response.ok || (response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429)) {
+        securityOutbox.ack(item.id);
+      } else {
+        securityOutbox.markAttempt(item.id);
+      }
+    } catch {
+      securityOutbox.markAttempt(item.id);
+    }
+  }
+  persistSecurityOutbox();
+}
+
+function scheduleSecurityFlush(delayMs = 0) {
+  if (securityFlushTimer) clearTimeout(securityFlushTimer);
+  securityFlushTimer = setTimeout(() => {
+    securityFlushTimer = null;
+    void flushSecurityOutbox();
+    if (securityOutbox.size()) scheduleSecurityFlush(5000);
+  }, delayMs);
+}
+
+async function withSecuritySuppressed(operation) {
+  securitySuppressed += 1;
+  try {
+    return await operation();
+  } finally {
+    securitySuppressed = Math.max(0, securitySuppressed - 1);
+  }
+}
+
+function recordNativeSecurityInterruption(kind) {
+  if (!securityArmed || !securitySession || appExiting || securitySuppressed > 0) return;
+  let state;
+  try {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    state = {
+      armed: securityArmed,
+      exiting: appExiting,
+      minimized: mainWindow.isMinimized(),
+      visible: mainWindow.isVisible(),
+      focused: mainWindow.isFocused(),
+      fullscreenExit: kind === "fullscreen",
+    };
+  } catch {
+    return;
+  }
+  const reason = classifyWindowInterruption(state);
+  if (!reason) return;
+  const at = Date.now();
+  if (lastSecuritySignal && lastSecuritySignal.reason === reason && at - lastSecuritySignal.at < 1500) return;
+  lastSecuritySignal = { reason, at };
+  const event = {
+    id: crypto.randomUUID(),
+    attemptId: securitySession.attemptId,
+    token: securitySession.token,
+    origin: securitySession.origin,
+    reason,
+    occurredAt: new Date(at).toISOString(),
+    detail: {
+      native_event: kind,
+      minimized: state.minimized,
+      visible: state.visible,
+      focused: state.focused,
+      platform: process.platform,
+      app_version: APP_VERSION,
+    },
+  };
+  if (!securityOutbox.add(event)) return;
+  persistSecurityOutbox();
+  emitSecurityEventToPage({ event_id: event.id, attempt_id: event.attemptId, reason, occurred_at: event.occurredAt });
+  void flushSecurityOutbox();
+}
+
 function registerGlobalShortcuts() {
   ["Alt+F4", "F11", "F12", "CommandOrControl+Shift+I", "CommandOrControl+Shift+J", "CommandOrControl+R", "F5"]
     .forEach((accelerator) => { try { globalShortcut.register(accelerator, () => {}); } catch {} });
@@ -277,17 +421,31 @@ function createWindow() {
   try {
     screen.on("display-added", () => {
       if (mainWindow && !mainWindow.isDestroyed()) {
-        dialog.showMessageBox(mainWindow, {
+        // A native modal is an intentional EVALORA surface, not a candidate
+        // leaving the examination. Suppress the focus signal while it is open.
+        void withSecuritySuppressed(() => dialog.showMessageBox(mainWindow, {
           type: "warning",
           title: "Display policy",
           message: "A second display was detected. Disconnect it before continuing.",
-        });
+        }));
       }
     });
   } catch {}
 
+  mainWindow.on("blur", () => recordNativeSecurityInterruption("blur"));
+  mainWindow.on("minimize", () => recordNativeSecurityInterruption("minimize"));
+  mainWindow.on("hide", () => recordNativeSecurityInterruption("hide"));
+  mainWindow.on("leave-full-screen", () => recordNativeSecurityInterruption("leave-full-screen"));
+
+  mainWindow.on("close", () => {
+    // Intentional window closure is not an examination interruption.
+    appExiting = true;
+    securityArmed = false;
+  });
   mainWindow.on("closed", () => {
     mainWindow = null;
+    securityArmed = false;
+    securitySession = null;
   });
 }
 
@@ -295,6 +453,28 @@ ipcMain.handle("lockdown:get-attestation", async (event, { examCode, candidateCo
   if (!mainWindow || event.sender !== mainWindow.webContents || !isTrustedEVALORAPage(event.senderFrame?.url || ""))
     throw new Error("Attestation is available only to the active EVALORA exam page.");
   return createAttestation(examCode, candidateContext);
+});
+
+ipcMain.handle("lockdown:arm-security", async (event, payload) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents || !isTrustedEVALORAPage(event.senderFrame?.url || ""))
+    throw new Error("Security monitoring is available only to the active EVALORA exam page.");
+  const attemptId = String(payload?.attemptId ?? "");
+  const token = String(payload?.token ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(attemptId) || !/^[0-9a-f-]{36}$/i.test(token)) {
+    throw new Error("Valid attempt credentials are required to arm security monitoring.");
+  }
+  const origin = new URL(event.senderFrame.url).origin;
+  securitySession = { attemptId, token, origin };
+  securityArmed = true;
+  scheduleSecurityFlush(0);
+  return { armed: true };
+});
+
+ipcMain.handle("lockdown:disarm-security", async (event) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error("Not authorized.");
+  securityArmed = false;
+  securitySession = null;
+  return { armed: false };
 });
 
 ipcMain.handle("lockdown:check-integrity", async () => ({
@@ -308,8 +488,12 @@ ipcMain.handle("lockdown:check-integrity", async () => ({
 process.on("uncaughtException", (err) => {
   console.error("Uncaught exception in Secure Browser:", err);
   try {
+    securitySuppressed += 1;
     dialog.showErrorBox("EVALORA Secure Browser Error", err?.message || String(err));
-  } catch {}
+  } catch {
+  } finally {
+    securitySuppressed = Math.max(0, securitySuppressed - 1);
+  }
 });
 
 process.on("unhandledRejection", (reason) => {
@@ -318,10 +502,15 @@ process.on("unhandledRejection", (reason) => {
 
 app.whenReady().then(() => {
   parseCommandLineArgs(process.argv);
+  restoreSecurityOutbox();
   createWindow();
+  if (securityOutbox.size()) scheduleSecurityFlush(2000);
 });
 
 app.on("will-quit", () => {
+  appExiting = true;
+  securityArmed = false;
+  persistSecurityOutbox();
   try { globalShortcut.unregisterAll(); } catch {}
 });
 

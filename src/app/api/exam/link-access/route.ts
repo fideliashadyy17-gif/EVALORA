@@ -1,11 +1,11 @@
 import { attemptDeadline } from "@/lib/exam";
+import { authoritativeAttemptDeadline } from "@/lib/examSecurity";
 import {
   candidateNamesMatch,
   canonicalCandidateNameFromParts,
   DUPLICATE_EXAM_CANDIDATE_MESSAGE,
 } from "@/lib/candidateIdentity";
 import { canonicalIdentityFingerprint } from "@/lib/examSaveQueue";
-import { manualPauseMs } from "@/lib/examPause";
 import { admissionTrack, paperForTrack, trackSelectionEnabled } from "@/lib/examTrack";
 import {
   accessCodeMatches,
@@ -966,11 +966,10 @@ export async function POST(request: Request) {
   if (!finalAttempt) return NextResponse.json({ error: "Could not start your attempt." }, { status: 500 });
   // Pause-aware: a resumed attempt under an open manual pause echoes the
   // frozen deadline, never the raw one.
-  const deadline = attemptDeadline(
+  const deadline = authoritativeAttemptDeadline(
     exam,
-    String(finalAttempt.started_at ?? ""),
-    Number(finalAttempt.extension_minutes ?? 0),
-    manualPauseMs(finalAttempt as { pause_reasons?: string[] | null; paused_at?: string | null }, Date.now()),
+    finalAttempt as { started_at?: string | null; extension_minutes?: number | null; pause_reasons?: string[] | null; paused_at?: string | null; security_deadline_at?: string | null },
+    Date.now(),
   );
   return NextResponse.json({
     attempt_id: finalAttempt.id,

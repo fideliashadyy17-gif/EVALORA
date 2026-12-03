@@ -37,7 +37,7 @@ import { LiveKitRoom, VideoTrack, useConnectionState, useLocalParticipant, useTr
 import { Track } from "livekit-client";
 import { ChevronDown, Flag, ShieldAlert, ShieldCheck, Sigma, Wrench, X } from "lucide-react";
 import { buildLockdownLaunchUrl, type ExamLockdownSettings } from "@/lib/lockdown";
-import { isSecureBrowserEnvironment, persistSecureBrowserState } from "@/lib/lockdownClient";
+import { armNativeSecurity, disarmNativeSecurity, isSecureBrowserEnvironment, onNativeSecurityEvent, persistSecureBrowserState, reportSecurityInterruption, type NativeSecurityEvent } from "@/lib/lockdownClient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExamMessenger } from "./ExamMessenger";
 import { RetakePanel } from "./RetakePanel";
@@ -57,7 +57,7 @@ interface ExamState {
   server_now: string;
   exam: { id: string; entry_href?: string | null; access_code?: string | null; title: string; description: string | null; instructions: string | null; proctoring: boolean; require_screen_share: boolean; pass_mark_percent: number; integrity?: IntegrityPolicy | null; lockdown?: ExamLockdownSettings | null; formula_sheet?: FormulaSheet | null; language?: PaperLanguage; experience?: ExamExperience; calculator_mode?: "scientific" | "basic"; calculator_angle_mode?: "deg" | "rad"; paper_header?: { organizationName: string; organizationLogoUrl: string | null; showLogo: boolean; title: string; period: string | null; academicYear: string | null; gradeLabel: string | null; subject: string | null; durationMinutes: number | null; totalMarks: number | null; instructions: string | null; candidateName: string | null; candidateRef: string | null; sections?: { id: string; title: string; instructions: string | null; questionCount: number; marks: number }[] } | null };
   candidate: { name: string; ref: string | null; first_name?: string | null; last_name?: string | null; class_id?: string | null };
-  attempt: { id: string; status: string; attempt_number?: number; previous_attempt_id?: string | null; deadline: string; flagged: string[]; score: number | null; max_score: number | null; results_published: boolean; track?: "AB" | "BC" | null; paused?: boolean; pause_reasons?: ("assessment" | "student" | "connection")[]; paused_at?: string | null; pause_notice?: "assessment" | "student" | null; lockdown_verified?: boolean; lockdown_platform?: string | null; lockdown_app_version?: string | null };
+  attempt: { id: string; status: string; attempt_number?: number; previous_attempt_id?: string | null; deadline: string; resume_question?: number | null; security_reason?: string | null; security_remaining_seconds?: number | null; security_resume_count?: number; security_deadline_at?: string | null; flagged: string[]; score: number | null; max_score: number | null; results_published: boolean; track?: "AB" | "BC" | null; paused?: boolean; pause_reasons?: ("assessment" | "student" | "connection")[]; paused_at?: string | null; pause_notice?: "assessment" | "student" | null; lockdown_verified?: boolean; lockdown_platform?: string | null; lockdown_app_version?: string | null };
   hint_usage?: { question_id: string; part_id: string; level: number; times_opened: number }[];
   questions: (PublicQuestion & {
     /** Published pedagogical guidance, delivered with the paper. Never an answer. */
@@ -281,6 +281,8 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
   // Integrity: the browser reports what it can observe (tab hidden, focus lost,
   // full-screen exit, clipboard use); the server records it and owns the count.
   const [warning, setWarning] = useState<IntegrityWarning | null>(null);
+  const [nativeSecurityNotice, setNativeSecurityNotice] = useState<string | null>(null);
+  const restoredQuestionRef = useRef(false);
   const monitorRef = useRef<IntegrityMonitor | null>(null);
   const audioRef = useRef<AudioContext | null>(null);
   const lastBeepAt = useRef(0);
@@ -326,6 +328,40 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
       persistSecureBrowserState();
     }
   }, []);
+
+  // Native Windows window-interruption monitoring. This is supported only by
+  // EVALORA Secure Exam Browser; an ordinary browser degrades to the shared
+  // web integrity monitor below. The main process owns durable delivery; this
+  // listener provides the same-event-id fallback and the visible explanation.
+  useEffect(() => {
+    if (!token || !attemptActive) {
+      void disarmNativeSecurity();
+      return;
+    }
+    void armNativeSecurity(attemptId, token);
+  }, [attemptId, token, attemptActive]);
+
+  useEffect(() => {
+    if (!token) return;
+    return onNativeSecurityEvent((event: NativeSecurityEvent) => {
+      const interruptedAttempt = event.attempt_id ?? attemptId;
+      if (interruptedAttempt !== attemptId) return;
+      setNativeSecurityNotice(
+        "The secure examination window was interrupted. The paper is being submitted automatically with your saved answers; an authorized administrator must continue or restart it.",
+      );
+      void (async () => {
+        await reportSecurityInterruption({
+          ...event,
+          attempt_id: interruptedAttempt,
+          token,
+        });
+        // Re-read the authoritative state so the page cannot keep accepting
+        // answers after the automatic security submission, even if it stayed
+        // visible during the interruption.
+        await loadRef.current?.();
+      })();
+    });
+  }, [attemptId, token]);
 
   useEffect(() => {
     try {
@@ -530,6 +566,13 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
       persistSecureBrowserState();
     }
     setState(data);
+    if (!restoredQuestionRef.current && data.attempt.status === "in_progress" && data.questions.length > 0) {
+      const resumeAt = Number(data.attempt.resume_question);
+      if (Number.isInteger(resumeAt) && resumeAt >= 1 && resumeAt <= data.questions.length) {
+        setIndex(resumeAt - 1);
+      }
+      restoredQuestionRef.current = true;
+    }
     setManualPause({ paused: Boolean(data.attempt.paused), notice: data.attempt.pause_notice ?? null });
     setFlagged(activeRef.current && pending.length ? pending[pending.length - 1].flagged : data.attempt.flagged ?? []);
     setSavedIds(new Set(data.questions.filter((q) => q.saved_answer && !pending.some((entry) => entry.questionId === q.question_id)).map((q) => q.question_id)));
@@ -1175,6 +1218,20 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
     >
       <ExamLanguageShield language={paperLanguage} enabled={experience.languageLock} />
       <a href="#exam-main" className="skip-link">Skip to examination questions</a>
+      {nativeSecurityNotice && (
+        <div role="alert" className="bg-red-700 px-4 py-2 text-center text-sm font-semibold text-white print:hidden">
+          {nativeSecurityNotice}
+        </div>
+      )}
+      {attempt.security_reason && submitted && (
+        <div role="status" className="bg-amber-100 px-4 py-2 text-center text-sm font-semibold text-amber-950 print:hidden">
+          This attempt was automatically submitted for a security reason ({attempt.security_reason.replace(/_/g, " ").toLowerCase()}).
+          {attempt.security_remaining_seconds !== null && attempt.security_remaining_seconds !== undefined
+            ? ` Server-recorded time remaining: ${Math.floor(Number(attempt.security_remaining_seconds) / 60)}:${String(Number(attempt.security_remaining_seconds) % 60).padStart(2, "0")}.`
+            : ""}
+          {" "}Only an authorized administrator can continue or restart it.
+        </div>
+      )}
       {manualPause.paused && !submitted && (
         <div role="status" aria-live="polite" className="border-b border-sky-300 bg-sky-100 px-4 py-3 text-center text-sm font-semibold text-sky-950 print:hidden">
           {manualPause.notice === "student"

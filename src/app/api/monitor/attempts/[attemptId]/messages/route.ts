@@ -1,5 +1,4 @@
-import { attemptDeadline } from "@/lib/exam";
-import { manualPauseMs } from "@/lib/examPause";
+import { authoritativeAttemptDeadline } from "@/lib/examSecurity";
 import { MESSAGE_CAP_PER_ATTEMPT, MESSAGE_PAGE_SIZE, isUuid, normalizeMessageBody } from "@/lib/examMessaging";
 import { requireStaffSession, staffExamAccess } from "@/lib/monitorAccess";
 import { createClient } from "@/lib/supabase/server";
@@ -73,7 +72,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ att
     return NextResponse.json({ error: "This attempt is closed. Messages can only be sent during the examination." }, { status: 409, headers: NO_STORE });
   }
   // Pause-aware: staff can always reach a paused participant.
-  if (new Date() > attemptDeadline(exam, attempt.started_at as string, Number(attempt.extension_minutes ?? 0), manualPauseMs(attempt as { pause_reasons?: string[] | null; paused_at?: string | null }, Date.now()))) {
+  if (new Date() > authoritativeAttemptDeadline(exam, attempt, Date.now())) {
     return NextResponse.json({ error: "The deadline has passed. Messages can no longer be sent." }, { status: 409, headers: NO_STORE });
   }
   const normalized = normalizeMessageBody(parsed.data.body);

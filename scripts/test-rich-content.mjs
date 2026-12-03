@@ -204,8 +204,8 @@ for (const route of ["access", "save", "state", "submit"]) {
   const source = readFileSync(`src/app/api/exam/${route}/route.ts`, "utf8");
   ok(
     `/api/exam/${route} uses the authoritative extension-aware deadline`,
-    (source.includes("attemptDeadline") || source.includes("submissionWindow")) &&
-      (source.includes("extension_minutes") || source.includes("submissionWindow")),
+    (source.includes("attemptDeadline") || source.includes("authoritativeAttemptDeadline") || source.includes("submissionWindow")) &&
+      (source.includes("extension_minutes") || source.includes("submissionWindow") || source.includes("authoritativeAttemptDeadline")),
   );
 }
 

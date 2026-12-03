@@ -48,7 +48,7 @@ Module._load=function(request,parent) {
   if(request==='@/lib/integrityMonitor') return {IntegrityMonitor:class{start(){}stop(){}}};
   if(request==='@/lib/useAssessmentLockdown') return {useProtectedSurface:()=>{},useAssessmentLockdown:()=>{}};
   if(request==='@/lib/lockdown')return {buildLockdownLaunchUrl:()=>'',DEFAULT_EXAM_LOCKDOWN:{enabled:false,require_app:false}};
-  if(request==='@/lib/lockdownClient')return {isSecureBrowserEnvironment:()=>false,persistSecureBrowserState:()=>{}};
+  if(request==='@/lib/lockdownClient')return {isSecureBrowserEnvironment:()=>false,persistSecureBrowserState:()=>{},armNativeSecurity:async()=>false,disarmNativeSecurity:async()=>{},onNativeSecurityEvent:()=>()=>{},reportSecurityInterruption:async()=>false};
   if(request==='@/lib/examSaveQueue') return queue;
   if(request==='./ExamMessenger') return {ExamMessenger:()=>null};
   if(request==='./RetakePanel') return {RetakePanel:()=>null};

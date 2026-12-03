@@ -73,6 +73,7 @@ virtual.filename = filename;
 virtual.paths = Module._nodeModulePaths(path.dirname(filename));
 virtual.require = (id) => {
   if (id === "@/lib/exam") return exam;
+  if (id === "@/lib/examSecurity") return { authoritativeAttemptDeadline: (_exam, attempt) => attempt.security_deadline_at ? new Date(attempt.security_deadline_at) : exam.attemptDeadline(_exam, attempt.started_at, attempt.extension_minutes, 0) };
   if (id === "@/lib/supabase/server") return { createAdminClient: () => admin };
   if (id === "next/server") return { NextResponse: { json: (body, init) => Response.json(body, init) } };
   if (id === "@/lib/examTrack") return examTrack;

@@ -14,6 +14,7 @@ import { AiMarkingError, describeAiMarking, suggestCriterionMarks, type MarkingC
 import { computeAttemptScoreWithAdjustments } from "@/lib/scoreAdjustmentsServer";
 import { canAuthorInClassSubject } from "@/lib/teachingAssignments";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { authorizeSecurityRecovery } from "@/lib/examSecurityServer";
 import { genCode } from "@/lib/utils";
 import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
@@ -1383,4 +1384,45 @@ export async function decideAiProposal(formData: FormData) {
   revalidatePath(back);
   revalidatePath(`/dashboard/exams/${proposal.exam_id}/grades`);
   done("accepted");
+}
+
+/**
+ * CONTINUE EXAM / RESTART EXAM for a native security interruption.
+ *
+ * Organization Admin scope: the incident's organization must equal the active
+ * workspace, and the actor needs the same proctoring-management permission as
+ * the existing incident review action. Students have no route to this action.
+ */
+export async function authorizeSecurityRecoveryAction(formData: FormData) {
+  const ctx = await requireUser();
+  const org = activeOrg(ctx);
+  const examId = String(formData.get("exam_id") ?? "");
+  const incidentId = String(formData.get("incident_id") ?? "");
+  const operation = String(formData.get("operation") ?? "");
+  const back = /^[0-9a-f-]{36}$/i.test(examId) ? `/dashboard/exams/${examId}` : "/dashboard/exams";
+  if (
+    !org ||
+    (org.status !== "active" && ctx.profile.platform_role !== "super_admin") ||
+    !(await canOperate(ctx, org.id, "proctoring.manage", "proctoring"))
+  ) {
+    redirect("/dashboard/exams");
+  }
+  if (!/^[0-9a-f-]{36}$/i.test(incidentId) || !["continue", "restart"].includes(operation)) {
+    redirect(`${back}?security_error=invalid`);
+  }
+
+  const result = await authorizeSecurityRecovery(createAdminClient(), {
+    incidentId,
+    operation: operation as "continue" | "restart",
+    actorId: ctx.user.id,
+    organizationId: org.id,
+    isSuperAdmin: false,
+  });
+  if (!result.ok) {
+    redirect(`${back}?security_error=${encodeURIComponent(result.error ?? "failed")}`);
+  }
+  revalidatePath("/dashboard/exams");
+  revalidatePath(back);
+  revalidatePath(`/dashboard/exams/${result.examId}`);
+  redirect(`${back}?security_ok=${result.operation}`);
 }

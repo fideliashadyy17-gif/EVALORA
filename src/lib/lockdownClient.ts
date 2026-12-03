@@ -1,3 +1,75 @@
+export interface NativeSecurityEvent {
+  event_id: string;
+  attempt_id?: string;
+  reason: string;
+  occurred_at: string;
+}
+
+interface SecureLockdownBridge {
+  getAttestation?: unknown;
+  armSecurity?: (attemptId: string, token: string) => Promise<{ armed: boolean }>;
+  disarmSecurity?: () => Promise<{ armed: boolean }>;
+  onSecurityEvent?: (callback: (event: NativeSecurityEvent) => void) => () => void;
+}
+
+function secureBridge(): SecureLockdownBridge | null {
+  if (typeof window === "undefined") return null;
+  return (window as unknown as { __EVALORA_SECURE_LOCKDOWN__?: SecureLockdownBridge }).__EVALORA_SECURE_LOCKDOWN__ ?? null;
+}
+
+/** Arm native interruption reporting for the current in-progress attempt. */
+export async function armNativeSecurity(attemptId: string, token: string): Promise<boolean> {
+  try {
+    const result = await secureBridge()?.armSecurity?.(attemptId, token);
+    return Boolean(result?.armed);
+  } catch {
+    return false;
+  }
+}
+
+export async function disarmNativeSecurity(): Promise<void> {
+  try {
+    await secureBridge()?.disarmSecurity?.();
+  } catch {
+    // The window may already be closing.
+  }
+}
+
+/**
+ * Renderer fallback delivery. The main process owns the durable outbox, but the
+ * page may still hold the attempt token when a native event arrives. Sending
+ * the same event id is safe: the server deduplicates it to one incident.
+ */
+export async function reportSecurityInterruption(input: NativeSecurityEvent & { attempt_id: string; token: string }): Promise<boolean> {
+  try {
+    const response = await fetch("/api/exam/security/interruption", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${input.token}` },
+      body: JSON.stringify({
+        attempt_id: input.attempt_id,
+        token: input.token,
+        event_id: input.event_id,
+        reason: input.reason,
+        occurred_at: input.occurred_at,
+      }),
+      keepalive: true,
+    });
+    return response.ok;
+  } catch {
+    // The native outbox remains the durable delivery path.
+    return false;
+  }
+}
+
+/** Subscribe to native window-interruption notifications. Returns unsubscribe. */
+export function onNativeSecurityEvent(callback: (event: NativeSecurityEvent) => void): () => void {
+  try {
+    return secureBridge()?.onSecurityEvent?.(callback) ?? (() => {});
+  } catch {
+    return () => {};
+  }
+}
+
 /** Client-side hints for the Secure Browser UI. Admission never trusts these hints. */
 export function isSecureBrowserEnvironment(): boolean {
   if (typeof window === "undefined") return false;

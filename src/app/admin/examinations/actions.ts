@@ -9,6 +9,7 @@ import { scoreAnswerDetailed } from "@/lib/scoring";
 import { computeAttemptScoreWithAdjustments } from "@/lib/scoreAdjustmentsServer";
 import { createAdminClient } from "@/lib/supabase/server";
 import { resolveAssessmentConfig, resolveExamDefaults } from "@/lib/assessmentConfig";
+import { authorizeSecurityRecovery } from "@/lib/examSecurityServer";
 import { genCode } from "@/lib/utils";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
@@ -1265,3 +1266,32 @@ export async function regradeSingleQuestionAsAdmin(formData: FormData) {
   go(back, "ok=question_regraded");
 }
 
+
+/**
+ * Super Admin cross-organization CONTINUE EXAM / RESTART EXAM.
+ *
+ * The incident's own organization is passed into the recovery helper and every
+ * audit row. No organization filter is applied to the lookup: this is the one
+ * explicitly cross-tenant surface, and it remains requireSuperAdmin()-gated.
+ */
+export async function authorizeSecurityRecoveryAsAdmin(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  const admin = createAdminClient();
+  const incidentId = String(formData.get("incident_id") ?? "");
+  const operation = String(formData.get("operation") ?? "");
+  const back = safeBack(formData, "/admin/examinations/monitoring");
+  if (!/^[0-9a-f-]{36}$/i.test(incidentId) || !["continue", "restart"].includes(operation)) {
+    go(back, "security_error=invalid");
+  }
+  const result = await authorizeSecurityRecovery(admin, {
+    incidentId,
+    operation: operation as "continue" | "restart",
+    actorId: ctx.user.id,
+    organizationId: null,
+    isSuperAdmin: true,
+  });
+  if (!result.ok) go(back, `security_error=${encodeURIComponent(result.error ?? "failed")}`);
+  revalidatePath("/admin/examinations/monitoring");
+  revalidatePath("/admin/proctoring");
+  go(back, `security_ok=${result.operation}`);
+}

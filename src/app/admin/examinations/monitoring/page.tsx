@@ -1,7 +1,6 @@
 import { Badge, Button, PageTitle, Select, StatCard } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
-import { attemptDeadline } from "@/lib/exam";
-import { manualPauseMs } from "@/lib/examPause";
+import { authoritativeAttemptDeadline } from "@/lib/examSecurity";
 import { presenceConnection } from "@/lib/presence";
 import { createAdminClient } from "@/lib/supabase/server";
 import { Activity, Eye, TriangleAlert, Users } from "lucide-react";
@@ -9,7 +8,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { enterOrgWorkspace } from "../../actions/orgs";
 import { Notice, Section, StatusBadge, Table } from "../../ui";
-import { pauseAttemptAsAdmin, pauseExamAsAdmin, reviewProctoringIncidentAsAdmin } from "../actions";
+import { authorizeSecurityRecoveryAsAdmin, pauseAttemptAsAdmin, pauseExamAsAdmin, reviewProctoringIncidentAsAdmin } from "../actions";
+import { SecurityIncidentsPanel } from "@/components/exam/SecurityIncidentsPanel";
+import { listSecurityIncidents } from "@/lib/examSecurityServer";
 import { requestFormatter } from "@/lib/formattingRequest";
 
 export const metadata: Metadata = { title: "Examination monitoring" };
@@ -40,6 +41,7 @@ interface AttemptRow {
   extension_minutes: number;
   pause_reasons: string[] | null;
   paused_at: string | null;
+  security_deadline_at?: string | null;
   lockdown_verified?: boolean;
   lockdown_platform?: string | null;
   lockdown_app_version?: string | null;
@@ -51,7 +53,7 @@ interface AttemptRow {
 export default async function ExaminationMonitoringPage({
   searchParams,
 }: {
-  searchParams: Promise<{ exam?: string; severity?: string; incident?: string; ok?: string; e?: string }>;
+  searchParams: Promise<{ exam?: string; severity?: string; incident?: string; ok?: string; e?: string; security_ok?: string; security_error?: string }>;
 }) {
   await requireSuperAdmin();
   // Configured date, time and number profile (Platform Control Center →
@@ -62,7 +64,7 @@ export default async function ExaminationMonitoringPage({
 
   let attemptQuery = admin
     .from("exam_attempts")
-    .select("id, exam_id, started_at, submitted_at, status, extension_minutes, pause_reasons, paused_at, lockdown_verified, lockdown_platform, lockdown_app_version, exam_candidates(full_name, candidate_ref), exams(title, duration_minutes, ends_at, quiz_id, organization_id), exam_answers(count)")
+    .select("id, exam_id, started_at, submitted_at, status, extension_minutes, pause_reasons, paused_at, security_deadline_at, lockdown_verified, lockdown_platform, lockdown_app_version, exam_candidates(full_name, candidate_ref), exams(title, duration_minutes, ends_at, quiz_id, organization_id), exam_answers(count)")
     .order("started_at", { ascending: false })
     .limit(500);
   if (sp.exam) attemptQuery = attemptQuery.eq("exam_id", sp.exam);
@@ -94,10 +96,11 @@ export default async function ExaminationMonitoringPage({
     }
   };
 
-  const [examsResult, attemptsResult, incidentsResult] = await Promise.all([
+  const [examsResult, attemptsResult, incidentsResult, securityIncidents] = await Promise.all([
     safeList(admin.from("exams").select("id, title, status, paused_at, organization_id, settings, organizations(name)").order("created_at", { ascending: false }).limit(300)),
     safeList(attemptQuery),
     safeList(incidentQuery),
+    listSecurityIncidents(admin, { examId: sp.exam || null }),
   ]);
   const exams = examsResult.data;
   const rawAttempts = attemptsResult.data;
@@ -128,7 +131,7 @@ export default async function ExaminationMonitoringPage({
   const activeAttempts = attempts.filter((a) => a.status === "in_progress");
   const back = sp.exam ? `/admin/examinations/monitoring?exam=${sp.exam}` : "/admin/examinations/monitoring";
   const now = Date.now();
-  const overdue = activeAttempts.filter((a) => a.exams && attemptDeadline(a.exams, a.started_at, a.extension_minutes, manualPauseMs(a, now)).getTime() < now).length;
+  const overdue = activeAttempts.filter((a) => a.exams && authoritativeAttemptDeadline(a.exams, a, now).getTime() < now).length;
   const pausedExams = (exams ?? []).filter((e) => e.status === "paused");
 
   return (
@@ -140,6 +143,18 @@ export default async function ExaminationMonitoringPage({
       />
 
       <Notice ok={sp.ok} e={sp.e} messages={MESSAGES} />
+      {sp.security_ok && (
+        <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">
+          {sp.security_ok === "continue"
+            ? "Examination continued with the same attempt and the server-recorded remaining time."
+            : "Examination restarted as a new attempt; the previous attempt and audit history are preserved."}
+        </p>
+      )}
+      {sp.security_error && (
+        <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
+          {sp.security_error === "invalid" ? "The security recovery request was invalid." : sp.security_error}
+        </p>
+      )}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Attempts in progress" value={activeAttempts.length} icon={<Activity className="h-5 w-5" />} />
@@ -231,7 +246,7 @@ export default async function ExaminationMonitoringPage({
         ) : (
           <Table head={["Candidate / examination", "Started", "Server deadline", "Connection", "Pause", "Saved answers", "Extension", "Status", "Actions"]}>
             {attempts.map((a) => {
-              const deadline = a.exams ? attemptDeadline(a.exams, a.started_at, a.extension_minutes, manualPauseMs(a, now)) : null;
+              const deadline = a.exams ? authoritativeAttemptDeadline(a.exams, a, now) : null;
               const remaining = deadline ? Math.ceil((deadline.getTime() - now) / 60000) : null;
               const presence = presenceBy.get(a.id);
               const conn = a.status === "in_progress" ? presenceConnection(presence?.last_seen_at ?? null, now) : null;
@@ -320,6 +335,16 @@ export default async function ExaminationMonitoringPage({
             })}
           </Table>
         )}
+      </Section>
+
+      <Section title="Security interruptions requiring administrator authorization">
+        <SecurityIncidentsPanel
+          incidents={securityIncidents}
+          action={authorizeSecurityRecoveryAsAdmin}
+          canManage
+          showOrganization
+          formatDateTime={fmtDateTime}
+        />
       </Section>
 
       <Section title="Proctoring incidents requiring human review">
