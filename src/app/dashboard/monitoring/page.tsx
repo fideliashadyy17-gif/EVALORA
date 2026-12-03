@@ -1,9 +1,9 @@
 import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
-import { attemptDeadline } from "@/lib/exam";
-import { manualPauseMs } from "@/lib/examPause";
+import { authoritativeAttemptDeadline } from "@/lib/examSecurity";
 import { describeIncidentType } from "@/lib/integrity";
+import { listSecurityIncidents } from "@/lib/examSecurityServer";
 import { getLiveKitEnvStatus } from "@/lib/livekit";
 import { moduleEnabled } from "@/lib/modules";
 import { canOperateMany } from "@/lib/operationalAccess";
@@ -21,6 +21,8 @@ import {
   pauseOrgExamFromMonitor,
   sendOrgMonitorMessage,
 } from "./actions";
+import { authorizeSecurityRecoveryAction } from "../exams/actions";
+import { SecurityIncidentsPanel } from "@/components/exam/SecurityIncidentsPanel";
 import { requestFormatter } from "@/lib/formattingRequest";
 
 export const metadata: Metadata = { title: "Live Monitoring & Examination Supervision" };
@@ -32,6 +34,8 @@ interface SearchParams {
   ok?: string;
   e?: string;
   code?: string;
+  security_ok?: string;
+  security_error?: string;
 }
 
 const OK_MESSAGES: Record<string, string> = {
@@ -129,11 +133,12 @@ export default async function OrganizationMonitoringPage({
     pauseEventsRes,
     interventionLogsRes,
     quizQuestionCountsRes,
+    securityIncidents,
   ] = await Promise.all([
     targetExamIds.length
       ? supabase
           .from("exam_attempts")
-          .select("id, exam_id, candidate_id, status, started_at, submitted_at, extension_minutes, pause_reasons, paused_at, attempt_number, lockdown_verified, lockdown_platform, exam_candidates(full_name, candidate_ref, class_id), exam_answers(count)")
+          .select("id, exam_id, candidate_id, status, started_at, submitted_at, extension_minutes, pause_reasons, paused_at, security_deadline_at, attempt_number, lockdown_verified, lockdown_platform, exam_candidates(full_name, candidate_ref, class_id), exam_answers(count)")
           .in("exam_id", targetExamIds)
           .order("started_at", { ascending: false })
           .limit(300)
@@ -191,6 +196,7 @@ export default async function OrganizationMonitoringPage({
     quizIds.length
       ? supabase.from("quiz_questions").select("quiz_id").in("quiz_id", quizIds)
       : Promise.resolve({ data: [] as { quiz_id: string }[] }),
+    listSecurityIncidents(admin, { organizationId: org.id, examId: selectedExamId || null }),
   ]);
 
   type AttemptRow = {
@@ -203,6 +209,7 @@ export default async function OrganizationMonitoringPage({
     extension_minutes: number | null;
     pause_reasons: string[] | null;
     paused_at: string | null;
+    security_deadline_at?: string | null;
     attempt_number: number | null;
     lockdown_verified?: boolean;
     lockdown_platform?: string | null;
@@ -269,14 +276,13 @@ export default async function OrganizationMonitoringPage({
     const answered = a.exam_answers?.[0]?.count ?? 0;
     const extMin = Number(a.extension_minutes ?? 0);
     const deadlineDate = exam
-      ? attemptDeadline(
+      ? authoritativeAttemptDeadline(
           {
             duration_minutes: Number(exam.duration_minutes ?? 60),
             ends_at: (exam.ends_at as string | null) ?? null,
           },
-          a.started_at,
-          extMin,
-          manualPauseMs(a, nowMs),
+          { ...a, extension_minutes: extMin },
+          nowMs,
         )
       : null;
     const deadlineMs = deadlineDate?.getTime() ?? nowMs;
@@ -406,6 +412,29 @@ export default async function OrganizationMonitoringPage({
           {ERROR_MESSAGES[sp.e]}
         </p>
       )}
+
+      {sp.security_ok && (
+        <div role="status" className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
+          {sp.security_ok === "continue"
+            ? "Examination continued with the same attempt and the server-recorded remaining time. The candidate must re-enter through the Secure Exam Browser."
+            : "Examination restarted as a new attempt; the previous attempt, answers, incident, and audit history are preserved."}
+        </div>
+      )}
+      {sp.security_error && (
+        <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-900">
+          {sp.security_error === "invalid" ? "The security recovery request was invalid." : sp.security_error}
+        </p>
+      )}
+
+      <div className="mb-6">
+        <SecurityIncidentsPanel
+          incidents={securityIncidents}
+          action={authorizeSecurityRecoveryAction}
+          canManage={canManage}
+          title="Security interruptions requiring administrator authorization"
+          formatDateTime={(value) => fmtDateTime(value)}
+        />
+      </div>
 
       {!canManage && (
         <div className="mb-5 rounded-xl border border-evergreen-900/15 bg-cream px-4 py-3 text-sm text-ink">

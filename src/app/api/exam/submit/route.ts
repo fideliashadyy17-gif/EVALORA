@@ -52,7 +52,7 @@ export async function POST(request: Request) {
   const nowMs = Date.now();
   // Pause-aware: an open organizer pause extends the window by its live
   // duration, so a confirmation during a pause is never mis-recorded as late.
-  let window = submissionWindow(exam, attempt, nowMs, attempt.extension_minutes, manualPauseMs(attempt, nowMs));
+  let window = submissionWindow(exam, attempt, nowMs, attempt.extension_minutes, manualPauseMs(attempt, nowMs), attempt.security_deadline_at);
 
   // Feature B/C: composition AND submission are blocked while an organizer
   // pause (assessment-wide or individual) is open. The paper stays exactly as
@@ -76,8 +76,11 @@ export async function POST(request: Request) {
     if (resumed) {
       attempt.pause_reasons = resumed.reasons;
       attempt.paused_at = null;
-      if (resumed.extension_minutes !== null) attempt.extension_minutes = resumed.extension_minutes;
-      window = submissionWindow(exam, attempt, nowMs, attempt.extension_minutes, manualPauseMs(attempt, nowMs));
+      if (resumed.extension_minutes !== null) {
+        if (Number(resumed.extension_minutes) !== Number(attempt.extension_minutes ?? 0)) attempt.security_deadline_at = null;
+        attempt.extension_minutes = resumed.extension_minutes;
+      }
+      window = submissionWindow(exam, attempt, nowMs, attempt.extension_minutes, manualPauseMs(attempt, nowMs), attempt.security_deadline_at);
     }
   }
 

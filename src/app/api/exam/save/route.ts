@@ -1,6 +1,7 @@
 import { resumeConnectionPause } from "@/lib/connectionLost";
-import { attemptDeadline, attemptRows, gradeAttempt, loadAttemptContext } from "@/lib/exam";
-import { hasOrganizerPause, isManuallyPaused, manualPauseMs } from "@/lib/examPause";
+import { attemptRows, gradeAttempt, loadAttemptContext } from "@/lib/exam";
+import { authoritativeAttemptDeadline } from "@/lib/examSecurity";
+import { hasOrganizerPause, isManuallyPaused } from "@/lib/examPause";
 import { attemptAllowsQuizRow, parseTrack } from "@/lib/examTrack";
 import { createAdminClient } from "@/lib/supabase/server";
 import { validateAnswerPayload } from "@/lib/responseTools";
@@ -163,12 +164,15 @@ export async function POST(request: Request) {
     if (resumed) {
       attempt.pause_reasons = resumed.reasons;
       attempt.paused_at = null;
-      if (resumed.extension_minutes !== null) attempt.extension_minutes = resumed.extension_minutes;
+      if (resumed.extension_minutes !== null) {
+        if (Number(resumed.extension_minutes) !== Number(attempt.extension_minutes ?? 0)) attempt.security_deadline_at = null;
+        attempt.extension_minutes = resumed.extension_minutes;
+      }
     }
   }
 
   const now = new Date(nowMs);
-  const deadline = attemptDeadline(exam, attempt.started_at, Number(attempt.extension_minutes ?? 0), manualPauseMs(attempt, nowMs));
+  const deadline = authoritativeAttemptDeadline(exam, attempt, nowMs);
   const pastDeadline = now > deadline;
 
   let isOutageRecovery = false;

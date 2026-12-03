@@ -1,6 +1,6 @@
 import { Badge, Button, ButtonLink, Card, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
-import { attemptDeadline } from "@/lib/exam";
+import { authoritativeAttemptDeadline } from "@/lib/examSecurity";
 import { createAdminClient } from "@/lib/supabase/server";
 import { resolveAssessmentConfig } from "@/lib/assessmentConfig";
 import { passMarkFrom } from "@/lib/examFeedback";
@@ -42,6 +42,9 @@ interface AttemptRow {
   started_at: string;
   status: string;
   extension_minutes: number;
+  pause_reasons?: string[] | null;
+  paused_at?: string | null;
+  security_deadline_at?: string | null;
   exam_candidates: { full_name: string; candidate_ref: string | null } | null;
   exams: { title: string; duration_minutes: number; ends_at: string | null } | null;
   exam_answers: { count: number }[];
@@ -73,7 +76,7 @@ export default async function ExaminationTimeLimitsPage({
 
   let attemptQuery = admin
     .from("exam_attempts")
-    .select("id, exam_id, candidate_id, started_at, status, extension_minutes, exam_candidates(full_name, candidate_ref), exams(title, duration_minutes, ends_at), exam_answers(count)")
+    .select("id, exam_id, candidate_id, started_at, status, extension_minutes, pause_reasons, paused_at, security_deadline_at, exam_candidates(full_name, candidate_ref), exams(title, duration_minutes, ends_at), exam_answers(count)")
     .eq("status", "in_progress")
     .order("started_at", { ascending: true })
     .limit(1000);
@@ -83,7 +86,7 @@ export default async function ExaminationTimeLimitsPage({
   const now = Date.now();
   const back = sp.exam ? `/admin/examinations/time-limits?exam=${sp.exam}` : "/admin/examinations/time-limits";
   const withDeadlines = attempts.map((a) => {
-    const deadline = a.exams ? attemptDeadline(a.exams, a.started_at, Number(a.extension_minutes ?? 0)) : null;
+    const deadline = a.exams ? authoritativeAttemptDeadline(a.exams, a, now) : null;
     const remainingMinutes = deadline ? Math.ceil((deadline.getTime() - now) / 60000) : null;
     return { a, deadline, remainingMinutes };
   });

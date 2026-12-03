@@ -1,7 +1,8 @@
 import { connectionLostAnchor, isConnectionLost, pauseForConnectionLost, resumeConnectionPause } from "@/lib/connectionLost";
-import { attemptDeadline, loadAttemptContext } from "@/lib/exam";
+import { loadAttemptContext } from "@/lib/exam";
+import { authoritativeAttemptDeadline } from "@/lib/examSecurity";
 import { isUuid } from "@/lib/examMessaging";
-import { hasConnectionPause, isManuallyPaused, manualPauseMs, pauseNoticeKind } from "@/lib/examPause";
+import { hasConnectionPause, isManuallyPaused, pauseNoticeKind } from "@/lib/examPause";
 import {
   buildRoster,
   connectionPauseCredit,
@@ -155,7 +156,7 @@ export async function POST(request: Request) {
   // heartbeat can never become a submission. Organizer pauses are untouched.
   let connectionResumed: { credit_ms: number; extension_minutes: number; deadline: string } | null = null;
   if (attempt.status === "in_progress") {
-    let deadlineNow = attemptDeadline(exam, attempt.started_at, Number(attempt.extension_minutes ?? 0), manualPauseMs(attempt, nowMs0));
+    let deadlineNow = authoritativeAttemptDeadline(exam, attempt, nowMs0);
     if (hasConnectionPause(attempt) || new Date(nowMs0) > deadlineNow) {
       const { data: prevRow } = await admin
         .from("exam_presence")
@@ -170,7 +171,10 @@ export async function POST(request: Request) {
         if (resumed) {
           attempt.pause_reasons = resumed.reasons;
           attempt.paused_at = null;
-          if (resumed.extension_minutes !== null) attempt.extension_minutes = resumed.extension_minutes;
+          if (resumed.extension_minutes !== null) {
+            if (Number(resumed.extension_minutes) !== Number(attempt.extension_minutes ?? 0)) attempt.security_deadline_at = null;
+            attempt.extension_minutes = resumed.extension_minutes;
+          }
           creditedMinutes = resumed.credited_minutes;
           recovered = true;
         }
@@ -184,7 +188,10 @@ export async function POST(request: Request) {
           if (resumed) {
             attempt.pause_reasons = resumed.reasons;
             attempt.paused_at = null;
-            if (resumed.extension_minutes !== null) attempt.extension_minutes = resumed.extension_minutes;
+            if (resumed.extension_minutes !== null) {
+            if (Number(resumed.extension_minutes) !== Number(attempt.extension_minutes ?? 0)) attempt.security_deadline_at = null;
+            attempt.extension_minutes = resumed.extension_minutes;
+          }
             creditedMinutes = resumed.credited_minutes;
             recovered = true;
           }
@@ -193,7 +200,7 @@ export async function POST(request: Request) {
       if (recovered) {
         const refreshed = await admin.from("exam_attempts").select("*").eq("id", attempt.id).maybeSingle();
         if ((refreshed as { data?: unknown }).data) Object.assign(attempt, (refreshed as { data: Record<string, unknown> }).data);
-        deadlineNow = attemptDeadline(exam, attempt.started_at, Number(attempt.extension_minutes ?? 0), manualPauseMs(attempt, nowMs0));
+        deadlineNow = authoritativeAttemptDeadline(exam, attempt, nowMs0);
         connectionResumed = {
           credit_ms: creditedMinutes * 60_000,
           extension_minutes: Number(attempt.extension_minutes ?? 0),
@@ -206,7 +213,7 @@ export async function POST(request: Request) {
   const manuallyPaused = isManuallyPaused(attempt);
   if (
     attempt.status !== "in_progress" ||
-    new Date(nowMs0) > attemptDeadline(exam, attempt.started_at, Number(attempt.extension_minutes ?? 0), manualPauseMs(attempt, nowMs0))
+    new Date(nowMs0) > authoritativeAttemptDeadline(exam, attempt, nowMs0)
   ) {
     return NextResponse.json({ error: "This examination is closed." }, { status: 409, headers: NO_STORE });
   }
@@ -329,11 +336,12 @@ export async function POST(request: Request) {
             .update({ extension_minutes_after: extensionAfter })
             .eq("attempt_id", attempt.id)
             .eq("lost_at", new Date(decision.lostMs).toISOString());
+          if (Number(extensionAfter) !== Number(attempt.extension_minutes ?? 0)) attempt.security_deadline_at = null;
           attempt.extension_minutes = extensionAfter;
           pauseCredit = {
             credit_ms: addMinutes * 60_000,
             extension_minutes: extensionAfter,
-            deadline: attemptDeadline(exam, attempt.started_at, extensionAfter).toISOString(),
+            deadline: authoritativeAttemptDeadline(exam, { ...attempt, extension_minutes: extensionAfter }, now.getTime()).toISOString(),
           };
         }
       }
@@ -369,7 +377,7 @@ export async function POST(request: Request) {
       // Always echo the authoritative deadline so a returning device resyncs
       // its countdown to the server state (including any pause credit and any
       // open organizer pause, which freezes the countdown live).
-      deadline: attemptDeadline(exam, attempt.started_at, Number(attempt.extension_minutes ?? 0), manualPauseMs(attempt, now.getTime())).toISOString(),
+      deadline: authoritativeAttemptDeadline(exam, attempt, now.getTime()).toISOString(),
       pause_credit: pauseCredit,
       // Manual (organizer) pause state, so the student's page shows the pause
       // banner and blocks composition within one heartbeat — no refresh needed.

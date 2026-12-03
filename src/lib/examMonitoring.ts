@@ -1,6 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { attemptDeadline } from "./exam";
-import { manualPauseMs } from "./examPause";
+import { authoritativeAttemptDeadline } from "./examSecurity";
 import { parseTrack } from "./examTrack";
 import { buildMonitorRow, paperForAttempt, sortMonitorRows, type MonitorSnapshot, type PaperRow } from "./monitorRows";
 import type { SavedAnswerFacts } from "./examMessaging";
@@ -64,14 +63,14 @@ export async function loadMonitorSnapshot(
 
   const { data: attemptRows } = await supabase
     .from("exam_attempts")
-    .select("id, status, started_at, submitted_at, extension_minutes, track, question_order, pause_reasons, paused_at, lockdown_verified, lockdown_platform, lockdown_app_version, exam_candidates(full_name, candidate_ref, class_id)")
+    .select("id, status, started_at, submitted_at, extension_minutes, track, question_order, pause_reasons, paused_at, security_deadline_at, lockdown_verified, lockdown_platform, lockdown_app_version, exam_candidates(full_name, candidate_ref, class_id)")
     .eq("exam_id", examId)
     .order("started_at", { ascending: false })
     .limit(MONITOR_ATTEMPT_LIMIT);
   const attempts = (attemptRows ?? []) as unknown as {
     id: string; status: string; started_at: string; submitted_at: string | null; extension_minutes: number;
     track: string | null; question_order: unknown;
-    pause_reasons: string[] | null; paused_at: string | null;
+    pause_reasons: string[] | null; paused_at: string | null; security_deadline_at: string | null;
     lockdown_verified?: boolean; lockdown_platform?: string | null; lockdown_app_version?: string | null;
     exam_candidates: { full_name: string; candidate_ref: string | null; class_id: string | null } | null;
   }[];
@@ -234,7 +233,7 @@ export async function loadMonitorSnapshot(
     const track = parseTrack(a.track);
     // An open manual pause freezes this participant's countdown: the elapsed
     // pause joins the deadline until the RPC credits it on resume.
-    const deadline = attemptDeadline(exam, a.started_at, Number(a.extension_minutes ?? 0), manualPauseMs(a, nowMs)).toISOString();
+    const deadline = authoritativeAttemptDeadline(exam, a, nowMs).toISOString();
     const candidate = a.exam_candidates;
     const attemptPaper = paperForAttempt(paper, a.question_order, track);
     const rpcStats = usedRpcStats

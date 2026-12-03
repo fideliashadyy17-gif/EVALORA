@@ -34,6 +34,8 @@ export interface OpenAttemptRow {
   /** Pause state (migrations 0098/0099). Legacy rows: never paused. */
   pause_reasons?: string[] | null;
   paused_at?: string | null;
+  /** Administrator CONTINUE EXAM deadline (migration 20261203120000). */
+  security_deadline_at?: string | null;
 }
 
 export interface ExamForDeadline {
@@ -74,7 +76,7 @@ export interface SweepResult {
  * candidate route exactly because both read `submissionWindow`.
  */
 export function isPastDeadline(
-  attempt: Pick<OpenAttemptRow, "started_at" | "extension_minutes" | "pause_reasons" | "paused_at">,
+  attempt: Pick<OpenAttemptRow, "started_at" | "extension_minutes" | "pause_reasons" | "paused_at" | "security_deadline_at">,
   exam: Pick<ExamForDeadline, "duration_minutes" | "ends_at">,
   nowMs: number,
 ): boolean {
@@ -82,7 +84,14 @@ export function isPastDeadline(
   // joins the window exactly like an extension, so the sweep structurally
   // cannot close an attempt an organizer has paused.
   if (isManuallyPaused(attempt)) return false;
-  return submissionWindow(exam, attempt, nowMs, attempt.extension_minutes, manualPauseMs(attempt, nowMs)).reached;
+  return submissionWindow(
+    exam,
+    attempt,
+    nowMs,
+    attempt.extension_minutes,
+    manualPauseMs(attempt, nowMs),
+    attempt.security_deadline_at,
+  ).reached;
 }
 
 /** Constant-time check of `Authorization: Bearer <secret>`. Digests make the comparison length-independent. */
@@ -102,7 +111,7 @@ export function cronAuthorized(header: string | null, secret: string): boolean {
 export async function sweepExpiredAttempts(admin: SupabaseClient, nowMs: number = Date.now()): Promise<SweepResult> {
   const { data: open, error: openError } = await admin
     .from("exam_attempts")
-    .select("id, exam_id, candidate_id, started_at, extension_minutes, question_order, pause_reasons, paused_at")
+    .select("id, exam_id, candidate_id, started_at, extension_minutes, question_order, pause_reasons, paused_at, security_deadline_at")
     .eq("status", "in_progress")
     .order("started_at", { ascending: true })
     .limit(SWEEP_BATCH);

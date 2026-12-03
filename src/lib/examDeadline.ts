@@ -193,7 +193,7 @@ export interface SubmissionWindow {
   /** Milliseconds still available; `Infinity` when no deadline can be computed. */
   remainingMs: number;
   /** Which limit produced the deadline, for diagnostics and the admin console. */
-  boundBy: "duration" | "window" | "none";
+  boundBy: "duration" | "window" | "security_resume" | "none";
   /** The server instant used for the decision. */
   nowMs: number;
 }
@@ -205,6 +205,7 @@ export function submissionWindow(
   nowMs: number,
   extensionMinutes: unknown = attempt?.extension_minutes,
   pauseMs: number = 0,
+  securityResumeDeadline?: string | number | null,
 ): SubmissionWindow {
   const ext = extensionMs(extensionMinutes) + sanitizePauseMs(pauseMs);
   const started = parseInstant(attempt?.started_at ?? null);
@@ -230,6 +231,17 @@ export function submissionWindow(
   } else if (byWindow !== null) {
     deadlineMs = byWindow;
     boundBy = "window";
+  }
+
+  // An administrator-authorised CONTINUE EXAM stores the exact remaining time
+  // at the security submission. That instant replaces the ordinary formula
+  // until a genuine new start/extension clears it (migration 20261203120000).
+  const securityMs = typeof securityResumeDeadline === "number"
+    ? securityResumeDeadline
+    : parseInstant(securityResumeDeadline ?? null);
+  if (securityMs !== null && Number.isFinite(securityMs)) {
+    deadlineMs = securityMs;
+    boundBy = "security_resume";
   }
 
   return {

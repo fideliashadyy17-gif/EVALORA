@@ -15,7 +15,7 @@ import { isScoreAdjustmentPlanEligible } from "@/lib/scoreAdjustments";
 import { moduleEnabled } from "@/lib/modules";
 import { canOperateMany } from "@/lib/operationalAccess";
 import { GRADING_METHOD_LABEL, MODERATION_LABEL, rubricForQuestion, type ExamRubricLink, type RubricCriterion } from "@/lib/grading";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { CheckCircle2, ClipboardList, FileCheck2, ShieldCheck, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -36,10 +36,12 @@ import { DeleteExamDialog } from "@/components/DeleteExamDialog";
 import { buildLockdownLaunchUrl, parseLockdownSettings } from "@/lib/lockdown";
 import {
   addCandidate, addCandidatesBulk, decideAiProposal, deleteExam, markAnswer, markWithRubric, moderateAnswer,
-  pauseExam, proposeAiMarks, publishResults, removeCandidate, reviewIncident, setExamStatus, updateExamCalculator, updateExamEligibleClasses, updateExamLockdown, updateExamProctoring, updateWorkspaceExamAccess, validateResults, unvalidateResults,
+  authorizeSecurityRecoveryAction, pauseExam, proposeAiMarks, publishResults, removeCandidate, reviewIncident, setExamStatus, updateExamCalculator, updateExamEligibleClasses, updateExamLockdown, updateExamProctoring, updateWorkspaceExamAccess, validateResults, unvalidateResults,
 } from "../actions";
 import { requestFormatter } from "@/lib/formattingRequest";
 import { AssistantPanel } from "@/components/dashboard/AssistantPanel";
+import { SecurityIncidentsPanel } from "@/components/exam/SecurityIncidentsPanel";
+import { listSecurityIncidents } from "@/lib/examSecurityServer";
 
 export const metadata: Metadata = { title: "Examination" };
 export const dynamic = "force-dynamic";
@@ -49,7 +51,7 @@ export default async function ExamDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ added?: string; ok?: string; e?: string; myp_group?: string; mark_error?: string; mark_ok?: string; publish_error?: string; publish_ok?: string; validation_error?: string; access_ok?: string; access_error?: string; room_error?: string; candidate_error?: string; candidate_ok?: string; incident_error?: string; incident_ok?: string; moderation_ok?: string; moderation_error?: string; ai_ok?: string; ai_error?: string }>;
+  searchParams: Promise<{ added?: string; ok?: string; e?: string; myp_group?: string; mark_error?: string; mark_ok?: string; publish_error?: string; publish_ok?: string; validation_error?: string; access_ok?: string; access_error?: string; room_error?: string; candidate_error?: string; candidate_ok?: string; incident_error?: string; incident_ok?: string; moderation_ok?: string; moderation_error?: string; ai_ok?: string; ai_error?: string; security_ok?: string; security_error?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -150,7 +152,7 @@ export default async function ExamDetailPage({
   );
   const shareUrl = `${origin}${accessLink}`;
 
-  const [{ data: candidates }, { data: attempts }, { data: incidents }, { data: paperQuestions }] = await Promise.all([
+  const [{ data: candidates }, { data: attempts }, { data: incidents }, { data: paperQuestions }, securityIncidents] = await Promise.all([
     supabase.from("exam_candidates").select("*").eq("exam_id", id).order("full_name"),
     supabase
       .from("exam_attempts")
@@ -165,6 +167,7 @@ export default async function ExamDetailPage({
     exam.quiz_id
       ? supabase.from("quiz_questions").select("question_id, points, assessment").eq("quiz_id", exam.quiz_id)
       : Promise.resolve({ data: [] }),
+    listSecurityIncidents(createAdminClient(), { organizationId: org.id, examId: id }),
   ]);
   const paperPoints = new Map((paperQuestions ?? []).map((q) => [q.question_id, q.points]));
   // Question-level assessment mapping from the Paper Builder (snapshot on
@@ -379,6 +382,18 @@ export default async function ExamDetailPage({
       </div>
 
       {sp.incident_ok && <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Observation review recorded.</p>}
+      {sp.security_ok && (
+        <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">
+          {sp.security_ok === "continue"
+            ? "Examination continued: the same attempt and saved answers were restored with the server-recorded remaining time. The student must re-enter through the Secure Exam Browser."
+            : "Examination restarted: a new attempt was created. The previous attempt, answers, incident and audit history are preserved."}
+        </p>
+      )}
+      {sp.security_error && (
+        <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
+          {sp.security_error === "invalid" ? "The security recovery request was invalid." : sp.security_error}
+        </p>
+      )}
       {sp.incident_error && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">The review could not be confirmed. The observation may have changed; reload before trying again.</p>}
       {sp.candidate_ok && <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Candidate removed.</p>}
       {sp.candidate_error && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">The candidate could not be removed. Candidates with recorded attempts are protected; check permissions and try again only if appropriate.</p>}
@@ -1369,6 +1384,13 @@ export default async function ExamDetailPage({
               </form>
             </Card>
           )}
+
+          <SecurityIncidentsPanel
+            incidents={securityIncidents}
+            action={authorizeSecurityRecoveryAction}
+            canManage={canManageProctoring}
+            formatDateTime={fmtDateTime}
+          />
 
           {(Boolean(settings.proctoring) || (incidents ?? []).length > 0) && (
             <Card className="p-6">

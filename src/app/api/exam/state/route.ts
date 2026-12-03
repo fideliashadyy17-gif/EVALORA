@@ -1,6 +1,7 @@
 import { connectionLostAnchor, isConnectionLost, pauseForConnectionLost, resumeConnectionPause } from "@/lib/connectionLost";
 import { attemptRows, loadAttemptContext } from "@/lib/exam";
 import { submissionWindow } from "@/lib/examDeadline";
+import { authoritativeAttemptDeadline } from "@/lib/examSecurity";
 import { hasConnectionPause, isManuallyPaused, manualPauseMs, pauseNoticeKind, parsePauseReasons } from "@/lib/examPause";
 import { applyDeadlineSubmission } from "@/lib/examSubmission";
 import { answerReveal, publicQuestion, releasedFeedback } from "@/lib/live";
@@ -154,7 +155,7 @@ export async function GET(request: Request) {
   // the deadline exactly like an extension, and on resume the database folds
   // it into extension_minutes with no discontinuity (src/lib/examPause.ts).
   let pausedNow = isManuallyPaused(attempt);
-  let window = submissionWindow(exam, attempt, nowMs, attempt.extension_minutes, manualPauseMs(attempt, nowMs));
+  let window = submissionWindow(exam, attempt, nowMs, attempt.extension_minutes, manualPauseMs(attempt, nowMs), attempt.security_deadline_at);
 
   // ── Returning-candidate recovery (CONNECTION_LOST, migration 0099) ─────
   // Reaching this route with a valid attempt token IS the server-confirmed
@@ -182,7 +183,10 @@ export async function GET(request: Request) {
       if (resumed) {
         attempt.pause_reasons = resumed.reasons;
         attempt.paused_at = null;
-        if (resumed.extension_minutes !== null) attempt.extension_minutes = resumed.extension_minutes;
+        if (resumed.extension_minutes !== null) {
+          if (Number(resumed.extension_minutes) !== Number(attempt.extension_minutes ?? 0)) attempt.security_deadline_at = null;
+          attempt.extension_minutes = resumed.extension_minutes;
+        }
         recovered = true;
       }
     } else if (isConnectionLost(attempt, lastSeen, nowMs)) {
@@ -195,7 +199,10 @@ export async function GET(request: Request) {
         if (resumed) {
           attempt.pause_reasons = resumed.reasons;
           attempt.paused_at = null;
-          if (resumed.extension_minutes !== null) attempt.extension_minutes = resumed.extension_minutes;
+          if (resumed.extension_minutes !== null) {
+            if (Number(resumed.extension_minutes) !== Number(attempt.extension_minutes ?? 0)) attempt.security_deadline_at = null;
+            attempt.extension_minutes = resumed.extension_minutes;
+          }
           recovered = true;
         }
       }
@@ -204,7 +211,7 @@ export async function GET(request: Request) {
       const refreshed = await admin.from("exam_attempts").select("*").eq("id", attempt.id).maybeSingle();
       if (refreshed.data) Object.assign(attempt, refreshed.data);
       pausedNow = isManuallyPaused(attempt);
-      window = submissionWindow(exam, attempt, Date.now(), attempt.extension_minutes, manualPauseMs(attempt, Date.now()));
+      window = submissionWindow(exam, attempt, Date.now(), attempt.extension_minutes, manualPauseMs(attempt, Date.now()), attempt.security_deadline_at);
     }
   }
   // The client renders its countdown against this instant. It is display-only:
@@ -247,8 +254,19 @@ export async function GET(request: Request) {
 
   // Load candidate-specific saved answers + hint usage in parallel with the
   // cached exam-level static metadata (entitlement, published hints, header rows).
-  const [savedRes, hintUsageRes, staticMeta, assessmentConfig, orgIdentity, proctoringCfg] = await Promise.all([
+  const [savedRes, hintUsageRes, presenceRes, staticMeta, assessmentConfig, orgIdentity, proctoringCfg] = await Promise.all([
     admin.from("exam_answers").select("*").eq("attempt_id", attempt.id),
+    (async () => {
+      try {
+        return await admin
+          .from("exam_presence")
+          .select("current_question")
+          .eq("attempt_id", attempt.id)
+          .maybeSingle();
+      } catch {
+        return { data: null };
+      }
+    })(),
     (async () => {
       try {
         return await admin
@@ -279,6 +297,12 @@ export async function GET(request: Request) {
     resolveProctoringConfig(exam.organization_id),
   ]);
 
+  const presenceQuestion = Number((presenceRes?.data as { current_question?: unknown } | null)?.current_question);
+  const resumeQuestion = Number.isInteger(attempt.security_resume_question)
+    ? Number(attempt.security_resume_question)
+    : Number.isInteger(presenceQuestion) && presenceQuestion >= 1 && presenceQuestion <= 1000
+      ? presenceQuestion
+      : null;
   const { data: saved, error: savedError } = savedRes;
   if (savedError || !saved) return NextResponse.json({ error: "Saved answers could not be loaded. Reload or contact your invigilator." }, { status: 500, headers });
   const savedByQ = new Map((saved ?? []).map((a) => [a.question_id, a]));
@@ -387,6 +411,15 @@ export async function GET(request: Request) {
       previous_attempt_id: (attempt.previous_attempt_id as string | null | undefined) ?? null,
       started_at: attempt.started_at,
       deadline: deadlineIso,
+      resume_question: resumeQuestion,
+      security_reason: (attempt.security_reason as string | null | undefined) ?? null,
+      security_remaining_seconds:
+        attempt.security_remaining_seconds === null || attempt.security_remaining_seconds === undefined
+          ? null
+          : Number(attempt.security_remaining_seconds),
+      security_resume_count: Number(attempt.security_resume_count ?? 0),
+      security_deadline_at: (attempt.security_deadline_at as string | null | undefined) ?? null,
+      authoritative_deadline: authoritativeAttemptDeadline(exam, attempt, nowMs).toISOString(),
       flagged: attempt.flagged ?? [],
       score: submitted && resultsPublished ? (attempt.score !== null ? Number(attempt.score) : null) : null,
       max_score: submitted && resultsPublished ? (attempt.max_score !== null ? Number(attempt.max_score) : null) : null,

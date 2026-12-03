@@ -94,6 +94,8 @@ interface CloseableAttempt {
   /** Manual organizer pause state (migration 0098). Legacy rows: never paused. */
   pause_reasons?: string[] | null;
   paused_at?: string | null;
+  /** Administrator CONTINUE EXAM deadline (migration 20261203120000). */
+  security_deadline_at?: string | null;
 }
 
 /** Exam fields needed to decide and to grade. */
@@ -130,7 +132,14 @@ export async function applyDeadlineSubmission(
   // Pause-aware: an open manual pause (organizer-wide or individual) freezes
   // the countdown, so the closure decision must include the live paused time —
   // a paused attempt can never be closed by the clock mid-pause.
-  const window = submissionWindow(exam, attempt, options.nowMs, attempt.extension_minutes, manualPauseMs(attempt, options.nowMs));
+  const window = submissionWindow(
+    exam,
+    attempt,
+    options.nowMs,
+    attempt.extension_minutes,
+    manualPauseMs(attempt, options.nowMs),
+    attempt.security_deadline_at,
+  );
 
   // ── Already closed: report the stored outcome, write nothing. ────────────
   if (attempt.status !== "in_progress") {
