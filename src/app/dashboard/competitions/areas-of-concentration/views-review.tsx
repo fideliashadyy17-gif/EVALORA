@@ -2,11 +2,8 @@
 
 import { Badge, Button, ButtonLink, Card, PageTitle, Textarea } from "@/components/ui";
 import Link from "next/link";
-import { reviewSubmission } from "./actions";
 import { useAocAdmin } from "./console";
 import { ConsoleFrame, ConsoleNotice } from "./frames";
-
-const BASE = "/dashboard/competitions/areas-of-concentration";
 
 const SUBJECT_LABEL: Record<string, string> = {
   english_maths: "English Mathematics",
@@ -62,10 +59,10 @@ export function SubmissionReviewView({
   ok: string | null;
   error: string | null;
 }) {
-  const { t } = useAocAdmin();
+  const { t, basePath, actions } = useAocAdmin();
   const okText = ok ? (t.result as Record<string, string>)[ok] : undefined;
   const errorText = error ? (t.errors as Record<string, string>)[error] : undefined;
-  const backHref = `${BASE}/${round.id}`;
+  const backHref = `${basePath}/${round.id}`;
 
   return (
     <ConsoleFrame active="review">
@@ -159,7 +156,7 @@ export function SubmissionReviewView({
           <h2 className="font-display text-lg font-semibold text-evergreen-900">{t.review.status}</h2>
           <p className="text-sm text-ink-soft">{submission.teacherEmail ?? t.review.author}</p>
 
-          <form action={reviewSubmission} className="space-y-2">
+          <form action={actions.reviewSubmission} className="space-y-2">
             <input type="hidden" name="submission_id" value={submission.id} />
             <label className="block text-sm font-medium text-evergreen-900">
               {t.review.note}

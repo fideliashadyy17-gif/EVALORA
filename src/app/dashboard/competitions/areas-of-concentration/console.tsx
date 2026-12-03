@@ -27,15 +27,55 @@ import { languageCookie } from "@/lib/competitions/aocLang";
  * the cookie name now live.
  */
 
+/**
+ * The server actions a console page submits to.
+ *
+ * The organization console and the Super Admin console deliberately share the
+ * same views, but not the same authorization boundary: the former passes the
+ * organization actions (which derive the tenant from the session), the latter
+ * passes the global actions (which require a Super Admin and derive the tenant
+ * from the row being changed). Keeping the actions as a provider value means a
+ * view can never accidentally post to the wrong console's endpoint.
+ */
+export interface AocConsoleActions {
+  createRound: (formData: FormData) => void | Promise<void>;
+  generateLinks: (formData: FormData) => void | Promise<void>;
+  changeRoundStatus: (formData: FormData) => void | Promise<void>;
+  updateScope: (formData: FormData) => void | Promise<void>;
+  manageInvite: (formData: FormData) => void | Promise<void>;
+  reviewSubmission: (formData: FormData) => void | Promise<void>;
+}
+
 interface AocAdminContext {
   lang: AocLang;
   t: AocAdminCopy;
   setLang: (next: AocLang) => void;
+  /** Route root of the current console, e.g. `/dashboard/...` or `/admin/...`. */
+  basePath: string;
+  /** Where export links point for this console. */
+  exportBase: string;
+  /** Where the list-level back link leaves the module. */
+  homeHref: string;
+  actions: AocConsoleActions;
 }
 
 const Context = createContext<AocAdminContext | null>(null);
 
-export function AocAdminProvider({ initialLang, children }: { initialLang: AocLang; children: ReactNode }) {
+export function AocAdminProvider({
+  initialLang,
+  children,
+  basePath,
+  exportBase,
+  homeHref,
+  actions,
+}: {
+  initialLang: AocLang;
+  children: ReactNode;
+  basePath: string;
+  exportBase: string;
+  homeHref: string;
+  actions: AocConsoleActions;
+}) {
   const [lang, setLangState] = useState<AocLang>(initialLang);
 
   const setLang = useCallback((next: AocLang) => {
@@ -45,7 +85,10 @@ export function AocAdminProvider({ initialLang, children }: { initialLang: AocLa
     document.cookie = languageCookie(next);
   }, []);
 
-  const value = useMemo(() => ({ lang, t: AOC_ADMIN_COPY[lang], setLang }), [lang, setLang]);
+  const value = useMemo(
+    () => ({ lang, t: AOC_ADMIN_COPY[lang], setLang, basePath, exportBase, homeHref, actions }),
+    [lang, setLang, basePath, exportBase, homeHref, actions],
+  );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

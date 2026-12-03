@@ -20,12 +20,16 @@ export interface AocAdminCopy {
     eyebrow: string;
     title: string;
     subtitle: string;
+    globalSubtitle: string;
     backToCompetitions: string;
   };
   list: {
     title: string;
     subtitle: string;
     caption: string;
+    globalTitle: string;
+    globalSubtitle: string;
+    globalCaption: string;
     create: string;
     emptyTitle: string;
     emptyBody: string;
@@ -87,6 +91,9 @@ export interface AocAdminCopy {
       instructionsHint: string;
       status: string;
       statusHint: string;
+      organization: string;
+      organizationHint: string;
+      organizationPlaceholder: string;
     };
     selectAll: string;
     selectNone: string;
@@ -206,6 +213,7 @@ export interface AocAdminCopy {
     empty: string;
     action: string;
     missing: string;
+    organization: string;
   };
 }
 
@@ -218,6 +226,8 @@ const EN: AocAdminCopy = {
     title: "Areas of Concentration",
     subtitle:
       "Collect the chapters and topics your mathematics teachers want examined. Each teacher receives a personal link and needs no account.",
+    globalSubtitle:
+      "Manage the chapters and topics mathematics teachers want examined in every organization. Each teacher receives a personal link and needs no account.",
     backToCompetitions: "Back to competitions",
   },
   list: {
@@ -225,6 +235,10 @@ const EN: AocAdminCopy = {
     subtitle: "Every Areas of Concentration collection this organization runs.",
     caption:
       "Links shown for each collection count live invitations only. Missing submissions compare contributions received against the classes and subjects the collection covers.",
+    globalTitle: "All collections",
+    globalSubtitle: "Every Areas of Concentration collection on the platform, grouped by organization.",
+    globalCaption:
+      "Each collection belongs to one organization. Open it to manage its links, submissions and review decisions with that organization's own scope.",
     create: "Create Area of Concentration",
     emptyTitle: "No collection yet",
     emptyBody:
@@ -283,6 +297,9 @@ const EN: AocAdminCopy = {
       instructionsHint: "What you expect them to enter. Free text; no predefined topics.",
       status: "Initial status",
       statusHint: "A draft accepts nothing. Open starts accepting inside the window.",
+      organization: "Organization",
+      organizationHint: "The school or institution this collection belongs to.",
+      organizationPlaceholder: "Select an organization",
     },
     selectAll: "Select all",
     selectNone: "Clear",
@@ -395,6 +412,7 @@ const EN: AocAdminCopy = {
     empty: "A contribution with no topics cannot be approved.",
     action: "Unknown action.",
     missing: "That record could not be found.",
+    organization: "Select an active organization for this collection.",
   },
 };
 
@@ -407,6 +425,8 @@ const FR: AocAdminCopy = {
     title: "Axes de concentration",
     subtitle:
       "Recueillez les chapitres et notions que vos enseignants de mathématiques souhaitent voir évalués. Chaque enseignant reçoit un lien personnel et n’a besoin d’aucun compte.",
+    globalSubtitle:
+      "Gérez les chapitres et notions que les enseignants de mathématiques souhaitent voir évalués dans chaque établissement. Chaque enseignant reçoit un lien personnel et n’a besoin d’aucun compte.",
     backToCompetitions: "Retour aux compétitions",
   },
   list: {
@@ -414,6 +434,10 @@ const FR: AocAdminCopy = {
     subtitle: "Toutes les collectes d’axes de concentration menées par cet établissement.",
     caption:
       "Les liens indiqués pour chaque collecte ne comptent que les invitations actives. Les soumissions manquantes comparent les contributions reçues aux classes et matières couvertes.",
+    globalTitle: "Toutes les collectes",
+    globalSubtitle: "Toutes les collectes d’axes de concentration de la plateforme, regroupées par établissement.",
+    globalCaption:
+      "Chaque collecte appartient à un établissement. Ouvrez-la pour gérer ses liens, ses soumissions et ses décisions dans le périmètre de cet établissement.",
     create: "Créer une collecte d’axes de concentration",
     emptyTitle: "Aucune collecte pour l’instant",
     emptyBody:
@@ -477,6 +501,9 @@ const FR: AocAdminCopy = {
       instructionsHint: "Ce que vous attendez d’eux. Texte libre ; aucun sujet prédéfini.",
       status: "Statut initial",
       statusHint: "Un brouillon n’accepte rien. Ouverte accepte les soumissions dans la période.",
+      organization: "Établissement",
+      organizationHint: "L’école ou l’institution à laquelle cette collecte appartient.",
+      organizationPlaceholder: "Choisir un établissement",
     },
     selectAll: "Tout sélectionner",
     selectNone: "Effacer",
@@ -589,6 +616,7 @@ const FR: AocAdminCopy = {
     empty: "Une contribution sans aucune notion ne peut pas être approuvée.",
     action: "Action inconnue.",
     missing: "Cet enregistrement est introuvable.",
+    organization: "Choisissez un établissement actif pour cette collecte.",
   },
 };
 

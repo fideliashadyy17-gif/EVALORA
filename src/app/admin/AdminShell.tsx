@@ -44,6 +44,7 @@ import {
   Sparkles,
   TableProperties,
   Tags,
+  Target,
   TrendingUp,
   Trophy,
   Upload,
@@ -128,7 +129,7 @@ const GROUPS: NavGroup[] = [
       // Competitions → Areas of Concentration: the academic preparation step
       // that precedes question authoring. Placed last in the group because it
       // is the newest stage of the workflow.
-      { href: "/admin/competitions/areas-of-concentration", label: "Areas of Concentration", icon: FileCheck2 },
+      { href: "/admin/competitions/areas-of-concentration", label: "Areas of Concentration", icon: Target },
     ],
   },
   {

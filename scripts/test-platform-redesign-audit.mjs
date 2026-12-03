@@ -54,7 +54,7 @@ const otherPages = allPages.filter(
   (p) => !p.startsWith("src/app/admin/") && !p.startsWith("src/app/dashboard/"),
 );
 
-check("route inventory accounts for all 217 page.tsx routes (100 admin, 78 dashboard, 39 public/auth/student/portal)", () => {
+check("route inventory accounts for all 221 page.tsx routes (104 admin, 78 dashboard, 39 public/auth/student/portal)", () => {
   // 95 = 89 + the five Platform Control Center surfaces added for the centralized
   //      configuration architecture: /admin/control-center (global defaults),
   //      /admin/control-center/organizations (per-organization overrides list),
@@ -72,7 +72,12 @@ check("route inventory accounts for all 217 page.tsx routes (100 admin, 78 dashb
   //      submission-links register (bind, revoke, rotate). They live under
   //      /admin because the Committee reviews every school's contribution; the
   //      school's own teachers use the public tokenized portal instead.
-  assert.equal(adminPages.length, 100, `expected 100 admin pages, found ${adminPages.length}`);
+  // 104 = 100 + the four cross-organization Areas of Concentration surfaces:
+  //      the all-organizations register, the create form (with an organization
+  //      selector), one collection's management page and one contribution's
+  //      review page. They reuse the organization views and domain layer; the
+  //      Super Admin role is the only difference in authorization.
+  assert.equal(adminPages.length, 104, `expected 104 admin pages, found ${adminPages.length}`);
   // 57 = 46 + /dashboard/monitoring + /dashboard/exams/links + /dashboard/exams/[id]/hints
   //      + /dashboard/exams/[id]/adjustments (controlled score adjustments)
   //      + /dashboard/score-adjustments (the single workspace Score Adjustment studio;
@@ -130,8 +135,8 @@ check("route inventory accounts for all 217 page.tsx routes (100 admin, 78 dashb
   //      teacher portal. It sits outside /admin on purpose: a teacher opens a
   //      link, not the Committee's console, and the token is what scopes it.
   assert.equal(otherPages.length, 39, `expected 39 public/student/portal pages, found ${otherPages.length}`);
-  // 217 product routes; the fifteen harness pages are counted separately at the top.
-  assert.equal(allPages.length, 217);
+  // 221 product routes; the fifteen harness pages are counted separately at the top.
+  assert.equal(allPages.length, 221);
 });
 
 check("the landing page counts the question types the registry actually offers", () => {
@@ -274,4 +279,4 @@ check("Student & candidate entry surfaces expose <main> landmarks and cross-link
   assert.ok(!pricingSrc.includes("<table"), "pricing/page.tsx should use <DataTable>");
 });
 
-console.log(`✓ platform redesign & 217-route audit — ${passed} checks passed`);
+console.log(`✓ platform redesign & 221-route audit — ${passed} checks passed`);

@@ -4,11 +4,8 @@ import { Button, ButtonLink, Card, Field, Input, PageTitle, Select, Textarea } f
 import { AOC_GRADES, AOC_SUBJECTS, type AocGrade, type AocSubject } from "@/lib/competitions/aocCopy";
 import type { AocRoundSettings } from "@/lib/competitions/areasOfConcentration";
 import { useState } from "react";
-import { createRound } from "./actions";
 import { useAocAdmin } from "./console";
 import { ConsoleFrame, ConsoleNotice } from "./frames";
-
-const BASE = "/dashboard/competitions/areas-of-concentration";
 
 /**
  * The create form.
@@ -27,15 +24,19 @@ export function CreateRoundView({
   sampleDate,
   sampleDateTime,
   activeClassCount,
+  organizations,
 }: {
   error: string | null;
   defaults: AocRoundSettings;
   defaultYearLabel: string;
   sampleDate: string;
   sampleDateTime: string;
-  activeClassCount: number;
+  activeClassCount?: number;
+  /** Present only for the cross-organization Super Admin console. */
+  organizations?: { id: string; name: string; slug: string }[];
 }) {
-  const { t } = useAocAdmin();
+  const { t, basePath, actions } = useAocAdmin();
+  const createRound = actions.createRound;
   const [grades, setGrades] = useState<AocGrade[]>(defaults.grades);
   const [subjects, setSubjects] = useState<AocSubject[]>(defaults.subjects);
 
@@ -52,6 +53,26 @@ export function CreateRoundView({
       {errorText && <ConsoleNotice tone="error" body={errorText} />}
 
       <form action={createRound} className="space-y-5">
+        {organizations && (
+          <Card className="space-y-4 p-5">
+            <h2 className="font-display text-lg font-semibold text-evergreen-900">
+              {t.create.fields.organization}
+            </h2>
+            <Field label={t.create.fields.organization} hint={t.create.fields.organizationHint}>
+              <Select name="organization_id" required defaultValue="">
+                <option value="" disabled>
+                  {t.create.fields.organizationPlaceholder}
+                </option>
+                {organizations.map((org) => (
+                  <option key={org.id} value={org.id}>
+                    {org.name} ({org.slug})
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </Card>
+        )}
+
         {/* ── Identity ───────────────────────────────────────────────────── */}
         <Card className="space-y-4 p-5">
           <h2 className="font-display text-lg font-semibold text-evergreen-900">{t.create.sections.identity}</h2>
@@ -116,7 +137,8 @@ export function CreateRoundView({
               </div>
             </div>
             <p className="mb-3 text-xs text-ink-soft">
-              {t.create.fields.gradesHint} ({activeClassCount})
+              {t.create.fields.gradesHint}
+              {typeof activeClassCount === "number" ? ` (${activeClassCount})` : ""}
             </p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
               {AOC_GRADES.map((grade) => (
@@ -183,7 +205,7 @@ export function CreateRoundView({
           <Button type="submit" variant="primary">
             {t.create.submit}
           </Button>
-          <ButtonLink href={BASE} variant="outline">
+          <ButtonLink href={basePath} variant="outline">
             {t.create.cancel}
           </ButtonLink>
         </div>

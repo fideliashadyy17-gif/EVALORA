@@ -5,8 +5,6 @@ import { ArrowLeft, CheckCircle2, AlertTriangle } from "lucide-react";
 import type { ReactNode } from "react";
 import { LanguageSwitch, useAocAdmin } from "./console";
 
-const BASE = "/dashboard/competitions/areas-of-concentration";
-
 /**
  * Header shared by every organization console page.
  *
@@ -20,9 +18,8 @@ export function ConsoleFrame({
   active: "list" | "detail" | "new" | "review";
   children: ReactNode;
 }) {
-  const { t } = useAocAdmin();
-  const backHref =
-    active === "list" ? "/dashboard/competitions" : active === "new" || active === "review" ? BASE : BASE;
+  const { t, basePath, homeHref } = useAocAdmin();
+  const backHref = active === "list" ? homeHref : basePath;
   const backLabel = active === "list" ? t.header.backToCompetitions : t.header.title;
 
   return (

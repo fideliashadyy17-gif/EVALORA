@@ -1,22 +1,27 @@
 import { listAocRoundsForOrganization } from "@/lib/competitions/areasOfConcentration";
+import { summarizeAocRounds, type AocRoundCounts } from "@/lib/competitions/aocRounds";
 import { requestFormatter } from "@/lib/formattingRequest";
-import { createAdminClient } from "@/lib/supabase/server";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { AocAdminProvider } from "./console";
+import * as aocActions from "./actions";
 import { languageFromCookie } from "@/lib/competitions/aocLang";
 import { requireAocOrganizer } from "./guard";
 import { RoundListView, type RoundCardModel } from "./views";
+const consoleActions = {
+  createRound: aocActions.createRound,
+  generateLinks: aocActions.generateLinks,
+  changeRoundStatus: aocActions.changeRoundStatus,
+  updateScope: aocActions.updateScope,
+  manageInvite: aocActions.manageInvite,
+  reviewSubmission: aocActions.reviewSubmission,
+};
+
 
 export const metadata: Metadata = { title: "Areas of Concentration" };
 export const dynamic = "force-dynamic";
 
-export interface RoundCounts {
-  invites: number;
-  submissions: number;
-  approved: number;
-  opened: number;
-}
+export type RoundCounts = AocRoundCounts;
 
 /**
  * Organization-level home of Areas of Concentration.
@@ -51,29 +56,7 @@ export default async function OrganizationAreasOfConcentrationPage({
 
   const rounds = await listAocRoundsForOrganization(org.id);
 
-  const counts = new Map<string, RoundCounts>();
-  if (rounds.length) {
-    const admin = createAdminClient();
-    const ids = rounds.map((r) => r.id);
-    const [{ data: inviteRows }, { data: submissionRows }] = await Promise.all([
-      admin.from("competition_submission_invites").select("round_id, revoked_at, opened_at").in("round_id", ids),
-      admin.from("competition_submissions").select("round_id, status").in("round_id", ids),
-    ]);
-    for (const id of ids) counts.set(id, { invites: 0, submissions: 0, approved: 0, opened: 0 });
-    for (const row of (inviteRows ?? []) as { round_id: string; revoked_at: string | null; opened_at: string | null }[]) {
-      if (row.revoked_at) continue;
-      const c = counts.get(row.round_id);
-      if (!c) continue;
-      c.invites += 1;
-      if (row.opened_at) c.opened += 1;
-    }
-    for (const row of (submissionRows ?? []) as { round_id: string; status: string }[]) {
-      const c = counts.get(row.round_id);
-      if (!c) continue;
-      c.submissions += 1;
-      if (row.status === "approved") c.approved += 1;
-    }
-  }
+  const counts = await summarizeAocRounds(rounds.map((r) => r.id));
 
   // Pre-formatted on the server: a client component cannot receive a function,
   // and formatting is where the organization's own date profile applies.
@@ -98,7 +81,13 @@ export default async function OrganizationAreasOfConcentrationPage({
   });
 
   return (
-    <AocAdminProvider initialLang={lang}>
+    <AocAdminProvider
+      initialLang={lang}
+      basePath="/dashboard/competitions/areas-of-concentration"
+      exportBase="/dashboard/competitions/areas-of-concentration/export"
+      homeHref="/dashboard/competitions"
+      actions={consoleActions}
+    >
       <RoundListView
         rounds={models}
         ok={sp.ok ?? null}

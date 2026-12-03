@@ -10,7 +10,7 @@ import {
   loadAocRound,
   type AocSubmission,
 } from "@/lib/competitions/areasOfConcentration";
-import { CheckCircle2, ClipboardList, Clock3, FileWarning, Layers, Link2, Send, XCircle } from "lucide-react";
+import { CheckCircle2, ClipboardList, Clock3, FileWarning, Layers, Link2, ListChecks, Plus, Send, XCircle } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageTitle } from "@/components/ui";
@@ -95,6 +95,18 @@ export default async function AreasOfConcentrationConsole({
         subtitle={`${round.organizationName} · ${round.title} · Academic year ${round.academicYearLabel}. Mathematics teachers propose the chapters and topics that will guide the competition questions. English Mathematics and Mathématiques en français are tracked as separate requirements for every class.`}
         action={
           <div className="flex flex-wrap gap-2">
+            <Link
+              href="/admin/competitions/areas-of-concentration/rounds"
+              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-evergreen-900/15 bg-white px-3.5 py-2 text-sm font-semibold text-evergreen-950 hover:bg-evergreen-50"
+            >
+              <ListChecks aria-hidden className="h-4 w-4" /> All rounds
+            </Link>
+            <Link
+              href="/admin/competitions/areas-of-concentration/rounds/new"
+              className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-evergreen-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-evergreen-800"
+            >
+              <Plus aria-hidden className="h-4 w-4" /> Create round
+            </Link>
             <Link
               href="/admin/competitions/areas-of-concentration/links"
               className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-evergreen-900/15 bg-white px-3.5 py-2 text-sm font-semibold text-evergreen-950 hover:bg-evergreen-50"
