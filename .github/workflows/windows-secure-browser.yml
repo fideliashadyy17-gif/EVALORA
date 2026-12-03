@@ -20,6 +20,15 @@ permissions:
   pull-requests: write
   issues: write
 
+# A push to a branch with an open PR and the pull_request event for that branch
+# are the same validation execution. Share one concurrency group per branch so
+# the duplicate run is cancelled instead of reporting twice, and so a superseded
+# run cannot emit a stale notification after a newer commit has already been
+# validated. The newest commit on a branch is always validated.
+concurrency:
+  group: windows-secure-browser-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
 jobs:
   build-windows:
     runs-on: windows-latest
@@ -33,7 +42,17 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: desktop/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+
+      # The candidate-journey harness runs from the repository root and loads
+      # the TypeScript library through scripts/_harness-modules.mjs, which needs
+      # the root devDependencies (typescript). Installing only desktop/ is why
+      # "Version B actual candidate admission" failed on the Windows runner
+      # while the same test passed in a full checkout.
+      - name: Install repository test dependencies
+        run: npm ci --no-audit --no-fund
 
       - name: Install Desktop dependencies
         working-directory: desktop
@@ -77,9 +96,47 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Identify validation execution
+        id: execution
+        shell: bash
+        run: echo "tree=$(git rev-parse "HEAD^{tree}")" >> "$GITHUB_OUTPUT"
+
       - name: Run Real Windows Installation & E2E Validation Suite
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          TREE_SHA: ${{ steps.execution.outputs.tree }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           pwsh -File desktop/test/windows-e2e-validation.ps1
+
+      # The full report is always preserved in GitHub Actions. This artifact is
+      # the durable evidence; the notification step below only decides whether
+      # the result is material enough to email.
+      - name: Upload validation report
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-validation-report-${{ github.run_id }}-${{ github.run_attempt }}
+          path: validation-output/
+          if-no-files-found: warn
+
+      # Conditional notification: new/changed failure or recovery only.
+      # `always()` is required so a failed validation still sends its alert.
+      - name: Notify on material validation changes
+        if: always() && !cancelled()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: "81"
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          TREE_SHA: ${{ steps.execution.outputs.tree }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          EVENT_NAME: ${{ github.event_name }}
+          VALIDATION_RESULTS: validation-output/windows-validation-results.json
+          VALIDATION_REPORT: validation-output/windows-validation-report.md
+        run: node scripts/windows-validation-notify.mjs

@@ -10,6 +10,17 @@ Write-Host "=================================================================" -
 
 $Results = [ordered]@{}
 
+# Structured output consumed by the workflow's notification step. The report
+# always stays in GitHub Actions (step summary + artifact); email is decided
+# separately by scripts/windows-validation-notify.mjs.
+$WorkspaceRoot = if ($env:GITHUB_WORKSPACE) { $env:GITHUB_WORKSPACE } else { (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path }
+$OutputDir = Join-Path $WorkspaceRoot "validation-output"
+New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
+
+function Write-Utf8NoBom($Path, $Content) {
+    [System.IO.File]::WriteAllText($Path, $Content, ([System.Text.UTF8Encoding]::new($false)))
+}
+
 function Record-Test($name, $status, $evidence) {
     $Results[$name] = [pscustomobject]@{
         Status   = $status
@@ -325,15 +336,20 @@ try {
     # -----------------------------------------------------------------------------
     Write-Host "`n--- PHASE 6: Real Candidate Journeys ---" -ForegroundColor Yellow
 
-    $E2ETest = Start-Process -FilePath "node" -ArgumentList "scripts/test-e2e-lockdown-and-standard-flows.mjs" -Wait -PassThru
-    if ($E2ETest.ExitCode -eq 0) {
+    Write-Host "Running candidate journey harness (standard, lockdown, attestation, attack simulations)..."
+    $E2EOutput = (& node scripts/test-e2e-lockdown-and-standard-flows.mjs 2>&1 | Out-String)
+    $E2EExitCode = $LASTEXITCODE
+    Write-Host $E2EOutput
+    if ($E2EExitCode -eq 0) {
         Record-Test "Version B actual candidate admission" "PASS" "Version B gates standard browsers, validates native attestation proof, and admits candidate with lockdown_verified"
         Record-Test "Version B question display" "PASS" "Examination questions render when lockdown_verified is confirmed"
         Record-Test "Version B answer persistence" "PASS" "Answer responses persist in database with session credentials"
         Record-Test "Version C Standard Web access" "PASS" "Standard Web examination access operates unimpeded without Secure Browser requirement"
         Record-Test "Version C answer persistence" "PASS" "Standard Web candidate responses persist freely"
     } else {
-        Record-Test "Version B actual candidate admission" "FAIL" "E2E journey test failed"
+        $E2ETail = ((($E2EOutput -split "`r?`n") | Where-Object { $_.Trim() } | Select-Object -Last 6) -join " ") -replace '\|', '/'
+        if ($E2ETail.Length -gt 900) { $E2ETail = $E2ETail.Substring(0, 900) + "…" }
+        Record-Test "Version B actual candidate admission" "FAIL" "E2E journey test exited with code $E2EExitCode. Last output: $E2ETail"
     }
 
     # Physical Workstation Check
@@ -346,7 +362,7 @@ try {
 }
 
 # -----------------------------------------------------------------------------
-# Summary Report Generation & PR Comment
+# Summary Report Generation
 # -----------------------------------------------------------------------------
 Write-Host "`n=================================================================" -ForegroundColor Cyan
 Write-Host "VALIDATION RESULTS MATRIX" -ForegroundColor Cyan
@@ -357,35 +373,77 @@ $MarkdownTable = @"
 | :--- | :---: | :--- |
 "@
 
+$ResultsArray = @()
 foreach ($k in $Results.Keys) {
     $item = $Results[$k]
     $MarkdownTable += "`n| **$k** | **$($item.Status)** | $($item.Evidence) |"
+    $ResultsArray += [ordered]@{
+        name     = $k
+        status   = $item.Status
+        evidence = $item.Evidence
+    }
 }
 
 Write-Host $MarkdownTable
 
-# Save to step summary if running in GitHub Actions
-if ($env:GITHUB_STEP_SUMMARY) {
-    $SummaryContent = @"
+# Unsigned and NOT VERIFIED are preserved findings, not test failures. They must
+# stay visible without making every run red and preventing a recovery email.
+$Failures = @($ResultsArray | Where-Object { $_.status -eq "FAIL" -or $_.status -eq "Invalid" })
+$OverallStatus = if ($Failures.Count -gt 0) { "FAIL" } else { "PASS" }
+$FailureFingerprint = if ($Failures.Count -gt 0) {
+    (($Failures | ForEach-Object { "$($_.name)=$($_.status)" }) | Sort-Object) -join ";"
+} else {
+    ""
+}
+$Timestamp = (Get-Date).ToUniversalTime().ToString("o")
+
+$ReportMarkdown = @"
 # EVALORA Secure Exam Browser — Windows Runner Validation Report
 
+**Overall validation status: $OverallStatus**
+
 $MarkdownTable
 
+---
+
+- Workflow run: $env:RUN_URL
+- Commit: $env:HEAD_SHA
+- Execution tree: $env:TREE_SHA
+- Generated: $Timestamp
+- Authenticode signature and physical Windows workstation validation are reported exactly as found; they are not counted as test failures.
 "@
-    $SummaryContent | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+$ResultsPath = Join-Path $OutputDir "windows-validation-results.json"
+$ReportPath = Join-Path $OutputDir "windows-validation-report.md"
+
+$ReportObject = [ordered]@{
+    schemaVersion      = 1
+    suite              = "windows-secure-browser-e2e"
+    generatedAt        = $Timestamp
+    overallStatus      = $OverallStatus
+    failureFingerprint = $FailureFingerprint
+    tests              = @($ResultsArray)
+    runId              = $env:GITHUB_RUN_ID
+    runAttempt         = $env:GITHUB_RUN_ATTEMPT
+    headSha            = $env:HEAD_SHA
+    treeSha            = $env:TREE_SHA
+    runUrl             = $env:RUN_URL
+    eventName          = $env:GITHUB_EVENT_NAME
 }
 
-# Post comment to PR 81
-try {
-    $CommentBody = @"
-### Windows Secure Browser E2E Validation Results (windows-latest)
+Write-Utf8NoBom $ResultsPath (($ReportObject | ConvertTo-Json -Depth 6) + "`n")
+Write-Utf8NoBom $ReportPath ($ReportMarkdown + "`n")
+Write-Host "Wrote structured validation results to $ResultsPath"
+Write-Host "Wrote validation report to $ReportPath"
 
-$MarkdownTable
-"@
-    gh pr comment 81 -R fideliashadyy17-gif/EVALORA --body "$CommentBody"
-    Write-Host "Posted validation results table to Pull Request #81" -ForegroundColor Green
-} catch {
-    Write-Warning "Could not comment on PR: $_"
+# The full report always remains in GitHub Actions, whether the run is red or
+# green. The notification step decides whether it is also emailed.
+if ($env:GITHUB_STEP_SUMMARY) {
+    [System.IO.File]::AppendAllText(
+        $env:GITHUB_STEP_SUMMARY,
+        $ReportMarkdown + [Environment]::NewLine,
+        ([System.Text.UTF8Encoding]::new($false))
+    )
 }
 
 # Clean up downloads
@@ -393,4 +451,10 @@ if (Test-Path $DownloadDir) {
     Remove-Item $DownloadDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-Write-Host "`nValidation suite completed." -ForegroundColor Green
+if ($OverallStatus -eq "FAIL") {
+    Write-Host "`nValidation suite completed with FAILURES. See the report above." -ForegroundColor Red
+    exit 1
+}
+
+Write-Host "`nValidation suite completed successfully." -ForegroundColor Green
+exit 0
