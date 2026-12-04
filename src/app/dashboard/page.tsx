@@ -5,14 +5,14 @@ import {
   WorkspaceQueue,
   WorkspaceUpcoming,
 } from "@/components/dashboard/TeacherWorkspace";
+import { DashboardMetricStrip } from "@/components/dashboard/DashboardPage";
 import { loadTeacherWorkspace } from "@/lib/teacherWorkspaceServer";
-import { Badge, ButtonLink, Card, StatCard } from "@/components/ui";
+import { Badge, ButtonLink, Card } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
 import { getEntitlementFor } from "@/lib/entitlements";
 import { createClient } from "@/lib/supabase/server";
 import { organizationPlatformAccess } from "@/lib/tenant";
-import { FileCheck2, Library, PenSquare, Radio, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requestFormatter } from "@/lib/formattingRequest";
@@ -167,8 +167,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </p>
       )}
       {/* Command Center Header */}
-      <section className="mb-6 flex flex-col gap-5 rounded-2xl border border-evergreen-900/10 bg-paper p-6 shadow-[var(--shadow-card)] sm:p-7 lg:flex-row lg:items-center lg:justify-between">
-        <div className="max-w-2xl">
+      <section className="mb-6 flex flex-col gap-5 border-b border-evergreen-950/[0.08] pb-5 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0 max-w-2xl">
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone="green">
               {isFounder
@@ -186,10 +186,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   : "Standard"}
             </span>
           </div>
-          <h1 className="mt-3 font-display text-2xl font-semibold tracking-tight text-evergreen-950 sm:text-3xl">
+          <h1 className="mt-2.5 font-display text-[1.75rem] font-semibold leading-tight tracking-[-0.025em] text-[#062518] sm:text-[2rem]">
             Welcome back, {ctx.profile.full_name?.split(" ")[0] || "there"}
           </h1>
-          <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
+          <p className="mt-1 text-[13.5px] leading-relaxed text-ink-soft">
             {org.name} ·{" "}
             {isFounder
               ? "Read-only operational overview across examinations, results, classes, and activities."
@@ -197,36 +197,36 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {perms.canCreateQuestion && (
-            <ButtonLink href="/dashboard/questions/new" variant="outline">
-              + New question
+            <ButtonLink href="/dashboard/questions/new" variant="outline" className="text-xs">
+              New question
             </ButtonLink>
           )}
           {perms.canCreateQuiz && (
-            <ButtonLink href="/dashboard/quizzes/new" variant="outline">
-              + New quiz
+            <ButtonLink href="/dashboard/quizzes/new" variant="outline" className="text-xs">
+              New quiz
             </ButtonLink>
           )}
           {perms.canCreateExam && (
-            <ButtonLink href="/dashboard/exams/new" variant="primary">
+            <ButtonLink href="/dashboard/exams/new" variant="primary" className="text-xs">
               Schedule an exam
             </ButtonLink>
           )}
           {perms.canViewBilling && (
-            <ButtonLink href="/dashboard/billing" variant="ghost">
+            <ButtonLink href="/dashboard/billing" variant="ghost" className="text-xs">
               Plan &amp; billing
             </ButtonLink>
           )}
           {isFounder && (
             <>
-              <ButtonLink href="/supervision" variant="gold">
+              <ButtonLink href="/supervision" variant="gold" className="text-xs">
                 Executive summary
               </ButtonLink>
-              <ButtonLink href="/dashboard/results" variant="outline">
+              <ButtonLink href="/dashboard/results" variant="outline" className="text-xs">
                 Results &amp; validation
               </ButtonLink>
-              <ButtonLink href="/dashboard/exams" variant="outline">
+              <ButtonLink href="/dashboard/exams" variant="outline" className="text-xs">
                 Examinations
               </ButtonLink>
             </>
@@ -249,9 +249,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </div>
       )}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-        <WorkspaceQueue model={workspace.model} />
-        <div className="grid gap-6">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <div className="min-w-0">
+          <WorkspaceQueue model={workspace.model} />
+        </div>
+        <div className="grid min-w-0 grid-cols-1 gap-6">
           <WorkspaceLive model={workspace.model} />
           <WorkspaceUpcoming model={workspace.model} />
         </div>
@@ -270,15 +272,22 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </div>
       )}
 
-      <h2 className="mt-8 font-display text-lg font-semibold text-evergreen-950">Your workspace in numbers</h2>
-      <p className="mt-1 text-sm text-ink-soft">Running totals, for context — the queue above is what needs action.</p>
-      <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <StatCard label="Quizzes" value={quizzes.count ?? 0} icon={<PenSquare className="h-5 w-5" />} />
-        <StatCard label="Questions in bank" value={questions.count ?? 0} icon={<Library className="h-5 w-5" />} />
-        <StatCard label="Examinations" value={exams.count ?? 0} icon={<FileCheck2 className="h-5 w-5" />} />
-        <StatCard label="Live / open sessions" value={sessions.count ?? 0} icon={<Radio className="h-5 w-5" />} />
-        <StatCard label="Team members" value={members.count ?? 0} icon={<Users className="h-5 w-5" />} />
+      <div className="mt-8 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-display text-[17px] font-semibold tracking-tight text-[#062518]">
+          Your workspace in numbers
+        </h2>
+        <p className="text-xs text-ink-soft">Running totals for context — the queue above is what needs action.</p>
       </div>
+      <DashboardMetricStrip
+        className="mt-2.5"
+        items={[
+          { label: "Examinations", value: exams.count ?? 0, tone: "emerald" },
+          { label: "Quizzes", value: quizzes.count ?? 0 },
+          { label: "Questions in bank", value: questions.count ?? 0 },
+          { label: "Live / open sessions", value: sessions.count ?? 0, tone: (sessions.count ?? 0) > 0 ? "emerald" : "muted" },
+          { label: "Team members", value: members.count ?? 0 },
+        ]}
+      />
 
       {mySubjects.length > 0 && (
         <Card className="mt-6 p-5" data-testid="my-subjects">

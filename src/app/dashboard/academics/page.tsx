@@ -1,11 +1,10 @@
-import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
-import { Button, ButtonLink, Card, EmptyState, Field, Input, Select, StatCard } from "@/components/ui";
+import { DashboardMetricStrip, DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, ButtonLink, Card, EmptyState, Field, Input, Select } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { getFormattingConfig } from "@/lib/config/service";
-import { BookOpen, Calendar, Layers, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { deleteAcademicYear, deleteStructureItem, saveAcademicYear, saveStructureItem } from "./actions";
@@ -91,23 +90,50 @@ export default async function AcademicStructurePage({ searchParams }: { searchPa
     </Card>
   );
 
-  return (
-    <>
-      <DashboardPageHeader
-        title="Academic Structure"
-        description="Your school's academic years, education levels, departments and subjects. Naming follows your own education system — nothing is hardcoded."
-        actions={<ButtonLink href="/dashboard/academics/classes" variant="gold">Manage classes →</ButtonLink>}
-      />
-      {sp.ok && OK[sp.ok] && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">{OK[sp.ok]}</p>}
-      {sp.e && <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{ERR[sp.e] ?? sp.e}</p>}
-      {!isManager && <p className="mb-4 rounded-lg bg-cream px-4 py-3 text-sm text-ink">You can view the academic structure. Ask a school administrator to make changes.</p>}
+  const currentYear = (years ?? []).find((y) => y.is_current);
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Active classes" value={classCount ?? 0} icon={<BookOpen className="h-5 w-5" />} />
-        <StatCard label="Active students" value={studentCount ?? 0} icon={<Users className="h-5 w-5" />} />
-        <StatCard label="Current year" value={(years ?? []).find((y) => y.is_current)?.name ?? "—"} icon={<Calendar className="h-5 w-5" />} />
-        <StatCard label="Subjects configured" value={(subjects ?? []).length} hint={`${(levels ?? []).length} level(s) · ${(departments ?? []).length} stream(s)`} icon={<Layers className="h-5 w-5" />} />
-      </div>
+  return (
+    <div className="space-y-6">
+      <DashboardPageHeader
+        eyebrow="Academics · Taxonomy"
+        title="Academic Structure"
+        description="Configure your institution's academic years, education levels, departments, and subject catalog using your own naming conventions."
+        badge={currentYear ? <Badge tone="green">{currentYear.name}</Badge> : undefined}
+        actions={
+          <ButtonLink href="/dashboard/academics/classes" variant="primary" className="text-xs">
+            Manage classes →
+          </ButtonLink>
+        }
+      />
+      {sp.ok && OK[sp.ok] && (
+        <p role="status" className="rounded-xl border border-evergreen-200 bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">
+          {OK[sp.ok]}
+        </p>
+      )}
+      {sp.e && (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {ERR[sp.e] ?? sp.e}
+        </p>
+      )}
+      {!isManager && (
+        <p className="rounded-xl border border-evergreen-950/[0.08] bg-[#f8f9f6] px-4 py-3 text-sm text-ink">
+          Read-only view. Ask a school administrator to modify the academic structure.
+        </p>
+      )}
+
+      <DashboardMetricStrip
+        items={[
+          { label: "Active classes", value: classCount ?? 0 },
+          { label: "Active students", value: studentCount ?? 0, tone: "emerald" },
+          { label: "Current year", value: currentYear?.name ?? "—", tone: currentYear ? "gold" : "muted" },
+          {
+            label: "Subjects configured",
+            value: (subjects ?? []).length,
+            hint: `${(levels ?? []).length} level(s) · ${(departments ?? []).length} stream(s)`,
+            tone: "muted",
+          },
+        ]}
+      />
 
       <Card className="p-6">
         <h2 className="font-display text-lg font-semibold text-evergreen-950">Academic years</h2>
@@ -143,7 +169,7 @@ export default async function AcademicStructurePage({ searchParams }: { searchPa
         )}
       </Card>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-6 lg:grid-cols-3">
         {structureCard("Education levels", "level", levels, "Your own bands — Primary/JSS/SSS, Collège/Lycée, Grades, Forms…")}
         {structureCard("Departments / streams", "department", departments, "Optional groupings such as Science, Arts or Commercial.")}
         {structureCard("Subjects", "subject", subjects, "Subjects taught at your school, optionally per level/department.")}
@@ -154,6 +180,6 @@ export default async function AcademicStructurePage({ searchParams }: { searchPa
           also names /dashboard/subjects, which has never existed; this is the
           surface that does. */}
       <AssistantPanel title="Academic structure assistant" />
-    </>
+    </div>
   );
 }

@@ -1,10 +1,10 @@
-import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { DashboardFilterBar, DashboardPageHeader } from "@/components/dashboard/DashboardPage";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { loadGradebook } from "@/lib/gradebookServer";
 import { GradebookTable } from "@/components/academic/GradebookView";
-import { Select, Button } from "@/components/ui";
+import { Badge, Button, ButtonLink, Field, Select } from "@/components/ui";
 import { requestFormatter } from "@/lib/formattingRequest";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -53,73 +53,82 @@ export default async function GradebookPage({
   ];
   const className = view.filters.classes.find((c) => c.id === sp.class)?.name;
 
+  const subjectName = view.filters.subjects.find((s) => s.id === sp.subject)?.name;
+  const hasFilters = Boolean(sp.class || sp.subject || sp.term || (sp.scope && sp.scope !== "all"));
+
   return (
     <div className="space-y-6">
       <DashboardPageHeader
+        eyebrow="Grading & Results · Academic Ledger"
         title={className ? `Gradebook — ${className}` : "Gradebook"}
-        description="Every student's recorded marks in one grid, with what counts towards a result, what is recorded only, and what is still owed. Nothing is written here: the official consolidated result is still produced by the consolidation engine."
+        description="Unified student mark matrix showing contributing work, record-only assessments, and outstanding entries. Official consolidated marks remain owned by the consolidation engine."
+        badge={subjectName ? <Badge tone="green">{subjectName}</Badge> : undefined}
+        actions={
+          <>
+            <ButtonLink href="/dashboard/assessments" variant="outline" className="text-xs">
+              Record assessment
+            </ButtonLink>
+            <ButtonLink href="/dashboard/results" variant="outline" className="text-xs">
+              Exam results
+            </ButtonLink>
+          </>
+        }
       />
 
-      <form method="get" className="flex flex-wrap items-end gap-2">
-        <label className="text-xs font-medium text-ink-soft">
-          Class
-          <Select name="class" defaultValue={sp.class ?? ""} className="mt-1 min-w-44">
-            <option value="">All classes in scope</option>
-            {view.filters.classes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <label className="text-xs font-medium text-ink-soft">
-          Subject
-          <Select name="subject" defaultValue={sp.subject ?? ""} className="mt-1 min-w-44">
-            <option value="">All subjects</option>
-            {view.filters.subjects.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <label className="text-xs font-medium text-ink-soft">
-          Term
-          <Select name="term" defaultValue={sp.term ?? ""} className="mt-1 min-w-40">
-            <option value="">All terms</option>
-            {view.filters.terms.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <label className="text-xs font-medium text-ink-soft">
-          Show
-          <Select name="scope" defaultValue={view.filters.applied.scope} className="mt-1 min-w-56">
-            {scopes.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <Button type="submit" variant="outline" className="min-h-11">
-          Apply
-        </Button>
-        <Link
-          href="/dashboard/gradebook"
-          className="inline-flex min-h-11 items-center text-sm font-medium text-evergreen-800 underline underline-offset-2"
-        >
-          Clear
-        </Link>
-      </form>
+      <DashboardFilterBar>
+        <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_0.8fr_1.1fr_auto]">
+          <Field label="Class">
+            <Select name="class" defaultValue={sp.class ?? ""} className="h-9 py-1 text-xs">
+              <option value="">All classes in scope</option>
+              {view.filters.classes.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Subject">
+            <Select name="subject" defaultValue={sp.subject ?? ""} className="h-9 py-1 text-xs">
+              <option value="">All subjects</option>
+              {view.filters.subjects.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Term">
+            <Select name="term" defaultValue={sp.term ?? ""} className="h-9 py-1 text-xs">
+              <option value="">All terms</option>
+              {view.filters.terms.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Scope">
+            <Select name="scope" defaultValue={view.filters.applied.scope} className="h-9 py-1 text-xs">
+              {scopes.map((s) => (
+                <option key={s.value} value={s.value}>{s.label}</option>
+              ))}
+            </Select>
+          </Field>
+          <div className="flex items-end gap-2">
+            <Button type="submit" variant="primary" className="h-9 px-4 py-1 text-xs">
+              Apply
+            </Button>
+            {hasFilters && (
+              <Link
+                href="/dashboard/gradebook"
+                className="inline-flex h-9 items-center px-1.5 text-xs font-medium text-evergreen-800 underline underline-offset-2"
+              >
+                Clear
+              </Link>
+            )}
+          </div>
+        </form>
+      </DashboardFilterBar>
 
       <GradebookTable gradebook={view.gradebook} studentHref={(id) => `/dashboard/students/${id}`} />
 
       <p className="text-xs text-ink-soft">
-        Assessments are read newest first, up to 200 per view. Filter by class or term to reach older work. Dates
-        follow this workspace&apos;s configured format — today is {fmtDate(new Date())}.
+        Assessments are ordered newest first, up to 200 per view. Filter by class or term to reach older work. Today is{" "}
+        {fmtDate(new Date())}.
       </p>
     </div>
   );

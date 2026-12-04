@@ -105,7 +105,7 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: "assessments",
-    title: "Assessments & Exams",
+    title: "Assessment",
     titleKey: "nav.assessments",
     icon: FileCheck2,
     items: [
@@ -295,7 +295,19 @@ export function DashboardChrome({
     }
   }, [activePath, groups]);
 
+  const [tooltip, setTooltip] = useState<{ label: string; sub?: string; top: number; left: number } | null>(null);
+
+  function showTooltip(el: HTMLElement, label: string, sub?: string) {
+    const rect = el.getBoundingClientRect();
+    setTooltip({ label, sub, top: rect.top + rect.height / 2, left: rect.right + 10 });
+  }
+
+  function hideTooltip() {
+    setTooltip(null);
+  }
+
   function toggleCollapsed() {
+    setTooltip(null);
     setCollapsed((prev) => {
       const next = !prev;
       try {
@@ -344,6 +356,13 @@ export function DashboardChrome({
   }, [activePath, groups, t]);
 
   const overviewActive = isItemActive(OVERVIEW_ITEM, activePath);
+  const overviewLabel = OVERVIEW_ITEM.labelKey ? t(OVERVIEW_ITEM.labelKey) : OVERVIEW_ITEM.label;
+  const userInitials = userName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("") || "U";
 
   function renderNav(isCompact: boolean) {
     return (
@@ -352,98 +371,48 @@ export function DashboardChrome({
         <Link
           href={OVERVIEW_ITEM.href}
           prefetch
-          title={isCompact ? (OVERVIEW_ITEM.labelKey ? t(OVERVIEW_ITEM.labelKey) : OVERVIEW_ITEM.label) : undefined}
+          title={isCompact ? overviewLabel : undefined}
+          aria-label={isCompact ? overviewLabel : undefined}
           aria-current={overviewActive ? "page" : undefined}
+          onMouseEnter={isCompact ? (e) => showTooltip(e.currentTarget, overviewLabel) : undefined}
+          onMouseLeave={isCompact ? hideTooltip : undefined}
+          onFocus={isCompact ? (e) => showTooltip(e.currentTarget, overviewLabel) : undefined}
+          onBlur={isCompact ? hideTooltip : undefined}
           onClick={() => {
             setOptimisticHref(OVERVIEW_ITEM.href);
             setMobileOpen(false);
           }}
           className={cn(
-            "group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-            isCompact && "justify-center px-2",
-            overviewActive
-              ? "bg-evergreen-700 text-white shadow-sm"
-              : "text-ink-soft hover:bg-evergreen-50 hover:text-evergreen-900",
+            "dashboard-nav-link group flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium leading-5 transition-colors",
+            isCompact && "dashboard-nav-link-compact justify-center px-0",
           )}
         >
-          <OVERVIEW_ITEM.icon className="h-[18px] w-[18px] shrink-0" />
+          <OVERVIEW_ITEM.icon className="h-[17px] w-[17px] shrink-0" />
           {!isCompact && (
             <>
-              <span className="truncate">{OVERVIEW_ITEM.labelKey ? t(OVERVIEW_ITEM.labelKey) : OVERVIEW_ITEM.label}</span>
+              <span className="truncate">{overviewLabel}</span>
               <NavPendingIndicator />
             </>
           )}
         </Link>
 
-        <div className="my-1.5 border-t border-evergreen-900/10" />
+        <div className="my-2 border-t border-white/[0.08]" />
 
         {/* Collapsible Module Groups */}
-        {groups.map((group) => {
-          const isExpanded = Boolean(expandedGroups[group.id]);
-          const hasActiveChild = group.items.some((item) => isItemActive(item, activePath));
-          const groupLabel = group.titleKey ? t(group.titleKey) : group.title;
+        <div className={cn("flex flex-col", isCompact ? "gap-2" : "gap-1.5")}>
+          {groups.map((group, groupIdx) => {
+            const isExpanded = Boolean(expandedGroups[group.id]);
+            const hasActiveChild = group.items.some((item) => isItemActive(item, activePath));
+            const groupLabel = group.titleKey ? t(group.titleKey) : group.title;
 
-          if (isCompact) {
-            // In collapsed desktop mode, show group items as compact icon links
-            return (
-              <div key={group.id} className="flex flex-col gap-0.5 py-1">
-                {group.items.map((item) => {
-                  const active = isItemActive(item, activePath);
-                  const label = item.labelKey ? t(item.labelKey) : item.label;
-                  return (
-                    <Link
-                      key={item.href + item.label}
-                      href={item.href}
-                      prefetch
-                      title={`${groupLabel} · ${label}`}
-                      aria-label={label}
-                      aria-current={active ? "page" : undefined}
-                      onClick={() => setOptimisticHref(item.href)}
-                      className={cn(
-                        "flex items-center justify-center rounded-lg p-2 transition-colors",
-                        active
-                          ? "bg-evergreen-700 text-white shadow-sm"
-                          : "text-ink-soft hover:bg-evergreen-50 hover:text-evergreen-900",
-                      )}
-                    >
-                      <item.icon className="h-[18px] w-[18px] shrink-0" />
-                    </Link>
-                  );
-                })}
-              </div>
-            );
-          }
-
-          return (
-            <div key={group.id} className="flex flex-col">
-              <button
-                type="button"
-                onClick={() => toggleGroup(group.id)}
-                aria-expanded={isExpanded}
-                aria-controls={`nav-group-${group.id}`}
-                className={cn(
-                  "flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold uppercase tracking-wider transition-colors",
-                  hasActiveChild
-                    ? "text-evergreen-900 bg-evergreen-50/70"
-                    : "text-evergreen-800/75 hover:bg-evergreen-50/60 hover:text-evergreen-950",
-                )}
-              >
-                <span className="flex items-center gap-2 truncate">
-                  <group.icon className="h-3.5 w-3.5 shrink-0 text-evergreen-700/80" />
-                  <span className="truncate">{groupLabel}</span>
-                </span>
-                <ChevronDown
-                  className={cn(
-                    "h-3.5 w-3.5 shrink-0 text-evergreen-700/60 transition-transform duration-200",
-                    isExpanded ? "rotate-0" : "-rotate-90",
-                  )}
-                />
-              </button>
-
-              {isExpanded && (
+            if (isCompact) {
+              return (
                 <div
-                  id={`nav-group-${group.id}`}
-                  className="ml-2.5 mt-0.5 flex flex-col gap-0.5 border-l border-evergreen-900/10 pl-2.5 pb-1.5"
+                  key={group.id}
+                  className={cn(
+                    "flex flex-col gap-0.5",
+                    groupIdx > 0 && "border-t border-white/[0.08] pt-2",
+                  )}
                 >
                   {group.items.map((item) => {
                     const active = isItemActive(item, activePath);
@@ -453,53 +422,114 @@ export function DashboardChrome({
                         key={item.href + item.label}
                         href={item.href}
                         prefetch
+                        title={`${groupLabel} · ${label}`}
+                        aria-label={label}
                         aria-current={active ? "page" : undefined}
-                        onClick={() => {
-                          setOptimisticHref(item.href);
-                          setMobileOpen(false);
-                        }}
-                        className={cn(
-                          "flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors",
-                          active
-                            ? "bg-evergreen-700 text-white shadow-sm"
-                            : "text-ink-soft hover:bg-evergreen-50 hover:text-evergreen-900",
-                        )}
+                        onMouseEnter={(e) => showTooltip(e.currentTarget, label, groupLabel)}
+                        onMouseLeave={hideTooltip}
+                        onFocus={(e) => showTooltip(e.currentTarget, label, groupLabel)}
+                        onBlur={hideTooltip}
+                        onClick={() => setOptimisticHref(item.href)}
+                        className="dashboard-nav-link dashboard-nav-link-compact flex items-center justify-center rounded-lg transition-colors"
                       >
-                        <item.icon className="h-4 w-4 shrink-0" />
-                        <span className="truncate">{label}</span>
-                        <NavPendingIndicator />
+                        <item.icon className="h-[17px] w-[17px] shrink-0" />
                       </Link>
                     );
                   })}
                 </div>
-              )}
-            </div>
-          );
-        })}
+              );
+            }
 
-        <div className="mt-2 border-t border-evergreen-900/10 pt-2 flex flex-col gap-0.5">
+            return (
+              <div key={group.id} className="flex flex-col">
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(group.id)}
+                  aria-expanded={isExpanded}
+                  aria-controls={`nav-group-${group.id}`}
+                  data-has-active={hasActiveChild ? "true" : undefined}
+                  className="dashboard-nav-group-btn flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[11px] font-semibold uppercase tracking-[0.09em] transition-colors"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="truncate">{groupLabel}</span>
+                    {hasActiveChild && (
+                      <span
+                        aria-hidden
+                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#dfc46c]"
+                      />
+                    )}
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      "h-3.5 w-3.5 shrink-0 opacity-75 transition-transform duration-200",
+                      isExpanded ? "rotate-0" : "-rotate-90",
+                    )}
+                  />
+                </button>
+
+                {isExpanded && (
+                  <div
+                    id={`nav-group-${group.id}`}
+                    className="ml-3 mt-1 flex flex-col gap-0.5 border-l border-white/[0.1] pl-2.5 pb-1"
+                  >
+                    {group.items.map((item) => {
+                      const active = isItemActive(item, activePath);
+                      const label = item.labelKey ? t(item.labelKey) : item.label;
+                      return (
+                        <Link
+                          key={item.href + item.label}
+                          href={item.href}
+                          prefetch
+                          title={label}
+                          aria-current={active ? "page" : undefined}
+                          onClick={() => {
+                            setOptimisticHref(item.href);
+                            setMobileOpen(false);
+                          }}
+                          className="dashboard-nav-link flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium leading-[1.35] transition-colors"
+                        >
+                          <item.icon className="h-[15px] w-[15px] shrink-0" />
+                          <span className="truncate">{label}</span>
+                          <NavPendingIndicator />
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="mt-3 flex flex-col gap-0.5 border-t border-white/[0.08] pt-2.5">
           {canSwitchWorkspace && (
             <Link
               href="/workspaces"
               title={isCompact ? t("nav.switchWorkspace") : undefined}
+              aria-label={isCompact ? t("nav.switchWorkspace") : undefined}
+              onMouseEnter={isCompact ? (e) => showTooltip(e.currentTarget, t("nav.switchWorkspace")) : undefined}
+              onMouseLeave={isCompact ? hideTooltip : undefined}
               className={cn(
-                "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium text-ink-soft transition-colors hover:bg-evergreen-50 hover:text-evergreen-900",
-                isCompact && "justify-center px-2",
+                "dashboard-nav-link flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors",
+                isCompact && "dashboard-nav-link-compact justify-center px-0",
               )}
             >
-              <School className="h-4 w-4 shrink-0" />
+              <School className="h-[15px] w-[15px] shrink-0" />
               {!isCompact && <span className="truncate">{t("nav.switchWorkspace")}</span>}
             </Link>
           )}
           <Link
             href="/"
             title={isCompact ? t("nav.publicWebsite") : undefined}
+            aria-label={isCompact ? t("nav.publicWebsite") : undefined}
+            onMouseEnter={isCompact ? (e) => showTooltip(e.currentTarget, t("nav.publicWebsite")) : undefined}
+            onMouseLeave={isCompact ? hideTooltip : undefined}
             className={cn(
-              "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium text-ink-soft transition-colors hover:bg-evergreen-50 hover:text-evergreen-900",
-              isCompact && "justify-center px-2",
+              "dashboard-nav-link flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors",
+              isCompact && "dashboard-nav-link-compact justify-center px-0",
             )}
           >
-            <BookOpenCheck className="h-4 w-4 shrink-0" />
+            <BookOpenCheck className="h-[15px] w-[15px] shrink-0" />
             {!isCompact && <span className="truncate">{t("nav.publicWebsite")}</span>}
           </Link>
         </div>
@@ -510,7 +540,7 @@ export function DashboardChrome({
   return (
     <div
       className={cn(
-        "dashboard-chrome min-h-screen lg:grid",
+        "dashboard-chrome min-h-screen transition-[grid-template-columns] duration-200 lg:grid",
         collapsed ? "lg:grid-cols-[72px_1fr]" : "lg:grid-cols-[276px_1fr]",
       )}
     >
@@ -518,19 +548,46 @@ export function DashboardChrome({
         {t("common.skipToContent")}
       </a>
 
+      {/* Floating Tooltip for Collapsed Desktop Sidebar */}
+      {collapsed && tooltip && (
+        <div
+          role="tooltip"
+          className="dashboard-nav-tooltip hidden -translate-y-1/2 lg:block"
+          style={{ top: tooltip.top, left: tooltip.left }}
+        >
+          {tooltip.sub && (
+            <span className="mr-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#9eb9a9]">
+              {tooltip.sub} ·
+            </span>
+          )}
+          <span>{tooltip.label}</span>
+        </div>
+      )}
+
       {/* Desktop Sidebar */}
       <aside
         className={cn(
-          "dashboard-sidebar sticky top-0 hidden h-screen flex-col border-r border-evergreen-900/12 bg-paper lg:flex",
-          collapsed ? "px-2.5 py-4" : "px-4 py-4",
+          "dashboard-sidebar sticky top-0 hidden h-screen flex-col border-r lg:flex",
+          collapsed ? "px-2 py-4" : "px-3.5 py-4",
         )}
         aria-label="Organization workspace navigation"
       >
         {/* Brand + Collapse Toggle */}
-        <div className={cn("flex items-center", collapsed ? "justify-center" : "justify-between px-1")}>
-          {!collapsed && (
+        <div
+          className={cn(
+            "flex items-center gap-2",
+            collapsed ? "flex-col justify-center gap-2.5" : "justify-between px-1",
+          )}
+        >
+          {collapsed ? (
+            <Logo variant="light" iconOnly href="/dashboard" className="[&_img]:h-8 [&_img]:w-8" />
+          ) : (
             <div className="dashboard-brand">
-              <Logo variant="light" href="/dashboard" />
+              <Logo
+                variant="light"
+                href="/dashboard"
+                className="gap-2 [&_img]:h-8 [&_img]:w-8 [&>span>span:first-child]:text-[1.125rem] [&>span>span:first-child]:tracking-[0.14em] [&>span>span:last-child]:mt-0.5 [&>span>span:last-child]:text-[7.5px] [&>span>span:last-child]:tracking-[0.2em] [&>span>span:last-child]:text-[#dfc46c]"
+              />
             </div>
           )}
           <button
@@ -538,7 +595,9 @@ export function DashboardChrome({
             onClick={toggleCollapsed}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="rounded-lg p-1.5 text-ink-soft transition-colors hover:bg-evergreen-50 hover:text-evergreen-900"
+            onMouseEnter={collapsed ? (e) => showTooltip(e.currentTarget, "Expand sidebar") : undefined}
+            onMouseLeave={collapsed ? hideTooltip : undefined}
+            className="dashboard-sidebar-toggle shrink-0 rounded-lg p-1.5 transition-colors"
           >
             {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
           </button>
@@ -546,48 +605,70 @@ export function DashboardChrome({
 
         {/* Organization Identity Card */}
         {!collapsed ? (
-          <div className="dashboard-org-card mt-4 rounded-xl border border-evergreen-900/10 bg-cream/80 p-3">
-            <div className="flex items-center gap-2.5">
+          <div className="dashboard-org-card mt-4 rounded-xl border p-3">
+            <div className="flex items-start gap-2.5">
               {orgLogoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={orgLogoUrl}
-                  alt=""
-                  className="h-8 w-auto max-w-[5.5rem] shrink-0 rounded-md bg-white object-contain p-0.5 ring-1 ring-evergreen-900/10"
-                />
+                <div className="mt-0.5 flex h-9 min-w-9 max-w-[44px] shrink-0 items-center justify-center rounded-lg bg-white p-1 shadow-sm ring-1 ring-white/20">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={orgLogoUrl}
+                    alt=""
+                    className="h-7 w-auto max-w-[36px] object-contain"
+                  />
+                </div>
               ) : (
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-evergreen-800 text-xs font-bold text-white">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/12 text-xs font-bold text-white ring-1 ring-white/15">
                   {orgName.slice(0, 2).toUpperCase()}
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-evergreen-950">{orgName}</p>
-                <p className="truncate text-[11px] font-medium text-ink-soft">{workspaceLabel(orgRole)}</p>
+                <p
+                  title={orgName}
+                  className="line-clamp-2 text-[13px] font-semibold leading-tight text-white"
+                >
+                  {orgName}
+                </p>
+                <p className="mt-1 truncate text-[11px] font-medium text-[#b5ccbe]">
+                  {workspaceLabel(orgRole)}
+                </p>
               </div>
             </div>
-            {orgSlug && (
-              <p className="mt-1.5 truncate text-[11px] text-evergreen-700">{tenantPortalLabel(orgSlug)}</p>
-            )}
-            {isDemo && (
-              <p className="mt-1.5 inline-block rounded-full bg-gold-500 px-2 py-0.5 text-[10px] font-bold text-evergreen-950">
-                DEMO — SAMPLE DATA
-              </p>
+            {(orgSlug || isDemo) && (
+              <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-white/[0.08] pt-2">
+                {orgSlug ? (
+                  <p
+                    title={tenantPortalLabel(orgSlug)}
+                    className="truncate text-[11px] font-medium text-[#9eb9a9]"
+                  >
+                    {tenantPortalLabel(orgSlug)}
+                  </p>
+                ) : (
+                  <span />
+                )}
+                {isDemo && (
+                  <span className="shrink-0 rounded-full bg-[#dfc46c] px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-[#0a2217]">
+                    DEMO
+                  </span>
+                )}
+              </div>
             )}
           </div>
         ) : (
           <div
-            className="mt-4 flex justify-center"
+            className="mt-3 flex justify-center"
             title={`${orgName} · ${workspaceLabel(orgRole)}`}
+            onMouseEnter={(e) => showTooltip(e.currentTarget, orgName, workspaceLabel(orgRole))}
+            onMouseLeave={hideTooltip}
           >
             {orgLogoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={orgLogoUrl}
                 alt={orgName}
-                className="h-8 w-8 rounded-lg bg-white object-contain p-0.5 ring-1 ring-evergreen-900/15"
+                className="h-9 w-9 rounded-lg bg-white object-contain p-1 shadow-sm ring-1 ring-white/20"
               />
             ) : (
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-evergreen-800 text-xs font-bold text-white">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/12 text-xs font-bold text-white ring-1 ring-white/15">
                 {orgName.slice(0, 2).toUpperCase()}
               </div>
             )}
@@ -595,71 +676,115 @@ export function DashboardChrome({
         )}
 
         {/* Scrollable Navigation */}
-        <div className="mt-3 flex-1 overflow-y-auto scroll-slim pr-0.5">
+        <div
+          className="dashboard-sidebar-scroll mt-3.5 flex-1 overflow-y-auto pr-0.5"
+          onScroll={collapsed ? hideTooltip : undefined}
+        >
           {renderNav(collapsed)}
         </div>
 
-        {/* User & Footer */}
-        <div className="mt-3 border-t border-evergreen-900/10 pt-3">
-          {!collapsed && (
-            <div className="mb-2 flex items-center gap-2.5 px-1.5">
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-evergreen-100 text-xs font-bold text-evergreen-800">
-                {userName.slice(0, 1).toUpperCase()}
-              </div>
-              <p className="truncate text-xs font-semibold text-ink">{userName}</p>
+        {/* Notifications, Account & Attribution Footer */}
+        <div className="mt-3 flex flex-col gap-2 border-t border-white/[0.1] pt-3">
+          {notificationsEnabled && (
+            <div className={cn("dashboard-notification", collapsed && "flex justify-center")}>
+              {collapsed ? (
+                <NotificationBell variant="icon" />
+              ) : (
+                <NotificationBell />
+              )}
             </div>
           )}
-          <button
-            onClick={signOut}
-            title={collapsed ? t("nav.signOut") : undefined}
-            className={cn(
-              "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium text-ink-soft transition-colors hover:bg-red-50 hover:text-red-700",
-              collapsed && "justify-center px-2",
-            )}
-          >
-            <LogOut className="h-4 w-4 shrink-0" />
-            {!collapsed && <span>{t("nav.signOut")}</span>}
-          </button>
-          {!collapsed && <PlatformCredit className="mt-2.5 px-1.5 pb-0.5" />}
+
+          {!collapsed ? (
+            <div className="flex items-center gap-2.5 rounded-lg border border-white/[0.1] bg-[#0d2f21] px-2.5 py-2">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#dfc46c]/18 text-[11px] font-semibold text-[#f1df9f] ring-1 ring-[#dfc46c]/30">
+                {userInitials}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p title={userName} className="truncate text-[12.5px] font-semibold leading-tight text-[#f4f8f5]">
+                  {userName}
+                </p>
+                <p className="mt-0.5 truncate text-[10.5px] capitalize text-[#9eb9a9]">
+                  {orgRole || "member"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={signOut}
+                title={t("nav.signOut")}
+                aria-label={t("nav.signOut")}
+                className="shrink-0 rounded-md p-1.5 text-[#b5ccbe] transition-colors hover:bg-white/[0.1] hover:text-white"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={signOut}
+              title={`${userName} · ${t("nav.signOut")}`}
+              aria-label={t("nav.signOut")}
+              onMouseEnter={(e) => showTooltip(e.currentTarget, t("nav.signOut"), userName)}
+              onMouseLeave={hideTooltip}
+              className="dashboard-nav-link dashboard-nav-link-compact flex items-center justify-center rounded-lg transition-colors"
+            >
+              <LogOut className="h-[17px] w-[17px] shrink-0" />
+            </button>
+          )}
+
+          {!collapsed && <PlatformCredit tone="inverse" className="px-1 pt-0.5 text-[#8ea999]" />}
         </div>
       </aside>
 
       {/* Main Content Column */}
       <div className="flex min-w-0 flex-col">
         {/* Desktop Top Utility Header */}
-        <header className="sticky top-0 z-30 hidden h-14 items-center justify-between border-b border-evergreen-900/10 bg-paper/90 px-6 backdrop-blur lg:flex">
-          <div className="flex items-center gap-2 text-sm">
-            <Link href="/dashboard" className="font-medium text-ink-soft hover:text-evergreen-900">
+        <header className="sticky top-0 z-30 hidden h-14 items-center justify-between border-b border-evergreen-950/[0.08] bg-white/92 px-6 backdrop-blur-md lg:flex">
+          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[13px]">
+            <Link
+              href="/dashboard"
+              className="truncate font-medium text-ink-soft transition-colors hover:text-evergreen-900"
+            >
               {orgName}
             </Link>
             {activeContext.groupTitle && (
               <>
-                <ChevronRight className="h-3.5 w-3.5 text-ink-soft/50" />
-                <span className="text-ink-soft">{activeContext.groupTitle}</span>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-ink-soft/45" />
+                <span className="truncate text-ink-soft">{activeContext.groupTitle}</span>
               </>
             )}
             {activeContext.itemLabel && (
               <>
-                <ChevronRight className="h-3.5 w-3.5 text-ink-soft/50" />
-                <span className="font-semibold text-evergreen-950">{activeContext.itemLabel}</span>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-ink-soft/45" />
+                <span className="truncate font-semibold text-evergreen-950">{activeContext.itemLabel}</span>
               </>
             )}
-          </div>
-          <div className="flex items-center gap-3">
+          </nav>
+          <div className="flex shrink-0 items-center gap-3">
             <LanguageSwitcher compact />
-            {notificationsEnabled && <NotificationBell variant="icon" />}
           </div>
         </header>
 
         {/* Mobile Topbar */}
-        <header className="dashboard-mobile-header sticky top-0 z-40 flex h-[60px] items-center justify-between border-b border-evergreen-900/12 bg-paper/95 px-4 backdrop-blur lg:hidden">
-          <Logo variant="light" href="/dashboard" />
-          <div className="flex items-center gap-1.5">
-            <LanguageSwitcher compact />
-            {notificationsEnabled && <NotificationBell variant="icon" />}
+        <header className="dashboard-mobile-header sticky top-0 z-40 flex h-[60px] items-center justify-between gap-2 border-b px-3.5 lg:hidden">
+          <div className="min-w-0">
+            <Logo
+              variant="light"
+              href="/dashboard"
+              className="gap-2 [&_img]:h-7 [&_img]:w-7 [&>span>span:first-child]:text-[15px] [&>span>span:first-child]:tracking-[0.12em] [&>span>span:last-child]:hidden"
+            />
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <LanguageSwitcher compact variant="dark" />
+            {notificationsEnabled && (
+              <div className="dashboard-mobile-bell">
+                <NotificationBell variant="icon" />
+              </div>
+            )}
             <button
+              type="button"
               onClick={() => setMobileOpen((v) => !v)}
-              className="rounded-lg p-2 text-evergreen-900 hover:bg-evergreen-50"
+              className="dashboard-mobile-menu-btn rounded-lg p-2 transition-colors"
               aria-label="Toggle menu"
               aria-expanded={mobileOpen}
               aria-controls="workspace-mobile-navigation"
@@ -673,35 +798,52 @@ export function DashboardChrome({
         <div
           id="workspace-mobile-navigation"
           className={cn(
-            "dashboard-mobile-navigation border-b border-evergreen-900/15 bg-paper p-4 lg:hidden",
+            "dashboard-mobile-navigation max-h-[calc(100vh-60px)] overflow-y-auto border-b p-4 shadow-xl lg:hidden",
             !mobileOpen && "hidden",
           )}
         >
-          <div className="mb-3 flex items-center justify-between rounded-xl border border-evergreen-900/10 bg-cream/80 px-3 py-2.5">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-evergreen-950">{orgName}</p>
-              <p className="text-xs text-ink-soft">{workspaceLabel(orgRole)} · {userName}</p>
+          <div className="dashboard-org-card mb-3 flex items-center gap-3 rounded-xl border px-3 py-2.5">
+            {orgLogoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={orgLogoUrl}
+                alt=""
+                className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain p-1"
+              />
+            ) : (
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/12 text-xs font-bold text-white">
+                {orgName.slice(0, 2).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-white">{orgName}</p>
+              <p className="truncate text-xs text-[#b5ccbe]">
+                {workspaceLabel(orgRole)} · {userName}
+              </p>
             </div>
             {isDemo && (
-              <span className="rounded-full bg-gold-500 px-2 py-0.5 text-[10px] font-bold text-evergreen-950">
+              <span className="shrink-0 rounded-full bg-[#dfc46c] px-2 py-0.5 text-[10px] font-bold text-[#0a2217]">
                 DEMO
               </span>
             )}
           </div>
           {renderNav(false)}
-          <button
-            onClick={signOut}
-            className="mt-3 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-ink-soft hover:bg-red-50 hover:text-red-700"
-          >
-            <LogOut className="h-4 w-4" />
-            <span>{t("nav.signOut")}</span>
-          </button>
-          <PlatformCredit className="mt-3 px-2 pb-1" />
+          <div className="mt-3 border-t border-white/[0.1] pt-3">
+            <button
+              type="button"
+              onClick={signOut}
+              className="dashboard-nav-link flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>{t("nav.signOut")}</span>
+            </button>
+            <PlatformCredit tone="inverse" className="mt-2.5 px-2 pb-1 text-[#8ea999]" />
+          </div>
         </div>
 
         <main
           id="workspace-main"
-          className="workspace-content mx-auto w-full max-w-[1500px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
+          className="workspace-content mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-7"
         >
           {children}
         </main>

@@ -1,5 +1,5 @@
 import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
-import { Button, ButtonLink, Card, Field, Input, Select } from "@/components/ui";
+import { Button, Card, Field, Input, Select } from "@/components/ui";
 import { LogoUpload } from "@/components/LogoUpload";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
@@ -115,157 +115,225 @@ export default async function SettingsPage({
   const anySsoEnabled = ssoProviders.some((provider) => provider.enabled);
 
   return (
-    <>
+    <div className="space-y-6">
       <DashboardPageHeader
+        eyebrow="Administration · Workspace"
         title="Settings"
-        description="Your profile and your organization's configuration."
-        actions={isManager ? (
-          <div className="flex flex-wrap gap-2">
-            <ButtonLink href="/dashboard/settings/templates" variant="outline">Paper templates →</ButtonLink>
-            <ButtonLink href="/dashboard/settings/notifications" variant="outline">Notification wording →</ButtonLink>
-            <ButtonLink href="/dashboard/settings/reports" variant="outline">Saved reports →</ButtonLink>
-            <ButtonLink href="/dashboard/settings/proctoring" variant="outline">Proctoring retention →</ButtonLink>
-          </div>
-        ) : undefined}
+        description="Manage institutional branding, organization profile, personal security, and single sign-on preferences."
       />
-      {sp.saved && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Saved.</p>}
-      {sp.e === "password" && <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">Password must be at least 8 characters.</p>}
-      {sp.e === "logo" && <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">The logo could not be saved. Use a PNG, JPEG or WebP image up to 2 MB.</p>}
 
-      <Card className="mb-6 p-6">
-        <h2 className="font-display text-lg font-semibold text-evergreen-950">Organization branding &amp; logo</h2>
-        <p className="mt-1 text-sm text-ink-soft">
-          Your logo appears on your dashboard, school portal, official examination papers and candidate screens.
-          Change it whenever you want — the new logo replaces the old one everywhere immediately.
+      {isManager && (
+        <nav
+          aria-label="Settings sub-sections"
+          className="flex flex-wrap items-center gap-1.5 rounded-xl border border-evergreen-950/[0.08] bg-[#f8f9f6] p-2.5"
+        >
+          <span className="px-2 text-[11px] font-semibold uppercase tracking-[0.07em] text-ink-soft">
+            More configuration:
+          </span>
+          {[
+            ["/dashboard/settings/templates", "Paper templates"],
+            ["/dashboard/settings/notifications", "Notification wording"],
+            ["/dashboard/settings/reports", "Saved reports"],
+            ["/dashboard/settings/proctoring", "Proctoring retention"],
+            ["/dashboard/platform", "Institution portal"],
+          ].map(([href, label]) => (
+            <Link
+              key={href}
+              href={href}
+              className="rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-[#062518] ring-1 ring-evergreen-950/[0.08] transition-colors hover:bg-evergreen-50 hover:text-evergreen-900"
+            >
+              {label} →
+            </Link>
+          ))}
+        </nav>
+      )}
+
+      {sp.saved && (
+        <p role="status" className="rounded-xl border border-evergreen-200 bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">
+          Changes saved.
         </p>
-        {isManager ? (
-          <form action={updateOrgLogo} className="mt-4 space-y-4">
-            <LogoUpload currentUrl={(orgFull?.logo_url as string | null) ?? null} />
-            <div className="flex flex-wrap items-center gap-3">
-              <Button type="submit">Save logo</Button>
-              {(orgFull?.logo_url as string | null) && (
-                <label className="flex items-center gap-2 text-sm text-ink">
-                  <input type="checkbox" name="remove_logo" className="h-4 w-4 accent-evergreen-700" /> Remove current logo
-                </label>
-              )}
-            </div>
-          </form>
-        ) : (
-          <p className="mt-3 text-sm text-ink-soft">Only owners and administrators can change the organization logo.</p>
-        )}
-      </Card>
+      )}
+      {sp.e === "password" && (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          Password must be at least 8 characters.
+        </p>
+      )}
+      {sp.e === "logo" && (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          The logo could not be saved. Use a PNG, JPEG or WebP image up to 2 MB.
+        </p>
+      )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card className="p-6">
-          <h2 className="font-display text-lg font-semibold text-evergreen-950">My profile</h2>
-          <form action={updateProfile} className="mt-4 space-y-3">
-            <Field label="Full name">
-              <Input name="full_name" defaultValue={ctx.profile.full_name ?? ""} />
-            </Field>
-            <Field label="Email">
-              <Input value={ctx.profile.email} disabled />
-            </Field>
-            <Field label="My role in this organization">
-              <Input value={org.role} disabled className="capitalize" />
-            </Field>
-            <Button type="submit">Save profile</Button>
-          </form>
-          <form action={changePassword} className="mt-6 space-y-3 border-t border-evergreen-900/10 pt-5">
-            <h3 className="font-semibold text-evergreen-950">Change password</h3>
-            <Field label="New password">
-              <Input name="password" type="password" required autoComplete="new-password" placeholder="At least 8 characters" />
-            </Field>
-            <Button type="submit" variant="outline">Update password</Button>
-          </form>
-        </Card>
-
-        <Card className="p-6">
-          <h2 className="font-display text-lg font-semibold text-evergreen-950">Organization</h2>
-          {isManager ? (
-            <form action={updateOrg} className="mt-4 space-y-3">
-              <Field label="Organization name">
-                <Input name="name" defaultValue={orgFull?.name ?? org.name} required />
-              </Field>
-              <Field label="Type">
-                <Select name="type" defaultValue={orgFull?.type ?? "school"}>
-                  <option value="school">School</option>
-                  <option value="university">University / College</option>
-                  <option value="training_center">Training center</option>
-                  <option value="exam_board">Examination organization</option>
-                  <option value="independent">Independent educator</option>
-                  <option value="other">Other</option>
-                </Select>
-              </Field>
-              <Field label="Platform identifier">
-                <Input value={orgFull?.slug ? tenantPortalLabel(orgFull.slug) : ""} disabled />
-              </Field>
-              <p className="text-xs text-ink-soft">
-                Official platform URL: <a className="font-semibold text-evergreen-800 underline" href={orgFull?.slug ? tenantPortalUrl(orgFull.slug) : "#"}>{orgFull?.slug ? tenantPortalUrl(orgFull.slug) : "—"}</a>.
-                Open, copy and share it from{" "}
-                <Link href="/dashboard/platform" className="font-semibold text-evergreen-800 underline underline-offset-2">
-                  My Institution&apos;s Platform
-                </Link>
-                . To change the identifier, contact EVALORA support — changes are reviewed and old links keep redirecting.
-              </p>
-              <Button type="submit">Save organization</Button>
-            </form>
-          ) : (
-            <p className="mt-3 text-sm text-ink-soft">Only owners and administrators can change organization settings.</p>
-          )}
-          <div className="mt-6 rounded-xl bg-cream p-4 text-sm text-ink-soft">
-            <p className="font-semibold text-evergreen-950">Data &amp; privacy</p>
-            <p className="mt-1">
-              Your workspace data is isolated from every other organization by database row-level
-              security. To request a data export or deletion, contact support from the public site.
+      <div className="divide-y divide-evergreen-950/[0.08]">
+        {/* Section 1: Branding */}
+        <section className="grid gap-5 py-6 first:pt-2 lg:grid-cols-[260px_1fr] lg:gap-10">
+          <div>
+            <h2 className="font-display text-[16px] font-semibold text-[#062518]">
+              Branding &amp; crest
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+              Displayed across your sidebar, school portal, official printed examination papers, and candidate headers.
             </p>
           </div>
-        </Card>
-
-        <Card className="p-6">
-          <h2 className="font-display text-lg font-semibold text-evergreen-950">Single sign-on</h2>
-          <p className="mt-1 text-sm text-ink-soft">
-            Staff can sign in with a school account instead of a password once a provider is enabled
-            for this deployment.
-          </p>
-          <ul className="mt-4 space-y-2 text-sm">
-            {ssoProviders.map((provider) => (
-              <li key={provider.id} className="flex items-center justify-between gap-3 rounded-lg border border-evergreen-900/10 px-4 py-3">
-                <span className="font-medium text-evergreen-950">{provider.label}</span>
-                <span
-                  className={
-                    provider.enabled
-                      ? "rounded-full bg-evergreen-50 px-3 py-1 text-xs font-semibold text-evergreen-800"
-                      : "rounded-full bg-cream px-3 py-1 text-xs font-semibold text-ink-soft"
-                  }
-                >
-                  {provider.enabled ? "Enabled" : "Not configured"}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-4 rounded-xl bg-cream p-4 text-sm text-ink-soft">
-            {anySsoEnabled ? (
-              <p>
-                Sign in at{" "}
-                <a className="font-semibold text-evergreen-800 underline" href={orgFull?.slug ? tenantPortalUrl(orgFull.slug) : "#"}>
-                  {orgFull?.slug ? tenantPortalLabel(orgFull.slug) : "your school portal"}
-                </a>{" "}
-                and choose “Continue with {ssoProviders.find((p) => p.enabled)?.label}”. Only accounts that are
-                already members can get in — an uninvited account is signed straight back out with a message to
-                ask an administrator.
-              </p>
+          <Card className="p-5 sm:p-6">
+            {isManager ? (
+              <form action={updateOrgLogo} className="space-y-4">
+                <LogoUpload currentUrl={(orgFull?.logo_url as string | null) ?? null} />
+                <div className="flex flex-wrap items-center gap-4 border-t border-evergreen-950/[0.06] pt-4">
+                  <Button type="submit" className="text-xs">Save logo</Button>
+                  {(orgFull?.logo_url as string | null) && (
+                    <label className="flex items-center gap-2 text-xs text-ink">
+                      <input type="checkbox" name="remove_logo" className="h-4 w-4 accent-evergreen-700" />
+                      Remove current logo
+                    </label>
+                  )}
+                </div>
+              </form>
             ) : (
-              <p>
-                Single sign-on is not enabled in this deployment, so sign-in stays email and password. Enabling it
-                requires a Google OAuth client plus a Supabase provider entry, then
-                <code className="mx-1 rounded bg-white px-1 py-0.5 text-xs">NEXT_PUBLIC_GOOGLE_SSO_ENABLED=true</code>
-                in the deployment environment. Until all three exist this page keeps saying “Not configured” rather
-                than offering a button that cannot work.
-              </p>
+              <p className="text-sm text-ink-soft">Only owners and administrators can change the organization logo.</p>
             )}
+          </Card>
+        </section>
+
+        {/* Section 2: Organization */}
+        <section className="grid gap-5 py-6 lg:grid-cols-[260px_1fr] lg:gap-10">
+          <div>
+            <h2 className="font-display text-[16px] font-semibold text-[#062518]">
+              Organization identity
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+              Your institution name, category, and dedicated tenant address on EVALORA.
+            </p>
           </div>
-        </Card>
+          <Card className="p-5 sm:p-6">
+            {isManager ? (
+              <form action={updateOrg} className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Organization name">
+                    <Input name="name" defaultValue={orgFull?.name ?? org.name} required />
+                  </Field>
+                  <Field label="Institution type">
+                    <Select name="type" defaultValue={orgFull?.type ?? "school"}>
+                      <option value="school">School</option>
+                      <option value="university">University / College</option>
+                      <option value="training_center">Training center</option>
+                      <option value="exam_board">Examination organization</option>
+                      <option value="independent">Independent educator</option>
+                      <option value="other">Other</option>
+                    </Select>
+                  </Field>
+                </div>
+                <Field label="Platform identifier">
+                  <Input value={orgFull?.slug ? tenantPortalLabel(orgFull.slug) : ""} disabled />
+                </Field>
+                <p className="text-xs leading-relaxed text-ink-soft">
+                  Official portal:{" "}
+                  <a className="font-semibold text-evergreen-800 underline" href={orgFull?.slug ? tenantPortalUrl(orgFull.slug) : "#"}>
+                    {orgFull?.slug ? tenantPortalUrl(orgFull.slug) : "—"}
+                  </a>
+                  . Manage sharing from{" "}
+                  <Link href="/dashboard/platform" className="font-semibold text-evergreen-800 underline underline-offset-2">
+                    My Institution&apos;s Platform
+                  </Link>
+                  .
+                </p>
+                <div className="border-t border-evergreen-950/[0.06] pt-4">
+                  <Button type="submit" className="text-xs">Save organization</Button>
+                </div>
+              </form>
+            ) : (
+              <p className="text-sm text-ink-soft">Only owners and administrators can change organization settings.</p>
+            )}
+            <div className="mt-5 rounded-lg border border-evergreen-950/[0.06] bg-[#f8f9f6] p-3.5 text-xs leading-relaxed text-ink-soft">
+              <strong className="text-[#062518]">Data isolation:</strong> Workspace data is strictly isolated by database
+              row-level security. Contact EVALORA support to request a full export or deletion.
+            </div>
+          </Card>
+        </section>
+
+        {/* Section 3: Personal Profile & Password */}
+        <section className="grid gap-5 py-6 lg:grid-cols-[260px_1fr] lg:gap-10">
+          <div>
+            <h2 className="font-display text-[16px] font-semibold text-[#062518]">
+              Personal profile &amp; security
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+              Update your display name or rotate your account password.
+            </p>
+          </div>
+          <Card className="p-5 sm:p-6">
+            <form action={updateProfile} className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Full name">
+                  <Input name="full_name" defaultValue={ctx.profile.full_name ?? ""} />
+                </Field>
+                <Field label="Email">
+                  <Input value={ctx.profile.email} disabled />
+                </Field>
+              </div>
+              <Field label="Role in this organization">
+                <Input value={org.role} disabled className="max-w-xs capitalize" />
+              </Field>
+              <Button type="submit" className="text-xs">Save profile</Button>
+            </form>
+            <form action={changePassword} className="mt-6 space-y-3 border-t border-evergreen-950/[0.07] pt-5">
+              <h3 className="text-[13.5px] font-semibold text-[#062518]">Change password</h3>
+              <div className="flex flex-wrap items-end gap-3">
+                <Field label="New password" className="min-w-[240px] flex-1">
+                  <Input name="password" type="password" required autoComplete="new-password" placeholder="At least 8 characters" />
+                </Field>
+                <Button type="submit" variant="outline" className="h-10 text-xs">Update password</Button>
+              </div>
+            </form>
+          </Card>
+        </section>
+
+        {/* Section 4: SSO */}
+        <section className="grid gap-5 py-6 last:pb-0 lg:grid-cols-[260px_1fr] lg:gap-10">
+          <div>
+            <h2 className="font-display text-[16px] font-semibold text-[#062518]">
+              Single sign-on
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+              Allow invited staff to authenticate with their institutional identity provider once configured.
+            </p>
+          </div>
+          <Card className="p-5 sm:p-6">
+            <ul className="divide-y divide-evergreen-950/[0.07] rounded-lg border border-evergreen-950/[0.08]">
+              {ssoProviders.map((provider) => (
+                <li key={provider.id} className="flex items-center justify-between gap-3 px-4 py-3 text-[13.5px]">
+                  <span className="font-medium text-[#062518]">{provider.label}</span>
+                  <span
+                    className={
+                      provider.enabled
+                        ? "rounded-full bg-evergreen-50 px-2.5 py-0.5 text-xs font-semibold text-evergreen-800"
+                        : "rounded-full bg-[#f2f4f0] px-2.5 py-0.5 text-xs font-medium text-ink-soft"
+                    }
+                  >
+                    {provider.enabled ? "Enabled" : "Not configured"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3.5 text-xs leading-relaxed text-ink-soft">
+              {anySsoEnabled ? (
+                <>
+                  Sign in at{" "}
+                  <a className="font-semibold text-evergreen-800 underline" href={orgFull?.slug ? tenantPortalUrl(orgFull.slug) : "#"}>
+                    {orgFull?.slug ? tenantPortalLabel(orgFull.slug) : "your school portal"}
+                  </a>{" "}
+                  and choose “Continue with {ssoProviders.find((p) => p.enabled)?.label}”. Only existing organization members are admitted.
+                </>
+              ) : (
+                <>
+                  Single sign-on is not enabled in this deployment, so sign-in uses email and password. Enabling Google SSO requires an OAuth client, Supabase provider config, and{" "}
+                  <code className="rounded bg-[#f2f4f0] px-1 py-0.5 text-[11px]">NEXT_PUBLIC_GOOGLE_SSO_ENABLED=true</code>.
+                </>
+              )}
+            </p>
+          </Card>
+        </section>
       </div>
-    </>
+    </div>
   );
 }

@@ -1,12 +1,19 @@
-import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
-import { Badge, Button, Card, DataTable, EmptyState, Field, Input, Select, StatCard, Textarea } from "@/components/ui";
+import {
+  DashboardEmptyState,
+  DashboardFilterBar,
+  DashboardMetricStrip,
+  DashboardPageHeader,
+  DashboardTableContainer,
+} from "@/components/dashboard/DashboardPage";
+import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, Select } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { ATTENDANCE_STATUSES, loadRegister, type AttendanceStatus, type SessionSlot } from "@/lib/services/attendance";
-import { CalendarCheck, CheckCircle2, Clock, UserX } from "lucide-react";
+import { CalendarCheck, Users } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { AssistantPanel } from "@/components/dashboard/AssistantPanel";
 import { saveAttendance } from "./actions";
 
@@ -97,42 +104,46 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
     ? Math.round((((register?.totals.present ?? 0) + (register?.totals.late ?? 0)) / marked) * 100)
     : 0;
 
+  const enrolledCount = register?.roster.length ?? 0;
+  const lateAndExcused = (register?.totals.late ?? 0) + (register?.totals.excused ?? 0);
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <DashboardPageHeader
+        eyebrow="Academics · Daily operations"
         title="Attendance"
-        description="Take the morning and afternoon register for a class, then review any past session."
+        description="Take the morning and afternoon register for any active class, track daily presence rates, and review past sessions."
         badge={
           <Badge tone={canRecord ? "green" : "amber"}>
-            {canRecord ? "You can record attendance" : "Read only"}
+            {canRecord ? "Can record attendance" : "Read only"}
           </Badge>
+        }
+        actions={
+          <ButtonLink href="/dashboard/students" variant="outline" className="text-xs">
+            View student roster
+          </ButtonLink>
         }
       />
 
       {sp.ok ? (
-        <Card className="border-emerald-200 bg-emerald-50">
-          <p className="text-sm text-emerald-900">{sp.ok}</p>
-        </Card>
+        <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          {sp.ok}
+        </div>
       ) : null}
       {sp.e ? (
-        <Card className="border-rose-200 bg-rose-50">
-          <p className="text-sm text-rose-900">{sp.detail || "The register could not be saved."}</p>
-        </Card>
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+          {sp.detail || "The register could not be saved."}
+        </div>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Enrolled" value={String(register?.roster.length ?? 0)} icon={<CalendarCheck className="h-4 w-4" />} />
-        <StatCard label="Present" value={String(register?.totals.present ?? 0)} icon={<CheckCircle2 className="h-4 w-4" />} />
-        <StatCard label="Absent" value={String(register?.totals.absent ?? 0)} icon={<UserX className="h-4 w-4" />} />
-        <StatCard label="Unmarked" value={String(register?.totals.unmarked ?? 0)} icon={<Clock className="h-4 w-4" />} />
-      </div>
-
-      <Card>
-        <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <DashboardFilterBar>
+        <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1.4fr_0.9fr_0.8fr_auto]">
           <Field label="Academic year">
             <Select name="year" defaultValue={yearId}>
               {(years ?? []).map((y) => (
-                <option key={y.id} value={y.id}>{y.name}{y.is_current ? " (current)" : ""}</option>
+                <option key={y.id} value={y.id}>
+                  {y.name}{y.is_current ? " (current)" : ""}
+                </option>
               ))}
             </Select>
           </Field>
@@ -156,113 +167,174 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
             </Select>
           </Field>
           <div className="flex items-end">
-            <Button type="submit" className="w-full">Open register</Button>
+            <Button type="submit" className="w-full lg:w-auto">Open register</Button>
           </div>
         </form>
-      </Card>
+      </DashboardFilterBar>
+
+      <DashboardMetricStrip
+        items={[
+          { label: "Enrolled", value: enrolledCount },
+          {
+            label: "Present",
+            value: register?.totals.present ?? 0,
+            hint: marked > 0 ? `${attendanceRate}% rate` : undefined,
+            tone: "emerald",
+          },
+          { label: "Late / excused", value: lateAndExcused, tone: lateAndExcused > 0 ? "gold" : "muted" },
+          {
+            label: "Absent",
+            value: register?.totals.absent ?? 0,
+            tone: (register?.totals.absent ?? 0) > 0 ? "danger" : "muted",
+          },
+          { label: "Unmarked", value: register?.totals.unmarked ?? 0, tone: "muted" },
+        ]}
+      />
 
       {!classId ? (
-        <EmptyState
+        <DashboardEmptyState
+          icon={<CalendarCheck className="h-5 w-5" />}
           title="No class to take attendance for"
-          body="Create a class in Academic structure first — a register always belongs to a real class and its enrolled students."
+          description="Create a class in Academic structure first — a register always belongs to a real class and its enrolled students."
+          action={<ButtonLink href="/dashboard/academics/classes" variant="primary" className="text-xs">Manage classes</ButtonLink>}
         />
       ) : (
-        <Card>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-semibold text-evergreen-950">
-                {selectedClass?.name ?? "Class"} · {sessionDate} · {slot === "morning" ? "Morning" : "Afternoon"}
-              </h2>
-              <p className="text-sm text-ink-soft">
-                The roster is read from real enrolments. Students who joined appear; students who left do not.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Badge tone={register?.status === "locked" ? "amber" : "green"}>
-                {register?.status === "locked" ? "Locked" : register?.status === "submitted" ? "Submitted" : "Open"}
-              </Badge>
-              {marked > 0 ? <Badge tone="gray">{attendanceRate}% attendance</Badge> : null}
-            </div>
-          </div>
+        <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
+          <DashboardTableContainer
+            className="min-w-0"
+            title={`${selectedClass?.name ?? "Class"} · ${slot === "morning" ? "Morning" : "Afternoon"} register`}
+            subtitle={`${sessionDate} · Live roster loaded from active class enrolments.`}
+            action={
+              <div className="flex items-center gap-2">
+                {marked > 0 ? <Badge tone="gray">{attendanceRate}% attendance</Badge> : null}
+                <Badge tone={register?.status === "locked" ? "amber" : "green"}>
+                  {register?.status === "locked" ? "Locked" : register?.status === "submitted" ? "Submitted" : "Open"}
+                </Badge>
+              </div>
+            }
+          >
+            {register?.roster.length === 0 ? (
+              <div className="p-6">
+                <DashboardEmptyState
+                  icon={<Users className="h-5 w-5" />}
+                  title="No students enrolled in this class"
+                  description="Enroll students from the Students directory or Academic structure, then return here to take the register."
+                  action={<ButtonLink href="/dashboard/students" variant="outline" className="text-xs">Go to Students</ButtonLink>}
+                />
+              </div>
+            ) : (
+              <form action={saveAttendance}>
+                <input type="hidden" name="class_id" value={classId} />
+                <input type="hidden" name="session_date" value={sessionDate} />
+                <input type="hidden" name="session_slot" value={slot} />
+                <input type="hidden" name="academic_year_id" value={yearId} />
 
-          {register?.roster.length === 0 ? (
-            <EmptyState
-              title="No students enrolled in this class"
-              body="Enrol students from Students or Academic structure, then take the register."
-            />
-          ) : (
-            <form action={saveAttendance} className="space-y-3">
-              <input type="hidden" name="class_id" value={classId} />
-              <input type="hidden" name="session_date" value={sessionDate} />
-              <input type="hidden" name="session_slot" value={slot} />
-              <input type="hidden" name="academic_year_id" value={yearId} />
+                <DataTable head={["Student", "Admission ref", "Status", "Reason / minutes late"]}>
+                  {register!.roster.map((student) => (
+                    <tr key={student.student_id} className="align-middle">
+                      <td className="font-medium text-[#062518]">{student.full_name}</td>
+                      <td className="font-mono text-xs text-ink-soft">{student.admission_number ?? "—"}</td>
+                      <td>
+                        <Select
+                          name={`status_${student.student_id}`}
+                          defaultValue={student.status ?? ""}
+                          disabled={!canRecord || register?.status === "locked"}
+                          className="h-9 min-w-36 py-1 text-xs"
+                        >
+                          <option value="">Unmarked</option>
+                          {ATTENDANCE_STATUSES.map((status) => (
+                            <option key={status} value={status}>{STATUS_LABEL[status]}</option>
+                          ))}
+                        </Select>
+                      </td>
+                      <td>
+                        <Input
+                          name={`reason_${student.student_id}`}
+                          defaultValue={student.reason ?? ""}
+                          placeholder="Optional note"
+                          disabled={!canRecord || register?.status === "locked"}
+                          className="h-9 py-1 text-xs"
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </DataTable>
 
-              <DataTable head={["Student", "Admission number", "Status", "Reason / minutes late"]}>
-                {register!.roster.map((student) => (
-                  <tr key={student.student_id} className="border-b border-evergreen-900/10 last:border-0">
-                    <td className="px-4 py-3 font-medium text-evergreen-950">{student.full_name}</td>
-                    <td className="px-4 py-3 text-ink-soft">{student.admission_number ?? "—"}</td>
-                    <td className="px-4 py-3">
-                      <Select
-                        name={`status_${student.student_id}`}
-                        defaultValue={student.status ?? ""}
-                        disabled={!canRecord || register?.status === "locked"}
-                      >
-                        <option value="">Unmarked</option>
-                        {ATTENDANCE_STATUSES.map((status) => (
-                          <option key={status} value={status}>{STATUS_LABEL[status]}</option>
-                        ))}
-                      </Select>
-                    </td>
-                    <td className="px-4 py-3">
-                      <Input
-                        name={`reason_${student.student_id}`}
-                        defaultValue={student.reason ?? ""}
-                        placeholder="Optional"
-                        disabled={!canRecord || register?.status === "locked"}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </DataTable>
-
-              {canRecord && register?.status !== "locked" ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button type="submit">Save register</Button>
-                  <span className="text-xs text-ink-soft">
-                    Re-saving updates the same register — it never creates a duplicate for the same day and session.
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-evergreen-950/[0.07] bg-[#f8f9f6] px-5 py-3.5">
+                  {canRecord && register?.status !== "locked" ? (
+                    <>
+                      <span className="text-xs text-ink-soft">
+                        Re-saving updates this same register — never creates duplicates for the day and session.
+                      </span>
+                      <Button type="submit" className="text-xs">Save register</Button>
+                    </>
+                  ) : (
+                    <p className="text-xs text-ink-soft">
+                      {register?.status === "locked"
+                        ? "This register is locked. An administrator can unlock it before any correction."
+                        : "You do not have permission to record attendance for this organisation."}
+                    </p>
+                  )}
                 </div>
-              ) : (
-                <p className="text-sm text-ink-soft">
-                  {register?.status === "locked"
-                    ? "This register is locked. An administrator can unlock it before any correction."
-                    : "You do not have permission to record attendance for this organisation."}
-                </p>
-              )}
-            </form>
-          )}
-        </Card>
-      )}
+              </form>
+            )}
+          </DashboardTableContainer>
 
-      {history.length ? (
-        <Card>
-          <h2 className="mb-2 text-base font-semibold text-evergreen-950">Recent registers for this class</h2>
-          <DataTable head={["Date", "Session", "Status", "Marked"]}>
-            {history.map((row) => {
-              const records = (row as unknown as { attendance_records: { status: string }[] }).attendance_records ?? [];
-              return (
-                <tr key={row.id} className="border-b border-evergreen-900/10 last:border-0">
-                  <td className="px-4 py-3">{row.session_date}</td>
-                  <td className="px-4 py-3 capitalize">{row.session_slot}</td>
-                  <td className="px-4 py-3"><Badge tone={row.status === "locked" ? "amber" : "gray"}>{row.status}</Badge></td>
-                  <td className="px-4 py-3 text-ink-soft">{records.length} of {register?.roster.length ?? records.length}</td>
-                </tr>
-              );
-            })}
-          </DataTable>
-        </Card>
-      ) : null}
+          <aside className="space-y-4">
+            <Card className="p-5">
+              <div className="flex items-center justify-between gap-2 border-b border-evergreen-950/[0.06] pb-3">
+                <h2 className="font-display text-[15px] font-semibold text-[#062518]">
+                  Recent registers for this class
+                </h2>
+                <span className="text-xs text-ink-soft">{history.length} logged</span>
+              </div>
+              {history.length === 0 ? (
+                <p className="mt-3 text-xs text-ink-soft">No past registers logged for this class yet.</p>
+              ) : (
+                <ul className="mt-2 divide-y divide-evergreen-950/[0.06]">
+                  {history.map((row) => {
+                    const records = (row as unknown as { attendance_records: { status: string }[] }).attendance_records ?? [];
+                    const denom = Math.max(enrolledCount, records.length);
+                    const presentInRow = records.filter((r) => r.status === "present" || r.status === "late").length;
+                    const fillPct = denom > 0 ? Math.round((records.length / denom) * 100) : 0;
+                    const href = `/dashboard/attendance?year=${encodeURIComponent(yearId)}&class=${encodeURIComponent(classId)}&date=${encodeURIComponent(row.session_date)}&slot=${encodeURIComponent(row.session_slot)}`;
+                    const isCurrent = row.session_date === sessionDate && row.session_slot === slot;
+                    return (
+                      <li key={row.id} className="py-2.5 first:pt-2 last:pb-0">
+                        <Link
+                          href={href}
+                          className={`block rounded-lg px-2.5 py-2 transition-colors ${isCurrent ? "bg-evergreen-50/80 ring-1 ring-evergreen-800/15" : "hover:bg-[#f6f8f5]"}`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="tabular-nums text-[13px] font-semibold text-[#062518]">
+                              {row.session_date}
+                            </span>
+                            <Badge tone={row.status === "locked" ? "amber" : row.status === "open" ? "green" : "gray"}>
+                              {row.status}
+                            </Badge>
+                          </div>
+                          <div className="mt-1 flex items-center justify-between text-xs text-ink-soft">
+                            <span className="capitalize">{row.session_slot}</span>
+                            <span className="tabular-nums">
+                              {records.length}/{denom} marked{records.length > 0 ? ` · ${presentInRow} in` : ""}
+                            </span>
+                          </div>
+                          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-evergreen-950/[0.08]">
+                            <div
+                              className="h-full rounded-full bg-evergreen-700"
+                              style={{ width: `${Math.min(100, fillPct)}%` }}
+                            />
+                          </div>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </Card>
+          </aside>
+        </div>
+      )}
 
       <AssistantPanel title="Assistant — attendance" />
     </div>

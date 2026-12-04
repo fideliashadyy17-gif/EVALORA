@@ -3,9 +3,12 @@ import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { loadGradebook } from "@/lib/gradebookServer";
 import { StudentRecordView } from "@/components/academic/GradebookView";
-import { Badge, ButtonLink, Card, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, ButtonLink, Card } from "@/components/ui";
 import { resolveTeacherScope } from "@/lib/assessmentContributionsServer";
 import { canSeeClass } from "@/lib/teacherScope";
+import { ArrowLeft, Mail, Hash } from "lucide-react";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 
@@ -75,43 +78,131 @@ export default async function StudentAcademicPage({ params }: { params: Promise<
       recordedOnly: 0,
     };
 
+  const fullName = String(student.full_name);
+  const initials = fullName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("") || "S";
+  const statusStr = String(student.status ?? "active");
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <ButtonLink href="/dashboard/gradebook" variant="outline" className="min-h-11 text-xs">
-          ← Gradebook
-        </ButtonLink>
-        <ButtonLink href="/dashboard/students" variant="outline" className="min-h-11 text-xs">
-          All students
-        </ButtonLink>
-        <ButtonLink href="/dashboard/assessments" variant="outline" className="min-h-11 text-xs">
-          Record an assessment
-        </ButtonLink>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <Link
+          href="/dashboard/students"
+          className="inline-flex items-center gap-1.5 font-medium text-ink-soft transition-colors hover:text-evergreen-900"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to Students
+        </Link>
+        <span className="text-ink-soft/40">/</span>
+        <Link
+          href="/dashboard/gradebook"
+          className="font-medium text-ink-soft transition-colors hover:text-evergreen-900"
+        >
+          Gradebook
+        </Link>
       </div>
 
-      <PageTitle
-        eyebrow="Academic · Student record"
-        title={String(student.full_name)}
-        subtitle={[student.student_ref, student.email, student.status]
-          .filter(Boolean)
-          .map(String)
-          .join(" · ")}
+      <DashboardPageHeader
+        eyebrow="Academics · Student profile"
+        title={
+          <span className="inline-flex items-center gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-evergreen-900 text-sm font-semibold text-white shadow-sm">
+              {initials}
+            </span>
+            <span>{fullName}</span>
+          </span>
+        }
+        badge={
+          <Badge tone={statusStr === "active" ? "green" : statusStr === "suspended" ? "amber" : "gray"}>
+            {statusStr}
+          </Badge>
+        }
+        meta={
+          <>
+            {student.student_ref && (
+              <span className="inline-flex items-center gap-1 font-mono text-xs text-ink">
+                <Hash className="h-3 w-3 text-ink-soft" />
+                {String(student.student_ref)}
+              </span>
+            )}
+            {student.email && (
+              <span className="inline-flex items-center gap-1 text-xs text-ink-soft">
+                <Mail className="h-3 w-3" />
+                {String(student.email)}
+              </span>
+            )}
+            {shown.student.className && (
+              <span className="text-xs font-medium text-evergreen-800">{shown.student.className}</span>
+            )}
+          </>
+        }
+        actions={
+          <>
+            <ButtonLink href="/dashboard/gradebook" variant="outline" className="text-xs">
+              Open gradebook
+            </ButtonLink>
+            <ButtonLink href="/dashboard/assessments" variant="primary" className="text-xs">
+              Record assessment
+            </ButtonLink>
+          </>
+        }
       />
 
-      <StudentRecordView record={shown} gradebook={view.gradebook} assessmentHref={(aid) => `/dashboard/assessments/${aid}`} />
+      <div className="grid gap-6 xl:grid-cols-[1fr_300px]">
+        <div className="min-w-0">
+          <StudentRecordView
+            record={shown}
+            gradebook={view.gradebook}
+            assessmentHref={(aid) => `/dashboard/assessments/${aid}`}
+          />
+        </div>
 
-      <Card className="p-4 text-xs text-ink-soft">
-        <p className="font-semibold text-evergreen-900">Examination results</p>
-        <p className="mt-1">
-          Examination marks, moderation and published results remain in{" "}
-          <a href="/dashboard/results" className="font-medium text-evergreen-800 underline underline-offset-2">
-            Results management
-          </a>
-          . This page covers the classroom assessments that consolidate into them, and never restates an examination
-          mark that the Results module owns.
-        </p>
-        <Badge tone="gray">{shown.countedAssessments} counting assessments</Badge>
-      </Card>
+        <aside className="space-y-4">
+          <Card className="p-5">
+            <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-ink-soft">
+              Student details
+            </h2>
+            <dl className="mt-3 divide-y divide-evergreen-950/[0.06] text-[13px]">
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-ink-soft">Reference</dt>
+                <dd className="font-mono text-xs font-medium text-[#062518]">
+                  {student.student_ref ? String(student.student_ref) : "—"}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-ink-soft">Class</dt>
+                <dd className="font-medium text-[#062518]">{shown.student.className ?? "Unassigned"}</dd>
+              </div>
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-ink-soft">Status</dt>
+                <dd className="capitalize font-medium text-[#062518]">{statusStr}</dd>
+              </div>
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-ink-soft">Counting marks</dt>
+                <dd className="tabular-nums font-medium text-[#062518]">{shown.countedAssessments}</dd>
+              </div>
+            </dl>
+          </Card>
+
+          <Card className="bg-[#f8f9f6] p-5 text-xs leading-relaxed text-ink-soft">
+            <p className="font-semibold text-[#062518]">Examination results</p>
+            <p className="mt-1.5">
+              Examination marks, moderation and published results remain in{" "}
+              <Link href="/dashboard/results" className="font-medium text-evergreen-800 underline underline-offset-2">
+                Results management
+              </Link>
+              . This profile tracks classroom assessments that consolidate into official reports.
+            </p>
+            <div className="mt-3">
+              <Badge tone="gray">{shown.countedAssessments} counting assessments</Badge>
+            </div>
+          </Card>
+        </aside>
+      </div>
     </div>
   );
 }

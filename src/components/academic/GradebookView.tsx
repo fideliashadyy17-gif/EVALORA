@@ -51,48 +51,53 @@ export function GradebookTable({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Class average</p>
-          <p className="mt-1 font-display text-2xl font-semibold text-evergreen-950">
+    <div className="space-y-5">
+      <dl className="grid divide-y divide-evergreen-950/[0.07] overflow-hidden rounded-xl border border-evergreen-950/[0.09] bg-white shadow-[0_1px_2px_rgba(6,37,24,0.03)] sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
+        <div className="px-5 py-4">
+          <dt className="text-[11px] font-semibold uppercase tracking-[0.07em] text-ink-soft">Class average</dt>
+          <dd className="mt-1.5 font-display text-2xl font-semibold tabular-nums text-[#062518]">
             {pct(totals.classAveragePercent)}
-          </p>
+          </dd>
           <p className="mt-1 text-xs text-ink-soft">
             {totals.studentsWithMarks === 0
-              ? "Nothing marked yet — no average is claimed."
-              : `From ${totals.studentsWithMarks} of ${totals.students} students with at least one mark.`}
+              ? "Nothing marked yet"
+              : `${totals.studentsWithMarks} of ${totals.students} students with marks`}
           </p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Assessments</p>
-          <p className="mt-1 font-display text-2xl font-semibold text-evergreen-950">
+        </div>
+        <div className="px-5 py-4">
+          <dt className="text-[11px] font-semibold uppercase tracking-[0.07em] text-ink-soft">Assessments</dt>
+          <dd className="mt-1.5 font-display text-2xl font-semibold tabular-nums text-[#062518]">
             {totals.assessments}
-          </p>
+          </dd>
           <p className="mt-1 text-xs text-ink-soft">
-            {totals.contributing} count towards a result · {totals.recordedOnly} recorded only
+            {totals.contributing} counting · {totals.recordedOnly} record only
           </p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Marks outstanding</p>
-          <p className="mt-1 font-display text-2xl font-semibold text-evergreen-950">{totals.outstandingMarks}</p>
-          <p className="mt-1 text-xs text-ink-soft">Student × assessment pairs with no score recorded.</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Nothing marked</p>
-          <p className="mt-1 font-display text-2xl font-semibold text-evergreen-950">{totals.fullyUnmarked}</p>
-          <p className="mt-1 text-xs text-ink-soft">
-            Counting assessments where no student has a mark yet.
-          </p>
-        </Card>
-      </div>
+        </div>
+        <div className="px-5 py-4">
+          <dt className="text-[11px] font-semibold uppercase tracking-[0.07em] text-ink-soft">Marks outstanding</dt>
+          <dd className={`mt-1.5 font-display text-2xl font-semibold tabular-nums ${totals.outstandingMarks > 0 ? "text-amber-800" : "text-[#062518]"}`}>
+            {totals.outstandingMarks}
+          </dd>
+          <p className="mt-1 text-xs text-ink-soft">Unscored student × assessment cells</p>
+        </div>
+        <div className="px-5 py-4">
+          <dt className="text-[11px] font-semibold uppercase tracking-[0.07em] text-ink-soft">Nothing marked</dt>
+          <dd className="mt-1.5 font-display text-2xl font-semibold tabular-nums text-ink-soft">
+            {totals.fullyUnmarked}
+          </dd>
+          <p className="mt-1 text-xs text-ink-soft">Counting assessments without scores</p>
+        </div>
+      </dl>
 
       {totals.outstandingMarks > 0 && (
-        <p role="status" className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <strong>{totals.outstandingMarks} mark{totals.outstandingMarks === 1 ? "" : "s"} outstanding.</strong> A
-          missing mark is left out of every average here rather than counted as zero — an unmarked child must not look
-          like a failing one.
-        </p>
+        <div role="status" className="flex items-start gap-2.5 rounded-xl border border-amber-300/60 bg-amber-50/75 px-4 py-3 text-[13px] text-amber-950">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+          <p>
+            <strong>{totals.outstandingMarks} mark{totals.outstandingMarks === 1 ? "" : "s"} outstanding.</strong> A
+            missing mark is left out of every average here rather than counted as zero — an unmarked student never looks
+            like a failing one.
+          </p>
+        </div>
       )}
 
       {/* On a phone the grid is wider than the screen by design: the student
@@ -110,39 +115,39 @@ export function GradebookTable({
               counted average
             </caption>
             <thead>
-              <tr className="border-b border-evergreen-900/10 bg-cream text-left text-xs uppercase tracking-wide text-ink-soft">
-                <th scope="col" className="sticky left-0 z-10 bg-cream px-4 py-3 font-semibold">
+              <tr className="border-b border-evergreen-950/[0.09] bg-[#f2f4f0] text-left text-[11px] uppercase tracking-[0.06em] text-[#46574c]">
+                <th scope="col" className="sticky left-0 z-10 min-w-[200px] border-r border-evergreen-950/[0.08] bg-[#f2f4f0] px-4 py-3 font-semibold">
                   Student
                 </th>
                 {columns.map((column) => (
                   <th
                     key={column.assessmentId}
                     scope="col"
-                    className="min-w-[126px] px-3 py-3 font-semibold"
+                    className="min-w-[132px] px-3.5 py-3 font-semibold"
                     title={`${column.title} · ${column.categoryLabel} · ${column.assessedOn}${
                       column.contributesToResult ? "" : " · recorded only"
                     }`}
                   >
-                    <span className="block truncate">{column.title}</span>
+                    <span className="block max-w-[150px] truncate text-[#062518]">{column.title}</span>
                     <span className="mt-0.5 block font-normal normal-case tracking-normal text-[11px] text-ink-soft">
                       /{column.maxScore}
-                      {column.contributesToResult ? "" : " · record"}
+                      {column.contributesToResult ? "" : " · record only"}
                     </span>
                   </th>
                 ))}
-                <th scope="col" className="min-w-[104px] px-3 py-3 font-semibold">
+                <th scope="col" className="min-w-[116px] border-l border-evergreen-950/[0.08] bg-[#eef1ec] px-3.5 py-3 font-semibold text-[#062518]">
                   Average
                 </th>
               </tr>
             </thead>
             <tbody>
               {students.map((record) => (
-                <tr key={record.student.id} className="border-b border-evergreen-900/10 last:border-0">
-                  <th scope="row" className="sticky left-0 z-10 bg-white px-4 py-3 text-left font-medium">
+                <tr key={record.student.id} className="border-b border-evergreen-950/[0.07] last:border-0 hover:bg-[#f6faf7]">
+                  <th scope="row" className="sticky left-0 z-10 border-r border-evergreen-950/[0.08] bg-white px-4 py-3 text-left font-medium">
                     {studentHref ? (
                       <Link
                         href={studentHref(record.student.id)}
-                        className="text-evergreen-800 underline-offset-2 hover:underline"
+                        className="font-semibold text-[#062518] underline-offset-2 hover:text-evergreen-800 hover:underline"
                       >
                         {record.student.name}
                       </Link>
