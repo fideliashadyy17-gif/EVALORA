@@ -78,8 +78,10 @@ export default async function ExamResultTokenPage({
     );
   }
 
-  const { data: exam } = await admin.from("exams").select("*").eq("id", attempt.exam_id).single();
-  const { data: candidate } = await admin.from("exam_candidates").select("*").eq("id", attempt.candidate_id).single();
+  const [{ data: exam }, { data: candidate }] = await Promise.all([
+    admin.from("exams").select("*").eq("id", attempt.exam_id).single(),
+    admin.from("exam_candidates").select("*").eq("id", attempt.candidate_id).single(),
+  ]);
 
   if (!exam || !candidate) {
     return (
@@ -126,9 +128,10 @@ export default async function ExamResultTokenPage({
   const candidateIdentifier = candidate.candidate_ref || candidate.email || (candidate.access_code ? `Code: ${candidate.access_code}` : null);
   // Configured default with organization override; the examination's own
   // stored pass mark always wins.
-  const assessmentCfg = await resolveAssessmentConfig(exam.organization_id ?? null);
-  // The examination's own organization decides how its candidates read dates.
-  const { dateTime: fmtDateTime } = await requestFormatter(exam.organization_id ?? null);
+  const [assessmentCfg, { dateTime: fmtDateTime }] = await Promise.all([
+    resolveAssessmentConfig(exam.organization_id ?? null),
+    requestFormatter(exam.organization_id ?? null),
+  ]);
   const passMarkPercent = passMarkFrom(settings, assessmentCfg.defaultPassPercent);
 
   // Criteria summary structure
@@ -160,11 +163,13 @@ export default async function ExamResultTokenPage({
 
   if (resultsPublished) {
     try {
-      const rows = await attemptRows(admin, exam, attempt);
-      const { data: savedAnswers } = await admin
-        .from("exam_answers")
-        .select("question_id, is_correct, points_awarded, answer")
-        .eq("attempt_id", attempt.id);
+      const [rows, { data: savedAnswers }] = await Promise.all([
+        attemptRows(admin, exam, attempt),
+        admin
+          .from("exam_answers")
+          .select("question_id, is_correct, points_awarded, answer")
+          .eq("attempt_id", attempt.id),
+      ]);
       const savedMap = new Map((savedAnswers ?? []).map((a) => [a.question_id, a]));
 
       questionsBreakdown = rows.map((row, index) => {

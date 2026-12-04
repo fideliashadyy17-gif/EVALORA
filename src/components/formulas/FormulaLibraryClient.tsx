@@ -28,6 +28,10 @@ import { Button, Field, Input, Select } from "@/components/ui";
 import { saveFormula as saveFormulaAction, deleteFormula as deleteFormulaAction } from "@/app/dashboard/formulas/actions";
 import { Pencil, Plus, Search, Sigma, Trash2, X } from "lucide-react";
 
+/** Initial KaTeX cards rendered so large libraries (e.g. 229 formulas) open smoothly. */
+const INITIAL_VISIBLE_ENTRIES = 24;
+const LOAD_MORE_STEP = 32;
+
 export function FormulaLibraryClient({
   subjects,
   grouped,
@@ -42,6 +46,7 @@ export function FormulaLibraryClient({
   const [problems, setProblems] = useState<string[]>([]);
   const [filter, setFilter] = useState("");
   const [subjectFilter, setSubjectFilter] = useState<string>("");
+  const [renderLimit, setRenderLimit] = useState(INITIAL_VISIBLE_ENTRIES);
 
   const subjectById = useMemo(() => new Map(subjects.map((s) => [s.id, s.name])), [subjects]);
 
@@ -93,6 +98,39 @@ export function FormulaLibraryClient({
     [visible],
   );
 
+  // Reset the KaTeX render window whenever the user filters or switches subject.
+  useEffect(() => {
+    setRenderLimit(INITIAL_VISIBLE_ENTRIES);
+  }, [filter, subjectFilter]);
+
+  // Slice rendered entries across topic → chapter hierarchy so only visible
+  // cards run synchronous KaTeX compilation on initial SSR/hydration while
+  // search and subject filters still scan 100% of formulas instantaneously.
+  const windowedGroups = useMemo(() => {
+    if (visibleCount <= renderLimit) return visible;
+    let remaining = renderLimit;
+    const out: typeof visible = [];
+    for (const g of visible) {
+      if (remaining <= 0) break;
+      const chapters: typeof g.chapters = [];
+      for (const c of g.chapters) {
+        if (remaining <= 0) break;
+        if (c.entries.length <= remaining) {
+          chapters.push(c);
+          remaining -= c.entries.length;
+        } else {
+          chapters.push({ ...c, entries: c.entries.slice(0, remaining) });
+          remaining = 0;
+        }
+      }
+      if (chapters.length > 0) out.push({ ...g, chapters });
+    }
+    return out;
+  }, [visible, visibleCount, renderLimit]);
+
+  const renderedCount = Math.min(visibleCount, renderLimit);
+  const hiddenCount = Math.max(0, visibleCount - renderedCount);
+
   return (
     <div className="grid gap-6 xl:grid-cols-[1fr_23rem]">
       <div className="min-w-0 space-y-5">
@@ -110,7 +148,7 @@ export function FormulaLibraryClient({
               />
             </div>
             <span className="tabular-nums text-xs font-medium text-ink-soft">
-              {visibleCount} shown
+              {hiddenCount > 0 ? `${renderedCount} of ${visibleCount} shown` : `${visibleCount} shown`}
             </span>
             {canEdit && (
               <Button
@@ -173,8 +211,10 @@ export function FormulaLibraryClient({
           </div>
         ) : (
           <div className="space-y-6">
-            {visible.map((group) => {
-              const topicCount = group.chapters.reduce((s, c) => s + c.entries.length, 0);
+            {windowedGroups.map((group) => {
+              const topicCount = visible
+                .find((g) => g.topic === group.topic)
+                ?.chapters.reduce((s, c) => s + c.entries.length, 0) ?? group.chapters.reduce((s, c) => s + c.entries.length, 0);
               return (
                 <section
                   key={group.topic}
@@ -259,6 +299,31 @@ export function FormulaLibraryClient({
                 </section>
               );
             })}
+            {hiddenCount > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-evergreen-950/[0.08] bg-[#f8f9f6] px-4 py-3 text-xs text-ink-soft">
+                <span className="tabular-nums">
+                  Showing {renderedCount} of {visibleCount} matching formulas
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-8 px-3 text-xs"
+                    onClick={() => setRenderLimit((n) => n + LOAD_MORE_STEP)}
+                  >
+                    Show {Math.min(LOAD_MORE_STEP, hiddenCount)} more
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-8 px-3 text-xs"
+                    onClick={() => setRenderLimit(visibleCount)}
+                  >
+                    Show all ({visibleCount})
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

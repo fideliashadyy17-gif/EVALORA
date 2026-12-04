@@ -22,6 +22,7 @@ import {
 import type { Metadata } from "next";
 import Link from "next/link";
 import { enterOrgWorkspace } from "./actions/orgs";
+import { loadAdminShellData } from "./shellData";
 import { requestFormatter } from "@/lib/formattingRequest";
 
 export const metadata: Metadata = { title: "Super Admin" };
@@ -72,36 +73,32 @@ export default async function AdminOverview() {
   const safeCount = (build: () => PromiseLike<{ count: number | null; error?: unknown }>) =>
     safeQuery(build, { count: 0 }, markDegraded);
 
-  // Batch queries into bounded waves (max 6 concurrent PostgREST requests) so
-  // opening /admin never spikes 20+ simultaneous database connections while
-  // isolating any slow analytics/commerce query from core exam operations.
-  const [exams, liveSessions, orgs, classes, students, platformOrg] = await Promise.all([
+  // Reuse the 4 sidebar counts + platformOrg already fetched by AdminLayout
+  // in the same HTTP request via React `cache()`.
+  const shell = await loadAdminShellData(ctx.user.id);
+  const platformOrg = { data: shell.platformOrg };
+  const openIncidents = { count: shell.counts.incidents };
+  const pendingPayments = { count: shell.counts.payments };
+  const openTickets = { count: shell.counts.tickets };
+
+  // Batch remaining queries into 2 bounded waves (max 7 concurrent PostgREST
+  // requests) instead of 3 waves with 4 duplicate shell queries.
+  const [exams, liveSessions, orgs, classes, students, users, activeUsers] = await Promise.all([
     safeCount(() => admin.from("exams").select("id", head)),
     safeCount(() => admin.from("quiz_sessions").select("id", head).eq("status", "live")),
     safeCount(() => admin.from("organizations").select("id", head)),
     safeCount(() => admin.from("classes").select("id", head)),
     safeCount(() => admin.from("students").select("id", head).eq("status", "active")),
-    safeQuery<{ data: { id: string; name: string } | null; error?: unknown }>(
-      () => admin.from("organizations").select("id, name").eq("slug", "evalora-platform").maybeSingle(),
-      { data: null },
-      markDegraded,
-    ),
-  ]);
-
-  const [users, activeUsers, competitions, quizzes, questions, openIncidents] = await Promise.all([
     safeCount(() => admin.from("profiles").select("id", head)),
     safeCount(() => admin.from("profiles").select("id", head).eq("status", "active")),
+  ]);
+
+  const [competitions, quizzes, questions, activeSubs, trialSubs, approvedSums, recentAudit] = await Promise.all([
     safeCount(() => admin.from("competitions").select("id", head)),
     safeCount(() => admin.from("quizzes").select("id", head)),
     safeCount(() => admin.from("questions").select("id", head)),
-    safeCount(() => admin.from("proctoring_incidents").select("id", head).eq("status", "open")),
-  ]);
-
-  const [pendingPayments, activeSubs, trialSubs, openTickets, approvedSums, recentAudit] = await Promise.all([
-    safeCount(() => admin.from("payment_requests").select("id", head).eq("status", "pending")),
     safeCount(() => admin.from("subscriptions").select("id", head).eq("status", "active")),
     safeCount(() => admin.from("subscriptions").select("id", head).eq("status", "trialing")),
-    safeCount(() => admin.from("support_tickets").select("id", head).eq("status", "open")),
     safeQuery<{ data: { amount_cents: number; currency: string }[] | null; error?: unknown }>(
       () => admin.from("payment_requests").select("amount_cents, currency").eq("status", "approved").limit(2000),
       { data: [] },

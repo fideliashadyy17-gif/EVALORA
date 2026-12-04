@@ -10,6 +10,7 @@ import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
+import { relationCount } from "@/lib/requestUtils";
 import { PenSquare, Play } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -41,7 +42,7 @@ export default async function QuizzesPage({ searchParams }: { searchParams: Prom
   const pageSize = 12;
   let quizQuery = supabase
     .from("quizzes")
-    .select("*, quiz_questions(id), quiz_sessions(id)", { count: "exact" })
+    .select("id, title, description, status, updated_at, quiz_questions(count), quiz_sessions(count)", { count: "exact" })
     .eq("organization_id", org.id)
     .order("updated_at", { ascending: false });
   if (sp.q?.trim()) quizQuery = quizQuery.ilike("title", `%${sp.q.trim()}%`);
@@ -149,8 +150,8 @@ export default async function QuizzesPage({ searchParams }: { searchParams: Prom
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {(quizzes ?? []).map((q) => {
-            const nQ = (q.quiz_questions as unknown[])?.length ?? 0;
-            const nS = (q.quiz_sessions as unknown[])?.length ?? 0;
+            const nQ = relationCount(q.quiz_questions);
+            const nS = relationCount(q.quiz_sessions);
             return (
               <Card key={q.id} className="flex flex-col p-5 transition-colors hover:border-evergreen-700/25">
                 <div className="flex items-center justify-between gap-2">

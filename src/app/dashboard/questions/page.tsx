@@ -11,6 +11,7 @@ import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
+import { relationCount } from "@/lib/requestUtils";
 import { Library } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -51,7 +52,7 @@ export default async function QuestionsPage({
 
   let query = supabase
     .from("questions")
-    .select("*, question_options(id), question_categories(name)", { count: "exact" })
+    .select("id, status, type, topic, points, prompt, prompt_doc, difficulty, question_options(count), question_categories(name)", { count: "exact" })
     .eq("organization_id", org.id)
     .order("created_at", { ascending: false });
   if (sp.q) query = query.ilike("prompt", `%${sp.q}%`);
@@ -217,8 +218,9 @@ export default async function QuestionsPage({
               </div>
               <ul className="divide-y divide-evergreen-950/[0.07]">
                 {(questions ?? []).map((q) => {
-                  const categoryName = (q.question_categories as { name: string } | null)?.name;
-                  const optionCount = (q.question_options as unknown[])?.length ?? 0;
+                  const categoryRel = q.question_categories as { name: string } | { name: string }[] | null;
+                  const categoryName = Array.isArray(categoryRel) ? categoryRel[0]?.name : categoryRel?.name;
+                  const optionCount = relationCount(q.question_options);
                   return (
                     <li key={q.id} className="px-5 py-4 transition-colors hover:bg-[#f7faf8]">
                       <div className="flex flex-wrap items-start justify-between gap-4">

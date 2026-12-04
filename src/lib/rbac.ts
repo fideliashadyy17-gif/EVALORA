@@ -11,8 +11,27 @@ import "server-only";
  * memberships) and explicit grants.
  */
 
+import { cache } from "react";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { requireSuperAdmin, type SessionContext } from "./auth";
+
+/**
+ * Request-scoped Supabase Auth verification so repeated permission checks in
+ * layout, page, and streamed components verify the session cookie once per
+ * HTTP request instead of issuing serial `/auth/v1/user` round-trips.
+ */
+const getRequestVerifiedClient = cache(async () => {
+  const client = await createClient();
+  const { data: { user } } = await client.auth.getUser();
+  return { client, user };
+});
+
+/**
+ * Request-scoped effective-permission cache keyed by
+ * `${userId}:${orgId ?? "global"}:${permissionKey}`. Strictly scoped to a
+ * single HTTP request via React `cache()` — never shared across requests or users.
+ */
+const getRequestPermissionMap = cache(() => new Map<string, boolean>());
 
 /** Stable permission identifiers used across the platform. */
 export type PermissionKey = string;
@@ -129,16 +148,23 @@ export async function resolvePermission(
   if (!organizationId && ctx.profile.platform_role !== "super_admin") {
     return { key: permissionKey, effective: false, source: "default", reason: "Organization context required." };
   }
-  const client = await createClient();
-  const { data: { user } } = await client.auth.getUser();
+  const { client, user } = await getRequestVerifiedClient();
   if (!user || user.id !== ctx.profile.id) {
     return { key: permissionKey, effective: false, source: "default", reason: "Authenticated identity required." };
+  }
+  const cacheMap = getRequestPermissionMap();
+  const cacheKey = `${user.id}:${organizationId ?? "global"}:${permissionKey}`;
+  const cached = cacheMap.get(cacheKey);
+  if (cached !== undefined) {
+    return { key: permissionKey, effective: cached, source: "database", reason: "Database effective permission resolution." };
   }
   const { data, error } = await client.rpc("access_has_permission", {
     p_user_id: user.id, p_organization_id: organizationId, p_permission_key: permissionKey,
   });
   if (error) throw new Error("Permission resolution unavailable.");
-  return { key: permissionKey, effective: data === true, source: "database", reason: "Database effective permission resolution." };
+  const effective = data === true;
+  cacheMap.set(cacheKey, effective);
+  return { key: permissionKey, effective, source: "database", reason: "Database effective permission resolution." };
 }
 
 /**
@@ -169,28 +195,43 @@ export async function checkPermissions(
   if (!unique.length || !ctx || ctx.profile.status !== "active") return denied;
   if (!organizationId && ctx.profile.platform_role !== "super_admin") return denied;
   try {
-    const client = await createClient();
-    const { data: { user } } = await client.auth.getUser();
+    const { client, user } = await getRequestVerifiedClient();
     if (!user || user.id !== ctx.profile.id) return denied;
+    const cacheMap = getRequestPermissionMap();
+    const prefix = `${user.id}:${organizationId ?? "global"}:`;
+    const missing: PermissionKey[] = [];
+    for (const k of unique) {
+      const hit = cacheMap.get(prefix + k);
+      if (hit !== undefined) denied[k] = hit;
+      else missing.push(k);
+    }
+    if (missing.length === 0) return denied;
     const { data, error } = await client.rpc("access_check_permissions", {
       p_user_id: user.id,
       p_organization_id: organizationId,
-      p_permission_keys: unique,
+      p_permission_keys: missing,
     });
     if (!error && data && typeof data === "object" && !Array.isArray(data)) {
       const record = data as Record<string, unknown>;
-      for (const k of unique) denied[k] = record[k] === true;
+      for (const k of missing) {
+        const allowed = record[k] === true;
+        denied[k] = allowed;
+        cacheMap.set(prefix + k, allowed);
+      }
       return denied;
     }
     // Fallback to individual access_has_permission calls if batch RPC is unavailable.
     const results = await Promise.all(
-      unique.map(async (k) => {
+      missing.map(async (k) => {
         const res = await client.rpc("access_has_permission", {
           p_user_id: user.id,
           p_organization_id: organizationId,
           p_permission_key: k,
         });
-        return [k, !res.error && res.data === true] as const;
+        const ok = !res.error;
+        const allowed = ok && res.data === true;
+        if (ok) cacheMap.set(prefix + k, allowed);
+        return [k, allowed] as const;
       }),
     );
     for (const [k, allowed] of results) denied[k] = allowed;

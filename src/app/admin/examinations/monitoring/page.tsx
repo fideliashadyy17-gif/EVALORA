@@ -1,7 +1,9 @@
 import { Badge, Button, PageTitle, Select, StatCard } from "@/components/ui";
+import { PageNavigation } from "@/components/PageNavigation";
 import { requireSuperAdmin } from "@/lib/auth";
 import { authoritativeAttemptDeadline } from "@/lib/examSecurity";
 import { presenceConnection } from "@/lib/presence";
+import { chunkIds, parsePageParam } from "@/lib/requestUtils";
 import { createAdminClient } from "@/lib/supabase/server";
 import { Activity, Eye, TriangleAlert, Users } from "lucide-react";
 import type { Metadata } from "next";
@@ -50,61 +52,98 @@ interface AttemptRow {
   exam_answers: { count: number }[];
 }
 
+const ATTEMPTS_PAGE_SIZE = 25;
+const INCIDENTS_PAGE_SIZE = 25;
+
 export default async function ExaminationMonitoringPage({
   searchParams,
 }: {
-  searchParams: Promise<{ exam?: string; severity?: string; incident?: string; ok?: string; e?: string; security_ok?: string; security_error?: string }>;
+  searchParams: Promise<{
+    exam?: string;
+    severity?: string;
+    incident?: string;
+    a_page?: string;
+    i_page?: string;
+    ok?: string;
+    e?: string;
+    security_ok?: string;
+    security_error?: string;
+  }>;
 }) {
   await requireSuperAdmin();
-  // Configured date, time and number profile (Platform Control Center →
-  // Presentation), resolved once per request from the platform-wide scope.
-  const { dateTime: fmtDateTime } = await requestFormatter(null);
-  const sp = await searchParams;
+  const [{ dateTime: fmtDateTime }, sp] = await Promise.all([requestFormatter(null), searchParams]);
+  const attemptPage = parsePageParam(sp.a_page);
+  const incidentPage = parsePageParam(sp.i_page);
   const admin = createAdminClient();
 
   let attemptQuery = admin
     .from("exam_attempts")
-    .select("id, exam_id, started_at, submitted_at, status, extension_minutes, pause_reasons, paused_at, security_deadline_at, lockdown_verified, lockdown_platform, lockdown_app_version, exam_candidates(full_name, candidate_ref), exams(title, duration_minutes, ends_at, quiz_id, organization_id), exam_answers(count)")
+    .select(
+      "id, exam_id, started_at, submitted_at, status, extension_minutes, pause_reasons, paused_at, security_deadline_at, lockdown_verified, lockdown_platform, lockdown_app_version, exam_candidates(full_name, candidate_ref), exams(title, duration_minutes, ends_at, quiz_id, organization_id), exam_answers(count)",
+      { count: "exact" },
+    )
     .order("started_at", { ascending: false })
-    .limit(500);
+    .range((attemptPage - 1) * ATTEMPTS_PAGE_SIZE, attemptPage * ATTEMPTS_PAGE_SIZE - 1);
   if (sp.exam) attemptQuery = attemptQuery.eq("exam_id", sp.exam);
+
+  let activeCountQuery = admin
+    .from("exam_attempts")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "in_progress");
+  if (sp.exam) activeCountQuery = activeCountQuery.eq("exam_id", sp.exam);
 
   let incidentQuery = admin
     .from("proctoring_incidents")
-    .select("*, exams(title, organization_id, organizations(name)), exam_candidates(full_name), reporter:profiles!proctoring_incidents_reported_by_fkey(email), reviewer:profiles!proctoring_incidents_reviewed_by_fkey(email)")
+    .select(
+      "id, exam_id, type, note, severity, status, created_at, exams(title, organization_id, organizations(name)), exam_candidates(full_name), reporter:profiles!proctoring_incidents_reported_by_fkey(email), reviewer:profiles!proctoring_incidents_reviewed_by_fkey(email)",
+      { count: "exact" },
+    )
     .order("created_at", { ascending: false })
-    .limit(500);
+    .range((incidentPage - 1) * INCIDENTS_PAGE_SIZE, incidentPage * INCIDENTS_PAGE_SIZE - 1);
   if (sp.exam) incidentQuery = incidentQuery.eq("exam_id", sp.exam);
   if (sp.severity) incidentQuery = incidentQuery.eq("severity", sp.severity);
   if (sp.incident) incidentQuery = incidentQuery.eq("status", sp.incident);
 
-  const safeList = async <T,>(query: PromiseLike<{ data: T[] | null; error?: unknown }>): Promise<{ data: T[]; degraded: boolean }> => {
+  let openIncidentCountQuery = admin
+    .from("proctoring_incidents")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "open");
+  if (sp.exam) openIncidentCountQuery = openIncidentCountQuery.eq("exam_id", sp.exam);
+  if (sp.severity) openIncidentCountQuery = openIncidentCountQuery.eq("severity", sp.severity);
+
+  const safeList = async <T,>(
+    query: PromiseLike<{ data: T[] | null; count?: number | null; error?: unknown }>,
+  ): Promise<{ data: T[]; count: number | null; degraded: boolean }> => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     try {
       const res = await Promise.race([
         Promise.resolve(query),
-        new Promise<{ data: null; error: { message: string } }>((resolve) => {
-          timer = setTimeout(() => resolve({ data: null, error: { message: "timeout" } }), 6_500);
+        new Promise<{ data: null; count: null; error: { message: string } }>((resolve) => {
+          timer = setTimeout(() => resolve({ data: null, count: null, error: { message: "timeout" } }), 6_500);
         }),
       ]);
-      if (res.error) return { data: [], degraded: true };
-      return { data: res.data ?? [], degraded: false };
+      if (res.error) return { data: [], count: null, degraded: true };
+      return { data: res.data ?? [], count: res.count ?? null, degraded: false };
     } catch {
-      return { data: [], degraded: true };
+      return { data: [], count: null, degraded: true };
     } finally {
       if (timer) clearTimeout(timer);
     }
   };
 
-  const [examsResult, attemptsResult, incidentsResult, securityIncidents] = await Promise.all([
+  const [examsResult, attemptsResult, incidentsResult, activeCountRes, openIncidentCountRes, securityIncidents] = await Promise.all([
     safeList(admin.from("exams").select("id, title, status, paused_at, organization_id, settings, organizations(name)").order("created_at", { ascending: false }).limit(300)),
     safeList(attemptQuery),
     safeList(incidentQuery),
+    safeList(activeCountQuery),
+    safeList(openIncidentCountQuery),
     listSecurityIncidents(admin, { examId: sp.exam || null }),
   ]);
   const exams = examsResult.data;
   const rawAttempts = attemptsResult.data;
+  const attemptsTotal = attemptsResult.count ?? rawAttempts.length;
   const incidents = incidentsResult.data;
+  const incidentsTotal = incidentsResult.count ?? incidents.length;
   const attempts = (rawAttempts ?? []) as unknown as AttemptRow[];
 
   // Live connection state per attempt: heartbeats (exam_presence) plus the
@@ -112,24 +151,43 @@ export default async function ExaminationMonitoringPage({
   // supervisors see who is online, whose timer is paused for a connectivity
   // problem, and how much pause time the server has credited automatically.
   const activeIds = attempts.filter((a) => a.status === "in_progress").map((a) => a.id);
-  const [{ data: presenceRows }, { data: creditRows }] = await Promise.all([
+  const [presenceRows, creditRows] = await Promise.all([
     activeIds.length
-      ? admin.from("exam_presence").select("attempt_id, last_seen_at, pending_saves, unconfirmed_lost_at").in("attempt_id", activeIds)
-      : Promise.resolve({ data: [] as unknown[] }),
+      ? Promise.all(
+          chunkIds(activeIds).map((batch) =>
+            admin.from("exam_presence").select("attempt_id, last_seen_at, pending_saves, unconfirmed_lost_at").in("attempt_id", batch),
+          ),
+        ).then((batches) => batches.flatMap((b) => b.data ?? []))
+      : Promise.resolve([] as unknown[]),
     activeIds.length
-      ? admin.from("exam_connection_events").select("attempt_id, credit_ms").in("attempt_id", activeIds)
-      : Promise.resolve({ data: [] as unknown[] }),
+      ? Promise.all(
+          chunkIds(activeIds).map((batch) =>
+            admin.from("exam_connection_events").select("attempt_id, credit_ms").in("attempt_id", batch),
+          ),
+        ).then((batches) => batches.flatMap((b) => b.data ?? []))
+      : Promise.resolve([] as unknown[]),
   ]);
   const presenceBy = new Map(
-    ((presenceRows ?? []) as { attempt_id: string; last_seen_at: string | null; pending_saves: number | null; unconfirmed_lost_at: string | null }[])
+    (presenceRows as { attempt_id: string; last_seen_at: string | null; pending_saves: number | null; unconfirmed_lost_at: string | null }[])
       .map((row) => [row.attempt_id, row]),
   );
   const creditBy = new Map<string, number>();
-  for (const row of (creditRows ?? []) as { attempt_id: string; credit_ms: number | null }[]) {
+  for (const row of creditRows as { attempt_id: string; credit_ms: number | null }[]) {
     creditBy.set(row.attempt_id, (creditBy.get(row.attempt_id) ?? 0) + Math.max(0, Number(row.credit_ms ?? 0)));
   }
   const activeAttempts = attempts.filter((a) => a.status === "in_progress");
-  const back = sp.exam ? `/admin/examinations/monitoring?exam=${sp.exam}` : "/admin/examinations/monitoring";
+  const activeTotal = activeCountRes.count ?? activeAttempts.length;
+  const openIncidentsTotal =
+    sp.incident && sp.incident !== "open"
+      ? 0
+      : (openIncidentCountRes.count ?? incidents.filter((i) => i.status === "open").length);
+  const backParams = new URLSearchParams();
+  if (sp.exam) backParams.set("exam", sp.exam);
+  if (sp.severity) backParams.set("severity", sp.severity);
+  if (sp.incident) backParams.set("incident", sp.incident);
+  if (attemptPage > 1) backParams.set("a_page", String(attemptPage));
+  if (incidentPage > 1) backParams.set("i_page", String(incidentPage));
+  const back = `/admin/examinations/monitoring${backParams.toString() ? `?${backParams}` : ""}`;
   const now = Date.now();
   const overdue = activeAttempts.filter((a) => a.exams && authoritativeAttemptDeadline(a.exams, a, now).getTime() < now).length;
   const pausedExams = (exams ?? []).filter((e) => e.status === "paused");
@@ -157,10 +215,10 @@ export default async function ExaminationMonitoringPage({
       )}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Attempts in progress" value={activeAttempts.length} icon={<Activity className="h-5 w-5" />} />
-        <StatCard label="Attempts shown" value={attempts.length} icon={<Users className="h-5 w-5" />} />
-        <StatCard label="Past deadline, awaiting close" value={overdue} icon={<TriangleAlert className="h-5 w-5" />} />
-        <StatCard label="Open incidents" value={(incidents ?? []).filter((i) => i.status === "open").length} icon={<Eye className="h-5 w-5" />} />
+        <StatCard label="Attempts in progress" value={activeTotal} icon={<Activity className="h-5 w-5" />} />
+        <StatCard label="Total attempts" value={attemptsTotal} icon={<Users className="h-5 w-5" />} />
+        <StatCard label="Past deadline (page)" value={overdue} icon={<TriangleAlert className="h-5 w-5" />} />
+        <StatCard label="Open incidents" value={openIncidentsTotal} icon={<Eye className="h-5 w-5" />} />
       </div>
 
       <form method="get" className="mb-5 flex flex-wrap items-end gap-2">
@@ -335,6 +393,20 @@ export default async function ExaminationMonitoringPage({
             })}
           </Table>
         )}
+        <PageNavigation
+          page={attemptPage}
+          pageSize={ATTEMPTS_PAGE_SIZE}
+          total={attemptsTotal}
+          pathname="/admin/examinations/monitoring"
+          pageParam="a_page"
+          query={{
+            exam: sp.exam,
+            severity: sp.severity,
+            incident: sp.incident,
+            i_page: incidentPage > 1 ? String(incidentPage) : undefined,
+          }}
+          label="attempts"
+        />
       </Section>
 
       <Section title="Security interruptions requiring administrator authorization">
@@ -380,6 +452,20 @@ export default async function ExaminationMonitoringPage({
             })}
           </Table>
         )}
+        <PageNavigation
+          page={incidentPage}
+          pageSize={INCIDENTS_PAGE_SIZE}
+          total={incidentsTotal}
+          pathname="/admin/examinations/monitoring"
+          pageParam="i_page"
+          query={{
+            exam: sp.exam,
+            severity: sp.severity,
+            incident: sp.incident,
+            a_page: attemptPage > 1 ? String(attemptPage) : undefined,
+          }}
+          label="incidents"
+        />
       </Section>
     </>
   );

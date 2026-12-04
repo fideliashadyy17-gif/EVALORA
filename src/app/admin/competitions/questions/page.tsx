@@ -1,7 +1,9 @@
 import { Badge, Button, ButtonLink, Card, PageTitle, Select } from "@/components/ui";
+import { PageNavigation } from "@/components/PageNavigation";
 import { RichContent } from "@/components/RichContent";
 import { requireSuperAdmin } from "@/lib/auth";
 import type { RichDoc } from "@/lib/content";
+import { chunkIds, parsePageParam } from "@/lib/requestUtils";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -21,16 +23,17 @@ interface OptionRow {
   position: number;
 }
 
+const COMP_QUESTIONS_PAGE_SIZE = 20;
+
 export default async function CompetitionQuestionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ comp?: string }>;
+  searchParams: Promise<{ comp?: string; page?: string }>;
 }) {
   await requireSuperAdmin();
-  // Configured date, time and number profile (Platform Control Center →
-  // Presentation), resolved once per request from the platform-wide scope.
-  const { date: fmtDate } = await requestFormatter(null);
-  const sp = await searchParams;
+  const [{ date: fmtDate }, sp] = await Promise.all([requestFormatter(null), searchParams]);
+  const page = parsePageParam(sp.page);
+  const pageOffset = (page - 1) * COMP_QUESTIONS_PAGE_SIZE;
   const admin = createAdminClient();
 
   const { data: comps } = await admin
@@ -42,26 +45,38 @@ export default async function CompetitionQuestionsPage({
   const quiz = selected?.quizzes as unknown as { id: string; title: string; status: string; updated_at: string } | null;
 
   let links: Record<string, unknown>[] = [];
+  let totalQuestions = 0;
   let optionsByQuestion = new Map<string, OptionRow[]>();
   if (selected?.quiz_id) {
-    const { data } = await admin
+    const { data, count } = await admin
       .from("quiz_questions")
-      .select("id, position, points, time_limit_seconds, questions(*, question_categories(name))")
+      .select(
+        "id, position, points, time_limit_seconds, questions(id, type, status, points, topic, difficulty, prompt, prompt_doc, explanation, explanation_doc, question_categories(name))",
+        { count: "exact" },
+      )
       .eq("quiz_id", selected.quiz_id)
       .order("position")
-      .limit(500);
+      .range(pageOffset, pageOffset + COMP_QUESTIONS_PAGE_SIZE - 1);
     links = (data ?? []) as unknown as Record<string, unknown>[];
+    totalQuestions = count ?? links.length;
     const qids = links
-      .map((l) => (l.questions as { id?: string } | null)?.id)
+      .map((l) => {
+        const q = l.questions as { id?: string } | { id?: string }[] | null;
+        return Array.isArray(q) ? q[0]?.id : q?.id;
+      })
       .filter((v): v is string => Boolean(v));
     if (qids.length) {
-      const { data: opts } = await admin
-        .from("question_options")
-        .select("id, question_id, label, content_doc, is_correct, position")
-        .in("question_id", qids)
-        .order("position");
+      const optBatches = await Promise.all(
+        chunkIds(qids).map((batch) =>
+          admin
+            .from("question_options")
+            .select("id, question_id, label, content_doc, is_correct, position")
+            .in("question_id", batch)
+            .order("position"),
+        ),
+      );
       optionsByQuestion = new Map();
-      for (const o of (opts ?? []) as OptionRow[]) {
+      for (const o of optBatches.flatMap((b) => (b.data ?? []) as OptionRow[])) {
         const list = optionsByQuestion.get(o.question_id) ?? [];
         list.push(o);
         optionsByQuestion.set(o.question_id, list);
@@ -100,7 +115,7 @@ export default async function CompetitionQuestionsPage({
                   Host: {(selected.organizations as unknown as { name?: string } | null)?.name} · <StatusBadge status={selected.status} />
                 </p>
                 {quiz ? (
-                  <p className="mt-2 text-sm">Attached quiz: <strong>{quiz.title}</strong> ({quiz.status}, updated {fmtDate(quiz.updated_at)}) · {links.length} question{links.length === 1 ? "" : "s"}</p>
+                  <p className="mt-2 text-sm">Attached quiz: <strong>{quiz.title}</strong> ({quiz.status}, updated {fmtDate(quiz.updated_at)}) · {totalQuestions} question{totalQuestions === 1 ? "" : "s"}</p>
                 ) : (
                   <p className="mt-2 text-sm text-amber-800">No quiz is attached. Attach one in Competition Settings before participants can play.</p>
                 )}
@@ -128,7 +143,8 @@ export default async function CompetitionQuestionsPage({
           ) : (
             <div className="space-y-4">
               {links.map((link, index) => {
-                const q = link.questions as Record<string, unknown> | null;
+                const qRel = link.questions as Record<string, unknown> | Record<string, unknown>[] | null;
+                const q = Array.isArray(qRel) ? qRel[0] ?? null : qRel;
                 if (!q) return null;
                 const options = optionsByQuestion.get(String(q.id)) ?? [];
                 const explanationPresent = Boolean(String(q.explanation ?? "").trim() || q.explanation_doc);
@@ -136,7 +152,7 @@ export default async function CompetitionQuestionsPage({
                   <Card key={String(link.id)} className="p-5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-display text-lg font-bold text-evergreen-800">Q{index + 1}</span>
+                        <span className="font-display text-lg font-bold text-evergreen-800">Q{pageOffset + index + 1}</span>
                         <Badge tone="gray">{String(q.type).replace(/_/g, " ")}</Badge>
                         <Badge tone={q.status === "published" ? "green" : "amber"}>{String(q.status)}</Badge>
                         <span className="text-xs text-ink-soft">
@@ -172,6 +188,14 @@ export default async function CompetitionQuestionsPage({
                   </Card>
                 );
               })}
+              <PageNavigation
+                page={page}
+                pageSize={COMP_QUESTIONS_PAGE_SIZE}
+                total={totalQuestions}
+                pathname="/admin/competitions/questions"
+                query={{ comp: sp.comp }}
+                label="questions"
+              />
             </div>
           )}
         </>

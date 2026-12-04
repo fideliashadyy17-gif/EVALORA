@@ -1,5 +1,6 @@
 import { Badge, Button, ButtonLink, Card, EmptyState, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
+import { chunkIds } from "@/lib/requestUtils";
 import { createAdminClient } from "@/lib/supabase/server";
 import { BookOpen, GraduationCap, School, Users } from "lucide-react";
 import type { Metadata } from "next";
@@ -49,23 +50,51 @@ export default async function AdminClassesPage({ searchParams }: { searchParams:
   const members = membersResult.data;
 
   const classIds = (classes ?? []).map((c) => c.id);
-  // Two grouped reads replace two HEAD requests per class (up to 1 000 REST
-  // calls on a full page of 500 classes).
-  const [enrollmentRows, questionRows] = classIds.length
-    ? await Promise.all([
-        admin.from("student_enrollments").select("class_id").in("class_id", classIds).eq("status", "active"),
-        admin.from("questions").select("class_id").in("class_id", classIds),
-      ])
-    : [{ data: [] as { class_id: string }[] }, { data: [] as { class_id: string }[] }];
+  const editClass = sp.edit ? (classes ?? []).find((c) => c.id === sp.edit) : null;
+  const backUrl = `/admin/classes${orgId ? `?org=${orgId}` : ""}`;
+
+  // Chunk UUID `.in()` filters (50/batch) to avoid ~18.5 kB PostgREST URIs on
+  // 500-class tenants, and run academic_years + association reads in parallel.
+  const classBatches = chunkIds(classIds);
+  const [
+    enrollmentRows,
+    questionRows,
+    allYearsResult,
+    subjectsResult,
+    programmesResult,
+    editSubjectsResult,
+    editCurrResult,
+  ] = await Promise.all([
+    classBatches.length
+      ? Promise.all(
+          classBatches.map((batch) =>
+            admin.from("student_enrollments").select("class_id").in("class_id", batch).eq("status", "active"),
+          ),
+        ).then((batches) => batches.flatMap((b) => (b.data ?? []) as { class_id: string }[]))
+      : Promise.resolve([] as { class_id: string }[]),
+    classBatches.length
+      ? Promise.all(
+          classBatches.map((batch) =>
+            admin.from("questions").select("class_id").in("class_id", batch),
+          ),
+        ).then((batches) => batches.flatMap((b) => (b.data ?? []) as { class_id: string }[]))
+      : Promise.resolve([] as { class_id: string }[]),
+    !orgId && classIds.length
+      ? admin.from("academic_years").select("id, name")
+      : Promise.resolve({ data: null as { id: string; name: string }[] | null }),
+    orgId ? admin.from("subjects").select("id, name", { count: "exact" }).eq("organization_id", orgId).order("name") : Promise.resolve({ data: [], error: null, count: 0 }),
+    orgId ? admin.from("curriculum_programmes").select("id, name", { count: "exact" }).eq("organization_id", orgId).order("name") : Promise.resolve({ data: [], error: null, count: 0 }),
+    editClass ? admin.from("class_subjects").select("subject_id", { count: "exact" }).eq("class_id", editClass.id) : Promise.resolve({ data: [], error: null, count: 0 }),
+    editClass ? admin.from("class_curricula").select("programme_id, course_label, needs_review", { count: "exact" }).eq("class_id", editClass.id) : Promise.resolve({ data: [], error: null, count: 0 }),
+  ]);
   const counts = new Map<string, number>();
-  for (const row of enrollmentRows.data ?? []) counts.set(row.class_id, (counts.get(row.class_id) ?? 0) + 1);
+  for (const row of enrollmentRows) counts.set(row.class_id, (counts.get(row.class_id) ?? 0) + 1);
   const qCounts = new Map<string, number>();
-  for (const row of questionRows.data ?? []) qCounts.set(row.class_id, (qCounts.get(row.class_id) ?? 0) + 1);
+  for (const row of questionRows) qCounts.set(row.class_id, (qCounts.get(row.class_id) ?? 0) + 1);
 
   const yearName = new Map<string, string>();
   if (!orgId && classIds.length) {
-    const { data: allYears } = await admin.from("academic_years").select("id, name");
-    for (const y of allYears ?? []) yearName.set(y.id, y.name);
+    for (const y of allYearsResult.data ?? []) yearName.set(y.id, y.name);
   } else {
     for (const y of years) yearName.set(y.id, y.name);
   }
@@ -73,16 +102,6 @@ export default async function AdminClassesPage({ searchParams }: { searchParams:
     const p = m.profiles as unknown as { full_name: string | null; email: string } | null;
     return { id: m.user_id, name: p?.full_name || p?.email || "Member" };
   });
-  const editClass = sp.edit ? (classes ?? []).find((c) => c.id === sp.edit) : null;
-  const backUrl = `/admin/classes${orgId ? `?org=${orgId}` : ""}`;
-
-  // Question-bank footprint per class + association data for the editor.
-  const [subjectsResult, programmesResult, editSubjectsResult, editCurrResult] = await Promise.all([
-    orgId ? admin.from("subjects").select("id, name", { count: "exact" }).eq("organization_id", orgId).order("name") : Promise.resolve({ data: [], error: null, count: 0 }),
-    orgId ? admin.from("curriculum_programmes").select("id, name", { count: "exact" }).eq("organization_id", orgId).order("name") : Promise.resolve({ data: [], error: null, count: 0 }),
-    editClass ? admin.from("class_subjects").select("subject_id", { count: "exact" }).eq("class_id", editClass.id) : Promise.resolve({ data: [], error: null, count: 0 }),
-    editClass ? admin.from("class_curricula").select("programme_id, course_label, needs_review", { count: "exact" }).eq("class_id", editClass.id) : Promise.resolve({ data: [], error: null, count: 0 }),
-  ]);
   const orgSubjects = subjectsResult.data ?? [];
   const orgProgrammes = programmesResult.data ?? [];
   const editSubjects = editSubjectsResult.data ?? [];

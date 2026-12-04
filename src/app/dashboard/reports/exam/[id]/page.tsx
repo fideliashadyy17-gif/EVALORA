@@ -3,6 +3,7 @@ import { Badge, ButtonLink, Card, DataTable, PageTitle, StatCard } from "@/compo
 import { ExportButton, PrintButton } from "@/components/ExportTools";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
+import { firstRel, UUID_RE } from "@/lib/requestUtils";
 import { createClient } from "@/lib/supabase/server";
 import { toCsv } from "@/lib/utils";
 import { resolveAssessmentConfig } from "@/lib/assessmentConfig";
@@ -18,25 +19,40 @@ export const metadata: Metadata = { title: "Examination report" };
 export const dynamic = "force-dynamic";
 
 export default async function ExamReportPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
   const ctx = await requireUser();
+  const [{ id }, supabase] = await Promise.all([params, createClient()]);
+  if (!UUID_RE.test(id)) notFound();
   const org = activeOrg(ctx)!;
   // Configured date, time and number profile (Platform Control Center →
   // Presentation), resolved once per request from the session's own organization.
-  const { dateTime: fmtDateTime } = await requestFormatter(org?.id ?? null);
-  const supabase = await createClient();
-  const { canExport, canViewCodes } = await canOperateMany(ctx, org.id, {
-    canExport: { permission: "reports.export", module: "exam_reports" },
-    canViewCodes: { permission: "candidate_links.edit", module: "exam_share_codes" },
-  });
-
-  const { data: exam } = await supabase.from("exams").select("*").eq("id", id).eq("organization_id", org.id).maybeSingle();
+  const [
+    { dateTime: fmtDateTime },
+    { canExport, canViewCodes },
+    { data: exam },
+    assessmentCfg,
+    { data: hintUsage },
+    { data: attempts },
+    { count: candidateTotal },
+  ] = await Promise.all([
+    requestFormatter(org?.id ?? null),
+    canOperateMany(ctx, org.id, {
+      canExport: { permission: "reports.export", module: "exam_reports" },
+      canViewCodes: { permission: "candidate_links.edit", module: "exam_share_codes" },
+    }),
+    supabase.from("exams").select("id, title, access_code, quiz_id, settings, deleted_at").eq("id", id).eq("organization_id", org.id).maybeSingle(),
+    resolveAssessmentConfig(org.id),
+    supabase.from("exam_hint_usage").select("attempt_id, question_id").eq("exam_id", id),
+    supabase
+      .from("exam_attempts")
+      .select("id, status, score, max_score, submitted_at, exam_candidates(full_name, candidate_ref), exam_answers(question_id, is_correct, points_awarded)")
+      .eq("exam_id", id)
+      .order("score", { ascending: false, nullsFirst: false }),
+    supabase.from("exam_candidates").select("id", { count: "exact", head: true }).eq("exam_id", id),
+  ]);
   if (!exam) notFound();
   const settings = (exam.settings ?? {}) as Record<string, unknown>;
-  const assessmentCfg = await resolveAssessmentConfig(org.id);
   const passMark = passMarkFrom(settings, assessmentCfg.defaultPassPercent);
 
-  const { data: hintUsage } = await supabase.from("exam_hint_usage").select("attempt_id, question_id, part_id, level").eq("exam_id", id);
   const hintsByAttempt = new Map<string, number>();
   const hintsByQuestion = new Map<string, number>();
   for (const u of hintUsage ?? []) {
@@ -44,11 +60,10 @@ export default async function ExamReportPage({ params }: { params: Promise<{ id:
     hintsByQuestion.set(u.question_id, (hintsByQuestion.get(u.question_id) ?? 0) + 1);
   }
 
-  const [{ data: attempts }, { data: qq }, { count: candidateTotal }] = await Promise.all([
-    supabase.from("exam_attempts").select("*, exam_candidates(full_name, candidate_ref), exam_answers(question_id, is_correct, points_awarded)").eq("exam_id", id).order("score", { ascending: false, nullsFirst: false }),
-    supabase.from("quiz_questions").select("question_id, questions(prompt, prompt_doc, type, topic, difficulty, config)").eq("quiz_id", exam.quiz_id),
-    supabase.from("exam_candidates").select("id", { count: "exact", head: true }).eq("exam_id", id),
-  ]);
+  const { data: qq } = await supabase
+    .from("quiz_questions")
+    .select("question_id, questions(prompt, prompt_doc, type, topic, difficulty, config)")
+    .eq("quiz_id", exam.quiz_id);
 
   const list = attempts ?? [];
   const submitted = list.filter((a) => a.status !== "in_progress" && a.score !== null);
@@ -56,25 +71,47 @@ export default async function ExamReportPage({ params }: { params: Promise<{ id:
   const avgPct = pcts.length ? pcts.reduce((s, v) => s + v, 0) / pcts.length : 0;
   const passCount = pcts.filter((p) => p >= passMark).length;
 
+  // Single-pass O(answers) aggregation instead of O(Q * A * answers).
+  const answerTotalsByQuestion = new Map<string, { answered: number; graded: number; correct: number }>();
+  for (const a of list) {
+    const ansList = (a.exam_answers as { question_id: string; is_correct: boolean | null }[] | null) ?? [];
+    for (const x of ansList) {
+      const bucket = answerTotalsByQuestion.get(x.question_id) ?? { answered: 0, graded: 0, correct: 0 };
+      bucket.answered += 1;
+      if (x.is_correct !== null) {
+        bucket.graded += 1;
+        if (x.is_correct === true) bucket.correct += 1;
+      }
+      answerTotalsByQuestion.set(x.question_id, bucket);
+    }
+  }
+
   const qStats = (qq ?? []).map((r) => {
-    const q = r.questions as unknown as { prompt: string; type: string; topic: string | null; difficulty: string; config: Record<string, unknown> | null };
+    const q = (Array.isArray(r.questions) ? r.questions[0] : r.questions) as unknown as {
+      prompt: string;
+      prompt_doc?: import("@/lib/content").RichDoc | null;
+      type: string;
+      topic: string | null;
+      difficulty: string;
+      config: Record<string, unknown> | null;
+    };
     const crit = typeof q.config?.myp_criterion === "string" ? q.config.myp_criterion : null;
     const strand = typeof q.config?.strand === "string" ? q.config.strand : null;
-    const answers = list.flatMap((a) =>
-      ((a.exam_answers as { question_id: string; is_correct: boolean | null }[]) ?? []).filter((x) => x.question_id === r.question_id),
-    );
-    const graded = answers.filter((x) => x.is_correct !== null);
-    const correct = answers.filter((x) => x.is_correct === true).length;
-    return { ...q, crit, strand, question_id: r.question_id, answered: answers.length, pct: graded.length ? Math.round((correct / graded.length) * 100) : null };
+    const totals = answerTotalsByQuestion.get(r.question_id);
+    const answered = totals?.answered ?? 0;
+    const graded = totals?.graded ?? 0;
+    const correct = totals?.correct ?? 0;
+    return { ...q, crit, strand, question_id: r.question_id, answered, pct: graded ? Math.round((correct / graded) * 100) : null };
   });
 
   const csv = toCsv([
     ["Candidate", "Reference", "Status", "Score", "Max", "%", "Result", "Hints used", "Submitted"],
     ...list.map((a) => {
       const pct = a.score !== null && a.max_score ? Math.round((Number(a.score) / Number(a.max_score)) * 1000) / 10 : "";
+      const cand = firstRel(a.exam_candidates as { full_name: string; candidate_ref: string | null } | { full_name: string; candidate_ref: string | null }[] | null);
       return [
-        (a.exam_candidates as { full_name: string } | null)?.full_name ?? "",
-        (a.exam_candidates as { candidate_ref: string | null } | null)?.candidate_ref ?? "",
+        cand?.full_name ?? "",
+        cand?.candidate_ref ?? "",
         a.status,
         a.score !== null ? Number(a.score) : "",
         a.max_score !== null ? Number(a.max_score) : "",
@@ -144,7 +181,7 @@ export default async function ExamReportPage({ params }: { params: Promise<{ id:
                   return (
                     <tr key={a.id}>
                       <td>
-                        <span className="font-medium">{(a.exam_candidates as { full_name: string } | null)?.full_name}</span>
+                        <span className="font-medium">{firstRel(a.exam_candidates as { full_name: string } | { full_name: string }[] | null)?.full_name}</span>
                         <span className="block text-xs text-ink-soft">{a.status.replace(/_/g, " ")}{a.submitted_at ? ` · ${fmtDateTime(a.submitted_at)}` : ""}</span>
                       </td>
                       <td className="tabular-nums">{a.score !== null ? `${Number(a.score)}/${Number(a.max_score ?? 0)}` : "—"}</td>

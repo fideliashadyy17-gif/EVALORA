@@ -11,6 +11,7 @@ import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { moduleEnabled } from "@/lib/modules";
+import { relationCount } from "@/lib/requestUtils";
 import { COMPETITION_FORMATS } from "@/lib/brand";
 import { Plus, Trophy } from "lucide-react";
 import type { Metadata } from "next";
@@ -46,7 +47,7 @@ interface CompetitionRow {
   created_at: string;
   results_published: boolean;
   competition_registrations?: { id: string; status: string }[] | null;
-  competition_access_codes?: { id: string }[] | null;
+  competition_access_codes?: { count: number }[] | { id: string }[] | null;
   quizzes?: { title: string } | null;
 }
 
@@ -63,20 +64,21 @@ export default async function OrganizationCompetitionsPage({
 }: {
   searchParams: Promise<{ ok?: string; e?: string; q?: string; status?: string; page?: string }>;
 }) {
-  const sp = await searchParams;
+  const ctx = await requireUser();
+  const [sp, supabase] = await Promise.all([searchParams, createClient()]);
   const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
   const pageSize = 20;
-  const ctx = await requireUser();
   const org = activeOrg(ctx)!;
   // Configured date, time and number profile (Platform Control Center →
   // Presentation), resolved once per request from the session's own organization.
-  const { date: fmtDate } = await requestFormatter(org?.id ?? null);
-  const { canCreate, isManager } = await canOperateMany(ctx, org.id, {
-    canCreate: { permission: "competitions.create", module: "competitions" },
-    isManager: { permission: "competitions.delete", module: "competitions" },
-  });
-  const supabase = await createClient();
-  const { entitlement } = await getCapabilities(supabase, ctx, org.id);
+  const [{ date: fmtDate }, { canCreate, isManager }, { entitlement }] = await Promise.all([
+    requestFormatter(org?.id ?? null),
+    canOperateMany(ctx, org.id, {
+      canCreate: { permission: "competitions.create", module: "competitions" },
+      isManager: { permission: "competitions.delete", module: "competitions" },
+    }),
+    getCapabilities(supabase, ctx, org.id),
+  ]);
   requireModule(entitlement, "competitions", "/dashboard?e=module");
   // Assessment Code module: the admission-code column and code lifecycle are
   // a separately entitled feature of the Live Competitions page.
@@ -89,7 +91,7 @@ export default async function OrganizationCompetitionsPage({
   const [{ data: comps }, { data: quizzes }] = await Promise.all([
     supabase
       .from("competitions")
-      .select("id, title, format, status, session_id, quiz_id, max_participants, created_at, results_published, competition_registrations(id, status), competition_access_codes(id), quizzes(title)")
+      .select("id, title, format, status, session_id, quiz_id, max_participants, created_at, results_published, competition_registrations(id, status), competition_access_codes(count), quizzes(title)")
       .eq("organization_id", org.id)
       .order("created_at", { ascending: false })
       .limit(200),
@@ -250,7 +252,7 @@ export default async function OrganizationCompetitionsPage({
               label="Organization competitions"
             >
               {rows.slice((page - 1) * pageSize, page * pageSize).map((c) => {
-                const codes = c.competition_access_codes ?? [];
+                const codeCount = relationCount(c.competition_access_codes);
                 const regCount = (c.competition_registrations ?? []).filter((r) => r.status !== "removed").length;
                 return (
                   <tr key={c.id} className="align-middle">
@@ -271,12 +273,12 @@ export default async function OrganizationCompetitionsPage({
                     </td>
                     {codeEnabled && (
                       <td className="text-xs">
-                        {codes.length ? (
+                        {codeCount ? (
                           <Link
                             href={`/dashboard/competitions/${c.id}`}
                             className="font-medium text-evergreen-800 underline-offset-2 hover:underline"
                           >
-                            {codes.length} code{codes.length === 1 ? "" : "s"}
+                            {codeCount} code{codeCount === 1 ? "" : "s"}
                           </Link>
                         ) : (
                           <span className="text-ink-soft">none</span>

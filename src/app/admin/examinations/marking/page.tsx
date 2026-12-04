@@ -1,9 +1,11 @@
 import { Badge, Button, Card, Field, Input, PageTitle, Select, StatCard, Textarea } from "@/components/ui";
+import { PageNavigation } from "@/components/PageNavigation";
 import { RichContent } from "@/components/RichContent";
 import { AnswerResponseView } from "@/components/AnswerResponseView";
 import { assessPartsFromConfig, publicAssessParts } from "@/lib/assessParts";
 import { requireSuperAdmin } from "@/lib/auth";
 import type { RichDoc } from "@/lib/content";
+import { parsePageParam } from "@/lib/requestUtils";
 import { createAdminClient } from "@/lib/supabase/server";
 import { CheckCircle2, ClipboardList, PenLine } from "lucide-react";
 import type { Metadata } from "next";
@@ -50,31 +52,54 @@ interface QueueRow {
   } | null;
 }
 
+const MARKING_PAGE_SIZE = 20;
+
+interface QueueMetaRow {
+  id: string;
+  updated_at: string;
+  grading_status: string | null;
+  quiz_questions: { id: string; quiz_id: string; question_id: string; points: number | null } | null;
+  questions: { id: string; points: number; type: string } | null;
+  exam_attempts: {
+    id: string;
+    status: string;
+    exams: { id: string; organization_id: string; quiz_id: string | null } | null;
+  } | null;
+}
+
 export default async function ExaminationMarkingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ exam?: string; org?: string; ok?: string; e?: string }>;
+  searchParams: Promise<{ exam?: string; org?: string; ok?: string; e?: string; page?: string }>;
 }) {
   await requireSuperAdmin();
-  // Configured date, time and number profile (Platform Control Center →
-  // Presentation), resolved once per request from the platform-wide scope.
-  const { dateTime: fmtDateTime } = await requestFormatter(null);
-  const sp = await searchParams;
+  const [{ dateTime: fmtDateTime }, sp] = await Promise.all([requestFormatter(null), searchParams]);
+  const page = parsePageParam(sp.page);
   const admin = createAdminClient();
 
-  const [{ data: rawQueue }, { data: exams }, { data: orgs }, { count: markedCount }] = await Promise.all([
-    admin
-      .from("exam_answers")
-      .select("id, answer, updated_at, grading_status, quiz_questions(id, quiz_id, question_id, points), questions(id, prompt, prompt_doc, explanation, explanation_doc, points, type, config), exam_attempts!inner(id, status, started_at, submitted_at, exam_candidates(full_name, candidate_ref), exams!inner(id, title, organization_id, quiz_id, organizations(name)))")
-      .is("is_correct", null)
-      .order("updated_at", { ascending: true })
-      .limit(1000),
+  // Fetch lean metadata rows (excluding heavy JSONB answer/prompt_doc/config)
+  // with SQL-level status/exam/org filters so the queue KPI counts stay exact,
+  // then load full rich documents ONLY for the current page of 20 answers.
+  let metaQuery = admin
+    .from("exam_answers")
+    .select(
+      "id, updated_at, grading_status, quiz_questions(id, quiz_id, question_id, points), questions(id, points, type), exam_attempts!inner(id, status, exams!inner(id, organization_id, quiz_id))",
+    )
+    .is("is_correct", null)
+    .neq("exam_attempts.status", "in_progress")
+    .order("updated_at", { ascending: true })
+    .limit(1000);
+  if (sp.exam) metaQuery = metaQuery.eq("exam_attempts.exams.id", sp.exam);
+  if (sp.org) metaQuery = metaQuery.eq("exam_attempts.exams.organization_id", sp.org);
+
+  const [{ data: rawMeta }, { data: exams }, { data: orgs }, { count: markedCount }] = await Promise.all([
+    metaQuery,
     admin.from("exams").select("id, title").order("created_at", { ascending: false }).limit(300),
     admin.from("organizations").select("id, name").order("name").limit(500),
     admin.from("exam_attempts").select("id", { count: "exact", head: true }).eq("status", "marked"),
   ]);
 
-  const queue = ((rawQueue ?? []) as unknown as QueueRow[]).filter((row) => {
+  const queue = ((rawMeta ?? []) as unknown as QueueMetaRow[]).filter((row) => {
     const needsMarker = row.questions?.type === "open_ended" ||
       row.grading_status === "not_graded" || row.grading_status === "grading_failed";
     if (!needsMarker) return false;
@@ -83,10 +108,34 @@ export default async function ExaminationMarkingPage({
     if (sp.org && row.exam_attempts.exams?.organization_id !== sp.org) return false;
     return true;
   });
-  const back = `/admin/examinations/marking${sp.exam ? `?exam=${sp.exam}` : ""}`;
+
+  const pageCount = Math.max(1, Math.ceil(queue.length / MARKING_PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageMeta = queue.slice((currentPage - 1) * MARKING_PAGE_SIZE, currentPage * MARKING_PAGE_SIZE);
+  const pageIds = pageMeta.map((r) => r.id);
+
+  let pageRows: QueueRow[] = [];
+  if (pageIds.length > 0) {
+    const { data: richRows } = await admin
+      .from("exam_answers")
+      .select("id, answer, updated_at, grading_status, quiz_questions(id, quiz_id, question_id, points), questions(id, prompt, prompt_doc, explanation, explanation_doc, points, type, config), exam_attempts!inner(id, status, started_at, submitted_at, exam_candidates(full_name, candidate_ref), exams!inner(id, title, organization_id, quiz_id, organizations(name)))")
+      .in("id", pageIds);
+    const byId = new Map(((richRows ?? []) as unknown as QueueRow[]).map((r) => [r.id, r]));
+    pageRows = pageIds.map((id) => byId.get(id)).filter((r): r is QueueRow => Boolean(r));
+  }
+
+  const backParams = new URLSearchParams();
+  if (sp.exam) backParams.set("exam", sp.exam);
+  if (sp.org) backParams.set("org", sp.org);
+  if (currentPage > 1) backParams.set("page", String(currentPage));
+  const back = `/admin/examinations/marking${backParams.toString() ? `?${backParams}` : ""}`;
   // Legacy answers may have no quiz_question_id; do not guess their paper
   // override in the UI. The action resolves it authoritatively on save.
-  function knownMaximum(row: QueueRow): number | null {
+  function knownMaximum(row: {
+    questions: { id: string; points: number } | null;
+    quiz_questions: { quiz_id: string; question_id: string; points: number | null } | null;
+    exam_attempts: { exams: { quiz_id: string | null } | null } | null;
+  }): number | null {
     const question = row.questions;
     const paper = row.quiz_questions;
     if (!question || !paper || paper.question_id !== question.id || paper.quiz_id !== row.exam_attempts?.exams?.quiz_id) return null;
@@ -137,7 +186,7 @@ export default async function ExaminationMarkingPage({
         </p>
       ) : (
         <div className="space-y-5">
-          {queue.map((row) => {
+          {pageRows.map((row) => {
             const q = row.questions!;
             const attempt = row.exam_attempts!;
             const criteria = String(q.config?.marking_criteria ?? "").trim();
@@ -200,6 +249,14 @@ export default async function ExaminationMarkingPage({
               </Card>
             );
           })}
+          <PageNavigation
+            page={currentPage}
+            pageSize={MARKING_PAGE_SIZE}
+            total={queue.length}
+            pathname="/admin/examinations/marking"
+            query={{ exam: sp.exam, org: sp.org }}
+            label="answers awaiting marking"
+          />
         </div>
       )}
     </>

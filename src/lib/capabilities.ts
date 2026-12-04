@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SessionContext } from "./auth";
 import {
@@ -18,12 +19,9 @@ export interface CapabilityResult {
   isSuperAdmin: boolean;
 }
 
-/**
- * Single server-side authorization / entitlement resolution point. It uses
- * the verified session, the single `plans`/subscriptions entitlement source,
- * and platform feature flags. Never rely on a frontend-only bypass.
- */
-export async function getCapabilities(
+const requestCapabilityCache = cache(() => new Map<string, Promise<CapabilityResult>>());
+
+async function computeCapabilities(
   supabase: SupabaseClient,
   ctx: SessionContext,
   organizationId: string,
@@ -61,6 +59,32 @@ export async function getCapabilities(
     }
   }
   return { entitlement, featureFlags, capabilities, isSuperAdmin };
+}
+
+/**
+ * Single server-side authorization / entitlement resolution point. It uses
+ * the verified session, the single `plans`/subscriptions entitlement source,
+ * and platform feature flags. Never rely on a frontend-only bypass.
+ *
+ * Deduplicated strictly within a single HTTP request via React `cache()` so
+ * layout, page, and streamed child Server Components do not issue redundant
+ * `subscriptions`, `plans`, and `platform_settings` queries.
+ */
+export async function getCapabilities(
+  supabase: SupabaseClient,
+  ctx: SessionContext,
+  organizationId: string,
+): Promise<CapabilityResult> {
+  const store = requestCapabilityCache();
+  const key = `${ctx.profile.id}:${ctx.profile.status}:${ctx.profile.platform_role}:${organizationId}`;
+  const hit = store.get(key);
+  if (hit) return hit;
+  const pending = computeCapabilities(supabase, ctx, organizationId).catch((err) => {
+    store.delete(key);
+    throw err;
+  });
+  store.set(key, pending);
+  return pending;
 }
 
 /**

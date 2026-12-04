@@ -1,6 +1,7 @@
 import { Button, Card, PageTitle, Select, StatCard } from "@/components/ui";
 import { ExportButton, PrintButton } from "@/components/ExportTools";
 import { requireSuperAdmin } from "@/lib/auth";
+import { chunkIds } from "@/lib/requestUtils";
 import { createAdminClient } from "@/lib/supabase/server";
 import { toCsv } from "@/lib/utils";
 import { resolveAssessmentConfig } from "@/lib/assessmentConfig";
@@ -88,22 +89,49 @@ export default async function ExaminationReportsPage({
   const examIds = exams.map((e) => e.id);
   const quizIds = [...new Set(exams.map((e) => e.quiz_id).filter((v): v is string => Boolean(v)))];
 
-  const [{ data: rawAttempts }, { data: incidents }, { data: pendingAnswers }, { data: quizQuestions }] = await Promise.all([
-    examIds.length
-      ? admin.from("exam_attempts").select("exam_id, status, score, max_score, extension_minutes").in("exam_id", examIds).limit(20000)
-      : Promise.resolve({ data: [] }),
-    examIds.length
-      ? admin.from("proctoring_incidents").select("exam_id, status, severity").in("exam_id", examIds).limit(10000)
-      : Promise.resolve({ data: [] }),
-    examIds.length
-      ? admin.from("exam_answers").select("exam_attempts!inner(exam_id, status), questions!inner(type)").in("exam_attempts.exam_id", examIds).is("is_correct", null).limit(20000)
-      : Promise.resolve({ data: [] }),
-    quizIds.length
-      ? admin.from("quiz_questions").select("quiz_id").in("quiz_id", quizIds).limit(20000)
-      : Promise.resolve({ data: [] }),
+  // Chunk UUID `.in()` filters (50/batch) to avoid oversized PostgREST URLs
+  // and push `status != in_progress` + `type = open_ended` into SQL so auto-
+  // graded and in-progress answers are never downloaded over the wire.
+  const examBatches = chunkIds(examIds);
+  const quizBatches = chunkIds(quizIds);
+  const [rawAttempts, incidents, pendingAnswers, quizQuestions] = await Promise.all([
+    examBatches.length
+      ? Promise.all(
+          examBatches.map((batch) =>
+            admin.from("exam_attempts").select("exam_id, status, score, max_score, extension_minutes").in("exam_id", batch),
+          ),
+        ).then((batches) => batches.flatMap((b) => (b.data ?? []) as AttemptRow[]))
+      : Promise.resolve([] as AttemptRow[]),
+    examBatches.length
+      ? Promise.all(
+          examBatches.map((batch) =>
+            admin.from("proctoring_incidents").select("exam_id, status, severity").in("exam_id", batch),
+          ),
+        ).then((batches) => batches.flatMap((b) => (b.data ?? []) as { exam_id: string; status: string; severity: string }[]))
+      : Promise.resolve([] as { exam_id: string; status: string; severity: string }[]),
+    examBatches.length
+      ? Promise.all(
+          examBatches.map((batch) =>
+            admin
+              .from("exam_answers")
+              .select("exam_attempts!inner(exam_id, status), questions!inner(type)")
+              .in("exam_attempts.exam_id", batch)
+              .neq("exam_attempts.status", "in_progress")
+              .eq("questions.type", "open_ended")
+              .is("is_correct", null),
+          ),
+        ).then((batches) => batches.flatMap((b) => b.data ?? []))
+      : Promise.resolve([] as unknown[]),
+    quizBatches.length
+      ? Promise.all(
+          quizBatches.map((batch) =>
+            admin.from("quiz_questions").select("quiz_id").in("quiz_id", batch),
+          ),
+        ).then((batches) => batches.flatMap((b) => (b.data ?? []) as { quiz_id: string }[]))
+      : Promise.resolve([] as { quiz_id: string }[]),
   ]);
 
-  const attempts = (rawAttempts ?? []) as AttemptRow[];
+  const attempts = rawAttempts;
   const attemptsByExam = new Map<string, AttemptRow[]>();
   for (const a of attempts) {
     const list = attemptsByExam.get(a.exam_id) ?? [];
@@ -111,28 +139,26 @@ export default async function ExaminationReportsPage({
     attemptsByExam.set(a.exam_id, list);
   }
   const incidentsByExam = new Map<string, number>();
-  for (const i of incidents ?? []) incidentsByExam.set(i.exam_id, (incidentsByExam.get(i.exam_id) ?? 0) + 1);
+  for (const i of incidents) incidentsByExam.set(i.exam_id, (incidentsByExam.get(i.exam_id) ?? 0) + 1);
   const pendingByExam = new Map<string, number>();
-  for (const row of pendingAnswers ?? []) {
-    const attempt = row.exam_attempts as unknown as { exam_id: string; status: string } | null;
-    const question = row.questions as unknown as { type: string } | null;
+  for (const row of pendingAnswers as { exam_attempts: { exam_id: string; status: string } | { exam_id: string; status: string }[] | null; questions: { type: string } | { type: string }[] | null }[]) {
+    const attempt = Array.isArray(row.exam_attempts) ? row.exam_attempts[0] : row.exam_attempts;
+    const question = Array.isArray(row.questions) ? row.questions[0] : row.questions;
     if (attempt && attempt.status !== "in_progress" && question?.type === "open_ended") {
       pendingByExam.set(attempt.exam_id, (pendingByExam.get(attempt.exam_id) ?? 0) + 1);
     }
   }
   const questionsByQuiz = new Map<string, number>();
-  for (const q of quizQuestions ?? []) questionsByQuiz.set(q.quiz_id, (questionsByQuiz.get(q.quiz_id) ?? 0) + 1);
+  for (const q of quizQuestions) questionsByQuiz.set(q.quiz_id, (questionsByQuiz.get(q.quiz_id) ?? 0) + 1);
 
   // One configured pass-mark default per organization present in the report,
-  // so a cross-tenant report respects each tenant's override instead of a
-  // single literal 50 for every examination on the platform.
+  // resolved in parallel instead of serially per tenant.
   const orgIds = [...new Set(exams.map((e) => e.organization_id).filter(Boolean))] as string[];
-  const passDefaults = new Map<string, number>();
-  for (const orgId of orgIds) {
-    const cfg = await resolveAssessmentConfig(orgId);
-    passDefaults.set(orgId, cfg.defaultPassPercent);
-  }
-  const platformCfg = await resolveAssessmentConfig(null);
+  const [orgConfigs, platformCfg] = await Promise.all([
+    Promise.all(orgIds.map(async (orgId) => [orgId, (await resolveAssessmentConfig(orgId)).defaultPassPercent] as const)),
+    resolveAssessmentConfig(null),
+  ]);
+  const passDefaults = new Map<string, number>(orgConfigs);
 
   const rows = exams.map((e) => {
     const list = attemptsByExam.get(e.id) ?? [];
