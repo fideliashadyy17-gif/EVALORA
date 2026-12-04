@@ -77,7 +77,7 @@ export function DashboardSubNav({
     <nav
       aria-label={label}
       className={cn(
-        "nav-scroll-x -mt-2 mb-6 flex items-center gap-1 overflow-x-auto border-b border-evergreen-950/[0.08] pb-2",
+        "nav-scroll-x -mt-2 mb-6 flex w-full max-w-full min-w-0 items-center gap-1 overflow-x-auto border-b border-evergreen-950/[0.08] pb-2.5",
         className,
       )}
     >

@@ -6,9 +6,13 @@ import { PageNavigation } from "@/components/PageNavigation";
 import { assessPartsFromConfig, publicAssessParts } from "@/lib/assessParts";
 import { describeIncidentType } from "@/lib/integrity";
 import { ExaminationAccessCard } from "@/components/ExaminationAccessCard";
-import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import {
+  DashboardMetricStrip,
+  DashboardPageHeader,
+  DashboardSectionHeading,
+} from "@/components/dashboard/DashboardPage";
 import { ExamDetailSubNav } from "@/components/dashboard/InternalNav";
-import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, Select, StatCard, Textarea } from "@/components/ui";
+import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, Select, Textarea } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { resolveAssessmentConfig } from "@/lib/assessmentConfig";
 import { passMarkFrom } from "@/lib/examFeedback";
@@ -21,7 +25,7 @@ import { canOperateMany } from "@/lib/operationalAccess";
 import { GRADING_METHOD_LABEL, MODERATION_LABEL, rubricForQuestion, type ExamRubricLink, type RubricCriterion } from "@/lib/grading";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import type { RichDoc } from "@/lib/content";
-import { CheckCircle2, ClipboardList, FileCheck2, ShieldCheck, Users } from "lucide-react";
+import { Calendar, Clock3, FileText, Printer, ShieldCheck, SlidersHorizontal, Video } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
@@ -120,7 +124,7 @@ async function ExamFormulaSheetSection({
 }) {
   if (!canEdit) {
     return (
-      <Card className="mb-6 p-6">
+      <Card className="p-6">
         <ExamFormulaSheetCard examId={examId} library={[]} sheet={sheet} canEdit={false} />
       </Card>
     );
@@ -134,7 +138,7 @@ async function ExamFormulaSheetSection({
     .order("title");
 
   return (
-    <Card className="mb-6 p-6">
+    <Card className="p-6">
       {error && (
         <p role="alert" className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">
           The organization formula library could not be loaded. Reload the page to retry.
@@ -994,7 +998,6 @@ export default async function ExamDetailPage({
 
   const orgRealEntitlement = realEntitlementForOwner ?? entitlement;
   const scoreAdjustmentEligible = isScoreAdjustmentPlanEligible(orgRealEntitlement);
-  const examMonitoringEnabled = moduleEnabled(entitlement.modules, "exam_monitoring");
   const examLinksEnabled = moduleEnabled(entitlement.modules, "exam_links");
   const examHintsEnabled = moduleEnabled(entitlement.modules, "exam_hints");
   const examCandidateLinksEnabled = moduleEnabled(entitlement.modules, "exam_candidate_links");
@@ -1154,63 +1157,132 @@ export default async function ExamDetailPage({
     partial: "The decision was recorded, but the attempt total could not be confirmed. Contact an administrator.",
   };
 
+  const paperTitle =
+    firstRel(exam.quizzes as unknown as { title: string } | { title: string }[] | null)?.title ?? "—";
+  const passPercent = passMarkFrom(settings, assessmentCfg.defaultPassPercent);
+
   return (
-    <>
+    <div className="space-y-6">
       <DashboardPageHeader
         breadcrumbs={[
           { label: "Examinations", href: "/dashboard/exams" },
           { label: exam.title },
         ]}
-        eyebrow="Examinations · Assessment Control & Marking Studio"
+        eyebrow="Examinations · Management Workspace"
         title={exam.title}
         badge={
           <Badge tone={exam.status === "open" ? "green" : exam.status === "paused" ? "amber" : "gray"}>
-            {exam.status}
+            {exam.status === "open" ? "Live · Open" : exam.status}
           </Badge>
         }
-        description={`Paper: ${firstRel(exam.quizzes as unknown as { title: string } | { title: string }[] | null)?.title ?? "—"} · ${exam.duration_minutes} minutes · Pass mark ${passMarkFrom(settings, assessmentCfg.defaultPassPercent)}%`}
+        meta={
+          <>
+            <span className="inline-flex items-center gap-1.5">
+              <FileText className="h-3.5 w-3.5 text-evergreen-700/80" aria-hidden="true" />
+              Paper: <strong className="font-medium text-ink">{paperTitle}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1.5 tabular-nums">
+              <Clock3 className="h-3.5 w-3.5 text-evergreen-700/80" aria-hidden="true" />
+              {exam.duration_minutes} minutes · Pass mark {passPercent}%
+            </span>
+            {(exam.starts_at || exam.ends_at) && (
+              <span className="inline-flex items-center gap-1.5 tabular-nums">
+                <Calendar className="h-3.5 w-3.5 text-evergreen-700/80" aria-hidden="true" />
+                {exam.starts_at ? fmtDateTime(exam.starts_at) : "Immediate"} → {exam.ends_at ? fmtDateTime(exam.ends_at) : "Open-ended"}
+              </span>
+            )}
+          </>
+        }
         actions={
-          <div className="flex flex-wrap gap-2">
+          <>
+            {canEditExam && (
+              exam.status === "paused" ? (
+                /* A paused examination resumes ONLY through the pause RPC so
+                   every attempt's frozen time is credited and its 'assessment'
+                   pause reason cleared — never through the plain open toggle. */
+                <form action={pauseExam}>
+                  <input type="hidden" name="id" value={id} />
+                  <input type="hidden" name="pause_action" value="resume" />
+                  <Button type="submit" className="px-3.5 py-2 text-xs">Resume assessment</Button>
+                </form>
+              ) : exam.status !== "open" ? (
+                <form action={setExamStatus}>
+                  <input type="hidden" name="id" value={id} />
+                  <input type="hidden" name="status" value="open" />
+                  <Button type="submit" className="px-3.5 py-2 text-xs">Open examination</Button>
+                </form>
+              ) : (
+                <>
+                  <form action={pauseExam}>
+                    <input type="hidden" name="id" value={id} />
+                    <input type="hidden" name="pause_action" value="pause" />
+                    <Button type="submit" variant="outline" className="px-3 py-2 text-xs">Pause</Button>
+                  </form>
+                  <form action={setExamStatus}>
+                    <input type="hidden" name="id" value={id} />
+                    <input type="hidden" name="status" value="closed" />
+                    <Button type="submit" variant="danger" className="px-3 py-2 text-xs">Close exam</Button>
+                  </form>
+                </>
+              )
+            )}
             {Boolean(settings.proctoring) && canManageProctoring && (
-              <ButtonLink href={`/dashboard/exams/${id}/proctor`} variant="gold">🎥 Proctoring room</ButtonLink>
-            )}
-            {examMonitoringEnabled && (
-              <ButtonLink href={`/dashboard/exams/${id}/monitor`} variant="outline">Live monitor</ButtonLink>
-            )}
-            {examLinksEnabled && (
-              <ButtonLink href={`/dashboard/exams/links?q=${encodeURIComponent(exam.access_code)}`} variant="outline">
-                Link &amp; expiry
+              <ButtonLink href={`/dashboard/exams/${id}/proctor`} variant="gold" className="px-3 py-2 text-xs">
+                <Video className="h-3.5 w-3.5" aria-hidden="true" />
+                Proctoring room
               </ButtonLink>
             )}
-            {examHintsEnabled && (
-              <ButtonLink href={`/dashboard/exams/${id}/hints`} variant="outline">Exam hints</ButtonLink>
-            )}
             {scoreAdjustmentEligible && canMark && (
-              <ButtonLink href={`/dashboard/exams/${id}/adjustments`} variant="outline">Score adjustment</ButtonLink>
+              <ButtonLink href={`/dashboard/exams/${id}/adjustments`} variant="outline" className="px-3 py-2 text-xs">
+                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                Score adjustment
+              </ButtonLink>
             )}
-            <ButtonLink href={`/dashboard/exams/${id}/grades`} variant="outline">Grade history</ButtonLink>
-            <ButtonLink href={`/dashboard/reports/exam/${id}`} variant="outline">Report</ButtonLink>
             {canEditExam && examPrintableEnabled && (
-              <ButtonLink href={`/dashboard/exams/${id}/paper`} variant="outline">Print paper</ButtonLink>
+              <ButtonLink href={`/dashboard/exams/${id}/paper`} variant="outline" className="px-3 py-2 text-xs">
+                <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                Print paper
+              </ButtonLink>
             )}
-          </div>
+          </>
         }
       />
+
       <ExamDetailSubNav examId={id} active="overview" />
 
+      {/* In-page workspace quick-jump bar for immediate navigation across operational areas */}
+      <nav
+        aria-label="Examination sections"
+        className="-mt-3 flex flex-wrap items-center gap-1.5 text-xs"
+      >
+        {[
+          ["#admission", "Admission & access"],
+          ["#marking-queue", awaitingCount > 0 ? `Marking queue (${awaitingCount})` : "Marking & moderation"],
+          ["#results-links", "Results & links"],
+          ["#candidates", `Candidates (${candidateTotal})`],
+          ["#attempts", `Attempts (${attemptTotal})`],
+          ["#security", "Proctoring & security"],
+          ["#configuration", "Paper & environment config"],
+        ].map(([href, label]) => (
+          <a
+            key={href}
+            href={href}
+            className="rounded-lg border border-evergreen-950/[0.08] bg-white px-2.5 py-1 font-medium text-ink-soft transition hover:border-evergreen-700/30 hover:bg-evergreen-50/70 hover:text-[#062518]"
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
+
       {/*
-        Phase 1B: the marking queue used to be the LAST card on this page, below
-        candidates, access links, lockdown settings, calculator, grading system
-        and proctoring. A teacher opening a paper that has just closed scrolled
-        past all of that to find the 92 scripts they came to mark. The card
-        itself is unchanged — only its position and an anchor — so no marking
-        behaviour moved.
+        Phase 1B: direct jump banner so a marker opening a closed paper reaches
+        unmarked scripts immediately.
       */}
       {awaitingCount > 0 && (
         <a
           href="#marking-queue"
           data-testid="marking-jump"
-          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gold-600/40 bg-gold-50/60 px-4 py-3 text-sm font-semibold text-evergreen-950 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-evergreen-700"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gold-600/40 bg-gold-50/70 px-4 py-3 text-sm font-semibold text-evergreen-950 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-evergreen-700"
         >
           <span>
             {awaitingCount} written answer{awaitingCount === 1 ? "" : "s"} waiting for a corrector
@@ -1220,53 +1292,67 @@ export default async function ExamDetailPage({
       )}
 
       {countsError && (
-        <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           Some examination counts could not be refreshed from the database. Reload the page to confirm complete totals.
         </p>
       )}
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Registered candidates" value={candidateTotal} icon={<Users className="h-5 w-5" />} />
-        <StatCard label="Attempts started" value={attemptTotal} icon={<FileCheck2 className="h-5 w-5" />} />
-        <StatCard label="Awaiting marking" value={awaitingCount} icon={<ClipboardList className="h-5 w-5" />} />
-        <StatCard label="Marked written responses" value={gradedWrittenCount} icon={<CheckCircle2 className="h-5 w-5" />} />
-      </div>
+      <DashboardMetricStrip
+        items={[
+          { label: "Registered candidates", value: candidateTotal },
+          {
+            label: "Attempts started",
+            value: attemptTotal,
+            hint: submittedCount > 0 ? `${submittedCount} submitted` : undefined,
+          },
+          {
+            label: "Awaiting marking",
+            value: awaitingCount,
+            tone: awaitingCount > 0 ? "gold" : "muted",
+          },
+          {
+            label: "Marked written responses",
+            value: gradedWrittenCount,
+            tone: gradedWrittenCount > 0 ? "emerald" : "muted",
+          },
+        ]}
+      />
 
-      {sp.incident_ok && <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Observation review recorded.</p>}
+      {sp.incident_ok && <p role="status" className="rounded-xl border border-evergreen-200 bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Observation review recorded.</p>}
       {sp.security_ok && (
-        <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">
+        <p role="status" className="rounded-xl border border-evergreen-200 bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">
           {sp.security_ok === "continue"
             ? "Examination continued: the same attempt and saved answers were restored with the server-recorded remaining time. The student must re-enter through the Secure Exam Browser."
             : "Examination restarted: a new attempt was created. The previous attempt, answers, incident and audit history are preserved."}
         </p>
       )}
       {sp.security_error && (
-        <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           {sp.security_error === "invalid" ? "The security recovery request was invalid." : sp.security_error}
         </p>
       )}
-      {sp.incident_error && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">The review could not be confirmed. The observation may have changed; reload before trying again.</p>}
-      {sp.candidate_ok && <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Candidate removed.</p>}
-      {sp.candidate_error && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">The candidate could not be removed. Candidates with recorded attempts are protected; check permissions and try again only if appropriate.</p>}
-      {sp.access_ok && <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">{sp.access_ok === "classes" ? "Eligible classes saved. Candidates now see exactly these classes on the shared link." : "Examination access updated."}</p>}
-      {sp.access_error && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{sp.access_error === "audit" ? "Access changed, but the audit entry could not be confirmed. Do not retry a rotation until you check the current link and code; contact an administrator." : "Access could not be updated. Check your permissions and retry."}</p>}
-      {sp.publish_error === "validation" && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{t("results.validationFirstError")}</p>}
-      {sp.publish_error && sp.publish_error !== "validation" && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">Results visibility could not be confirmed. Reload and try again.</p>}
-      {sp.publish_ok && <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Results visibility updated.</p>}
-      {sp.ok === "formula" && <p role="status" className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-900">Formula sheet saved for this examination.</p>}
-      {sp.ok === "grading" && <p role="status" className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-900">Grading configuration saved for this examination.</p>}
+      {sp.incident_error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">The review could not be confirmed. The observation may have changed; reload before trying again.</p>}
+      {sp.candidate_ok && <p role="status" className="rounded-xl border border-evergreen-200 bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Candidate removed.</p>}
+      {sp.candidate_error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">The candidate could not be removed. Candidates with recorded attempts are protected; check permissions and try again only if appropriate.</p>}
+      {sp.access_ok && <p role="status" className="rounded-xl border border-evergreen-200 bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">{sp.access_ok === "classes" ? "Eligible classes saved. Candidates now see exactly these classes on the shared link." : "Examination access updated."}</p>}
+      {sp.access_error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{sp.access_error === "audit" ? "Access changed, but the audit entry could not be confirmed. Do not retry a rotation until you check the current link and code; contact an administrator." : "Access could not be updated. Check your permissions and retry."}</p>}
+      {sp.publish_error === "validation" && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{t("results.validationFirstError")}</p>}
+      {sp.publish_error && sp.publish_error !== "validation" && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">Results visibility could not be confirmed. Reload and try again.</p>}
+      {sp.publish_ok && <p role="status" className="rounded-xl border border-evergreen-200 bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Results visibility updated.</p>}
+      {sp.ok === "formula" && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">Formula sheet saved for this examination.</p>}
+      {sp.ok === "grading" && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">Grading configuration saved for this examination.</p>}
       {sp.ok === "mypgrading" && (
-        <p role="status" className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+        <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           MYP criteria and strand selection saved as a snapshot on this examination.
         </p>
       )}
       {sp.ok === "myp_rubric" && (
-        <p role="status" className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+        <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           MYP rubric generated from the selected criteria and strands, and attached to this examination for marking.
         </p>
       )}
       {typeof sp.e === "string" && sp.e.startsWith("myp_") && (
-        <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           {sp.e === "myp_rubric_exists"
             ? "A MYP rubric has already been generated for this examination — edit or duplicate it from Rubrics instead of generating a second one."
             : sp.e === "myp_no_config"
@@ -1275,18 +1361,18 @@ export default async function ExamDetailPage({
         </p>
       )}
       {typeof sp.e === "string" && sp.e.startsWith("formula") && (
-        <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           The formula sheet could not be saved ({sp.e}). Check every group has a title and at least one formula, then retry.
         </p>
       )}
-      {sp.ok === "validated" && <p role="status" className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{t("results.validatedMsg")}</p>}
-      {sp.ok === "unvalidated" && <p role="status" className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">{t("results.unvalidatedMsg")}</p>}
-      {sp.validation_error && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{sp.validation_error === "empty" ? "There are no attempts to validate yet." : sp.validation_error === "published" ? "Results are published — unpublish before reopening validation." : "Validation could not be confirmed. Reload and try again."}</p>}
-      {sp.e === "module" && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{t("errors.moduleDisabled")}</p>}
-      {sp.mark_error && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{markErrors[sp.mark_error] ?? "The mark could not be saved."}</p>}
-      {sp.mark_ok && <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">{sp.mark_ok === "rubric" ? "Criterion marks saved, answer mark recalculated and the change added to the grade history." : "Mark saved and attempt total recalculated."}</p>}
+      {sp.ok === "validated" && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{t("results.validatedMsg")}</p>}
+      {sp.ok === "unvalidated" && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{t("results.unvalidatedMsg")}</p>}
+      {sp.validation_error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{sp.validation_error === "empty" ? "There are no attempts to validate yet." : sp.validation_error === "published" ? "Results are published — unpublish before reopening validation." : "Validation could not be confirmed. Reload and try again."}</p>}
+      {sp.e === "module" && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{t("errors.moduleDisabled")}</p>}
+      {sp.mark_error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{markErrors[sp.mark_error] ?? "The mark could not be saved."}</p>}
+      {sp.mark_ok && <p role="status" className="rounded-xl border border-evergreen-200 bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">{sp.mark_ok === "rubric" ? "Criterion marks saved, answer mark recalculated and the change added to the grade history." : "Mark saved and attempt total recalculated."}</p>}
       {sp.ai_ok && (
-        <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">
+        <p role="status" className="rounded-xl border border-evergreen-200 bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">
           {sp.ai_ok === "proposed"
             ? "Suggestions saved for review. Nothing has been marked — accept or reject each criterion below."
             : sp.ai_ok === "rejected"
@@ -1299,7 +1385,7 @@ export default async function ExamDetailPage({
         </p>
       )}
       {sp.ai_error && (
-        <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           {sp.ai_error === "unconfigured"
             ? "No model credential is configured for this deployment, so no suggestions can be generated. Nothing was written."
             : sp.ai_error === "invalid_response"
@@ -1313,371 +1399,224 @@ export default async function ExamDetailPage({
                     : "The suggestion could not be completed. Nothing was written unless stated above."}
         </p>
       )}
-      {sp.moderation_ok && <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Moderation decision recorded — {MODERATION_LABEL[sp.moderation_ok]?.toLowerCase() ?? sp.moderation_ok}. Both the decision and the resulting mark change are in the grade history.</p>}
-      {sp.moderation_error && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{moderationErrors[sp.moderation_error] ?? "The moderation decision could not be recorded."}</p>}
-      {exam.grades_published_at && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Grades were released to candidates on {fmtDateTime(exam.grades_published_at)}.</p>}
-      {sp.added && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Added {sp.added} candidate(s). Each has a personal access code below.</p>}
-      {sp.room_error && <p role="alert" className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">The examination was created, but its proctoring room could not be confirmed. Contact an administrator before opening it.</p>}
-      {sp.ok === "created" && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Examination created. Its unique link and access code are stored with the exam and shown below.</p>}
-      {sp.ok === "paused" && <p role="status" className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">Assessment paused. Every participant in progress is frozen: their answers, question position and remaining time are preserved, submissions are blocked, and each participant sees the pause notice. Resume when ready — the frozen time is added back automatically.</p>}
-      {sp.ok === "resumed" && <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Assessment resumed. Participants continue from their preserved position with their remaining time; the paused time was added to their deadline. No answers or attempts were changed.</p>}
-      {sp.e === "not_open" && <p role="alert" className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">Only an open examination can be paused.</p>}
-      {sp.e === "not_paused" && <p role="alert" className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">This examination is not paused.</p>}
-      {sp.e === "pause_failed" && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">The pause state could not be changed. Nothing was modified — try again.</p>}
+      {sp.moderation_ok && <p role="status" className="rounded-xl border border-evergreen-200 bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Moderation decision recorded — {MODERATION_LABEL[sp.moderation_ok]?.toLowerCase() ?? sp.moderation_ok}. Both the decision and the resulting mark change are in the grade history.</p>}
+      {sp.moderation_error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{moderationErrors[sp.moderation_error] ?? "The moderation decision could not be recorded."}</p>}
+      {exam.grades_published_at && <p className="rounded-xl border border-evergreen-200 bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Grades were released to candidates on {fmtDateTime(exam.grades_published_at)}.</p>}
+      {sp.added && <p className="rounded-xl border border-evergreen-200 bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Added {sp.added} candidate(s). Each has a personal access code below.</p>}
+      {sp.room_error && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">The examination was created, but its proctoring room could not be confirmed. Contact an administrator before opening it.</p>}
+      {sp.ok === "created" && <p className="rounded-xl border border-evergreen-200 bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Examination created. Its unique link and access code are stored with the exam and shown below.</p>}
+      {sp.ok === "paused" && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Assessment paused. Every participant in progress is frozen: their answers, question position and remaining time are preserved, submissions are blocked, and each participant sees the pause notice. Resume when ready — the frozen time is added back automatically.</p>}
+      {sp.ok === "resumed" && <p role="status" className="rounded-xl border border-evergreen-200 bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Assessment resumed. Participants continue from their preserved position with their remaining time; the paused time was added to their deadline. No answers or attempts were changed.</p>}
+      {sp.e === "not_open" && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Only an open examination can be paused.</p>}
+      {sp.e === "not_paused" && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">This examination is not paused.</p>}
+      {sp.e === "pause_failed" && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">The pause state could not be changed. Nothing was modified — try again.</p>}
 
-      <div className="mb-6">
-        {canManageLinks ? (
-          <ExaminationAccessCard
-            examTitle={exam.title}
-            organizationName={org.name}
-            organizationId={org.id}
-            shareUrl={shareUrl}
-            accessLink={accessLink}
-            accessCode={exam.access_code}
-            exam={{
-              status: exam.status,
-              starts_at: exam.starts_at,
-              ends_at: exam.ends_at,
-              shared_link_enabled: exam.shared_link_enabled,
-              invite_expires_at: exam.invite_expires_at,
-            }}
-            settings={settings}
-          />
-        ) : (
-          <Card className="p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="font-display text-base font-semibold text-evergreen-950">Candidate admission &amp; access status</h2>
-                <p className="mt-1 text-sm text-ink-soft">
-                  Shared candidate link is <strong>{exam.shared_link_enabled ? "enabled" : "disabled"}</strong>.
-                  Sensitive access codes, join links, and candidate bearer tokens are hidden in read-only supervision mode.
-                </p>
+      {/* ══ SECTION 1: ADMISSION, ACCESS CONTROLS & CLASS ELIGIBILITY ══ */}
+      <section id="admission" className="scroll-mt-24 grid gap-6 xl:grid-cols-12">
+        <div className="min-w-0 xl:col-span-7">
+          {canManageLinks ? (
+            <ExaminationAccessCard
+              examTitle={exam.title}
+              organizationName={org.name}
+              organizationId={org.id}
+              shareUrl={shareUrl}
+              accessLink={accessLink}
+              accessCode={exam.access_code}
+              exam={{
+                status: exam.status,
+                starts_at: exam.starts_at,
+                ends_at: exam.ends_at,
+                shared_link_enabled: exam.shared_link_enabled,
+                invite_expires_at: exam.invite_expires_at,
+              }}
+              settings={settings}
+            />
+          ) : (
+            <Card className="h-full p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-base font-semibold text-evergreen-950">Candidate admission &amp; access status</h2>
+                  <p className="mt-1 text-sm text-ink-soft">
+                    Shared candidate link is <strong>{exam.shared_link_enabled ? "enabled" : "disabled"}</strong>.
+                    Sensitive access codes, join links, and candidate bearer tokens are hidden in read-only supervision mode.
+                  </p>
+                </div>
+                <Badge tone={exam.shared_link_enabled ? "green" : "gray"}>
+                  {exam.shared_link_enabled ? "Admission link active" : "Admission link disabled"}
+                </Badge>
               </div>
-              <Badge tone={exam.shared_link_enabled ? "green" : "gray"}>
-                {exam.shared_link_enabled ? "Admission link active" : "Admission link disabled"}
+            </Card>
+          )}
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-6 xl:col-span-5">
+          {/* Sitting Control & Link Rotation */}
+          <Card className="p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-evergreen-900/10 pb-3.5">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-evergreen-700/90">
+                  Sitting &amp; access controls
+                </p>
+                <h2 className="mt-0.5 font-display text-base font-semibold text-evergreen-950">
+                  Link rotation &amp; lifecycle
+                </h2>
+              </div>
+              <Badge tone={settings.results_published ? "green" : "amber"}>
+                {settings.results_published ? "Results published" : "Results withheld"}
               </Badge>
             </div>
-          </Card>
-        )}
-      </div>
 
-      <Card className="mb-6 p-6">
-        <div className="flex flex-wrap items-center gap-3">
-          <Badge tone={exam.status === "open" ? "amber" : exam.status === "paused" ? "gold" : "gray"}>{exam.status}</Badge>
-          <div className="min-w-[280px] flex-1">
             {canManageLinks ? (
-              <p className="text-sm text-ink-soft">
-                Legacy two-code entry: <strong>/exam-access</strong> with exam code{" "}
-                <span className="font-mono text-base font-bold text-evergreen-800">{exam.access_code}</span> plus a personal candidate code.
-              </p>
+              <div className="mt-3.5 space-y-3">
+                <p className="text-xs leading-relaxed text-ink-soft">
+                  Legacy two-code entry: <strong className="text-ink">/exam-access</strong> with exam code{" "}
+                  <span className="font-mono font-bold text-evergreen-800">{exam.access_code}</span> plus a personal candidate code.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <form action={updateWorkspaceExamAccess}>
+                    <input type="hidden" name="exam_id" value={id} />
+                    <input type="hidden" name="access_action" value={exam.shared_link_enabled ? "disable" : "enable"} />
+                    <Button type="submit" variant="outline" className="px-3 py-1.5 text-xs">
+                      {exam.shared_link_enabled ? "Disable shared link" : "Enable shared link"}
+                    </Button>
+                  </form>
+                  <form action={updateWorkspaceExamAccess}>
+                    <input type="hidden" name="exam_id" value={id} />
+                    <input type="hidden" name="access_action" value="new_link" />
+                    <Button type="submit" variant="outline" className="px-3 py-1.5 text-xs">Regenerate link</Button>
+                  </form>
+                  <form action={updateWorkspaceExamAccess}>
+                    <input type="hidden" name="exam_id" value={id} />
+                    <input type="hidden" name="access_action" value="new_code" />
+                    <Button type="submit" variant="outline" className="px-3 py-1.5 text-xs">Regenerate code</Button>
+                  </form>
+                </div>
+                <p className="text-[11px] leading-relaxed text-ink-soft">
+                  Regenerating immediately invalidates the previous link or code. Manage expiry policies across all papers in{" "}
+                  <Link href={examLinksEnabled ? `/dashboard/exams/links?q=${encodeURIComponent(exam.access_code)}` : "/dashboard/exams/links"} className="font-semibold text-evergreen-800 underline underline-offset-2">
+                    Exam Links &amp; Codes
+                  </Link>.
+                </p>
+              </div>
             ) : (
-              <p className="text-sm text-ink-soft">
+              <p className="mt-3 text-xs text-ink-soft">
                 Examination access credentials are protected for read-only supervision accounts.
               </p>
             )}
-            {canManageLinks && <div className="mt-4 flex flex-wrap gap-2">
-              <form action={updateWorkspaceExamAccess}><input type="hidden" name="exam_id" value={id} /><input type="hidden" name="access_action" value={exam.shared_link_enabled ? "disable" : "enable"} /><Button type="submit" variant="outline">{exam.shared_link_enabled ? "Disable shared link" : "Enable shared link"}</Button></form>
-              <form action={updateWorkspaceExamAccess}><input type="hidden" name="exam_id" value={id} /><input type="hidden" name="access_action" value="new_link" /><Button type="submit" variant="outline">Regenerate link</Button></form>
-              <form action={updateWorkspaceExamAccess}><input type="hidden" name="exam_id" value={id} /><input type="hidden" name="access_action" value="new_code" /><Button type="submit" variant="outline">Regenerate code</Button></form>
-              <p className="w-full text-xs text-ink-soft">
-                Regenerating immediately invalidates the previous link or code. Manage QR distribution, access policies, and candidate link controls across all examinations in{" "}
-                <Link href="/dashboard/exams/links" className="font-semibold text-evergreen-800 underline underline-offset-2">
-                  Exam Links &amp; Codes
-                </Link>
-                .
-              </p>
-            </div>}
-          </div>
-          {(canEditExam || isResultsManager || canDeleteExam) && (
-            <div className="ml-auto flex flex-wrap gap-2">
-              {canEditExam && (
-                exam.status === "paused" ? (
-                  /* A paused examination resumes ONLY through the pause RPC so
-                     every attempt's frozen time is credited and its 'assessment'
-                     pause reason cleared — never through the plain open toggle. */
-                  <form action={pauseExam}><input type="hidden" name="id" value={id} /><input type="hidden" name="pause_action" value="resume" /><Button type="submit">Resume assessment</Button></form>
-                ) : exam.status !== "open" ? (
-                  <form action={setExamStatus}><input type="hidden" name="id" value={id} /><input type="hidden" name="status" value="open" /><Button type="submit">Open examination</Button></form>
-                ) : (
-                  <>
-                    <form action={pauseExam}><input type="hidden" name="id" value={id} /><input type="hidden" name="pause_action" value="pause" /><Button type="submit" variant="outline">Pause assessment</Button></form>
-                    <form action={setExamStatus}><input type="hidden" name="id" value={id} /><input type="hidden" name="status" value="closed" /><Button type="submit" variant="danger">Close examination</Button></form>
-                  </>
-                )
-              )}
-              {isResultsManager && (
-                <form action={publishResults}>
-                  <input type="hidden" name="exam_id" value={id} />
-                  <input type="hidden" name="publish" value={settings.results_published ? "0" : "1"} />
-                  <Button
-                    type="submit"
-                    variant="outline"
-                    disabled={!settings.results_published && settings.results_validated !== true}
-                  >
-                    {settings.results_published ? "Unpublish results" : "Publish results"}
-                  </Button>
-                  {!settings.results_published && settings.results_validated !== true && (
-                    <p className="mt-1.5 text-xs text-amber-800">{t("results.publishGated")}</p>
+
+            {(isResultsManager || canDeleteExam || examHintsEnabled) && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-evergreen-900/10 pt-3.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  {isResultsManager && (
+                    <form action={publishResults}>
+                      <input type="hidden" name="exam_id" value={id} />
+                      <input type="hidden" name="publish" value={settings.results_published ? "0" : "1"} />
+                      <Button
+                        type="submit"
+                        variant="outline"
+                        className="px-3 py-1.5 text-xs"
+                        disabled={!settings.results_published && settings.results_validated !== true}
+                      >
+                        {settings.results_published ? "Unpublish results" : "Publish results"}
+                      </Button>
+                    </form>
                   )}
-                </form>
-              )}
-              {canDeleteExam && (
-                <DeleteExamDialog
-                  examId={id}
-                  examTitle={exam.title}
-                  accessCode={exam.access_code}
-                  attemptCount={attemptTotal}
-                  candidateCount={candidateTotal}
-                  action={deleteExam}
-                />
-              )}
-            </div>
-          )}
-        </div>
-        <p className="mt-3 text-sm text-ink-soft">
-          Results are currently <strong>{settings.results_published ? "visible to candidates" : "hidden from candidates"}</strong>.
-          Objective questions are marked automatically on submission; written answers appear in the marking queue below.
-        </p>
-      </Card>
-
-      <Card className="mb-6 p-6" id="eligible-classes">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-evergreen-900/10 pb-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="font-display text-lg font-semibold text-evergreen-950">Classes that may sit this paper</h2>
-              <Badge tone={eligibleClassIds.length ? "green" : "gold"}>
-                {eligibleClassIds.length ? `${eligibleClassIds.length} class(es) selected` : "All organization classes"}
-              </Badge>
-            </div>
-            <p className="mt-1 text-xs text-ink-soft">
-              Candidates pick their class when they open the shared link. Select the classes this paper is for and only
-              those will be offered; leave every class unselected to offer all of this organization&rsquo;s classes.
-              Classes from another organization can never be selected.
-            </p>
-          </div>
-        </div>
-        {canEditExam ? (
-          <form action={updateExamEligibleClasses} className="mt-4 space-y-3">
-            <input type="hidden" name="exam_id" value={id} />
-            <Field label="Eligible classes" hint="Ctrl/Cmd-click to select more than one.">
-              <Select name="eligible_class_ids" multiple defaultValue={eligibleClassIds} aria-label="Eligible classes" className="h-40">
-                {orgClasses.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}{c.status === "archived" ? " (archived)" : ""}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Button type="submit" variant="gold">Save eligible classes</Button>
-          </form>
-        ) : (
-          <p className="mt-3 text-sm text-ink-soft">
-            {eligibleClassIds.length === 0
-              ? "No class is selected: every class in this organization is offered."
-              : `Offered classes: ${orgClasses.filter((c) => eligibleClassIds.includes(c.id)).map((c) => c.name).join(", ") || "—"}`}
-          </p>
-        )}
-      </Card>
-
-      {/* Secure Lockdown Environment Configuration */}
-      <Card className="mb-6 p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-evergreen-900/10 pb-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="font-display text-lg font-semibold text-evergreen-950">
-                Secure Lockdown Exam Environment
-              </h2>
-              <Badge tone={lockdown.enabled ? "green" : "gray"}>
-                {lockdown.enabled ? "Lockdown Enabled" : "Standard Web Access (Disabled)"}
-              </Badge>
-            </div>
-            <p className="mt-1 text-xs text-ink-soft">
-              {lockdown.enabled
-                ? "This exam requires the official EVALORA Secure Exam Application. Ordinary web browsers cannot be used to start or resume this paper."
-                : "Standard web browsers are permitted. Candidates can take this exam using Google Chrome, Microsoft Edge, Safari, or Firefox."}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {canManageLinks && lockdown.enabled && lockdown.require_app && (
-              <a
-                href={buildLockdownLaunchUrl({
-                  token: exam.invite_token,
-                  examCode: exam.access_code,
-                  path: accessLink,
-                })}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gold-500 px-3 py-1.5 text-xs font-bold text-evergreen-950 shadow transition hover:bg-gold-400"
-              >
-                <ShieldCheck className="h-3.5 w-3.5" /> Launch Secure Browser
-              </a>
-            )}
-            <ButtonLink href="/download/secure-browser" variant="outline" className="text-xs">
-              View Application &amp; Download Links
-            </ButtonLink>
-          </div>
-        </div>
-
-        {canEditExam && (
-          <form action={updateExamLockdown} className="mt-4 space-y-4">
-            <input type="hidden" name="id" value={id} />
-            <div className="rounded-xl border border-evergreen-900/10 bg-cream/50 p-4">
-              <label className="flex items-start gap-3">
-                <input
-                  type="checkbox"
-                  name="lockdown_enabled"
-                  defaultChecked={lockdown.enabled}
-                  className="mt-0.5 h-5 w-5 accent-evergreen-700"
-                />
-                <div>
-                  <span className="text-sm font-semibold text-evergreen-950">
-                    Enable Secure Lockdown Environment for this examination
-                  </span>
-                  <p className="mt-1 text-xs leading-relaxed text-ink-soft">
-                    Strictly optional per-examination setting. When enabled, student access via standard browsers is
-                    strictly denied, and candidates must satisfy the EVALORA Secure Exam Application verification handshake.
-                  </p>
+                  {examHintsEnabled && (
+                    <ButtonLink href={`/dashboard/exams/${id}/hints`} variant="ghost" className="px-2.5 py-1.5 text-xs">
+                      Exam hints
+                    </ButtonLink>
+                  )}
                 </div>
-              </label>
-
-              <div className="mt-4 grid gap-3 border-t border-evergreen-900/10 pt-3 sm:grid-cols-2">
-                <label className="flex items-center gap-2 text-xs font-medium text-evergreen-900">
-                  <input
-                    type="checkbox"
-                    name="lockdown_strict_multi_display"
-                    defaultChecked={lockdown.strict_multi_display}
-                    className="h-4 w-4 accent-evergreen-700"
+                {canDeleteExam && (
+                  <DeleteExamDialog
+                    examId={id}
+                    examTitle={exam.title}
+                    accessCode={exam.access_code}
+                    attemptCount={attemptTotal}
+                    candidateCount={candidateTotal}
+                    action={deleteExam}
                   />
-                  Enforce single monitor (block multi-display)
-                </label>
-                <label className="flex items-center gap-2 text-xs font-medium text-evergreen-900">
-                  <input
-                    type="checkbox"
-                    name="lockdown_block_clipboard"
-                    defaultChecked={lockdown.block_clipboard}
-                    className="h-4 w-4 accent-evergreen-700"
-                  />
-                  Strict in-app clipboard isolation
-                </label>
+                )}
               </div>
-            </div>
-            <Button type="submit" variant="primary" className="text-xs">
-              Save Lockdown Settings
-            </Button>
-          </form>
-        )}
-      </Card>
+            )}
+            {isResultsManager && !settings.results_published && settings.results_validated !== true && (
+              <p className="mt-2 text-[11px] text-amber-800">{t("results.publishGated")}</p>
+            )}
+          </Card>
 
-      {/* Scientific calculator + official paper header */}
-      <Card className="mb-6 p-6">
-        <div className="flex flex-wrap items-center gap-2.5 border-b border-evergreen-900/10 pb-4">
-          <h2 className="font-display text-lg font-semibold text-evergreen-950">Scientific Calculator &amp; Official Paper Header</h2>
-          <Badge tone={settings.calculator ? "green" : "gray"}>{settings.calculator ? "Calculator on" : "Calculator off"}</Badge>
+          {/* Eligible Classes */}
+          <Card className="flex-1 p-5 sm:p-6" id="eligible-classes">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-evergreen-900/10 pb-3">
+              <h2 className="font-display text-base font-semibold text-evergreen-950">Classes that may sit this paper</h2>
+              <Badge tone={eligibleClassIds.length ? "green" : "gold"}>
+                {eligibleClassIds.length ? `${eligibleClassIds.length} selected` : "All classes"}
+              </Badge>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-ink-soft">
+              Candidates pick their class on the shared link. Leave every class unselected to offer all of this organization&rsquo;s classes.
+            </p>
+            {canEditExam ? (
+              <form action={updateExamEligibleClasses} className="mt-3 space-y-3">
+                <input type="hidden" name="exam_id" value={id} />
+                <Field label="Eligible classes" hint="Ctrl/Cmd-click to select multiple classes.">
+                  <Select name="eligible_class_ids" multiple defaultValue={eligibleClassIds} aria-label="Eligible classes" className="h-28">
+                    {orgClasses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}{c.status === "archived" ? " (archived)" : ""}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Button type="submit" variant="gold" className="px-3.5 py-2 text-xs">Save eligible classes</Button>
+              </form>
+            ) : (
+              <p className="mt-3 text-sm text-ink-soft">
+                {eligibleClassIds.length === 0
+                  ? "No class is selected: every class in this organization is offered."
+                  : `Offered classes: ${orgClasses.filter((c) => eligibleClassIds.includes(c.id)).map((c) => c.name).join(", ") || "—"}`}
+              </p>
+            )}
+          </Card>
         </div>
-        {canEditExam && (
-          <form action={updateExamCalculator} className="mt-4 space-y-4">
-            <input type="hidden" name="id" value={id} />
-            <label className="flex items-center gap-2 text-sm font-medium text-evergreen-900">
-              <input type="checkbox" name="calculator" defaultChecked={settings.calculator === true} className="h-5 w-5 accent-evergreen-700" />
-              Scientific calculator available to candidates for this examination
-            </label>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Calculator mode">
-                <Select name="calculator_mode" defaultValue={settings.calculator_mode === "basic" ? "basic" : "scientific"}>
-                  <option value="scientific">Scientific (full)</option>
-                  <option value="basic">Basic (four operations)</option>
-                </Select>
-              </Field>
-              <Field label="Default angle mode">
-                <Select name="calculator_angle_mode" defaultValue={settings.calculator_angle_mode === "rad" ? "rad" : "deg"}>
-                  <option value="deg">Degrees</option>
-                  <option value="rad">Radians</option>
-                </Select>
-              </Field>
-              <Field label="Examination period">
-                <Input name="exam_period" defaultValue={typeof settings.exam_period === "string" ? settings.exam_period : ""} placeholder="First Term Examination" />
-              </Field>
-              <Field label="Academic year">
-                <Input name="academic_year" defaultValue={typeof settings.academic_year === "string" ? settings.academic_year : ""} placeholder="2026–2027" />
-              </Field>
-              <Field label="Grade / Class">
-                <Input name="grade_label" defaultValue={typeof settings.grade_label === "string" ? settings.grade_label : ""} placeholder="MYP4" />
-              </Field>
-              <Field label="Subject">
-                <Input name="subject" defaultValue={typeof settings.subject === "string" ? settings.subject : ""} placeholder="Mathematics" />
-              </Field>
-            </div>
-            <Field label="Official paper template">
-              <Select name="exam_paper_template_id" defaultValue={typeof settings.exam_paper_template_id === "string" ? settings.exam_paper_template_id : ""}>
-                <option value="">Organization defaults</option>
-                {(templates ?? []).map((t) => (
-                  <option key={t.id} value={t.id}>{t.name}{t.is_default ? " (default)" : ""}</option>
-                ))}
-              </Select>
-            </Field>
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit" variant="primary" className="text-xs">Save calculator &amp; header settings</Button>
-              <ButtonLink href={`/dashboard/exams/${id}/paper`} variant="outline" className="text-xs">Preview official paper</ButtonLink>
-            </div>
-          </form>
-        )}
-      </Card>
+      </section>
 
-      {/* Formula sheet — library selection, per-exam enable/disable (streamed so library load never blocks initial paint) */}
-      <Suspense fallback={<div className="mb-6"><SectionCardSkeleton title="Formula Sheet" rows={2} /></div>}>
-        <ExamFormulaSheetSection
-          examId={id}
-          orgId={org.id}
-          sheet={sheetForCard}
-          canEdit={canEditExam}
+      {/* ══ SECTION 2: MARKING QUEUE & MODERATION (FULL WIDTH) ══ */}
+      <section className="space-y-4">
+        <DashboardSectionHeading
+          title="Marking & moderation studio"
+          description="Review constructed responses, apply rubrics, and record immutable moderation decisions."
         />
-      </Suspense>
-
-      {/* Grading configuration — reusable system attached to this paper */}
-      <Card className="mb-6 p-6">
-        <div className="flex flex-wrap items-center gap-2.5 border-b border-evergreen-900/10 pb-4">
-          <h2 className="font-display text-lg font-semibold text-evergreen-950">Grading configuration</h2>
-          <Badge tone={selectedGradingSystemId ? "green" : "gray"}>
-            {selectedGradingSystemId ? "System attached" : "Organization default"}
-          </Badge>
+        <div className="space-y-6">
+          <Suspense
+            fallback={
+              <div className="space-y-6">
+                <SectionCardSkeleton title="Marking queue" rows={awaitingCount > 0 ? 3 : 1} />
+                <SectionCardSkeleton title="Moderation" rows={gradedWrittenCount > 0 ? 3 : 1} />
+              </div>
+            }
+          >
+            <MarkingAndModerationSection
+              id={id}
+              orgId={org.id}
+              quizId={exam.quiz_id ?? null}
+              userId={ctx.user.id}
+              canMark={canMark}
+              mypSavedConfig={mypSavedConfig}
+              qPage={qPage}
+              mPage={mPage}
+              awaitingTotalHint={awaitingCount}
+              gradedWrittenTotalHint={gradedWrittenCount}
+              paginationQuery={paginationQuery}
+            />
+          </Suspense>
         </div>
-        {canEditExam ? (
-          <form action={setExamGradingSystem} className="mt-4 flex flex-wrap items-end gap-3">
-            <input type="hidden" name="exam_id" value={id} />
-            <Field label="Grading system for this examination">
-              <Select name="grading_system_id" defaultValue={selectedGradingSystemId} className="min-w-64">
-                <option value="">None — use organization defaults / raw marks</option>
-                {(gradingSystems ?? []).map((gs) => (
-                  <option key={gs.id} value={gs.id}>
-                    {gs.name} ({gs.curriculum}{gs.grade_label ? ` · ${gs.grade_label}` : ""})
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Button type="submit" variant="primary" className="text-xs">Save grading configuration</Button>
-            <ButtonLink href="/dashboard/grading" variant="outline" className="text-xs">Manage grading systems</ButtonLink>
-          </form>
-        ) : (
-          <p className="mt-3 text-sm text-ink-soft">
-            {selectedGradingSystemId
-              ? "A grading system is attached to this examination."
-              : "No grading system attached — raw marks apply."}
-          </p>
-        )}
-
-        {mypFrameworkActive && (
-          <MypExamGradingConfig
-            examId={id}
-            groupKey={mypGroupKey}
-            savedConfig={mypSavedConfig}
-            canEdit={canEditExam}
-          />
-        )}
-      </Card>
+      </section>
 
       {/* Results Management & Individual Candidate Links */}
-      <Card className="mb-6 scroll-mt-24 p-6" id="results-links">
+      <Card className="scroll-mt-24 p-6" id="results-links">
         <ResultLifecycle stage={lifecycle.stage} index={lifecycle.index} />
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-evergreen-900/10 pb-4">
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="font-display text-lg font-semibold text-evergreen-950">
                 Results Management &amp; Individual Candidate Links
@@ -1686,7 +1625,7 @@ export default async function ExamDetailPage({
                 {settings.results_published ? "Results Published (Visible to candidates)" : "Results Withheld (Hidden from candidates)"}
               </Badge>
             </div>
-            <p className="mt-1 text-sm text-ink-soft">
+            <p className="mt-1 max-w-3xl text-sm text-ink-soft">
               Retrieve, copy, and distribute individual secure result links to candidates. Each link is uniquely associated with the candidate&apos;s attempt and strictly respects publication authorization.
             </p>
           </div>
@@ -1699,13 +1638,13 @@ export default async function ExamDetailPage({
             {isResultsManager && (attempts ?? []).length > 0 && settings.results_validated !== true && !settings.results_published && (
               <form action={validateResults}>
                 <input type="hidden" name="exam_id" value={id} />
-                <Button type="submit" variant="primary">{t("results.validateBtn")}</Button>
+                <Button type="submit" variant="primary" className="px-3.5 py-2 text-xs">{t("results.validateBtn")}</Button>
               </form>
             )}
             {isResultsManager && settings.results_validated === true && !settings.results_published && (
               <form action={unvalidateResults}>
                 <input type="hidden" name="exam_id" value={id} />
-                <Button type="submit" variant="outline">{t("results.unvalidateBtn")}</Button>
+                <Button type="submit" variant="outline" className="px-3.5 py-2 text-xs">{t("results.unvalidateBtn")}</Button>
               </form>
             )}
             {isResultsManager ? (
@@ -1715,6 +1654,7 @@ export default async function ExamDetailPage({
                 <Button
                   type="submit"
                   variant={settings.results_published ? "outline" : "primary"}
+                  className="px-3.5 py-2 text-xs"
                   disabled={!settings.results_published && settings.results_validated !== true}
                 >
                   {settings.results_published ? "Unpublish all results" : "Publish all results"}
@@ -1731,18 +1671,18 @@ export default async function ExamDetailPage({
           </div>
         </div>
 
-        <div className="mt-4 rounded-lg bg-cream/70 p-3.5 text-xs text-ink-soft">
+        <div className="mt-4 rounded-xl border border-evergreen-950/[0.06] bg-[#f8f9f6] p-3.5 text-xs text-ink-soft">
           <p>
-            <strong>Publication Control:</strong>{" "}
+            <strong className="text-[#062518]">Publication Control:</strong>{" "}
             {settings.results_validated !== true && !settings.results_published && (
-              <span className="mr-2 text-amber-900 font-medium">{t("results.validateNote")}</span>
+              <span className="mr-2 font-medium text-amber-900">{t("results.validateNote")}</span>
             )}
             {settings.results_published ? (
-              <span className="text-evergreen-900 font-medium">
+              <span className="font-medium text-evergreen-900">
                 Results are published. Candidates who access their personal link can see their verified marks, percentage score, criterion performance, and question-by-question review.
               </span>
             ) : (
-              <span className="text-amber-900 font-medium">
+              <span className="font-medium text-amber-900">
                 Results are currently withheld. Candidates accessing their personal link will see an official confirmation that their paper was received and is awaiting teacher review, with all marks and answers withheld.
               </span>
             )}
@@ -1761,7 +1701,7 @@ export default async function ExamDetailPage({
                 "Attempt",
                 "Submission Status",
                 "Score",
-                "Publication Status",
+                "Publication",
                 "Individual Result Link",
                 "Actions",
               ]}
@@ -1783,20 +1723,20 @@ export default async function ExamDetailPage({
                       <span className="font-medium text-evergreen-950">{candName}</span>
                       {candId && <span className="block text-xs text-ink-soft">{candId}</span>}
                     </td>
-                    <td className="text-xs font-medium text-ink-soft">
+                    <td className="whitespace-nowrap text-xs font-medium text-ink-soft">
                       Attempt {a.attempt_number ?? 1}
                     </td>
-                    <td>
+                    <td className="whitespace-nowrap">
                       <Badge tone={isSubmitted ? "green" : "amber"}>
                         {a.status.replace(/_/g, " ")}
                       </Badge>
                       {a.submitted_at && (
-                        <span className="block text-[11px] text-ink-soft">
+                        <span className="mt-0.5 block text-[11px] text-ink-soft">
                           {fmtDateTime(a.submitted_at)}
                         </span>
                       )}
                     </td>
-                    <td className="tabular-nums text-sm">
+                    <td className="whitespace-nowrap tabular-nums text-sm">
                       {isSubmitted && a.score !== null ? (
                         <span className="font-semibold text-evergreen-900">
                           {Number(a.score)} / {Number(a.max_score)} {pct ? `(${pct}%)` : ""}
@@ -1805,12 +1745,12 @@ export default async function ExamDetailPage({
                         <span className="text-xs text-ink-soft">{isSubmitted ? "Grading pending" : "In progress"}</span>
                       )}
                     </td>
-                    <td>
+                    <td className="whitespace-nowrap">
                       <Badge tone={settings.results_published ? "green" : "amber"}>
                         {settings.results_published ? "Published" : "Withheld"}
                       </Badge>
                     </td>
-                    <td className="max-w-xs">
+                    <td className="min-w-[160px] max-w-[220px]">
                       {resultUrl ? (
                         <input
                           type="text"
@@ -1840,7 +1780,7 @@ export default async function ExamDetailPage({
                             <ButtonLink
                               href={`/exam/result/${a.access_token}`}
                               variant="ghost"
-                              className="text-xs px-2 py-1"
+                              className="px-2 py-1 text-xs"
                             >
                               View
                             </ButtonLink>
@@ -1870,30 +1810,49 @@ export default async function ExamDetailPage({
         </div>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      {/* ══ SECTION 4: CANDIDATES & ATTEMPTS (FULL-WIDTH SO ZERO COLUMNS CLIP) ══ */}
+      <section className="space-y-6">
+        <DashboardSectionHeading
+          title="Roster & sitting attempts"
+          description="Registered candidates with personal entry codes and all started or submitted sitting records."
+        />
+
         <Card className="scroll-mt-24 p-6" id="candidates">
-          <h2 className="font-display text-lg font-semibold text-evergreen-950">Candidates ({candidateTotal})</h2>
-          <div className="mt-3 max-h-96 overflow-y-auto scroll-slim">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-evergreen-900/10 pb-3.5">
+            <h3 className="font-display text-lg font-semibold text-evergreen-950">Candidates ({candidateTotal})</h3>
+            {canManageLinks && (
+              <span className="text-xs text-ink-soft">Each registered candidate receives a personal access code.</span>
+            )}
+          </div>
+          <div className="mt-4 max-h-[26rem] overflow-y-auto scroll-slim">
             {candidateTotal === 0 ? (
               <p className="py-3 text-sm text-ink-soft">No candidates registered yet.</p>
             ) : (
-              <DataTable head={["Candidate", "Personal code", "Status", "Actions"]} label="Examination candidates">
+              <DataTable head={["Candidate", "Reference / Email", "Personal code", "Status", "Actions"]} label="Examination candidates">
                 {(candidates ?? []).map((c) => (
                   <tr key={c.id}>
-                    <td>
-                      <span className="font-medium">{c.full_name}</span>
-                      {c.candidate_ref && <span className="block text-xs text-ink-soft">{c.candidate_ref}{c.email ? ` · ${c.email}` : ""}</span>}
+                    <td className="font-medium text-evergreen-950">{c.full_name}</td>
+                    <td className="text-xs text-ink-soft">
+                      {c.candidate_ref || c.email ? `${c.candidate_ref ?? ""}${c.candidate_ref && c.email ? " · " : ""}${c.email ?? ""}` : "—"}
                     </td>
-                    <td className="font-mono font-semibold text-evergreen-800">
+                    <td className="whitespace-nowrap font-mono font-semibold text-evergreen-800">
                       {canManageLinks ? c.access_code : <span className="font-sans text-xs font-normal text-ink-soft">Protected</span>}
                     </td>
-                    <td><Badge tone={c.status === "submitted" ? "green" : c.status === "in_progress" ? "amber" : "gray"}>{c.status.replace(/_/g, " ")}</Badge></td>
-                    <td>
-                      {canRevokeCandidates && c.status === "registered" && <form action={removeCandidate}>
-                        <input type="hidden" name="id" value={c.id} />
-                        <input type="hidden" name="exam_id" value={id} />
-                        <button className="text-xs text-red-700 underline-offset-2 hover:underline">Remove</button>
-                      </form>}
+                    <td className="whitespace-nowrap">
+                      <Badge tone={c.status === "submitted" ? "green" : c.status === "in_progress" ? "amber" : "gray"}>
+                        {c.status.replace(/_/g, " ")}
+                      </Badge>
+                    </td>
+                    <td className="whitespace-nowrap">
+                      {canRevokeCandidates && c.status === "registered" ? (
+                        <form action={removeCandidate}>
+                          <input type="hidden" name="id" value={c.id} />
+                          <input type="hidden" name="exam_id" value={id} />
+                          <button className="text-xs font-medium text-red-700 underline-offset-2 hover:underline">Remove</button>
+                        </form>
+                      ) : (
+                        <span className="text-xs text-ink-soft">—</span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -1914,149 +1873,362 @@ export default async function ExamDetailPage({
           )}
 
           {canAddCandidates && (
-            <>
-              <form action={addCandidate} className="mt-4 grid gap-2 border-t border-evergreen-900/10 pt-4 sm:grid-cols-3">
+            <div className="mt-5 grid gap-5 border-t border-evergreen-900/10 pt-5 lg:grid-cols-2">
+              <form action={addCandidate} className="space-y-3 rounded-xl border border-evergreen-950/[0.07] bg-[#f8f9f6] p-4">
                 <input type="hidden" name="exam_id" value={id} />
-                <Input name="full_name" required placeholder="Full name" />
-                <Input name="candidate_ref" placeholder="Ref / class (optional)" />
-                <div className="flex gap-2">
-                  <Input name="email" type="email" placeholder="Email (optional)" />
-                  <Button type="submit">Add</Button>
+                <p className="text-xs font-semibold uppercase tracking-wide text-evergreen-900">Add individual candidate</p>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <Input name="full_name" required placeholder="Full name" />
+                  <Input name="candidate_ref" placeholder="Ref / class (optional)" />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Input name="email" type="email" placeholder="Email (optional)" className="min-w-[180px] flex-1" />
+                  <Button type="submit" className="px-4 py-2 text-xs">Add candidate</Button>
                 </div>
               </form>
-              <form action={addCandidatesBulk} className="mt-4">
+
+              <form action={addCandidatesBulk} className="space-y-2.5 rounded-xl border border-evergreen-950/[0.07] bg-[#f8f9f6] p-4">
                 <input type="hidden" name="exam_id" value={id} />
                 <Field label="Bulk add — one per line: Full Name, email, reference">
-                  <Textarea name="bulk" rows={4} placeholder={"Aya Ndiaye, aya@example.com, G9-A\nben olsen, ben@example.com, G9-B"} />
+                  <Textarea name="bulk" rows={3} placeholder={"Aya Ndiaye, aya@example.com, G9-A\nBen Olsen, ben@example.com, G9-B"} />
                 </Field>
-                <Button type="submit" variant="outline" className="mt-2">Add all</Button>
+                <Button type="submit" variant="outline" className="px-3.5 py-2 text-xs">Add all candidates</Button>
               </form>
-            </>
+            </div>
           )}
         </Card>
 
-        <div className="space-y-6">
-          <Card className="scroll-mt-24 p-6" id="attempts">
-            <h2 className="font-display text-lg font-semibold text-evergreen-950">Attempts ({attemptTotal})</h2>
-            <div className="mt-3">
-              {attemptTotal === 0 ? (
-                <p className="py-3 text-sm text-ink-soft">No attempts yet.</p>
-              ) : (
-                <DataTable head={["Candidate", "Started", "Status", "Track", "Score"]} label="Examination attempts">
-                  {attemptsTableRows.map((a) => (
-                    <tr key={a.id}>
-                      <td className="font-medium">{firstRel(a.exam_candidates as unknown as { full_name: string } | { full_name: string }[] | null)?.full_name}</td>
-                      <td className="text-ink-soft">{fmtDateTime(a.started_at)}</td>
-                      <td><Badge tone={a.status === "in_progress" ? "amber" : "green"}>{a.status.replace(/_/g, " ")}</Badge></td>
-                      <td className="text-ink-soft">{a.track === "AB" ? "AB (max 44)" : a.track === "BC" ? "BC (max 50)" : "—"}</td>
-                      <td className="tabular-nums">{a.score !== null ? `${Number(a.score)} / ${Number(a.max_score ?? 0)}` : "—"}</td>
-                    </tr>
-                  ))}
-                </DataTable>
-              )}
-            </div>
-            {attemptTotal > ATTEMPTS_PAGE_SIZE && (
-              <PageNavigation
-                page={safeAPage}
-                pageSize={ATTEMPTS_PAGE_SIZE}
-                total={attemptTotal}
-                pathname={`/dashboard/exams/${id}`}
-                query={paginationQuery}
-                pageParam="a_page"
-                label="attempts"
-                hash="attempts"
-              />
+        <Card className="scroll-mt-24 p-6" id="attempts">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-evergreen-900/10 pb-3.5">
+            <h3 className="font-display text-lg font-semibold text-evergreen-950">Attempts ({attemptTotal})</h3>
+            <ButtonLink href={`/dashboard/exams/${id}/grades`} variant="outline" className="px-3 py-1.5 text-xs">
+              Grade history
+            </ButtonLink>
+          </div>
+          <div className="mt-4">
+            {attemptTotal === 0 ? (
+              <p className="py-3 text-sm text-ink-soft">No attempts yet.</p>
+            ) : (
+              <DataTable head={["Candidate", "Started", "Status", "Track", "Score"]} label="Examination attempts">
+                {attemptsTableRows.map((a) => (
+                  <tr key={a.id}>
+                    <td className="font-medium text-evergreen-950">
+                      {firstRel(a.exam_candidates as unknown as { full_name: string } | { full_name: string }[] | null)?.full_name}
+                    </td>
+                    <td className="whitespace-nowrap text-ink-soft">{fmtDateTime(a.started_at)}</td>
+                    <td className="whitespace-nowrap">
+                      <Badge tone={a.status === "in_progress" ? "amber" : "green"}>{a.status.replace(/_/g, " ")}</Badge>
+                    </td>
+                    <td className="whitespace-nowrap text-ink-soft">
+                      {a.track === "AB" ? "AB (max 44)" : a.track === "BC" ? "BC (max 50)" : "—"}
+                    </td>
+                    <td className="whitespace-nowrap font-semibold tabular-nums text-evergreen-900">
+                      {a.score !== null ? `${Number(a.score)} / ${Number(a.max_score ?? 0)}` : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </DataTable>
             )}
-          </Card>
-
-          <Suspense
-            fallback={
-              <>
-                <SectionCardSkeleton title="Marking queue" rows={awaitingCount > 0 ? 3 : 1} />
-                <SectionCardSkeleton title="Moderation" rows={gradedWrittenCount > 0 ? 3 : 1} />
-              </>
-            }
-          >
-            <MarkingAndModerationSection
-              id={id}
-              orgId={org.id}
-              quizId={exam.quiz_id ?? null}
-              userId={ctx.user.id}
-              canMark={canMark}
-              mypSavedConfig={mypSavedConfig}
-              qPage={qPage}
-              mPage={mPage}
-              awaitingTotalHint={awaitingCount}
-              gradedWrittenTotalHint={gradedWrittenCount}
-              paginationQuery={paginationQuery}
+          </div>
+          {attemptTotal > ATTEMPTS_PAGE_SIZE && (
+            <PageNavigation
+              page={safeAPage}
+              pageSize={ATTEMPTS_PAGE_SIZE}
+              total={attemptTotal}
+              pathname={`/dashboard/exams/${id}`}
+              query={paginationQuery}
+              pageParam="a_page"
+              label="attempts"
+              hash="attempts"
             />
-          </Suspense>
+          )}
+        </Card>
+      </section>
 
-          {canEditExam && canManageProctoring && (
+      {/* ══ SECTION 5: PROCTORING & INTEGRITY REVIEW ══ */}
+      <section id="security" className="scroll-mt-24 space-y-6">
+        <DashboardSectionHeading
+          title="Proctoring & integrity review"
+          description="Live video proctoring controls, security interruption recovery, and human review of proctoring observations."
+        />
+
+        {canEditExam && canManageProctoring && (
+          <Card className="p-6">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <h3 className="font-display text-lg font-semibold text-evergreen-950">
+                  Video proctoring &amp; screen sharing (LiveKit)
+                </h3>
+                <p className="mt-1 max-w-3xl text-xs leading-relaxed text-ink-soft">
+                  Configure live candidate camera, microphone, and optional screen sharing for this examination.
+                  Supabase integrity incident logging and human review remain operational regardless of live video state.
+                </p>
+              </div>
+              <Badge tone={Boolean(settings.proctoring) ? "green" : "gray"}>
+                {Boolean(settings.proctoring)
+                  ? Boolean(settings.require_screen_share)
+                    ? "Video + screen share"
+                    : "Video active"
+                  : "Video off"}
+              </Badge>
+            </div>
+            <form action={updateExamProctoring} className="mt-4 flex flex-wrap items-center gap-4">
+              <input type="hidden" name="exam_id" value={id} />
+              <label className="flex items-center gap-2 text-sm font-medium text-evergreen-900">
+                <input
+                  type="checkbox"
+                  name="proctoring"
+                  defaultChecked={Boolean(settings.proctoring)}
+                  className="h-4 w-4 accent-evergreen-700"
+                />
+                Enable LiveKit video proctoring
+              </label>
+              <label className="flex items-center gap-2 text-sm font-medium text-evergreen-900">
+                <input
+                  type="checkbox"
+                  name="require_screen_share"
+                  defaultChecked={Boolean(settings.require_screen_share)}
+                  className="h-4 w-4 accent-evergreen-700"
+                />
+                Require screen sharing
+              </label>
+              <Button type="submit" variant="outline" className="px-3.5 py-2 text-xs">Save proctoring settings</Button>
+              {Boolean(settings.proctoring) && (
+                <ButtonLink href={`/dashboard/exams/${id}/proctor`} variant="gold" className="px-3.5 py-2 text-xs">
+                  Open live video room →
+                </ButtonLink>
+              )}
+            </form>
+          </Card>
+        )}
+
+        <Suspense fallback={<SectionCardSkeleton title="Proctoring and security incidents" rows={2} />}>
+          <IncidentsSection
+            id={id}
+            org={org}
+            settings={settings}
+            canManageProctoring={canManageProctoring}
+            iPage={iPage}
+            paginationQuery={paginationQuery}
+            fmtDateTime={fmtDateTime}
+          />
+        </Suspense>
+      </section>
+
+      {/* ══ SECTION 6: EXAMINATION CONFIGURATION & PAPER SETUP (BALANCED 2-COLUMN GRID) ══ */}
+      <section id="configuration" className="scroll-mt-24 space-y-4">
+        <DashboardSectionHeading
+          title="Examination configuration & paper setup"
+          description="Lockdown environment, grading scale & MYP criteria, scientific calculator, official paper header, and formula sheet."
+        />
+
+        <div className="grid gap-6 xl:grid-cols-2">
+          {/* Left column: Lockdown + Grading Configuration */}
+          <div className="min-w-0 space-y-6">
             <Card className="p-6">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <h2 className="font-display text-lg font-semibold text-evergreen-950">
-                    Video proctoring &amp; screen sharing (LiveKit)
-                  </h2>
-                  <p className="mt-1 text-xs text-ink-soft">
-                    Configure live candidate camera, microphone, and optional screen sharing for this examination.
-                    Supabase integrity incident logging and human review remain operational regardless of live video state.
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-evergreen-900/10 pb-4">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-display text-lg font-semibold text-evergreen-950">
+                      Secure Lockdown Exam Environment
+                    </h3>
+                    <Badge tone={lockdown.enabled ? "green" : "gray"}>
+                      {lockdown.enabled ? "Lockdown Enabled" : "Standard Web Access (Disabled)"}
+                    </Badge>
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+                    {lockdown.enabled
+                      ? "This exam requires the official EVALORA Secure Exam Application. Ordinary web browsers cannot be used to start or resume this paper."
+                      : "Standard web browsers are permitted. Candidates can take this exam using Google Chrome, Microsoft Edge, Safari, or Firefox."}
                   </p>
                 </div>
-                <Badge tone={Boolean(settings.proctoring) ? "green" : "gray"}>
-                  {Boolean(settings.proctoring)
-                    ? Boolean(settings.require_screen_share)
-                      ? "Video + screen share"
-                      : "Video active"
-                    : "Video off"}
+              </div>
+
+              <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                {canManageLinks && lockdown.enabled && lockdown.require_app && (
+                  <a
+                    href={buildLockdownLaunchUrl({
+                      token: exam.invite_token,
+                      examCode: exam.access_code,
+                      path: accessLink,
+                    })}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-gold-500 px-3 py-1.5 text-xs font-bold text-evergreen-950 shadow-sm transition hover:bg-gold-400"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" /> Launch Secure Browser
+                  </a>
+                )}
+                <ButtonLink href="/download/secure-browser" variant="outline" className="px-3 py-1.5 text-xs">
+                  View Application &amp; Download Links
+                </ButtonLink>
+              </div>
+
+              {canEditExam && (
+                <form action={updateExamLockdown} className="mt-4 space-y-4">
+                  <input type="hidden" name="id" value={id} />
+                  <div className="rounded-xl border border-evergreen-900/10 bg-[#f8f9f6] p-4">
+                    <label className="flex items-start gap-3">
+                      <input
+                        type="checkbox"
+                        name="lockdown_enabled"
+                        defaultChecked={lockdown.enabled}
+                        className="mt-0.5 h-5 w-5 shrink-0 accent-evergreen-700"
+                      />
+                      <div>
+                        <span className="text-sm font-semibold text-evergreen-950">
+                          Enable Secure Lockdown Environment for this examination
+                        </span>
+                        <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+                          Strictly optional per-examination setting. When enabled, student access via standard browsers is
+                          strictly denied, and candidates must satisfy the EVALORA Secure Exam Application verification handshake.
+                        </p>
+                      </div>
+                    </label>
+
+                    <div className="mt-4 grid gap-3 border-t border-evergreen-900/10 pt-3 sm:grid-cols-2">
+                      <label className="flex items-center gap-2 text-xs font-medium text-evergreen-900">
+                        <input
+                          type="checkbox"
+                          name="lockdown_strict_multi_display"
+                          defaultChecked={lockdown.strict_multi_display}
+                          className="h-4 w-4 accent-evergreen-700"
+                        />
+                        Enforce single monitor (block multi-display)
+                      </label>
+                      <label className="flex items-center gap-2 text-xs font-medium text-evergreen-900">
+                        <input
+                          type="checkbox"
+                          name="lockdown_block_clipboard"
+                          defaultChecked={lockdown.block_clipboard}
+                          className="h-4 w-4 accent-evergreen-700"
+                        />
+                        Strict in-app clipboard isolation
+                      </label>
+                    </div>
+                  </div>
+                  <Button type="submit" variant="primary" className="px-3.5 py-2 text-xs">
+                    Save Lockdown Settings
+                  </Button>
+                </form>
+              )}
+            </Card>
+
+            <Card className="p-6">
+              <div className="flex flex-wrap items-center gap-2.5 border-b border-evergreen-900/10 pb-4">
+                <h3 className="font-display text-lg font-semibold text-evergreen-950">Grading configuration</h3>
+                <Badge tone={selectedGradingSystemId ? "green" : "gray"}>
+                  {selectedGradingSystemId ? "System attached" : "Organization default"}
                 </Badge>
               </div>
-              <form action={updateExamProctoring} className="mt-4 flex flex-wrap items-center gap-4">
-                <input type="hidden" name="exam_id" value={id} />
-                <label className="flex items-center gap-2 text-sm font-medium text-evergreen-900">
-                  <input
-                    type="checkbox"
-                    name="proctoring"
-                    defaultChecked={Boolean(settings.proctoring)}
-                    className="h-4 w-4 accent-evergreen-700"
-                  />
-                  Enable LiveKit video proctoring
-                </label>
-                <label className="flex items-center gap-2 text-sm font-medium text-evergreen-900">
-                  <input
-                    type="checkbox"
-                    name="require_screen_share"
-                    defaultChecked={Boolean(settings.require_screen_share)}
-                    className="h-4 w-4 accent-evergreen-700"
-                  />
-                  Require screen sharing
-                </label>
-                <Button type="submit" variant="outline">Save proctoring settings</Button>
-                {Boolean(settings.proctoring) && (
-                  <ButtonLink href={`/dashboard/exams/${id}/proctor`} variant="gold">
-                    Open live video room →
-                  </ButtonLink>
-                )}
-              </form>
-            </Card>
-          )}
+              {canEditExam ? (
+                <form action={setExamGradingSystem} className="mt-4 space-y-3">
+                  <input type="hidden" name="exam_id" value={id} />
+                  <Field label="Grading system for this examination">
+                    <Select name="grading_system_id" defaultValue={selectedGradingSystemId}>
+                      <option value="">None — use organization defaults / raw marks</option>
+                      {(gradingSystems ?? []).map((gs) => (
+                        <option key={gs.id} value={gs.id}>
+                          {gs.name} ({gs.curriculum}{gs.grade_label ? ` · ${gs.grade_label}` : ""})
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="submit" variant="primary" className="px-3.5 py-2 text-xs">Save grading configuration</Button>
+                    <ButtonLink href="/dashboard/grading" variant="outline" className="px-3.5 py-2 text-xs">Manage grading systems</ButtonLink>
+                  </div>
+                </form>
+              ) : (
+                <p className="mt-3 text-sm text-ink-soft">
+                  {selectedGradingSystemId
+                    ? "A grading system is attached to this examination."
+                    : "No grading system attached — raw marks apply."}
+                </p>
+              )}
 
-          <Suspense fallback={<SectionCardSkeleton title="Proctoring and security incidents" rows={2} />}>
-            <IncidentsSection
-              id={id}
-              org={org}
-              settings={settings}
-              canManageProctoring={canManageProctoring}
-              iPage={iPage}
-              paginationQuery={paginationQuery}
-              fmtDateTime={fmtDateTime}
-            />
-          </Suspense>
+              {mypFrameworkActive && (
+                <MypExamGradingConfig
+                  examId={id}
+                  groupKey={mypGroupKey}
+                  savedConfig={mypSavedConfig}
+                  canEdit={canEditExam}
+                />
+              )}
+            </Card>
+          </div>
+
+          {/* Right column: Scientific Calculator & Paper Header + Formula Sheet */}
+          <div className="min-w-0 space-y-6">
+            <Card className="p-6">
+              <div className="flex flex-wrap items-center gap-2.5 border-b border-evergreen-900/10 pb-4">
+                <h3 className="font-display text-lg font-semibold text-evergreen-950">Scientific Calculator &amp; Official Paper Header</h3>
+                <Badge tone={settings.calculator ? "green" : "gray"}>{settings.calculator ? "Calculator on" : "Calculator off"}</Badge>
+              </div>
+              {canEditExam ? (
+                <form action={updateExamCalculator} className="mt-4 space-y-4">
+                  <input type="hidden" name="id" value={id} />
+                  <label className="flex items-center gap-2 text-sm font-medium text-evergreen-900">
+                    <input type="checkbox" name="calculator" defaultChecked={settings.calculator === true} className="h-5 w-5 accent-evergreen-700" />
+                    Scientific calculator available to candidates for this examination
+                  </label>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Calculator mode">
+                      <Select name="calculator_mode" defaultValue={settings.calculator_mode === "basic" ? "basic" : "scientific"}>
+                        <option value="scientific">Scientific (full)</option>
+                        <option value="basic">Basic (four operations)</option>
+                      </Select>
+                    </Field>
+                    <Field label="Default angle mode">
+                      <Select name="calculator_angle_mode" defaultValue={settings.calculator_angle_mode === "rad" ? "rad" : "deg"}>
+                        <option value="deg">Degrees</option>
+                        <option value="rad">Radians</option>
+                      </Select>
+                    </Field>
+                    <Field label="Examination period">
+                      <Input name="exam_period" defaultValue={typeof settings.exam_period === "string" ? settings.exam_period : ""} placeholder="First Term Examination" />
+                    </Field>
+                    <Field label="Academic year">
+                      <Input name="academic_year" defaultValue={typeof settings.academic_year === "string" ? settings.academic_year : ""} placeholder="2026–2027" />
+                    </Field>
+                    <Field label="Grade / Class">
+                      <Input name="grade_label" defaultValue={typeof settings.grade_label === "string" ? settings.grade_label : ""} placeholder="MYP4" />
+                    </Field>
+                    <Field label="Subject">
+                      <Input name="subject" defaultValue={typeof settings.subject === "string" ? settings.subject : ""} placeholder="Mathematics" />
+                    </Field>
+                  </div>
+                  <Field label="Official paper template">
+                    <Select name="exam_paper_template_id" defaultValue={typeof settings.exam_paper_template_id === "string" ? settings.exam_paper_template_id : ""}>
+                      <option value="">Organization defaults</option>
+                      {(templates ?? []).map((t) => (
+                        <option key={t.id} value={t.id}>{t.name}{t.is_default ? " (default)" : ""}</option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="submit" variant="primary" className="px-3.5 py-2 text-xs">Save calculator &amp; header settings</Button>
+                    <ButtonLink href={`/dashboard/exams/${id}/paper`} variant="outline" className="px-3.5 py-2 text-xs">Preview official paper</ButtonLink>
+                  </div>
+                </form>
+              ) : (
+                <p className="mt-3 text-sm text-ink-soft">
+                  Calculator is <strong>{settings.calculator ? "enabled" : "disabled"}</strong> for candidates on this paper.
+                </p>
+              )}
+            </Card>
+
+            <Suspense fallback={<SectionCardSkeleton title="Formula Sheet" rows={2} />}>
+              <ExamFormulaSheetSection
+                examId={id}
+                orgId={org.id}
+                sheet={sheetForCard}
+                canEdit={canEditExam}
+              />
+            </Suspense>
+          </div>
         </div>
-      </div>
+      </section>
 
       <AssistantPanel title="Examination assistant" />
-    </>
+    </div>
   );
 }

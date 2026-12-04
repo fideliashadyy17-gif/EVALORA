@@ -8,7 +8,7 @@ import { Badge, Button, Card } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
 import { screenLinks } from "@/lib/liveLinks";
 import { mmss } from "@/lib/utils";
-import { Eye, Radio, Trophy, UserCheck, Users, UserX, Wifi } from "lucide-react";
+import { Eye, Flag, Lock, Play, Radio, Sparkles, Trophy, Unlock, UserCheck, Users, UserX, Wifi } from "lucide-react";
 import QRCode from "qrcode";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -318,7 +318,7 @@ export function HostConsole({
               <div className="mt-3 flex flex-wrap gap-2">
                 {session.status === "lobby" && (
                   <Button variant="gold" disabled={busy} onClick={() => act(() => hostStart(session.id))} className="px-6 py-3">
-                    ▶ Start competition
+                    <Play className="h-4 w-4" aria-hidden="true" /> Start competition
                   </Button>
                 )}
                 {(session.status === "live" || session.status === "paused") && (
@@ -353,17 +353,25 @@ export function HostConsole({
                 )}
                 {session.mode === "synchronized" && (session.status === "live" || session.status === "paused") && (
                   <Button variant="gold" disabled={busy} onClick={() => act(() => hostNext(session.id))} className="px-6 py-3">
-                    {session.current_question_index + 1 >= questions.length ? "Finish competition 🏁" : "Next question →"}
+                    {session.current_question_index + 1 >= questions.length ? (
+                      <><Flag className="h-4 w-4" aria-hidden="true" /> Finish competition</>
+                    ) : (
+                      "Next question →"
+                    )}
                   </Button>
                 )}
                 {(session.status === "live" || session.status === "paused") && (
                   <Button variant="outline" disabled={busy} onClick={() => act(() => hostSetAnswerLock(session.id, !session.answer_locked))} className="py-3">
-                    {session.answer_locked ? "🔓 Unlock answers" : "🔒 Lock answers"}
+                    {session.answer_locked ? (
+                      <><Unlock className="h-4 w-4" aria-hidden="true" /> Unlock answers</>
+                    ) : (
+                      <><Lock className="h-4 w-4" aria-hidden="true" /> Lock answers</>
+                    )}
                   </Button>
                 )}
                 {session.status === "ended" && session.presentation_stage !== "suspense" && session.presentation_stage !== "third" && session.presentation_stage !== "second" && session.presentation_stage !== "champion" && session.presentation_stage !== "board" && session.presentation_stage !== "finished" && (
                   <Button variant="gold" disabled={busy} onClick={() => act(() => hostRevealResults(session.id))} className="px-6 py-3">
-                    🎬 Reveal final results
+                    <Sparkles className="h-4 w-4" aria-hidden="true" /> Reveal final results
                   </Button>
                 )}
                 {session.status === "ended" && ["suspense", "third", "second", "champion"].includes(String(session.presentation_stage)) && (

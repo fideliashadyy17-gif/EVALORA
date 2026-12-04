@@ -6,7 +6,7 @@ import { authoritativeAttemptDeadline } from "@/lib/examSecurity";
 import { presenceConnection } from "@/lib/presence";
 import { chunkIds, parsePageParam } from "@/lib/requestUtils";
 import { createAdminClient } from "@/lib/supabase/server";
-import { Activity, Eye, TriangleAlert, Users } from "lucide-react";
+import { Activity, Eye, Pause, Play, TriangleAlert, Users, Video } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { enterOrgWorkspace } from "../../actions/orgs";
@@ -261,7 +261,9 @@ export default async function ExaminationMonitoringPage({
                 <form action={enterOrgWorkspace} className="mt-3">
                   <input type="hidden" name="organization_id" value={e.organization_id} />
                   <input type="hidden" name="next" value={`/dashboard/exams/${e.id}/proctor`} />
-                  <Button type="submit" variant="gold" className="px-3 py-2 text-xs">🎥 Open proctoring room</Button>
+                  <Button type="submit" variant="gold" className="px-3 py-2 text-xs">
+                    <Video className="h-3.5 w-3.5" aria-hidden="true" /> Open proctoring room
+                  </Button>
                 </form>
               </div>
             ))}
@@ -278,13 +280,17 @@ export default async function ExaminationMonitoringPage({
           <div className="grid gap-3 md:grid-cols-2">
             {pausedExams.map((e) => (
               <div key={e.id} className="rounded-2xl border border-amber-500/40 bg-amber-50 p-4">
-                <p className="font-semibold text-evergreen-950">⏸ {e.title}</p>
+                <p className="inline-flex items-center gap-1.5 font-semibold text-evergreen-950">
+                  <Pause className="h-3.5 w-3.5 text-amber-800" aria-hidden="true" /> {e.title}
+                </p>
                 <p className="mt-1 text-xs text-ink-soft">Paused{(e as { paused_at?: string | null }).paused_at ? ` since ${fmtDateTime((e as { paused_at: string }).paused_at)}` : ""} · all active attempts frozen</p>
                 <form action={pauseExamAsAdmin} className="mt-3">
                   <input type="hidden" name="exam_id" value={e.id} />
                   <input type="hidden" name="pause_action" value="resume" />
                   <input type="hidden" name="back" value={back} />
-                  <Button type="submit" className="px-3 py-2 text-xs">▶ Resume assessment</Button>
+                  <Button type="submit" className="px-3 py-2 text-xs">
+                    <Play className="h-3.5 w-3.5" aria-hidden="true" /> Resume assessment
+                  </Button>
                 </form>
               </div>
             ))}
@@ -295,7 +301,9 @@ export default async function ExaminationMonitoringPage({
             <input type="hidden" name="exam_id" value={e.id} />
             <input type="hidden" name="pause_action" value="pause" />
             <input type="hidden" name="back" value={back} />
-            <Button type="submit" variant="outline" className="px-3 py-2 text-xs">⏸ Pause “{e.title}” for everyone</Button>
+            <Button type="submit" variant="outline" className="px-3 py-2 text-xs">
+              <Pause className="h-3.5 w-3.5" aria-hidden="true" /> Pause “{e.title}” for everyone
+            </Button>
             <span className="text-xs text-ink-soft">Freezes all active attempts immediately; no answer is lost.</span>
           </form>
         ))}
@@ -354,7 +362,10 @@ export default async function ExaminationMonitoringPage({
                   <td>
                     {a.status === "in_progress" && (a.pause_reasons ?? []).length > 0 ? (
                       <>
-                        <Badge tone="amber">⏸ {(a.pause_reasons ?? []).includes("assessment") ? "Assessment" : ""}{(a.pause_reasons ?? []).includes("assessment") && (a.pause_reasons ?? []).includes("student") ? " + " : ""}{(a.pause_reasons ?? []).includes("student") ? "Individual" : ""}</Badge>
+                        <Badge tone="amber">
+                          <Pause className="h-3 w-3" aria-hidden="true" />{" "}
+                          {(a.pause_reasons ?? []).includes("assessment") ? "Assessment" : ""}{(a.pause_reasons ?? []).includes("assessment") && (a.pause_reasons ?? []).includes("student") ? " + " : ""}{(a.pause_reasons ?? []).includes("student") ? "Individual" : ""}
+                        </Badge>
                         {a.paused_at && <span className="mt-1 block text-xs text-ink-soft">since {fmtDateTime(a.paused_at)} · timer frozen</span>}
                       </>
                     ) : <span className="text-xs text-ink-soft">—</span>}
@@ -378,14 +389,18 @@ export default async function ExaminationMonitoringPage({
                           <input type="hidden" name="attempt_id" value={a.id} />
                           <input type="hidden" name="pause_action" value="resume" />
                           <input type="hidden" name="back" value={back} />
-                          <button type="submit" className="font-medium text-evergreen-700 hover:underline">▶ Resume student</button>
+                          <button type="submit" className="inline-flex items-center gap-1 font-medium text-evergreen-700 hover:underline">
+                            <Play className="h-3 w-3" aria-hidden="true" /> Resume student
+                          </button>
                         </form>
                       ) : (
                         <form action={pauseAttemptAsAdmin} className="inline">
                           <input type="hidden" name="attempt_id" value={a.id} />
                           <input type="hidden" name="pause_action" value="pause" />
                           <input type="hidden" name="back" value={back} />
-                          <button type="submit" className="font-medium text-amber-700 hover:underline">⏸ Pause student</button>
+                          <button type="submit" className="inline-flex items-center gap-1 font-medium text-amber-700 hover:underline">
+                            <Pause className="h-3 w-3" aria-hidden="true" /> Pause student
+                          </button>
                         </form>
                       ))}
                       {a.status !== "in_progress" && <Link href={`/admin/examinations/results?exam=${a.exam_id}`} className="font-medium text-evergreen-700 hover:underline">Result</Link>}

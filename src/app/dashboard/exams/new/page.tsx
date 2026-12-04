@@ -79,14 +79,15 @@ export default async function NewExamPage({ searchParams }: { searchParams: Prom
         availability: "The current examination usage could not be confirmed. Please try again later.",
         create: "The examination could not be confirmed. Check the examination list before retrying to avoid a duplicate.",
       }[sp.e] ?? "The examination could not be created. Please try again."}</p>}
-      <Card className="max-w-3xl p-6">
-        {(quizzes ?? []).length === 0 ? (
-          <p className="text-sm text-ink-soft">
-            You need a <strong>published quiz</strong> to use as the examination paper.{" "}
-            <Link href="/dashboard/quizzes/new" className="font-semibold text-evergreen-700 underline underline-offset-2">Create and publish one first</Link>.
-          </p>
-        ) : (
-          <form action={createExam} className="space-y-4">
+      <div className="grid gap-6 xl:grid-cols-12">
+        <Card className="min-w-0 p-6 xl:col-span-8">
+          {(quizzes ?? []).length === 0 ? (
+            <p className="text-sm text-ink-soft">
+              You need a <strong>published quiz</strong> to use as the examination paper.{" "}
+              <Link href="/dashboard/quizzes/new" className="font-semibold text-evergreen-700 underline underline-offset-2">Create and publish one first</Link>.
+            </p>
+          ) : (
+            <form action={createExam} className="space-y-4">
                         <div>
               <h2 className="font-display text-base font-semibold text-evergreen-950">The paper</h2>
               <p className="mt-1 text-xs text-ink-soft">
@@ -254,10 +255,65 @@ export default async function NewExamPage({ searchParams }: { searchParams: Prom
                 <Link href="/dashboard/billing" className="font-semibold underline">View billing</Link>
               </p>
             )}
-            <Button type="submit" variant="gold" className="px-6">Create examination</Button>
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <Button type="submit" variant="gold" className="px-6">Create examination</Button>
+              <Link href="/dashboard/exams" className="text-xs font-semibold text-ink-soft hover:text-evergreen-900">
+                Cancel
+              </Link>
+            </div>
           </form>
         )}
       </Card>
+
+      <aside className="min-w-0 space-y-5 xl:col-span-4">
+        <Card className="p-6">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-evergreen-700/90">
+            Sitting workflow
+          </p>
+          <h2 className="mt-1 font-display text-base font-semibold text-evergreen-950">
+            What happens next
+          </h2>
+          <ol className="mt-3 space-y-2.5 text-xs leading-relaxed text-ink-soft">
+            <li className="flex gap-2.5">
+              <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-evergreen-900/10 font-semibold text-evergreen-900">1</span>
+              <span>A unique shareable link and hashed access code are generated automatically and saved with this paper.</span>
+            </li>
+            <li className="flex gap-2.5">
+              <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-evergreen-900/10 font-semibold text-evergreen-900">2</span>
+              <span>The sitting starts in <strong className="text-ink">Draft</strong> so you can review candidates, eligible classes, formula sheets, and grading systems before opening admission.</span>
+            </li>
+            <li className="flex gap-2.5">
+              <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-evergreen-900/10 font-semibold text-evergreen-900">3</span>
+              <span>Objective items mark automatically; written answers route to the Marking Queue and Moderation Studio with immutable grade history.</span>
+            </li>
+          </ol>
+        </Card>
+
+        <Card className="p-6">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-evergreen-700/90">
+            Organization defaults
+          </p>
+          <dl className="mt-3 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2 border-b border-evergreen-900/10 pb-2">
+              <dt className="text-ink-soft">Default pass mark</dt>
+              <dd className="font-semibold tabular-nums text-evergreen-950">{assessmentCfg.defaultPassPercent}%</dd>
+            </div>
+            <div className="flex items-center justify-between gap-2 border-b border-evergreen-900/10 pb-2">
+              <dt className="text-ink-soft">Available papers</dt>
+              <dd className="font-semibold tabular-nums text-evergreen-950">{(quizzes ?? []).length}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-2 border-b border-evergreen-900/10 pb-2">
+              <dt className="text-ink-soft">Paper templates</dt>
+              <dd className="font-semibold tabular-nums text-evergreen-950">{(templates ?? []).length}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-ink-soft">LiveKit proctoring</dt>
+              <dd className="font-semibold text-evergreen-950">{canEnableProctoring ? "Available" : ent.planName}</dd>
+            </div>
+          </dl>
+        </Card>
+      </aside>
+      </div>
     </>
   );
 }

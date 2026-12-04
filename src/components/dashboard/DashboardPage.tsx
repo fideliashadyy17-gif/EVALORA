@@ -25,11 +25,11 @@ export function DashboardPageHeader({
   return (
     <div
       className={cn(
-        "mb-6 flex flex-col gap-4 border-b border-evergreen-950/[0.08] pb-5 sm:flex-row sm:items-end sm:justify-between",
+        "mb-6 flex flex-col gap-4 border-b border-evergreen-950/[0.08] pb-5 lg:flex-row lg:items-start lg:justify-between lg:gap-6",
         className,
       )}
     >
-      <div className="min-w-0 space-y-1">
+      <div className="min-w-0 flex-1 space-y-1.5">
         {breadcrumbs && breadcrumbs.length > 0 && (
           <nav aria-label="Page breadcrumb" className="mb-1.5 flex flex-wrap items-center gap-1 text-xs text-ink-soft">
             {breadcrumbs.map((crumb, idx) => {
@@ -46,7 +46,7 @@ export function DashboardPageHeader({
                       {crumb.label}
                     </Link>
                   ) : (
-                    <span className={cn("truncate", last ? "font-semibold text-evergreen-950" : "")}>
+                    <span className={cn("truncate max-w-[36ch]", last ? "font-semibold text-evergreen-950" : "")}>
                       {crumb.label}
                     </span>
                   )}
@@ -61,13 +61,13 @@ export function DashboardPageHeader({
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="font-display text-[1.625rem] font-semibold leading-tight tracking-[-0.025em] text-[#062518] sm:text-[1.875rem]">
+          <h1 className="font-display text-[1.5rem] font-semibold leading-tight tracking-[-0.025em] text-[#062518] sm:text-[1.75rem]">
             {title}
           </h1>
           {badge}
         </div>
         {description && (
-          <p className="max-w-2xl text-[13.5px] leading-relaxed text-ink-soft">{description}</p>
+          <p className="max-w-3xl text-[13.5px] leading-relaxed text-ink-soft">{description}</p>
         )}
         {meta && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs text-ink-soft">
@@ -76,7 +76,7 @@ export function DashboardPageHeader({
         )}
       </div>
       {actions && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>
+        <div className="flex flex-wrap items-center gap-2 lg:max-w-[44%] lg:justify-end lg:pt-1">{actions}</div>
       )}
     </div>
   );
@@ -130,10 +130,10 @@ export function DashboardMetricStrip({
               {item.label}
             </dt>
             <dd className="mt-1.5 flex items-baseline gap-2">
-              <span className={cn("font-display text-2xl font-semibold tabular-nums tracking-tight", valueTone)}>
+              <span className={cn("shrink-0 whitespace-nowrap font-display text-2xl font-semibold tabular-nums tracking-tight", valueTone)}>
                 {item.value}
               </span>
-              {item.hint && <span className="truncate text-xs text-ink-soft">{item.hint}</span>}
+              {item.hint && <span className="min-w-0 truncate text-xs text-ink-soft">{item.hint}</span>}
             </dd>
           </div>
         );

@@ -11,7 +11,7 @@ import { canOperateMany } from "@/lib/operationalAccess";
 import { presenceConnection } from "@/lib/presence";
 import { chunkIds } from "@/lib/requestUtils";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
-import { Eye, Video } from "lucide-react";
+import { Eye, Pause, Play, Video } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -476,8 +476,8 @@ export default async function OrganizationMonitoringPage({
 
       {proctoringModuleEnabled && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-evergreen-900/15 bg-white px-4 py-3 text-sm">
-          <div className="flex items-center gap-2.5">
-            <Video className="h-4 w-4 text-evergreen-700" />
+          <div className="flex items-start gap-2.5 sm:items-center">
+            <Video className="mt-0.5 h-4 w-4 shrink-0 text-evergreen-700 sm:mt-0" />
             <span>
               <strong>LiveKit Video Proctoring Infrastructure:</strong>{" "}
               {livekitConfigured
@@ -597,7 +597,11 @@ export default async function OrganizationMonitoringPage({
                         <input type="hidden" name="back" value={backHref} />
                         <input type="hidden" name="pause_action" value={ex.status === "paused" ? "resume" : "pause"} />
                         <Button type="submit" variant="outline" className="text-xs">
-                          {ex.status === "paused" ? "▶ Resume exam" : "⏸ Pause exam"}
+                          {ex.status === "paused" ? (
+                            <><Play className="h-3.5 w-3.5" aria-hidden="true" /> Resume exam</>
+                          ) : (
+                            <><Pause className="h-3.5 w-3.5" aria-hidden="true" /> Pause exam</>
+                          )}
                         </Button>
                       </form>
                     )}
@@ -747,7 +751,11 @@ export default async function OrganizationMonitoringPage({
                               <input type="hidden" name="back" value={backHref} />
                               <input type="hidden" name="pause_action" value={studentPaused ? "resume" : "pause"} />
                               <Button type="submit" variant="outline" className="text-xs">
-                                {studentPaused ? "▶ Resume candidate" : "⏸ Pause candidate"}
+                                {studentPaused ? (
+                                  <><Play className="h-3.5 w-3.5" aria-hidden="true" /> Resume candidate</>
+                                ) : (
+                                  <><Pause className="h-3.5 w-3.5" aria-hidden="true" /> Pause candidate</>
+                                )}
                               </Button>
                             </form>
 
