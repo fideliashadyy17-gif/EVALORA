@@ -1,6 +1,8 @@
+import { Suspense } from "react";
 import { RichContent } from "@/components/RichContent";
 import { AnswerResponseView } from "@/components/AnswerResponseView";
 import { CandidatePaperDownloadButton } from "@/components/CandidatePaperDownloadButton";
+import { PageNavigation } from "@/components/PageNavigation";
 import { assessPartsFromConfig, publicAssessParts } from "@/lib/assessParts";
 import { describeIncidentType } from "@/lib/integrity";
 import { ExaminationAccessCard } from "@/components/ExaminationAccessCard";
@@ -16,6 +18,7 @@ import { moduleEnabled } from "@/lib/modules";
 import { canOperateMany } from "@/lib/operationalAccess";
 import { GRADING_METHOD_LABEL, MODERATION_LABEL, rubricForQuestion, type ExamRubricLink, type RubricCriterion } from "@/lib/grading";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
+import type { RichDoc } from "@/lib/content";
 import { CheckCircle2, ClipboardList, FileCheck2, ShieldCheck, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -46,73 +49,968 @@ import { listSecurityIncidents } from "@/lib/examSecurityServer";
 export const metadata: Metadata = { title: "Examination" };
 export const dynamic = "force-dynamic";
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const RESULTS_PAGE_SIZE = 25;
+const CANDIDATES_PAGE_SIZE = 25;
+const ATTEMPTS_PAGE_SIZE = 25;
+const MARKING_PAGE_SIZE = 15;
+const MODERATION_PAGE_SIZE = 15;
+const INCIDENTS_PAGE_SIZE = 25;
+const IN_FILTER_CHUNK_SIZE = 50;
+
+function parsePageParam(raw?: string): number {
+  const parsed = Number.parseInt(raw ?? "1", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+}
+
+function firstRel<T>(value: T | T[] | null | undefined): T | null {
+  if (Array.isArray(value)) return value[0] ?? null;
+  return value ?? null;
+}
+
+/** Splits `.in(...)` UUID lists so PostgREST GET URLs never approach URI limits. */
+function chunkIds(ids: string[], size = IN_FILTER_CHUNK_SIZE): string[][] {
+  if (ids.length <= size) return ids.length ? [ids] : [];
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += size) {
+    chunks.push(ids.slice(i, i + size));
+  }
+  return chunks;
+}
+
+type SheetForCard = {
+  title: string;
+  enabled: boolean;
+  groups: { title: string; items: { latex: string; note?: string; source?: string }[] }[];
+} | null;
+
+function SectionCardSkeleton({ title, rows = 3 }: { title: string; rows?: number }) {
+  return (
+    <Card className="p-6" role="status" aria-busy="true" aria-label={`Loading ${title}`}>
+      <div className="animate-pulse space-y-3">
+        <div className="h-5 w-48 rounded bg-evergreen-900/15" />
+        <div className="h-3.5 w-72 max-w-full rounded bg-evergreen-900/10" />
+        <div className="space-y-2 pt-2">
+          {Array.from({ length: rows }, (_, i) => (
+            <div key={i} className="h-12 rounded-xl bg-cream/80" />
+          ))}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * Streamed Formula Sheet section: only queries `formula_library` when the
+ * caller can edit this examination, and never blocks first paint of the main
+ * examination management controls.
+ */
+async function ExamFormulaSheetSection({
+  examId,
+  orgId,
+  sheet,
+  canEdit,
+}: {
+  examId: string;
+  orgId: string;
+  sheet: SheetForCard;
+  canEdit: boolean;
+}) {
+  if (!canEdit) {
+    return (
+      <Card className="mb-6 p-6">
+        <ExamFormulaSheetCard examId={examId} library={[]} sheet={sheet} canEdit={false} />
+      </Card>
+    );
+  }
+  const supabase = await createClient();
+  const { data: formulaLibrary, error } = await supabase
+    .from("formula_library")
+    .select("id, topic, chapter, title, latex, note")
+    .eq("organization_id", orgId)
+    .order("topic")
+    .order("title");
+
+  return (
+    <Card className="mb-6 p-6">
+      {error && (
+        <p role="alert" className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">
+          The organization formula library could not be loaded. Reload the page to retry.
+        </p>
+      )}
+      <ExamFormulaSheetCard
+        examId={examId}
+        library={(formulaLibrary ?? []) as { id: string; topic: string; chapter: string | null; title: string; latex: string; note: string | null }[]}
+        sheet={sheet}
+        canEdit={canEdit}
+      />
+    </Card>
+  );
+}
+
+type QuestionDef = {
+  id: string;
+  prompt: string;
+  prompt_doc?: RichDoc | null;
+  points: number;
+  type: string;
+  config?: Record<string, unknown> | null;
+};
+
+type RawWrittenAnswerRow = {
+  id: string;
+  attempt_id: string;
+  question_id: string;
+  is_correct: boolean | null;
+  points_awarded: number | null;
+  grading_method: string;
+  moderation_status: string;
+  answer: { text?: string } | null;
+  exam_attempts: { id: string; status: string; exam_candidates: { full_name: string } | null } | null;
+  questions: { id: string; type: string } | null;
+};
+
+/**
+ * Streamed Marking Queue & Moderation sections.
+ *
+ * Replaces the monolithic nested `exam_attempts -> exam_answers -> questions`
+ * join (which duplicated full `prompt_doc` + `config` JSON across every
+ * candidate attempt and serialized hundreds of inline KaTeX blocks at once)
+ * with paginated written-only queries + a single deduplicated `questions`
+ * lookup for the unique questions shown on the active page + chunked `.in()`
+ * lookups for rubric scores and AI proposals.
+ */
+async function MarkingAndModerationSection({
+  id,
+  orgId,
+  quizId,
+  userId,
+  canMark,
+  mypSavedConfig,
+  qPage,
+  mPage,
+  awaitingTotalHint,
+  gradedWrittenTotalHint,
+  paginationQuery,
+}: {
+  id: string;
+  orgId: string;
+  quizId: string | null;
+  userId: string;
+  canMark: boolean;
+  mypSavedConfig: ReturnType<typeof parseMypExamConfig>;
+  qPage: number;
+  mPage: number;
+  awaitingTotalHint: number;
+  gradedWrittenTotalHint: number;
+  paginationQuery: Record<string, string | undefined>;
+}) {
+  const supabase = await createClient();
+  const qPageCount = Math.max(1, Math.ceil(awaitingTotalHint / MARKING_PAGE_SIZE));
+  const safeQPage = Math.min(qPage, qPageCount);
+  const qOffset = (safeQPage - 1) * MARKING_PAGE_SIZE;
+
+  const mPageCount = Math.max(1, Math.ceil(gradedWrittenTotalHint / MODERATION_PAGE_SIZE));
+  const safeMPage = Math.min(mPage, mPageCount);
+  const mOffset = (safeMPage - 1) * MODERATION_PAGE_SIZE;
+
+  const [awaitingRes, gradedRes, paperQuestionsRes, rubricLinksRes] = await Promise.all([
+    awaitingTotalHint > 0
+      ? supabase
+          .from("exam_answers")
+          .select(
+            "id, attempt_id, question_id, is_correct, points_awarded, answer, grading_method, moderation_status, exam_attempts!inner(id, status, exam_candidates(full_name)), questions!inner(id, type)",
+            { count: "exact" },
+          )
+          .eq("exam_attempts.exam_id", id)
+          .neq("exam_attempts.status", "in_progress")
+          .eq("questions.type", "open_ended")
+          .is("is_correct", null)
+          .order("attempt_id", { ascending: true })
+          .order("id", { ascending: true })
+          .range(qOffset, qOffset + MARKING_PAGE_SIZE - 1)
+      : Promise.resolve({ data: [], count: 0, error: null }),
+    gradedWrittenTotalHint > 0
+      ? supabase
+          .from("exam_answers")
+          .select(
+            "id, attempt_id, question_id, is_correct, points_awarded, answer, grading_method, moderation_status, exam_attempts!inner(id, status, exam_candidates(full_name)), questions!inner(id, type)",
+            { count: "exact" },
+          )
+          .eq("exam_attempts.exam_id", id)
+          .neq("exam_attempts.status", "in_progress")
+          .in("questions.type", ["open_ended", "assess_parts"])
+          .not("is_correct", "is", null)
+          .order("attempt_id", { ascending: true })
+          .order("id", { ascending: true })
+          .range(mOffset, mOffset + MODERATION_PAGE_SIZE - 1)
+      : Promise.resolve({ data: [], count: 0, error: null }),
+    quizId
+      ? supabase.from("quiz_questions").select("question_id, points, assessment").eq("quiz_id", quizId)
+      : Promise.resolve({ data: [], error: null }),
+    supabase
+      .from("exam_rubric_links")
+      .select("id, rubric_id, question_id, grading_rubrics(title, total_marks)")
+      .eq("exam_id", id)
+      .eq("organization_id", orgId),
+  ]);
+
+  const awaitingRows = (awaitingRes.data ?? []) as unknown as RawWrittenAnswerRow[];
+  const gradedRows = (gradedRes.data ?? []) as unknown as RawWrittenAnswerRow[];
+  const awaitingTotal = awaitingRes.count ?? awaitingTotalHint;
+  const gradedTotal = gradedRes.count ?? gradedWrittenTotalHint;
+
+  const paperQuestions = paperQuestionsRes.data ?? [];
+  const paperPoints = new Map(paperQuestions.map((q) => [q.question_id, q.points]));
+  // Question-level assessment mapping from the Paper Builder (snapshot on
+  // quiz_questions) — shown next to each question while marking.
+  const assessmentByQuestion = new Map<string, unknown>(
+    paperQuestions.map((q) => [q.question_id, (q as { assessment?: unknown }).assessment ?? null]),
+  );
+
+  const rubricLinks = (rubricLinksRes.data ?? []) as unknown as ExamRubricLink[];
+  const rubricIds = [...new Set(rubricLinks.map((l) => l.rubric_id))];
+
+  const visibleQuestionIds = [...new Set([...awaitingRows, ...gradedRows].map((r) => r.question_id))];
+  const shownAnswerIds = [...awaitingRows, ...gradedRows].map((r) => r.id);
+  const awaitingAnswerIds = awaitingRows.map((r) => r.id);
+
+  type ScoreRow = { answer_id: string; criterion_id: string; marks_awarded: number; grader_id: string | null; note: string | null };
+  type AiProposalRow = {
+    id: string; answer_id: string; criterion_id: string; proposed_marks: number;
+    rationale: string; provider: string; model: string;
+  };
+
+  const [questionChunks, rubricCriteriaRes, scoreChunks, aiProposalChunks] = await Promise.all([
+    Promise.all(
+      chunkIds(visibleQuestionIds).map((batch) =>
+        supabase
+          .from("questions")
+          .select("id, prompt, prompt_doc, points, type, config")
+          .in("id", batch),
+      ),
+    ),
+    rubricIds.length
+      ? supabase.from("grading_rubric_criteria").select("*").in("rubric_id", rubricIds).order("position")
+      : Promise.resolve({ data: [] as RubricCriterion[], error: null }),
+    Promise.all(
+      chunkIds(shownAnswerIds).map((batch) =>
+        supabase
+          .from("answer_rubric_scores")
+          .select("answer_id, criterion_id, rubric_id, marks_awarded, grader_id, note")
+          .in("answer_id", batch),
+      ),
+    ),
+    rubricIds.length && canMark && awaitingAnswerIds.length
+      ? Promise.all(
+          chunkIds(awaitingAnswerIds).map((batch) =>
+            supabase
+              .from("ai_marking_proposals")
+              .select("id, answer_id, criterion_id, proposed_marks, rationale, provider, model")
+              .in("answer_id", batch)
+              .eq("status", "proposed")
+              .order("created_at"),
+          ),
+        )
+      : Promise.resolve([] as { data: AiProposalRow[] | null; error: unknown }[]),
+  ]);
+
+  const questionById = new Map<string, QuestionDef>();
+  for (const res of questionChunks) {
+    for (const q of (res.data ?? []) as unknown as QuestionDef[]) {
+      questionById.set(q.id, q);
+    }
+  }
+  const hasQuestionError = questionChunks.some((r) => Boolean(r.error));
+
+  const criteriaByRubric = new Map<string, RubricCriterion[]>();
+  for (const criterion of (rubricCriteriaRes.data ?? []) as RubricCriterion[]) {
+    criteriaByRubric.set(criterion.rubric_id, [...(criteriaByRubric.get(criterion.rubric_id) ?? []), criterion]);
+  }
+
+  const scoresByAnswer = new Map<string, ScoreRow[]>();
+  for (const res of scoreChunks) {
+    for (const row of (res.data ?? []) as ScoreRow[]) {
+      scoresByAnswer.set(row.answer_id, [...(scoresByAnswer.get(row.answer_id) ?? []), row]);
+    }
+  }
+
+  const proposalsByAnswer = new Map<string, AiProposalRow[]>();
+  for (const res of aiProposalChunks) {
+    for (const row of (res.data ?? []) as AiProposalRow[]) {
+      proposalsByAnswer.set(row.answer_id, [...(proposalsByAnswer.get(row.answer_id) ?? []), row]);
+    }
+  }
+  const ai = describeAiMarking();
+
+  const rubricFor = (questionId: string) => {
+    const match = rubricForQuestion(rubricLinks, questionId);
+    if (!match) return null;
+    const criteria = criteriaByRubric.get(match.link.rubric_id) ?? [];
+    if (criteria.length === 0) return null;
+    return {
+      rubricId: match.link.rubric_id,
+      level: match.level,
+      title: match.link.grading_rubrics?.title ?? "Rubric",
+      criteria,
+    };
+  };
+
+  const toEntry = (row: RawWrittenAnswerRow) => {
+    const q = questionById.get(row.question_id);
+    return {
+      attempt: {
+        id: row.attempt_id,
+        exam_candidates: row.exam_attempts?.exam_candidates ?? null,
+      },
+      ans: {
+        id: row.id,
+        question_id: row.question_id,
+        is_correct: row.is_correct,
+        points_awarded: row.points_awarded,
+        grading_method: row.grading_method,
+        moderation_status: row.moderation_status,
+        answer: (row.answer ?? {}) as { text?: string },
+        questions: q ?? {
+          id: row.question_id,
+          prompt: "",
+          prompt_doc: null,
+          points: Number(paperPoints.get(row.question_id) ?? 0),
+          type: row.questions?.type ?? "open_ended",
+          config: null,
+        },
+      },
+    };
+  };
+
+  const awaitingMarking = awaitingRows.map(toEntry);
+  const gradedWritten = gradedRows.map(toEntry);
+
+  return (
+    <>
+      <Card className="scroll-mt-24 p-6" id="marking-queue">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-lg font-semibold text-evergreen-950">Marking queue ({awaitingTotal})</h2>
+          {canMark && awaitingMarking.length > 0 && (
+            <ButtonLink
+              href={`/dashboard/exams/${id}/grade/${awaitingMarking[0].attempt.id}`}
+              variant="gold"
+              className="min-h-11 text-xs"
+            >
+              Grade one script at a time →
+            </ButtonLink>
+          )}
+        </div>
+        {canMark && awaitingMarking.length > 0 && (
+          <p className="mt-1 text-xs text-ink-soft">
+            Opens the next unmarked script on its own page, with the response, the rubric and the mark field in one
+            place, and a link straight on to the next one.
+          </p>
+        )}
+        {(awaitingRes.error || hasQuestionError) && (
+          <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">
+            Some marking queue entries could not be loaded. Reload the page to retry.
+          </p>
+        )}
+        {mypSavedConfig && <div className="mt-3"><MypMarkingStructure config={mypSavedConfig} /></div>}
+        {awaitingTotal === 0 && !awaitingRes.error ? (
+          <p className="mt-2 text-sm text-ink-soft">No written answers awaiting a corrector. Objective questions mark themselves automatically.</p>
+        ) : (
+          <>
+            <div className="mt-3 space-y-4">
+              {awaitingMarking.map(({ attempt, ans }) => {
+                const rubric = rubricFor(ans.question_id);
+                const existing = scoresByAnswer.get(ans.id) ?? [];
+                return (
+                  <div key={ans.id} id={`ai-${ans.id}`} className="rounded-xl border border-evergreen-900/10 bg-cream p-4">
+                    <p className="text-xs font-medium text-ink-soft">
+                      {(attempt.exam_candidates as { full_name: string } | null)?.full_name} · max {Number(paperPoints.get(ans.question_id) ?? ans.questions.points)} pts
+                    </p>
+                    <div className="mt-1 font-medium"><RichContent doc={ans.questions.prompt_doc ?? null} text={ans.questions.prompt} /></div>
+                    <QuestionAssessmentBadges assessment={assessmentByQuestion.get(ans.question_id) ?? null} />
+                    <div className="mt-2 rounded-lg bg-white p-3">
+                      <AnswerResponseView answer={ans.answer} assessParts={publicAssessParts(assessPartsFromConfig(ans.questions.config))} />
+                    </div>
+                    {rubric && canMark ? (
+                      <div className="mt-3 rounded-lg border border-gold-600/30 bg-gold-50/40 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs font-medium text-evergreen-900">
+                            {ai.configured
+                              ? `AI suggestion draft · ${ai.provider} · ${ai.model} — proposals only, a person decides.`
+                              : "AI suggestions are off: no model credential is configured for this deployment, and nothing is generated without one."}
+                          </p>
+                          {ai.configured && (
+                            <form action={proposeAiMarks}>
+                              <input type="hidden" name="answer_id" value={ans.id} />
+                              <input type="hidden" name="attempt_id" value={attempt.id} />
+                              <input type="hidden" name="exam_id" value={id} />
+                              <input type="hidden" name="rubric_id" value={rubric.rubricId} />
+                              <Button type="submit" variant="outline" className="text-xs">Suggest criterion marks</Button>
+                            </form>
+                          )}
+                        </div>
+                        {(proposalsByAnswer.get(ans.id) ?? []).length > 0 && (
+                          <ul className="mt-2 space-y-2">
+                            {(proposalsByAnswer.get(ans.id) ?? []).map((proposal) => {
+                              const criterion = rubric.criteria.find((c) => c.id === proposal.criterion_id);
+                              return (
+                                <li key={proposal.id} className="rounded-lg border border-evergreen-900/10 bg-white p-2">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-xs font-medium text-evergreen-900">
+                                      {criterion?.code ? `${criterion.code} · ` : ""}{criterion?.label ?? "Criterion"}
+                                    </span>
+                                    <Badge tone="gold">
+                                      suggested {Number(proposal.proposed_marks)} / {criterion ? Number(criterion.max_marks) : "?"}
+                                    </Badge>
+                                  </div>
+                                  <p className="mt-1 text-[11px] leading-snug text-ink-soft">{proposal.rationale}</p>
+                                  <div className="mt-2 flex flex-wrap items-end gap-2">
+                                    <form action={decideAiProposal} className="flex flex-wrap items-end gap-2">
+                                      <input type="hidden" name="proposal_id" value={proposal.id} />
+                                      <input type="hidden" name="answer_id" value={ans.id} />
+                                      <input type="hidden" name="exam_id" value={id} />
+                                      <input type="hidden" name="decision" value="accept" />
+                                      <Field label="Accept mark">
+                                        <Input
+                                          name="marks"
+                                          type="number"
+                                          step="0.25"
+                                          min={0}
+                                          max={criterion ? Number(criterion.max_marks) : undefined}
+                                          defaultValue={Number(proposal.proposed_marks)}
+                                          className="w-20"
+                                        />
+                                      </Field>
+                                      <Field label="Note">
+                                        <Input name="note" placeholder="Optional" className="w-40" />
+                                      </Field>
+                                      <Button type="submit" className="text-xs">Accept</Button>
+                                    </form>
+                                    <form action={decideAiProposal}>
+                                      <input type="hidden" name="proposal_id" value={proposal.id} />
+                                      <input type="hidden" name="answer_id" value={ans.id} />
+                                      <input type="hidden" name="exam_id" value={id} />
+                                      <input type="hidden" name="decision" value="reject" />
+                                      <Button type="submit" variant="outline" className="text-xs">Reject</Button>
+                                    </form>
+                                  </div>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </div>
+                    ) : null}
+                    {rubric && canMark ? (
+                      <form action={markWithRubric} className="mt-3 space-y-2">
+                        <input type="hidden" name="answer_id" value={ans.id} />
+                        <input type="hidden" name="attempt_id" value={attempt.id} />
+                        <input type="hidden" name="exam_id" value={id} />
+                        <input type="hidden" name="rubric_id" value={rubric.rubricId} />
+                        <p className="text-xs font-medium text-evergreen-800">
+                          {rubric.title} · {rubric.level === "question" ? "question rubric" : "examination rubric"} · {rubric.criteria.length} criteria
+                        </p>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {rubric.criteria.map((criterion) => {
+                            const mine = existing.find((row) => row.criterion_id === criterion.id && row.grader_id === userId);
+                            const otherGraders = existing.filter((row) => row.criterion_id === criterion.id && row.grader_id !== userId);
+                            return (
+                              <div key={criterion.id} className="rounded-lg border border-evergreen-900/10 bg-white p-2">
+                                <div className="flex items-start justify-between gap-2">
+                                  <span className="text-xs font-medium text-evergreen-900">
+                                    {criterion.code ? `${criterion.code} · ` : ""}{criterion.label}
+                                  </span>
+                                  <label className="flex shrink-0 items-center gap-1 text-xs text-ink-soft">
+                                    <input
+                                      name={`criterion_${criterion.id}`}
+                                      type="number"
+                                      step="0.25"
+                                      min={0}
+                                      max={Number(criterion.max_marks)}
+                                      defaultValue={mine ? Number(mine.marks_awarded) : ""}
+                                      required
+                                      className="w-16 rounded border border-evergreen-900/20 px-1 py-0.5 text-right tabular-nums"
+                                    />
+                                    / {Number(criterion.max_marks)}
+                                  </label>
+                                </div>
+                                {criterion.description && <p className="mt-1 text-[11px] leading-snug text-ink-soft">{criterion.description}</p>}
+                                {otherGraders.length > 0 && (
+                                  <p className="mt-1 text-[11px] text-amber-800">
+                                    Another marker scored this {otherGraders.map((row) => Number(row.marks_awarded)).join(", ")} — your judgement is stored separately.
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <div className="flex flex-wrap items-end gap-2">
+                          <Field label="Marker note">
+                            <Input name="note" placeholder="Feedback…" className="w-56" />
+                          </Field>
+                          <Button type="submit">Save criterion marks</Button>
+                        </div>
+                        <p className="text-[11px] text-ink-soft">A single mark can be recorded instead by detaching the rubric from this examination.</p>
+                      </form>
+                    ) : canMark ? (
+                      <form action={markAnswer} className="mt-3 flex flex-wrap items-end gap-2">
+                        <input type="hidden" name="answer_id" value={ans.id} />
+                        <input type="hidden" name="attempt_id" value={attempt.id} />
+                        <input type="hidden" name="exam_id" value={id} />
+                        <Field label="Points">
+                          <Input name="points" type="number" step="0.5" min={0} max={Number(paperPoints.get(ans.question_id) ?? ans.questions.points)} required className="w-24" />
+                        </Field>
+                        <Field label="Marker note">
+                          <Input name="note" placeholder="Feedback…" className="w-56" />
+                        </Field>
+                        <Button type="submit">Save mark</Button>
+                      </form>
+                    ) : (
+                      <p className="mt-3 text-xs text-ink-soft">Awaiting authorized marker (read-only view).</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {awaitingTotal > MARKING_PAGE_SIZE && (
+              <PageNavigation
+                page={safeQPage}
+                pageSize={MARKING_PAGE_SIZE}
+                total={awaitingTotal}
+                pathname={`/dashboard/exams/${id}`}
+                query={paginationQuery}
+                pageParam="q_page"
+                label="unmarked responses"
+                hash="marking-queue"
+              />
+            )}
+          </>
+        )}
+      </Card>
+
+      <Card className="scroll-mt-24 p-6" id="moderation">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-lg font-semibold text-evergreen-950">Moderation ({gradedTotal} constructed responses marked)</h2>
+          <ButtonLink href={`/dashboard/exams/${id}/grades`} variant="outline" className="text-xs">Full grade history</ButtonLink>
+        </div>
+        <p className="mt-1 text-xs text-ink-soft">
+          A moderator may approve a mark, adjust it, or return it to the marker. Each decision is appended to the grade
+          history with the previous mark and cannot be rewritten or deleted.
+        </p>
+        {(gradedRes.error || hasQuestionError) && (
+          <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">
+            Some marked constructed responses could not be loaded. Reload the page to retry.
+          </p>
+        )}
+        {gradedTotal === 0 && !gradedRes.error ? (
+          <p className="mt-3 text-sm text-ink-soft">No written answers have been marked on this examination yet.</p>
+        ) : (
+          <>
+            <div className="mt-3 space-y-3">
+              {gradedWritten.map(({ attempt, ans }) => {
+                const scoreRows = scoresByAnswer.get(ans.id) ?? [];
+                const perGrader = new Map<string, number>();
+                for (const row of scoreRows) {
+                  const key = row.grader_id ?? "unknown";
+                  perGrader.set(key, Math.round(((perGrader.get(key) ?? 0) + Number(row.marks_awarded)) * 100) / 100);
+                }
+                const maxPoints = Number(paperPoints.get(ans.question_id) ?? ans.questions.points);
+                const tone = ans.moderation_status === "approved" ? "green" : ans.moderation_status === "adjusted" ? "gold" : ans.moderation_status === "returned" ? "red" : "gray";
+                return (
+                  <div key={ans.id} className="rounded-xl border border-evergreen-900/10 bg-cream p-3">
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <Badge tone={tone}>{MODERATION_LABEL[ans.moderation_status] ?? ans.moderation_status}</Badge>
+                      <span className="font-medium">{(attempt.exam_candidates as { full_name: string } | null)?.full_name ?? "Candidate"}</span>
+                      <span className="tabular-nums">{Number(ans.points_awarded ?? 0)} / {maxPoints}</span>
+                      <span className="ml-auto text-xs text-ink-soft">{GRADING_METHOD_LABEL[ans.grading_method] ?? ans.grading_method}</span>
+                    </div>
+                    <p className="mt-1 truncate text-xs text-ink-soft">{ans.questions.prompt}</p>
+                    <QuestionAssessmentBadges assessment={assessmentByQuestion.get(ans.question_id) ?? null} />
+                    {ans.questions.type === "assess_parts" ? (
+                      <details className="mt-2 rounded-lg border border-evergreen-900/10 bg-white p-2">
+                        <summary className="cursor-pointer text-xs font-semibold text-evergreen-800">Review typed answers and submitted working</summary>
+                        <div className="mt-2">
+                          <AnswerResponseView answer={ans.answer} assessParts={publicAssessParts(assessPartsFromConfig(ans.questions.config))} />
+                        </div>
+                      </details>
+                    ) : null}
+                    {perGrader.size > 0 && (
+                      <p className="mt-1 text-[11px] text-ink-soft">
+                        Criterion totals by marker: {[...perGrader.values()].map((v) => Number(v)).join(" · ")}
+                      </p>
+                    )}
+                    {canMark && (
+                      <form action={moderateAnswer} className="mt-2 flex flex-wrap items-end gap-2">
+                        <input type="hidden" name="answer_id" value={ans.id} />
+                        <input type="hidden" name="exam_id" value={id} />
+                        <Field label="Decision">
+                          <Select name="decision" defaultValue="approved" className="w-40">
+                            <option value="approved">Approve mark</option>
+                            <option value="adjusted">Adjust mark</option>
+                            <option value="returned">Return to marker</option>
+                          </Select>
+                        </Field>
+                        <Field label="Corrected mark" hint="Only for an adjustment">
+                          <Input name="proposed_marks" type="number" step="0.25" min={0} max={maxPoints} className="w-24" />
+                        </Field>
+                        <Field label="Reason">
+                          <Input name="note" placeholder="Why…" className="w-52" />
+                        </Field>
+                        <Button type="submit" variant="outline">Record decision</Button>
+                      </form>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {gradedTotal > MODERATION_PAGE_SIZE && (
+              <PageNavigation
+                page={safeMPage}
+                pageSize={MODERATION_PAGE_SIZE}
+                total={gradedTotal}
+                pathname={`/dashboard/exams/${id}`}
+                query={paginationQuery}
+                pageParam="m_page"
+                label="marked responses"
+                hash="moderation"
+              />
+            )}
+          </>
+        )}
+      </Card>
+    </>
+  );
+}
+
+/**
+ * Streamed Security & Proctoring Incidents sections (paginated so exams with
+ * 1,000+ integrity observations never emit thousands of inline review forms).
+ */
+async function IncidentsSection({
+  id,
+  org,
+  settings,
+  canManageProctoring,
+  iPage,
+  paginationQuery,
+  fmtDateTime,
+}: {
+  id: string;
+  org: { id: string };
+  settings: Record<string, unknown>;
+  canManageProctoring: boolean;
+  iPage: number;
+  paginationQuery: Record<string, string | undefined>;
+  fmtDateTime: (value: string | number | Date | null | undefined) => string;
+}) {
+  const supabase = await createClient();
+  const iOffset = (iPage - 1) * INCIDENTS_PAGE_SIZE;
+  const [securityIncidents, incidentsRes] = await Promise.all([
+    listSecurityIncidents(createAdminClient(), { organizationId: org.id, examId: id }),
+    supabase
+      .from("proctoring_incidents")
+      .select("id, severity, type, note, status, created_at, exam_candidates(full_name)", { count: "exact" })
+      .eq("exam_id", id)
+      .order("created_at", { ascending: false })
+      .range(iOffset, iOffset + INCIDENTS_PAGE_SIZE - 1),
+  ]);
+
+  let incidents = incidentsRes.data ?? [];
+  const incidentTotal = incidentsRes.count ?? incidents.length;
+  const iPageCount = Math.max(1, Math.ceil(incidentTotal / INCIDENTS_PAGE_SIZE));
+  let safeIPage = Math.min(iPage, iPageCount);
+  if (incidents.length === 0 && incidentTotal > 0 && iPage > 1) {
+    const fallback = await supabase
+      .from("proctoring_incidents")
+      .select("id, severity, type, note, status, created_at, exam_candidates(full_name)")
+      .eq("exam_id", id)
+      .order("created_at", { ascending: false })
+      .range(0, INCIDENTS_PAGE_SIZE - 1);
+    incidents = fallback.data ?? [];
+    safeIPage = 1;
+  }
+
+  return (
+    <>
+      <SecurityIncidentsPanel
+        incidents={securityIncidents}
+        action={authorizeSecurityRecoveryAction}
+        canManage={canManageProctoring}
+        formatDateTime={fmtDateTime}
+      />
+
+      {(Boolean(settings.proctoring) || (incidents ?? []).length > 0 || incidentTotal > 0 || Boolean(incidentsRes.error)) && (
+        <Card className="scroll-mt-24 p-6" id="proctoring-incidents">
+          <h2 className="font-display text-lg font-semibold text-evergreen-950">Proctoring incidents ({incidentTotal})</h2>
+          <p className="mt-1 text-xs text-ink-soft">Incidents are observations for human review — never automatic proof of misconduct.</p>
+          {incidentsRes.error && (
+            <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">
+              Proctoring incidents could not be loaded right now. Reload the page to retry.
+            </p>
+          )}
+          <div className="mt-3 space-y-2">
+            {(incidents ?? []).map((i) => (
+              <div key={i.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-evergreen-900/10 bg-cream px-3 py-2.5 text-sm">
+                <Badge tone={i.severity === "high" ? "red" : i.severity === "medium" ? "amber" : "gray"}>{i.severity}</Badge>
+                <span className="font-medium">{firstRel(i.exam_candidates as unknown as { full_name: string } | { full_name: string }[] | null)?.full_name ?? "—"}</span>
+                <span className="text-ink-soft">{describeIncidentType(i.type)}{i.note && !String(i.type).startsWith("integrity_") ? ` — ${i.note}` : ""}</span>
+                <span className="ml-auto flex items-center gap-2">
+                  <Badge tone={i.status === "open" ? "amber" : "green"}>{i.status}</Badge>
+                  {canManageProctoring && ["open", "investigating"].includes(i.status) && (
+                    <>
+                      {(["valid", "invalid", "investigating"] as const).filter((s) => s !== i.status).map((s) => (
+                        <form key={s} action={reviewIncident}>
+                          <input type="hidden" name="id" value={i.id} />
+                          <input type="hidden" name="exam_id" value={id} />
+                          <input type="hidden" name="expected_status" value={i.status} />
+                          <input type="hidden" name="status" value={s} />
+                          <button className="text-xs font-medium text-evergreen-700 underline-offset-2 hover:underline">{s}</button>
+                        </form>
+                      ))}
+                    </>
+                  )}
+                </span>
+              </div>
+            ))}
+            {incidentTotal === 0 && !incidentsRes.error && <p className="text-sm text-ink-soft">No incidents recorded.</p>}
+          </div>
+          {incidentTotal > INCIDENTS_PAGE_SIZE && (
+            <PageNavigation
+              page={safeIPage}
+              pageSize={INCIDENTS_PAGE_SIZE}
+              total={incidentTotal}
+              pathname={`/dashboard/exams/${id}`}
+              query={paginationQuery}
+              pageParam="i_page"
+              label="incidents"
+              hash="proctoring-incidents"
+            />
+          )}
+        </Card>
+      )}
+    </>
+  );
+}
+
 export default async function ExamDetailPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ added?: string; ok?: string; e?: string; myp_group?: string; mark_error?: string; mark_ok?: string; publish_error?: string; publish_ok?: string; validation_error?: string; access_ok?: string; access_error?: string; room_error?: string; candidate_error?: string; candidate_ok?: string; incident_error?: string; incident_ok?: string; moderation_ok?: string; moderation_error?: string; ai_ok?: string; ai_error?: string; security_ok?: string; security_error?: string }>;
+  searchParams: Promise<{
+    added?: string;
+    ok?: string;
+    e?: string;
+    myp_group?: string;
+    mark_error?: string;
+    mark_ok?: string;
+    publish_error?: string;
+    publish_ok?: string;
+    validation_error?: string;
+    access_ok?: string;
+    access_error?: string;
+    room_error?: string;
+    candidate_error?: string;
+    candidate_ok?: string;
+    incident_error?: string;
+    incident_ok?: string;
+    moderation_ok?: string;
+    moderation_error?: string;
+    ai_ok?: string;
+    ai_error?: string;
+    security_ok?: string;
+    security_error?: string;
+    r_page?: string;
+    c_page?: string;
+    a_page?: string;
+    q_page?: string;
+    m_page?: string;
+    i_page?: string;
+  }>;
 }) {
-  const { id } = await params;
-  const sp = await searchParams;
-  const h = await headers();
+  const [{ id }, sp, h, ctx] = await Promise.all([
+    params,
+    searchParams,
+    headers(),
+    requireUser(),
+  ]);
+  if (!UUID_RE.test(id)) notFound();
+
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? "evalora-edu.online";
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${host}`;
-  const ctx = await requireUser();
   const org = activeOrg(ctx)!;
-  // Configured date, time and number profile (Platform Control Center →
-  // Presentation), resolved once per request from the session's own organization.
-  const { dateTime: fmtDateTime } = await requestFormatter(org?.id ?? null);
+  const isSuperAdmin = ctx.profile.platform_role === "super_admin";
   const supabase = await createClient();
 
-  const { data: exam } = await supabase
-    .from("exams")
-    .select("*, quizzes(title)")
-    .eq("id", id)
-    .eq("organization_id", org.id)
-    .maybeSingle();
-  if (!exam) notFound();
+  const rPage = parsePageParam(sp.r_page);
+  const cPage = parsePageParam(sp.c_page);
+  const aPage = parsePageParam(sp.a_page);
+  const qPage = parsePageParam(sp.q_page);
+  const mPage = parsePageParam(sp.m_page);
+  const iPage = parsePageParam(sp.i_page);
 
-  const settings = (exam.settings ?? {}) as Record<string, unknown>;
-  // Configured assessment defaults for this organization. The examination's
-  // own stored pass mark always wins; this only supplies the fallback that
-  // used to be a literal 50.
-  const assessmentCfg = await resolveAssessmentConfig(org.id);
-  const lockdown = parseLockdownSettings(settings.lockdown);
-  // The classes this paper may admit. Read from the same settings the admission
-  // routes enforce, so the panel never shows a class those routes would reject.
-  const accessSettings = parseExamAccessSettings(settings);
-  const eligibleClassIds = accessSettings.eligibleClassIds;
-  const { data: orgClassRows } = await supabase
-    .from("classes")
-    .select("id, name, status")
-    .eq("organization_id", org.id)
-    .order("name");
-  const orgClasses = (orgClassRows ?? []) as { id: string; name: string; status: string | null }[];
-  const { data: templates } = await supabase
-    .from("exam_paper_templates")
-    .select("id, name, is_default")
-    .eq("organization_id", org.id)
-    .order("is_default", { ascending: false });
+  const rOffset = (rPage - 1) * RESULTS_PAGE_SIZE;
+  const cOffset = (cPage - 1) * CANDIDATES_PAGE_SIZE;
+  const aOffset = (aPage - 1) * ATTEMPTS_PAGE_SIZE;
 
-  // Formula sheet source data (library + subjects) for the per-exam composer.
-  const [{ data: formulaLibrary }, { data: gradingSystems }] = await Promise.all([
+  const paginationQuery: Record<string, string | undefined> = {
+    myp_group: sp.myp_group,
+    r_page: rPage > 1 ? String(rPage) : undefined,
+    c_page: cPage > 1 ? String(cPage) : undefined,
+    a_page: aPage > 1 ? String(aPage) : undefined,
+    q_page: qPage > 1 ? String(qPage) : undefined,
+    m_page: mPage > 1 ? String(mPage) : undefined,
+    i_page: iPage > 1 ? String(iPage) : undefined,
+  };
+
+  // Single parallel round for the essential examination shell, exact KPI
+  // counts, permissions, entitlements, and paginated first views of attempts
+  // and candidates. Heavy sections (formula library, written marking/moderation
+  // with rich question docs, and proctoring/security incidents) stream inside
+  // their own Suspense boundaries below.
+  const [
+    formatter,
+    i18n,
+    assessmentCfg,
+    caps,
+    perms,
+    realEntitlementForOwner,
+    examRes,
+    orgClassRes,
+    templatesRes,
+    gradingSystemsRes,
+    candidatesRes,
+    attemptsRes,
+    separateAttemptsRes,
+    submittedCountRes,
+    awaitingCountRes,
+    gradedWrittenCountRes,
+  ] = await Promise.all([
+    requestFormatter(org?.id ?? null),
+    getI18n(),
+    resolveAssessmentConfig(org.id),
+    getCapabilities(supabase, ctx, org.id),
+    canOperateMany(ctx, org.id, {
+      canMark: { permission: "grading.edit", module: "exam_results" },
+      isResultsManager: { permission: "results.publish" },
+      canEditExam: { permission: "exams.edit", module: "examinations" },
+      canDeleteExam: { permission: "exams.delete", module: "examinations" },
+      canManageLinks: { permission: "candidate_links.edit", module: "exam_share_codes" },
+      canAddCandidates: { permission: "candidate_links.create", module: "exam_candidates" },
+      canRevokeCandidates: { permission: "candidate_links.revoke", module: "exam_candidates" },
+      canManageProctoring: { permission: "proctoring.manage", module: "proctoring" },
+    }),
+    isSuperAdmin ? getEntitlement(supabase, org.id) : Promise.resolve(null),
     supabase
-      .from("formula_library")
-      .select("id, topic, chapter, title, latex, note")
+      .from("exams")
+      .select(
+        "id, organization_id, quiz_id, title, status, duration_minutes, access_code, access_link, invite_token, invite_expires_at, shared_link_enabled, starts_at, ends_at, grades_published_at, settings, quizzes(title)",
+      )
+      .eq("id", id)
       .eq("organization_id", org.id)
-      .order("topic")
-      .order("title"),
+      .maybeSingle(),
+    supabase
+      .from("classes")
+      .select("id, name, status")
+      .eq("organization_id", org.id)
+      .order("name"),
+    supabase
+      .from("exam_paper_templates")
+      .select("id, name, is_default")
+      .eq("organization_id", org.id)
+      .order("is_default", { ascending: false }),
     supabase
       .from("grading_systems")
       .select("id, name, curriculum, grade_label, status")
       .eq("organization_id", org.id)
       .eq("status", "active")
       .order("name"),
+    supabase
+      .from("exam_candidates")
+      .select("id, full_name, candidate_ref, email, access_code, status", { count: "exact" })
+      .eq("exam_id", id)
+      .order("full_name")
+      .range(cOffset, cOffset + CANDIDATES_PAGE_SIZE - 1),
+    supabase
+      .from("exam_attempts")
+      .select(
+        "id, candidate_id, status, started_at, submitted_at, score, max_score, access_token, attempt_number, track, exam_candidates(id, full_name, candidate_ref, email, access_code)",
+        { count: "exact" },
+      )
+      .eq("exam_id", id)
+      .order("started_at")
+      .range(rOffset, rOffset + RESULTS_PAGE_SIZE - 1),
+    aPage !== rPage
+      ? supabase
+          .from("exam_attempts")
+          .select(
+            "id, candidate_id, status, started_at, submitted_at, score, max_score, access_token, attempt_number, track, exam_candidates(id, full_name, candidate_ref, email, access_code)",
+          )
+          .eq("exam_id", id)
+          .order("started_at")
+          .range(aOffset, aOffset + ATTEMPTS_PAGE_SIZE - 1)
+      : Promise.resolve(null),
+    supabase
+      .from("exam_attempts")
+      .select("id", { count: "exact", head: true })
+      .eq("exam_id", id)
+      .neq("status", "in_progress"),
+    supabase
+      .from("exam_answers")
+      .select("id, exam_attempts!inner(id), questions!inner(id)", { count: "exact", head: true })
+      .eq("exam_attempts.exam_id", id)
+      .neq("exam_attempts.status", "in_progress")
+      .eq("questions.type", "open_ended")
+      .is("is_correct", null),
+    supabase
+      .from("exam_answers")
+      .select("id, exam_attempts!inner(id), questions!inner(id)", { count: "exact", head: true })
+      .eq("exam_attempts.exam_id", id)
+      .neq("exam_attempts.status", "in_progress")
+      .in("questions.type", ["open_ended", "assess_parts"])
+      .not("is_correct", "is", null),
   ]);
+
+  const { entitlement } = caps;
+  requireModule(entitlement, "examinations", "/dashboard?e=module");
+
+  const exam = examRes.data;
+  if (!exam) notFound();
+
+  const { dateTime: fmtDateTime } = formatter;
+  const { t } = i18n;
+  const {
+    canMark,
+    isResultsManager,
+    canEditExam,
+    canDeleteExam,
+    canManageLinks,
+    canAddCandidates,
+    canRevokeCandidates,
+    canManageProctoring,
+  } = perms;
+
+  const orgRealEntitlement = realEntitlementForOwner ?? entitlement;
+  const scoreAdjustmentEligible = isScoreAdjustmentPlanEligible(orgRealEntitlement);
+  const examMonitoringEnabled = moduleEnabled(entitlement.modules, "exam_monitoring");
+  const examLinksEnabled = moduleEnabled(entitlement.modules, "exam_links");
+  const examHintsEnabled = moduleEnabled(entitlement.modules, "exam_hints");
+  const examCandidateLinksEnabled = moduleEnabled(entitlement.modules, "exam_candidate_links");
+  const examPrintableEnabled = moduleEnabled(entitlement.modules, "exam_printable");
+
+  const settings = (exam.settings ?? {}) as Record<string, unknown>;
+  const lockdown = parseLockdownSettings(settings.lockdown);
+  // The classes this paper may admit. Read from the same settings the admission
+  // routes enforce, so the panel never shows a class those routes would reject.
+  const accessSettings = parseExamAccessSettings(settings);
+  const eligibleClassIds = accessSettings.eligibleClassIds;
+  const orgClasses = (orgClassRes.data ?? []) as { id: string; name: string; status: string | null }[];
+  const templates = templatesRes.data ?? [];
+  const gradingSystems = gradingSystemsRes.data ?? [];
+
   const selectedGradingSystemId =
     typeof settings.grading_system_id === "string" ? settings.grading_system_id : "";
-  const selectedGradingSystem = (gradingSystems ?? []).find((gs) => gs.id === selectedGradingSystemId) ?? null;
+  const selectedGradingSystem = gradingSystems.find((gs) => gs.id === selectedGradingSystemId) ?? null;
   // MYP criteria & strand configuration: shown when the attached grading
   // framework is MYP. The saved snapshot lives on the exam settings.
   const mypSavedConfig = parseMypExamConfig(settings.myp_grading);
@@ -123,7 +1021,7 @@ export default async function ExamDetailPage({
       ? requestedGroup
       : (mypSavedConfig?.subject_group ?? "mathematics");
   const rawSheet = (settings.formula_sheet ?? null) as Record<string, unknown> | null;
-  const sheetForCard =
+  const sheetForCard: SheetForCard =
     rawSheet && typeof rawSheet === "object" && !Array.isArray(rawSheet)
       ? {
           title: typeof rawSheet.title === "string" ? rawSheet.title : "Formulas for this paper",
@@ -152,152 +1050,87 @@ export default async function ExamDetailPage({
   );
   const shareUrl = `${origin}${accessLink}`;
 
-  const [{ data: candidates }, { data: attempts }, { data: incidents }, { data: paperQuestions }, securityIncidents] = await Promise.all([
-    supabase.from("exam_candidates").select("*").eq("exam_id", id).order("full_name"),
-    supabase
-      .from("exam_attempts")
-      .select("*, exam_candidates(id, full_name, candidate_ref, email, access_code), exam_answers(id, is_correct, points_awarded, answer, question_id, grading_method, moderation_status, questions(prompt, prompt_doc, points, type, config))")
-      .eq("exam_id", id)
-      .order("started_at"),
-    supabase
-      .from("proctoring_incidents")
-      .select("*, exam_candidates(full_name)")
-      .eq("exam_id", id)
-      .order("created_at", { ascending: false }),
-    exam.quiz_id
-      ? supabase.from("quiz_questions").select("question_id, points, assessment").eq("quiz_id", exam.quiz_id)
-      : Promise.resolve({ data: [] }),
-    listSecurityIncidents(createAdminClient(), { organizationId: org.id, examId: id }),
-  ]);
-  const paperPoints = new Map((paperQuestions ?? []).map((q) => [q.question_id, q.points]));
-  // Question-level assessment mapping from the Paper Builder (snapshot on
-  // quiz_questions) — shown next to each question while marking.
-  const assessmentByQuestion = new Map<string, unknown>(
-    (paperQuestions ?? []).map((q) => [q.question_id, (q as { assessment?: unknown }).assessment ?? null]),
-  );
-  type MarkableAnswer = {
-    id: string;
-    question_id: string;
-    is_correct: boolean | null;
-    points_awarded: number | null;
-    grading_method: string;
-    moderation_status: string;
-    answer: { text?: string };
-    questions: { prompt: string; prompt_doc?: import("@/lib/content").RichDoc | null; points: number; type: string; config?: Record<string, unknown> | null };
-  };
-  const answersOf = (a: { exam_answers?: unknown; status: string }) =>
-    ((a.exam_answers as MarkableAnswer[] | null) ?? []).filter(
-      (ans) => ["open_ended", "assess_parts"].includes(ans.questions.type) && a.status !== "in_progress",
-    );
+  let candidates = candidatesRes.data ?? [];
+  const candidateTotal = candidatesRes.count ?? candidates.length;
+  let safeCPage = Math.min(cPage, Math.max(1, Math.ceil(candidateTotal / CANDIDATES_PAGE_SIZE)));
 
-  // Open-ended responses require a first human mark. Assess-parts responses
-  // receive their typed-part partial credit automatically, then remain visible
-  // below for a marker to inspect the submitted construction and moderate a
-  // result when the saved working merits an adjustment.
-  const awaitingMarking = (attempts ?? []).flatMap((a) =>
-    answersOf(a).filter((ans) => ans.questions.type === "open_ended" && ans.is_correct === null).map((ans) => ({ attempt: a, ans })),
-  );
-  const gradedWritten = (attempts ?? []).flatMap((a) =>
-    answersOf(a).filter((ans) => ans.is_correct !== null).map((ans) => ({ attempt: a, ans })),
-  );
+  let attempts = attemptsRes.data ?? [];
+  const attemptTotal = attemptsRes.count ?? attempts.length;
+  let safeRPage = Math.min(rPage, Math.max(1, Math.ceil(attemptTotal / RESULTS_PAGE_SIZE)));
 
-  // Rubrics attached to this examination plus every criterion score already
-  // recorded for the written answers shown on this page.
-  const { data: rubricLinksData } = await supabase
-    .from("exam_rubric_links")
-    .select("id, rubric_id, question_id, grading_rubrics(title, total_marks)")
-    .eq("exam_id", id)
-    .eq("organization_id", org.id);
-  const rubricLinks = (rubricLinksData ?? []) as unknown as ExamRubricLink[];
-  const rubricIds = [...new Set(rubricLinks.map((l) => l.rubric_id))];
-  const shownAnswerIds = [...awaitingMarking, ...gradedWritten].map((entry) => entry.ans.id);
+  let attemptsTableRows = separateAttemptsRes ? (separateAttemptsRes.data ?? []) : attempts;
+  let safeAPage = Math.min(aPage, Math.max(1, Math.ceil(attemptTotal / ATTEMPTS_PAGE_SIZE)));
+
+  // Clamp out-of-range page bookmarks back to page 1 so non-empty exams never
+  // appear empty or hide lifecycle controls (like Validate results).
+  if (
+    (candidates.length === 0 && candidateTotal > 0 && cPage > 1) ||
+    (attempts.length === 0 && attemptTotal > 0 && rPage > 1) ||
+    (separateAttemptsRes && attemptsTableRows.length === 0 && attemptTotal > 0 && aPage > 1)
+  ) {
+    const [candFb, attFb, attTableFb] = await Promise.all([
+      candidates.length === 0 && candidateTotal > 0 && cPage > 1
+        ? supabase
+            .from("exam_candidates")
+            .select("id, full_name, candidate_ref, email, access_code, status")
+            .eq("exam_id", id)
+            .order("full_name")
+            .range(0, CANDIDATES_PAGE_SIZE - 1)
+        : Promise.resolve(null),
+      attempts.length === 0 && attemptTotal > 0 && rPage > 1
+        ? supabase
+            .from("exam_attempts")
+            .select(
+              "id, candidate_id, status, started_at, submitted_at, score, max_score, access_token, attempt_number, track, exam_candidates(id, full_name, candidate_ref, email, access_code)",
+            )
+            .eq("exam_id", id)
+            .order("started_at")
+            .range(0, RESULTS_PAGE_SIZE - 1)
+        : Promise.resolve(null),
+      separateAttemptsRes && attemptsTableRows.length === 0 && attemptTotal > 0 && aPage > 1
+        ? supabase
+            .from("exam_attempts")
+            .select(
+              "id, candidate_id, status, started_at, submitted_at, score, max_score, access_token, attempt_number, track, exam_candidates(id, full_name, candidate_ref, email, access_code)",
+            )
+            .eq("exam_id", id)
+            .order("started_at")
+            .range(0, ATTEMPTS_PAGE_SIZE - 1)
+        : Promise.resolve(null),
+    ]);
+    if (candFb?.data) {
+      candidates = candFb.data;
+      safeCPage = 1;
+    }
+    if (attFb?.data) {
+      attempts = attFb.data;
+      safeRPage = 1;
+    }
+    if (attTableFb?.data) {
+      attemptsTableRows = attTableFb.data;
+      safeAPage = 1;
+    } else if (!separateAttemptsRes && attFb?.data) {
+      attemptsTableRows = attempts;
+      safeAPage = 1;
+    }
+  }
+
+  const submittedCount = submittedCountRes.count ?? attempts.filter((a) => a.status !== "in_progress").length;
+  const awaitingCount = awaitingCountRes.count ?? 0;
+  const gradedWrittenCount = gradedWrittenCountRes.count ?? 0;
+  const countsError = Boolean(
+    candidatesRes.error || attemptsRes.error || submittedCountRes.error || awaitingCountRes.error || gradedWrittenCountRes.error,
+  );
 
   // Mandatory publication workflow state (Draft → … → Published).
-  const { t } = await getI18n();
-  const submittedCount = (attempts ?? []).filter((a) => a.status !== "in_progress").length;
   const lifecycle = deriveResultStage({
     examStatus: exam.status,
-    attemptCount: (attempts ?? []).length,
+    attemptCount: attemptTotal,
     submittedCount,
-    awaitingMarking: awaitingMarking.length,
+    awaitingMarking: awaitingCount,
     resultsValidated: settings.results_validated === true,
     resultsPublished: settings.results_published === true,
   });
-  const [{ data: rubricCriteriaData }, { data: answerScoresData }] = await Promise.all([
-    rubricIds.length
-      ? supabase.from("grading_rubric_criteria").select("*").in("rubric_id", rubricIds).order("position")
-      : Promise.resolve({ data: [] as RubricCriterion[] }),
-    shownAnswerIds.length
-      ? supabase.from("answer_rubric_scores").select("answer_id, criterion_id, rubric_id, marks_awarded, grader_id, note").in("answer_id", shownAnswerIds)
-      : Promise.resolve({ data: [] as { answer_id: string; criterion_id: string; rubric_id: string; marks_awarded: number; grader_id: string | null; note: string | null }[] }),
-  ]);
-  const criteriaByRubric = new Map<string, RubricCriterion[]>();
-  for (const criterion of (rubricCriteriaData ?? []) as RubricCriterion[]) {
-    criteriaByRubric.set(criterion.rubric_id, [...(criteriaByRubric.get(criterion.rubric_id) ?? []), criterion]);
-  }
-  type AiProposalRow = {
-    id: string; answer_id: string; criterion_id: string; proposed_marks: number;
-    rationale: string; provider: string; model: string;
-  };
-  const { data: aiProposalData } = shownAnswerIds.length
-    ? await supabase
-        .from("ai_marking_proposals")
-        .select("id, answer_id, criterion_id, proposed_marks, rationale, provider, model")
-        .in("answer_id", shownAnswerIds)
-        .eq("status", "proposed")
-        .order("created_at")
-    : { data: [] as AiProposalRow[] };
-  const proposalsByAnswer = new Map<string, AiProposalRow[]>();
-  for (const row of (aiProposalData ?? []) as AiProposalRow[]) {
-    proposalsByAnswer.set(row.answer_id, [...(proposalsByAnswer.get(row.answer_id) ?? []), row]);
-  }
-  const ai = describeAiMarking();
-
-  type ScoreRow = { answer_id: string; criterion_id: string; marks_awarded: number; grader_id: string | null; note: string | null };
-  const scoresByAnswer = new Map<string, ScoreRow[]>();
-  for (const row of (answerScoresData ?? []) as ScoreRow[]) {
-    scoresByAnswer.set(row.answer_id, [...(scoresByAnswer.get(row.answer_id) ?? []), row]);
-  }
-  const rubricFor = (questionId: string) => {
-    const match = rubricForQuestion(rubricLinks, questionId);
-    if (!match) return null;
-    const criteria = criteriaByRubric.get(match.link.rubric_id) ?? [];
-    if (criteria.length === 0) return null;
-    return {
-      rubricId: match.link.rubric_id,
-      level: match.level,
-      title: match.link.grading_rubrics?.title ?? "Rubric",
-      criteria,
-    };
-  };
-  const {
-    canMark,
-    isResultsManager,
-    canEditExam,
-    canDeleteExam,
-    canManageLinks,
-    canAddCandidates,
-    canRevokeCandidates,
-    canManageProctoring,
-  } = await canOperateMany(ctx, org.id, {
-    canMark: { permission: "grading.edit", module: "exam_results" },
-    isResultsManager: { permission: "results.publish" },
-    canEditExam: { permission: "exams.edit", module: "examinations" },
-    canDeleteExam: { permission: "exams.delete", module: "examinations" },
-    canManageLinks: { permission: "candidate_links.edit", module: "exam_share_codes" },
-    canAddCandidates: { permission: "candidate_links.create", module: "exam_candidates" },
-    canRevokeCandidates: { permission: "candidate_links.revoke", module: "exam_candidates" },
-    canManageProctoring: { permission: "proctoring.manage", module: "proctoring" },
-  });
-  const { entitlement } = await getCapabilities(supabase, ctx, org.id);
-  requireModule(entitlement, "examinations", "/dashboard?e=module");
-  const orgRealEntitlement = await getEntitlement(supabase, org.id);
-  const scoreAdjustmentEligible = isScoreAdjustmentPlanEligible(orgRealEntitlement);
-  const examMonitoringEnabled = moduleEnabled(entitlement.modules, "exam_monitoring");
-  const examLinksEnabled = moduleEnabled(entitlement.modules, "exam_links");
-  const examHintsEnabled = moduleEnabled(entitlement.modules, "exam_hints");
-  const examCandidateLinksEnabled = moduleEnabled(entitlement.modules, "exam_candidate_links");
-  const examPrintableEnabled = moduleEnabled(entitlement.modules, "exam_printable");
 
   const markErrors: Record<string, string> = {
     invalid: "The answer, examination or paper could not be verified. No mark was saved.",
@@ -324,7 +1157,7 @@ export default async function ExamDetailPage({
       <PageTitle
         eyebrow="Examinations · Assessment Control & Marking Studio"
         title={exam.title}
-        subtitle={`Paper: ${(exam.quizzes as { title: string } | null)?.title ?? "—"} · ${exam.duration_minutes} minutes · Pass mark ${passMarkFrom(settings, assessmentCfg.defaultPassPercent)}%`}
+        subtitle={`Paper: ${firstRel(exam.quizzes as unknown as { title: string } | { title: string }[] | null)?.title ?? "—"} · ${exam.duration_minutes} minutes · Pass mark ${passMarkFrom(settings, assessmentCfg.defaultPassPercent)}%`}
         action={
           <div className="flex flex-wrap gap-2">
             {Boolean(settings.proctoring) && canManageProctoring && (
@@ -361,24 +1194,30 @@ export default async function ExamDetailPage({
         itself is unchanged — only its position and an anchor — so no marking
         behaviour moved.
       */}
-      {awaitingMarking.length > 0 && (
+      {awaitingCount > 0 && (
         <a
           href="#marking-queue"
           data-testid="marking-jump"
           className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gold-600/40 bg-gold-50/60 px-4 py-3 text-sm font-semibold text-evergreen-950 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-evergreen-700"
         >
           <span>
-            {awaitingMarking.length} written answer{awaitingMarking.length === 1 ? "" : "s"} waiting for a corrector
+            {awaitingCount} written answer{awaitingCount === 1 ? "" : "s"} waiting for a corrector
           </span>
           <span aria-hidden="true">Go to the marking queue ↓</span>
         </a>
       )}
 
+      {countsError && (
+        <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
+          Some examination counts could not be refreshed from the database. Reload the page to confirm complete totals.
+        </p>
+      )}
+
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Registered candidates" value={(candidates ?? []).length} icon={<Users className="h-5 w-5" />} />
-        <StatCard label="Attempts started" value={(attempts ?? []).length} icon={<FileCheck2 className="h-5 w-5" />} />
-        <StatCard label="Awaiting marking" value={awaitingMarking.length} icon={<ClipboardList className="h-5 w-5" />} />
-        <StatCard label="Marked written responses" value={gradedWritten.length} icon={<CheckCircle2 className="h-5 w-5" />} />
+        <StatCard label="Registered candidates" value={candidateTotal} icon={<Users className="h-5 w-5" />} />
+        <StatCard label="Attempts started" value={attemptTotal} icon={<FileCheck2 className="h-5 w-5" />} />
+        <StatCard label="Awaiting marking" value={awaitingCount} icon={<ClipboardList className="h-5 w-5" />} />
+        <StatCard label="Marked written responses" value={gradedWrittenCount} icon={<CheckCircle2 className="h-5 w-5" />} />
       </div>
 
       {sp.incident_ok && <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Observation review recorded.</p>}
@@ -575,8 +1414,8 @@ export default async function ExamDetailPage({
                   examId={id}
                   examTitle={exam.title}
                   accessCode={exam.access_code}
-                  attemptCount={(attempts ?? []).length}
-                  candidateCount={(candidates ?? []).length}
+                  attemptCount={attemptTotal}
+                  candidateCount={candidateTotal}
                   action={deleteExam}
                 />
               )}
@@ -770,15 +1609,15 @@ export default async function ExamDetailPage({
         )}
       </Card>
 
-      {/* Formula sheet — library selection, per-exam enable/disable */}
-      <Card className="mb-6 p-6">
-        <ExamFormulaSheetCard
+      {/* Formula sheet — library selection, per-exam enable/disable (streamed so library load never blocks initial paint) */}
+      <Suspense fallback={<div className="mb-6"><SectionCardSkeleton title="Formula Sheet" rows={2} /></div>}>
+        <ExamFormulaSheetSection
           examId={id}
-          library={(formulaLibrary ?? []) as { id: string; topic: string; chapter: string | null; title: string; latex: string; note: string | null }[]}
+          orgId={org.id}
           sheet={sheetForCard}
           canEdit={canEditExam}
         />
-      </Card>
+      </Suspense>
 
       {/* Grading configuration — reusable system attached to this paper */}
       <Card className="mb-6 p-6">
@@ -823,7 +1662,7 @@ export default async function ExamDetailPage({
       </Card>
 
       {/* Results Management & Individual Candidate Links */}
-      <Card className="mb-6 p-6">
+      <Card className="mb-6 scroll-mt-24 p-6" id="results-links">
         <ResultLifecycle stage={lifecycle.stage} index={lifecycle.index} />
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-evergreen-900/10 pb-4">
           <div>
@@ -917,7 +1756,7 @@ export default async function ExamDetailPage({
               label="Candidate individual result links"
             >
               {(attempts ?? []).map((a) => {
-                const cand = a.exam_candidates as { full_name: string; candidate_ref?: string | null; email?: string | null; access_code?: string | null } | null;
+                const cand = firstRel(a.exam_candidates as unknown as { full_name: string; candidate_ref?: string | null; email?: string | null; access_code?: string | null } | { full_name: string; candidate_ref?: string | null; email?: string | null; access_code?: string | null }[] | null);
                 const candName = cand?.full_name || "Unknown Candidate";
                 const candId = cand?.candidate_ref || cand?.email || (canManageLinks && cand?.access_code ? `Code: ${cand.access_code}` : null);
                 const isSubmitted = a.status === "submitted" || a.status === "auto_submitted" || a.status === "marked";
@@ -1004,14 +1843,26 @@ export default async function ExamDetailPage({
               })}
             </DataTable>
           )}
+          {attemptTotal > RESULTS_PAGE_SIZE && (
+            <PageNavigation
+              page={safeRPage}
+              pageSize={RESULTS_PAGE_SIZE}
+              total={attemptTotal}
+              pathname={`/dashboard/exams/${id}`}
+              query={paginationQuery}
+              pageParam="r_page"
+              label="candidate result links"
+              hash="results-links"
+            />
+          )}
         </div>
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card className="p-6">
-          <h2 className="font-display text-lg font-semibold text-evergreen-950">Candidates ({(candidates ?? []).length})</h2>
+        <Card className="scroll-mt-24 p-6" id="candidates">
+          <h2 className="font-display text-lg font-semibold text-evergreen-950">Candidates ({candidateTotal})</h2>
           <div className="mt-3 max-h-96 overflow-y-auto scroll-slim">
-            {(candidates ?? []).length === 0 ? (
+            {candidateTotal === 0 ? (
               <p className="py-3 text-sm text-ink-soft">No candidates registered yet.</p>
             ) : (
               <DataTable head={["Candidate", "Personal code", "Status", "Actions"]} label="Examination candidates">
@@ -1037,6 +1888,18 @@ export default async function ExamDetailPage({
               </DataTable>
             )}
           </div>
+          {candidateTotal > CANDIDATES_PAGE_SIZE && (
+            <PageNavigation
+              page={safeCPage}
+              pageSize={CANDIDATES_PAGE_SIZE}
+              total={candidateTotal}
+              pathname={`/dashboard/exams/${id}`}
+              query={paginationQuery}
+              pageParam="c_page"
+              label="candidates"
+              hash="candidates"
+            />
+          )}
 
           {canAddCandidates && (
             <>
@@ -1061,16 +1924,16 @@ export default async function ExamDetailPage({
         </Card>
 
         <div className="space-y-6">
-          <Card className="p-6">
-            <h2 className="font-display text-lg font-semibold text-evergreen-950">Attempts ({(attempts ?? []).length})</h2>
+          <Card className="scroll-mt-24 p-6" id="attempts">
+            <h2 className="font-display text-lg font-semibold text-evergreen-950">Attempts ({attemptTotal})</h2>
             <div className="mt-3">
-              {(attempts ?? []).length === 0 ? (
+              {attemptTotal === 0 ? (
                 <p className="py-3 text-sm text-ink-soft">No attempts yet.</p>
               ) : (
                 <DataTable head={["Candidate", "Started", "Status", "Track", "Score"]} label="Examination attempts">
-                  {(attempts ?? []).map((a) => (
+                  {attemptsTableRows.map((a) => (
                     <tr key={a.id}>
-                      <td className="font-medium">{(a.exam_candidates as { full_name: string } | null)?.full_name}</td>
+                      <td className="font-medium">{firstRel(a.exam_candidates as unknown as { full_name: string } | { full_name: string }[] | null)?.full_name}</td>
                       <td className="text-ink-soft">{fmtDateTime(a.started_at)}</td>
                       <td><Badge tone={a.status === "in_progress" ? "amber" : "green"}>{a.status.replace(/_/g, " ")}</Badge></td>
                       <td className="text-ink-soft">{a.track === "AB" ? "AB (max 44)" : a.track === "BC" ? "BC (max 50)" : "—"}</td>
@@ -1080,260 +1943,42 @@ export default async function ExamDetailPage({
                 </DataTable>
               )}
             </div>
-          </Card>
-
-          <Card className="scroll-mt-24 p-6" id="marking-queue">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-semibold text-evergreen-950">Marking queue ({awaitingMarking.length})</h2>
-              {canMark && awaitingMarking.length > 0 && (
-                <ButtonLink
-                  href={`/dashboard/exams/${id}/grade/${awaitingMarking[0].attempt.id}`}
-                  variant="gold"
-                  className="min-h-11 text-xs"
-                >
-                  Grade one script at a time →
-                </ButtonLink>
-              )}
-            </div>
-            {canMark && awaitingMarking.length > 0 && (
-              <p className="mt-1 text-xs text-ink-soft">
-                Opens the next unmarked script on its own page, with the response, the rubric and the mark field in one
-                place, and a link straight on to the next one.
-              </p>
-            )}
-            {mypSavedConfig && <div className="mt-3"><MypMarkingStructure config={mypSavedConfig} /></div>}
-            {awaitingMarking.length === 0 ? (
-              <p className="mt-2 text-sm text-ink-soft">No written answers awaiting a corrector. Objective questions mark themselves automatically.</p>
-            ) : (
-              <div className="mt-3 space-y-4">
-                {awaitingMarking.map(({ attempt, ans }) => {
-                  const rubric = rubricFor(ans.question_id);
-                  const existing = scoresByAnswer.get(ans.id) ?? [];
-                  return (
-                  <div key={ans.id} id={`ai-${ans.id}`} className="rounded-xl border border-evergreen-900/10 bg-cream p-4">
-                    <p className="text-xs font-medium text-ink-soft">
-                      {(attempt.exam_candidates as { full_name: string } | null)?.full_name} · max {Number(paperPoints.get(ans.question_id) ?? ans.questions.points)} pts
-                    </p>
-                    <div className="mt-1 font-medium"><RichContent doc={(ans.questions as unknown as { prompt_doc?: import("@/lib/content").RichDoc | null }).prompt_doc ?? null} text={ans.questions.prompt} /></div>
-                    <QuestionAssessmentBadges assessment={assessmentByQuestion.get(ans.question_id) ?? null} />
-                    <div className="mt-2 rounded-lg bg-white p-3">
-                      <AnswerResponseView answer={ans.answer} assessParts={publicAssessParts(assessPartsFromConfig(ans.questions.config))} />
-                    </div>
-                    {rubric && canMark ? (
-                      <div className="mt-3 rounded-lg border border-gold-600/30 bg-gold-50/40 p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="text-xs font-medium text-evergreen-900">
-                            {ai.configured
-                              ? `AI suggestion draft · ${ai.provider} · ${ai.model} — proposals only, a person decides.`
-                              : "AI suggestions are off: no model credential is configured for this deployment, and nothing is generated without one."}
-                          </p>
-                          {ai.configured && (
-                            <form action={proposeAiMarks}>
-                              <input type="hidden" name="answer_id" value={ans.id} />
-                              <input type="hidden" name="attempt_id" value={attempt.id} />
-                              <input type="hidden" name="exam_id" value={id} />
-                              <input type="hidden" name="rubric_id" value={rubric.rubricId} />
-                              <Button type="submit" variant="outline" className="text-xs">Suggest criterion marks</Button>
-                            </form>
-                          )}
-                        </div>
-                        {(proposalsByAnswer.get(ans.id) ?? []).length > 0 && (
-                          <ul className="mt-2 space-y-2">
-                            {(proposalsByAnswer.get(ans.id) ?? []).map((proposal) => {
-                              const criterion = rubric.criteria.find((c) => c.id === proposal.criterion_id);
-                              return (
-                                <li key={proposal.id} className="rounded-lg border border-evergreen-900/10 bg-white p-2">
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <span className="text-xs font-medium text-evergreen-900">
-                                      {criterion?.code ? `${criterion.code} · ` : ""}{criterion?.label ?? "Criterion"}
-                                    </span>
-                                    <Badge tone="gold">
-                                      suggested {Number(proposal.proposed_marks)} / {criterion ? Number(criterion.max_marks) : "?"}
-                                    </Badge>
-                                  </div>
-                                  <p className="mt-1 text-[11px] leading-snug text-ink-soft">{proposal.rationale}</p>
-                                  <div className="mt-2 flex flex-wrap items-end gap-2">
-                                    <form action={decideAiProposal} className="flex flex-wrap items-end gap-2">
-                                      <input type="hidden" name="proposal_id" value={proposal.id} />
-                                      <input type="hidden" name="answer_id" value={ans.id} />
-                                      <input type="hidden" name="exam_id" value={id} />
-                                      <input type="hidden" name="decision" value="accept" />
-                                      <Field label="Accept mark">
-                                        <Input
-                                          name="marks"
-                                          type="number"
-                                          step="0.25"
-                                          min={0}
-                                          max={criterion ? Number(criterion.max_marks) : undefined}
-                                          defaultValue={Number(proposal.proposed_marks)}
-                                          className="w-20"
-                                        />
-                                      </Field>
-                                      <Field label="Note">
-                                        <Input name="note" placeholder="Optional" className="w-40" />
-                                      </Field>
-                                      <Button type="submit" className="text-xs">Accept</Button>
-                                    </form>
-                                    <form action={decideAiProposal}>
-                                      <input type="hidden" name="proposal_id" value={proposal.id} />
-                                      <input type="hidden" name="answer_id" value={ans.id} />
-                                      <input type="hidden" name="exam_id" value={id} />
-                                      <input type="hidden" name="decision" value="reject" />
-                                      <Button type="submit" variant="outline" className="text-xs">Reject</Button>
-                                    </form>
-                                  </div>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        )}
-                      </div>
-                    ) : null}
-                    {rubric && canMark ? (
-                      <form action={markWithRubric} className="mt-3 space-y-2">
-                        <input type="hidden" name="answer_id" value={ans.id} />
-                        <input type="hidden" name="attempt_id" value={attempt.id} />
-                        <input type="hidden" name="exam_id" value={id} />
-                        <input type="hidden" name="rubric_id" value={rubric.rubricId} />
-                        <p className="text-xs font-medium text-evergreen-800">
-                          {rubric.title} · {rubric.level === "question" ? "question rubric" : "examination rubric"} · {rubric.criteria.length} criteria
-                        </p>
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          {rubric.criteria.map((criterion) => {
-                            const mine = existing.find((row) => row.criterion_id === criterion.id && row.grader_id === ctx.user.id);
-                            const otherGraders = existing.filter((row) => row.criterion_id === criterion.id && row.grader_id !== ctx.user.id);
-                            return (
-                              <div key={criterion.id} className="rounded-lg border border-evergreen-900/10 bg-white p-2">
-                                <div className="flex items-start justify-between gap-2">
-                                  <span className="text-xs font-medium text-evergreen-900">
-                                    {criterion.code ? `${criterion.code} · ` : ""}{criterion.label}
-                                  </span>
-                                  <label className="flex shrink-0 items-center gap-1 text-xs text-ink-soft">
-                                    <input
-                                      name={`criterion_${criterion.id}`}
-                                      type="number"
-                                      step="0.25"
-                                      min={0}
-                                      max={Number(criterion.max_marks)}
-                                      defaultValue={mine ? Number(mine.marks_awarded) : ""}
-                                      required
-                                      className="w-16 rounded border border-evergreen-900/20 px-1 py-0.5 text-right tabular-nums"
-                                    />
-                                    / { Number(criterion.max_marks) }
-                                  </label>
-                                </div>
-                                {criterion.description && <p className="mt-1 text-[11px] leading-snug text-ink-soft">{criterion.description}</p>}
-                                {otherGraders.length > 0 && (
-                                  <p className="mt-1 text-[11px] text-amber-800">
-                                    Another marker scored this {otherGraders.map((row) => Number(row.marks_awarded)).join(", ")} — your judgement is stored separately.
-                                  </p>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                        <div className="flex flex-wrap items-end gap-2">
-                          <Field label="Marker note">
-                            <Input name="note" placeholder="Feedback…" className="w-56" />
-                          </Field>
-                          <Button type="submit">Save criterion marks</Button>
-                        </div>
-                        <p className="text-[11px] text-ink-soft">A single mark can be recorded instead by detaching the rubric from this examination.</p>
-                      </form>
-                    ) : canMark ? (
-                      <form action={markAnswer} className="mt-3 flex flex-wrap items-end gap-2">
-                        <input type="hidden" name="answer_id" value={ans.id} />
-                        <input type="hidden" name="attempt_id" value={attempt.id} />
-                        <input type="hidden" name="exam_id" value={id} />
-                        <Field label="Points">
-                          <Input name="points" type="number" step="0.5" min={0} max={Number(paperPoints.get(ans.question_id) ?? ans.questions.points)} required className="w-24" />
-                        </Field>
-                        <Field label="Marker note">
-                          <Input name="note" placeholder="Feedback…" className="w-56" />
-                        </Field>
-                        <Button type="submit">Save mark</Button>
-                      </form>
-                    ) : (
-                      <p className="mt-3 text-xs text-ink-soft">Awaiting authorized marker (read-only view).</p>
-                    )}
-                  </div>
-                  );
-                })}
-              </div>
+            {attemptTotal > ATTEMPTS_PAGE_SIZE && (
+              <PageNavigation
+                page={safeAPage}
+                pageSize={ATTEMPTS_PAGE_SIZE}
+                total={attemptTotal}
+                pathname={`/dashboard/exams/${id}`}
+                query={paginationQuery}
+                pageParam="a_page"
+                label="attempts"
+                hash="attempts"
+              />
             )}
           </Card>
 
-          <Card className="p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-semibold text-evergreen-950">Moderation ({gradedWritten.length} constructed responses marked)</h2>
-              <ButtonLink href={`/dashboard/exams/${id}/grades`} variant="outline" className="text-xs">Full grade history</ButtonLink>
-            </div>
-            <p className="mt-1 text-xs text-ink-soft">
-              A moderator may approve a mark, adjust it, or return it to the marker. Each decision is appended to the grade
-              history with the previous mark and cannot be rewritten or deleted.
-            </p>
-            {gradedWritten.length === 0 ? (
-              <p className="mt-3 text-sm text-ink-soft">No written answers have been marked on this examination yet.</p>
-            ) : (
-              <div className="mt-3 space-y-3">
-                {gradedWritten.map(({ attempt, ans }) => {
-                  const scoreRows = scoresByAnswer.get(ans.id) ?? [];
-                  const perGrader = new Map<string, number>();
-                  for (const row of scoreRows) {
-                    const key = row.grader_id ?? "unknown";
-                    perGrader.set(key, Math.round(((perGrader.get(key) ?? 0) + Number(row.marks_awarded)) * 100) / 100);
-                  }
-                  const maxPoints = Number(paperPoints.get(ans.question_id) ?? ans.questions.points);
-                  const tone = ans.moderation_status === "approved" ? "green" : ans.moderation_status === "adjusted" ? "gold" : ans.moderation_status === "returned" ? "red" : "gray";
-                  return (
-                    <div key={ans.id} className="rounded-xl border border-evergreen-900/10 bg-cream p-3">
-                      <div className="flex flex-wrap items-center gap-2 text-sm">
-                        <Badge tone={tone}>{MODERATION_LABEL[ans.moderation_status] ?? ans.moderation_status}</Badge>
-                        <span className="font-medium">{(attempt.exam_candidates as { full_name: string } | null)?.full_name ?? "Candidate"}</span>
-                        <span className="tabular-nums">{Number(ans.points_awarded ?? 0)} / {maxPoints}</span>
-                        <span className="ml-auto text-xs text-ink-soft">{GRADING_METHOD_LABEL[ans.grading_method] ?? ans.grading_method}</span>
-                      </div>
-                      <p className="mt-1 truncate text-xs text-ink-soft">{ans.questions.prompt}</p>
-                      <QuestionAssessmentBadges assessment={assessmentByQuestion.get(ans.question_id) ?? null} />
-                      {ans.questions.type === "assess_parts" ? (
-                        <details className="mt-2 rounded-lg border border-evergreen-900/10 bg-white p-2">
-                          <summary className="cursor-pointer text-xs font-semibold text-evergreen-800">Review typed answers and submitted working</summary>
-                          <div className="mt-2">
-                            <AnswerResponseView answer={ans.answer} assessParts={publicAssessParts(assessPartsFromConfig(ans.questions.config))} />
-                          </div>
-                        </details>
-                      ) : null}
-                      {perGrader.size > 0 && (
-                        <p className="mt-1 text-[11px] text-ink-soft">
-                          Criterion totals by marker: {[...perGrader.values()].map((v) => Number(v)).join(" · ")}
-                        </p>
-                      )}
-                      {canMark && (
-                        <form action={moderateAnswer} className="mt-2 flex flex-wrap items-end gap-2">
-                          <input type="hidden" name="answer_id" value={ans.id} />
-                          <input type="hidden" name="exam_id" value={id} />
-                          <Field label="Decision">
-                            <Select name="decision" defaultValue="approved" className="w-40">
-                              <option value="approved">Approve mark</option>
-                              <option value="adjusted">Adjust mark</option>
-                              <option value="returned">Return to marker</option>
-                            </Select>
-                          </Field>
-                          <Field label="Corrected mark" hint="Only for an adjustment">
-                            <Input name="proposed_marks" type="number" step="0.25" min={0} max={maxPoints} className="w-24" />
-                          </Field>
-                          <Field label="Reason">
-                            <Input name="note" placeholder="Why…" className="w-52" />
-                          </Field>
-                          <Button type="submit" variant="outline">Record decision</Button>
-                        </form>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </Card>
+          <Suspense
+            fallback={
+              <>
+                <SectionCardSkeleton title="Marking queue" rows={awaitingCount > 0 ? 3 : 1} />
+                <SectionCardSkeleton title="Moderation" rows={gradedWrittenCount > 0 ? 3 : 1} />
+              </>
+            }
+          >
+            <MarkingAndModerationSection
+              id={id}
+              orgId={org.id}
+              quizId={exam.quiz_id ?? null}
+              userId={ctx.user.id}
+              canMark={canMark}
+              mypSavedConfig={mypSavedConfig}
+              qPage={qPage}
+              mPage={mPage}
+              awaitingTotalHint={awaitingCount}
+              gradedWrittenTotalHint={gradedWrittenCount}
+              paginationQuery={paginationQuery}
+            />
+          </Suspense>
 
           {canEditExam && canManageProctoring && (
             <Card className="p-6">
@@ -1385,45 +2030,17 @@ export default async function ExamDetailPage({
             </Card>
           )}
 
-          <SecurityIncidentsPanel
-            incidents={securityIncidents}
-            action={authorizeSecurityRecoveryAction}
-            canManage={canManageProctoring}
-            formatDateTime={fmtDateTime}
-          />
-
-          {(Boolean(settings.proctoring) || (incidents ?? []).length > 0) && (
-            <Card className="p-6">
-              <h2 className="font-display text-lg font-semibold text-evergreen-950">Proctoring incidents ({(incidents ?? []).length})</h2>
-              <p className="mt-1 text-xs text-ink-soft">Incidents are observations for human review — never automatic proof of misconduct.</p>
-              <div className="mt-3 space-y-2">
-                {(incidents ?? []).map((i) => (
-                  <div key={i.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-evergreen-900/10 bg-cream px-3 py-2.5 text-sm">
-                    <Badge tone={i.severity === "high" ? "red" : i.severity === "medium" ? "amber" : "gray"}>{i.severity}</Badge>
-                    <span className="font-medium">{(i.exam_candidates as { full_name: string } | null)?.full_name ?? "—"}</span>
-                    <span className="text-ink-soft">{describeIncidentType(i.type)}{i.note && !String(i.type).startsWith("integrity_") ? ` — ${i.note}` : ""}</span>
-                    <span className="ml-auto flex items-center gap-2">
-                      <Badge tone={i.status === "open" ? "amber" : "green"}>{i.status}</Badge>
-                      {canManageProctoring && ["open", "investigating"].includes(i.status) && (
-                        <>
-                          {(["valid", "invalid", "investigating"] as const).filter((s) => s !== i.status).map((s) => (
-                            <form key={s} action={reviewIncident}>
-                              <input type="hidden" name="id" value={i.id} />
-                              <input type="hidden" name="exam_id" value={id} />
-                              <input type="hidden" name="expected_status" value={i.status} />
-                              <input type="hidden" name="status" value={s} />
-                              <button className="text-xs font-medium text-evergreen-700 underline-offset-2 hover:underline">{s}</button>
-                            </form>
-                          ))}
-                        </>
-                      )}
-                    </span>
-                  </div>
-                ))}
-                {(incidents ?? []).length === 0 && <p className="text-sm text-ink-soft">No incidents recorded.</p>}
-              </div>
-            </Card>
-          )}
+          <Suspense fallback={<SectionCardSkeleton title="Proctoring and security incidents" rows={2} />}>
+            <IncidentsSection
+              id={id}
+              org={org}
+              settings={settings}
+              canManageProctoring={canManageProctoring}
+              iPage={iPage}
+              paginationQuery={paginationQuery}
+              fmtDateTime={fmtDateTime}
+            />
+          </Suspense>
         </div>
       </div>
 
