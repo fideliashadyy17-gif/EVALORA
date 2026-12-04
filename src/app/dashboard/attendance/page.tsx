@@ -1,4 +1,5 @@
-import { Badge, Button, Card, DataTable, EmptyState, Field, Input, PageTitle, Select, StatCard, Textarea } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, Card, DataTable, EmptyState, Field, Input, Select, StatCard, Textarea } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
@@ -98,11 +99,10 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
 
   return (
     <div className="space-y-5">
-      <PageTitle
-        eyebrow="Academic Management · Attendance"
+      <DashboardPageHeader
         title="Attendance"
-        subtitle="Take the morning and afternoon register for a class, then review any past session."
-        meta={
+        description="Take the morning and afternoon register for a class, then review any past session."
+        badge={
           <Badge tone={canRecord ? "green" : "amber"}>
             {canRecord ? "You can record attendance" : "Read only"}
           </Badge>

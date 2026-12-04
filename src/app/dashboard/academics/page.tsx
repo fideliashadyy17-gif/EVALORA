@@ -1,4 +1,5 @@
-import { Button, ButtonLink, Card, EmptyState, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Button, ButtonLink, Card, EmptyState, Field, Input, Select, StatCard } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
@@ -92,11 +93,10 @@ export default async function AcademicStructurePage({ searchParams }: { searchPa
 
   return (
     <>
-      <PageTitle
-        eyebrow="People & Academics · Institutional Hierarchy"
+      <DashboardPageHeader
         title="Academic Structure"
-        subtitle="Your school's academic years, education levels, departments and subjects. Naming follows your own education system — nothing is hardcoded."
-        action={<ButtonLink href="/dashboard/academics/classes" variant="gold">Manage classes →</ButtonLink>}
+        description="Your school's academic years, education levels, departments and subjects. Naming follows your own education system — nothing is hardcoded."
+        actions={<ButtonLink href="/dashboard/academics/classes" variant="gold">Manage classes →</ButtonLink>}
       />
       {sp.ok && OK[sp.ok] && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">{OK[sp.ok]}</p>}
       {sp.e && <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{ERR[sp.e] ?? sp.e}</p>}
