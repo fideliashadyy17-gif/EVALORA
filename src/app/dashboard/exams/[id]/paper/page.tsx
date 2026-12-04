@@ -13,7 +13,6 @@ import { createClient } from "@/lib/supabase/server";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { formatDuration, parseExamPaperTemplate, parsePaperSections, resolveExamPaperHeader } from "@/lib/examPaper";
 import { resolveOrganizationIdentity } from "@/lib/orgIdentity";
-import { UUID_RE } from "@/lib/requestUtils";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -33,12 +32,10 @@ export default async function PrintableExam({
 }) {
   const ctx = await requireUser();
   const [{ id }, sp, db] = await Promise.all([params, searchParams, createClient()]);
-  if (!UUID_RE.test(id)) notFound();
   const mode: Mode = MODES.includes(sp.mode as Mode) ? (sp.mode as Mode) : "paper";
   const org = activeOrg(ctx);
-  if (!org) notFound();
-  const [canEdit, { entitlement: printableEnt }, { data: exam, error }, { data: orgRow }, identity] = await Promise.all([
-    canOperate(ctx, org.id, "exams.edit"),
+  if (!org || !(await canOperate(ctx, org.id, "exams.edit"))) notFound();
+  const [{ entitlement: printableEnt }, { data: exam, error }, { data: orgRow }, identity] = await Promise.all([
     getCapabilities(db, ctx, org.id),
     db.from("exams")
       .select("id, organization_id, quiz_id, title, instructions, duration_minutes, settings")
@@ -46,7 +43,6 @@ export default async function PrintableExam({
     db.from("organizations").select("name, logo_url").eq("id", org.id).maybeSingle(),
     resolveOrganizationIdentity(org.id, org.name).catch(() => null),
   ]);
-  if (!canEdit) notFound();
   // Printable papers are a separately entitled module (Plan & Module
   // Management) — enforced on the server, independent of any menu entry.
   requireModule(printableEnt, "exam_printable", `/dashboard/exams/${id}?e=module`);
