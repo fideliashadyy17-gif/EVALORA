@@ -1,4 +1,5 @@
-import { Button, ButtonLink, Card, Field, Input, PageTitle, Select } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Button, ButtonLink, Card, Field, Input, Select } from "@/components/ui";
 import { LogoUpload } from "@/components/LogoUpload";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
@@ -115,11 +116,10 @@ export default async function SettingsPage({
 
   return (
     <>
-      <PageTitle
-        eyebrow="Workspace Administration · Profile, Identity & SSO"
+      <DashboardPageHeader
         title="Settings"
-        subtitle="Your profile and your organization's configuration."
-        action={isManager ? (
+        description="Your profile and your organization's configuration."
+        actions={isManager ? (
           <div className="flex flex-wrap gap-2">
             <ButtonLink href="/dashboard/settings/templates" variant="outline">Paper templates →</ButtonLink>
             <ButtonLink href="/dashboard/settings/notifications" variant="outline">Notification wording →</ButtonLink>

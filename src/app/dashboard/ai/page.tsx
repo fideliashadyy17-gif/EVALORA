@@ -1,5 +1,6 @@
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
 import type { Metadata } from "next";
-import { PageTitle, Badge, Card } from "@/components/ui";
+import { Badge, Card } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
@@ -38,7 +39,7 @@ export default async function AiAssistantPage() {
   if (!canUse) {
     return (
       <div className="space-y-4">
-        <PageTitle title="AI Assistant" subtitle="One intelligent workspace for EVALORA." />
+        <DashboardPageHeader title="AI Assistant" description="One intelligent workspace for EVALORA." />
         <Card className="p-6">
           <h2 className="font-display text-lg font-semibold text-evergreen-900">The assistant is not enabled for your role</h2>
           <p className="mt-2 text-sm text-ink-soft">
@@ -52,11 +53,10 @@ export default async function AiAssistantPage() {
 
   return (
     <div className="space-y-5">
-      <PageTitle
-        eyebrow={<Badge tone={aiProviders.configured ? "gold" : "gray"}>{aiProviders.label}</Badge>}
+      <DashboardPageHeader
         title="AI Assistant"
-        subtitle="Ask EVALORA to draft an examination, generate questions, check a paper, analyse results or prepare a marking scheme — using the same services, permissions and rules as the rest of the workspace."
-        action={
+        description="Ask EVALORA to draft an examination, generate questions, check a paper, analyse results or prepare a marking scheme — using the same services, permissions and rules as the rest of the workspace."
+        actions={
           canManageAgents ? (
             <a
               href="/dashboard/ai/agents"

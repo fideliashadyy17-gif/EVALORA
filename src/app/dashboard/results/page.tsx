@@ -1,10 +1,11 @@
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
 import { PageNavigation } from "@/components/PageNavigation";
 import { ConfirmSubmit } from "@/components/ConfirmSubmit";
 import { CopyResultLinkButton } from "@/components/CopyResultLinkButton";
 import { CandidatePaperDownloadButton } from "@/components/CandidatePaperDownloadButton";
 import { isAttemptEligibleForPaperPdf } from "@/lib/candidatePaper";
 import { ExportButton, PrintButton } from "@/components/ExportTools";
-import { Badge, Button, Card, DataTable, EmptyState, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { Badge, Button, Card, DataTable, EmptyState, Field, Input, Select, StatCard } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
@@ -309,11 +310,10 @@ export default async function ResultsManagementPage({
 
   return (
     <div className="space-y-6">
-      <PageTitle
-        eyebrow="Examinations · Results & Candidate Links"
+      <DashboardPageHeader
         title="Results Management & Candidate Links"
-        subtitle="One operational view of every examination: submissions, marking progress, provisional scores, validation, publication and each candidate's individual result link. Completing marking never publishes anything — validation and publication are explicit, audited actions."
-        action={
+        description="One operational view of every examination: submissions, marking progress, provisional scores, validation, publication and each candidate's individual result link. Completing marking never publishes anything — validation and publication are explicit, audited actions."
+        actions={
           typeof sp.exam === "string" && sp.exam ? (
             <div className="flex flex-wrap gap-2">
               <PrintButton />

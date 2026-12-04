@@ -1,4 +1,5 @@
-import { Badge, Button, Card, DataTable, Field, Input, PageTitle, Select } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, Card, DataTable, Field, Input, Select } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
@@ -75,10 +76,9 @@ export default async function BillingPage({
 
   return (
     <>
-      <PageTitle
-        eyebrow="Workspace Administration · Entitlements & Verification"
+      <DashboardPageHeader
         title="Billing & Plan"
-        subtitle="Your entitlement is enforced on the server. Paid plans activate only after manual payment verification."
+        description="Your entitlement is enforced on the server. Paid plans activate only after manual payment verification."
       />
       {sp.submitted && (
         <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">

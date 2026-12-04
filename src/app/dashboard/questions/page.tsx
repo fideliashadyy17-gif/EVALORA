@@ -1,6 +1,7 @@
 import { RichContent } from "@/components/RichContent";
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, Card, EmptyState, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, ButtonLink, Card, EmptyState, Input, Select, StatCard } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
@@ -79,11 +80,10 @@ export default async function QuestionsPage({
 
   return (
     <>
-      <PageTitle
-        eyebrow="Assessment Authoring · Institutional Question Bank"
+      <DashboardPageHeader
         title="Question Bank"
-        subtitle="Reusable questions for quizzes and examinations. Imports wait here for review before they can be published."
-        action={
+        description="Reusable questions for quizzes and examinations. Imports wait here for review before they can be published."
+        actions={
           perms.canCreate ? (
             <span className="flex flex-wrap items-center gap-2">
               <ButtonLink href="/dashboard/questions/templates" variant="outline">Templates</ButtonLink>

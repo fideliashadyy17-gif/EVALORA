@@ -166,31 +166,69 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           Your role does not include access to that administrative section. Use the operational oversight modules in the sidebar.
         </p>
       )}
-      <section className="workspace-dashboard-hero mb-6 flex flex-wrap items-center justify-between gap-5 rounded-[1.6rem] p-6 sm:p-8">
+      {/* Command Center Header */}
+      <section className="mb-6 flex flex-col gap-5 rounded-2xl border border-evergreen-900/10 bg-paper p-6 shadow-[var(--shadow-card)] sm:p-7 lg:flex-row lg:items-center lg:justify-between">
         <div className="max-w-2xl">
-          <p className="workspace-dashboard-kicker">
-            {isFounder
-              ? "Institutional supervision workspace"
-              : isSchoolAdmin
-                ? "School administration & assessment workspace"
-                : "Assessment workspace"}
-          </p>
-          <h1 className="mt-2 font-display text-3xl font-semibold leading-tight tracking-tight text-evergreen-950 sm:text-4xl">
-            Welcome, {ctx.profile.full_name?.split(" ")[0] || "there"}
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone="green">
+              {isFounder
+                ? "Institutional Supervision"
+                : isSchoolAdmin
+                  ? "School Administration"
+                  : "Assessment Workspace"}
+            </Badge>
+            <Badge tone="gold">{entitlement.planName} plan</Badge>
+            <span className="text-xs text-ink-soft">
+              {entitlement.status === "trialing" && entitlement.trialEndsAt
+                ? `Trial until ${fmtDate(entitlement.trialEndsAt)}`
+                : entitlement.status === "active" && entitlement.currentPeriodEnd
+                  ? `Active until ${fmtDate(entitlement.currentPeriodEnd)}`
+                  : "Standard"}
+            </span>
+          </div>
+          <h1 className="mt-3 font-display text-2xl font-semibold tracking-tight text-evergreen-950 sm:text-3xl">
+            Welcome back, {ctx.profile.full_name?.split(" ")[0] || "there"}
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-ink-soft sm:text-base">
-            {org.name} · {isFounder ? "Read-only operational overview across examinations, results, classes, and activities." : "Your workspace at a glance."}
+          <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
+            {org.name} ·{" "}
+            {isFounder
+              ? "Read-only operational overview across examinations, results, classes, and activities."
+              : "Command center for assessments, academics, and institutional operations."}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {perms.canCreateQuestion && <ButtonLink href="/dashboard/questions/new" variant="outline">+ New question</ButtonLink>}
-          {perms.canCreateQuiz && <ButtonLink href="/dashboard/quizzes/new" variant="gold">+ New quiz</ButtonLink>}
-          {perms.canCreateExam && <ButtonLink href="/dashboard/exams/new" variant="outline">Schedule an exam</ButtonLink>}
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {perms.canCreateQuestion && (
+            <ButtonLink href="/dashboard/questions/new" variant="outline">
+              + New question
+            </ButtonLink>
+          )}
+          {perms.canCreateQuiz && (
+            <ButtonLink href="/dashboard/quizzes/new" variant="outline">
+              + New quiz
+            </ButtonLink>
+          )}
+          {perms.canCreateExam && (
+            <ButtonLink href="/dashboard/exams/new" variant="primary">
+              Schedule an exam
+            </ButtonLink>
+          )}
+          {perms.canViewBilling && (
+            <ButtonLink href="/dashboard/billing" variant="ghost">
+              Plan &amp; billing
+            </ButtonLink>
+          )}
           {isFounder && (
             <>
-              <ButtonLink href="/supervision" variant="gold">Executive summary</ButtonLink>
-              <ButtonLink href="/dashboard/results" variant="outline">Results &amp; validation</ButtonLink>
-              <ButtonLink href="/dashboard/exams" variant="outline">Examinations</ButtonLink>
+              <ButtonLink href="/supervision" variant="gold">
+                Executive summary
+              </ButtonLink>
+              <ButtonLink href="/dashboard/results" variant="outline">
+                Results &amp; validation
+              </ButtonLink>
+              <ButtonLink href="/dashboard/exams" variant="outline">
+                Examinations
+              </ButtonLink>
             </>
           )}
         </div>
@@ -201,20 +239,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           Some workspace summary counters are still refreshing. Examinations and live monitoring remain accessible from the sidebar.
         </div>
       )}
-
-      <Card className="mb-6 flex flex-wrap items-center justify-between gap-3 border-evergreen-700/30 bg-evergreen-50 p-5">
-        <div className="flex items-center gap-3">
-          <Badge tone="gold">{entitlement.planName} plan</Badge>
-          <p className="text-sm text-ink">
-            {entitlement.status === "trialing" && entitlement.trialEndsAt
-              ? `Free trial until ${fmtDate(entitlement.trialEndsAt)}`
-              : entitlement.status === "active" && entitlement.currentPeriodEnd
-                ? `Active until ${fmtDate(entitlement.currentPeriodEnd)}`
-                : "Free plan — upgrade for proctoring, bigger sessions and advanced reports."}
-          </p>
-        </div>
-        {perms.canViewBilling && <ButtonLink href="/dashboard/billing" variant="gold">View plan &amp; billing</ButtonLink>}
-      </Card>
 
       {/* The workspace comes before the counters. What needs doing outranks
           what exists, so a teacher reads a task list before a total. */}

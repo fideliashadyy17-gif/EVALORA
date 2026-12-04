@@ -1,4 +1,5 @@
-import { Badge, Button, ButtonLink, Card, EmptyState, Field, Input, PageTitle, Select, StatCard, Textarea } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, ButtonLink, Card, EmptyState, Field, Input, Select, StatCard, Textarea } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
@@ -49,11 +50,10 @@ export default async function RubricsPage({
 
   return (
     <>
-      <PageTitle
-        eyebrow="Marking & Moderation · Criterion Rubrics"
+      <DashboardPageHeader
         title="Grading rubrics"
-        subtitle="Mark open-ended answers criterion by criterion. Totals are derived from the criteria, so a rubric can never drift out of step with its own bands."
-        action={<ButtonLink href="/dashboard/exams" variant="outline">Examinations</ButtonLink>}
+        description="Mark open-ended answers criterion by criterion. Totals are derived from the criteria, so a rubric can never drift out of step with its own bands."
+        actions={<ButtonLink href="/dashboard/exams" variant="outline">Examinations</ButtonLink>}
       />
       {sp.ok && (
         <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">

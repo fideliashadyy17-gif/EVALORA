@@ -1,5 +1,6 @@
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, Card, DataTable, EmptyState, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { Badge, Button, ButtonLink, Card, DataTable, EmptyState, Field, Input, Select, StatCard } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
@@ -103,15 +104,14 @@ export default async function OrganizationCompetitionsPage({
 
   return (
     <>
-      <PageTitle
-        eyebrow="Live Operations · Institutional Competitions"
+      <DashboardPageHeader
         title="Live competitions"
-        subtitle={
+        description={
           codeEnabled
             ? `Every competition hosted by ${org.name}. Join codes, participants and live rooms are the same ones used by the public competition screens.`
             : `Every competition hosted by ${org.name}. Participants and live rooms are the same ones used by the public competition screens. Enable the Assessment Code module to manage admission codes.`
         }
-        action={
+        actions={
           <>
             {resultsEnabled && (
               <ButtonLink href="/dashboard/competitions/rankings" variant="outline">Rankings &amp; Results</ButtonLink>

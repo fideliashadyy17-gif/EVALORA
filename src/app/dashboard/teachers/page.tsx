@@ -1,5 +1,6 @@
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, Card, DataTable, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, Card, DataTable, Field, Input, Select, StatCard } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
@@ -118,11 +119,11 @@ export default async function TeachersPage({
 
   return (
     <>
-      <PageTitle
-        eyebrow="People & Academics · Teaching Faculty"
+      <DashboardPageHeader
         title="Teachers"
-        subtitle={`${teacherTotal ?? 0} matching teaching accounts · ${active} active in this institution · ${classes?.length ?? 0} classes`}
-        action={
+        description={`${teacherTotal ?? 0} matching teaching accounts · ${active} active in this institution · ${classes?.length ?? 0} classes`}
+        badge={<Badge tone="green">{active} active</Badge>}
+        actions={
           isManager ? (
             <Link href="/dashboard/accounts" className="text-sm font-semibold text-evergreen-700 underline-offset-2 hover:underline">
               Manage all accounts →

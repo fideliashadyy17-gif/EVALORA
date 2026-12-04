@@ -1,5 +1,6 @@
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Card, EmptyState, PageTitle, StatCard } from "@/components/ui";
+import { Badge, Card, EmptyState, StatCard } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { createClient } from "@/lib/supabase/server";
@@ -34,10 +35,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageTitle
-        eyebrow="Analytics & Evidence · Institutional Reports"
+      <DashboardPageHeader
         title="Reports & Analytics"
-        subtitle="Performance across live sessions and examinations. Every report exports to CSV (Excel-ready) and prints cleanly to PDF."
+        description="Performance across live sessions and examinations. Every report exports to CSV (Excel-ready) and prints cleanly to PDF."
       />
       <Card className="mb-6 flex flex-wrap items-center justify-between gap-3 p-4">
         <div>

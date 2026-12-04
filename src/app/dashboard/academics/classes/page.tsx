@@ -1,5 +1,6 @@
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, Card, DataTable, EmptyState, Field, Input, PageTitle, Select, StatCard, Textarea } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, ButtonLink, Card, DataTable, EmptyState, Field, Input, Select, StatCard, Textarea } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
@@ -92,11 +93,11 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageTitle
-        eyebrow="People & Academics · Class Cohorts & Rosters"
+      <DashboardPageHeader
         title="Classes"
-        subtitle="Create and manage your school's classes by academic year and education level, view rosters and move students between classes."
-        action={<ButtonLink href="/dashboard/academics" variant="outline">Academic structure</ButtonLink>}
+        description="Create and manage your school's classes by academic year and education level, view rosters and move students between classes."
+        badge={<Badge tone="green">{(classes ?? []).length} classes</Badge>}
+        actions={<ButtonLink href="/dashboard/academics" variant="outline">Academic structure</ButtonLink>}
       />
       {sp.ok && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Done — classes updated.</p>}
       {sp.e && <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{decodeURIComponent(sp.e)}</p>}

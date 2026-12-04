@@ -1,5 +1,6 @@
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, Card, EmptyState, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, ButtonLink, Card, EmptyState, Input, Select, StatCard } from "@/components/ui";
 import { DeleteExamDialog } from "@/components/DeleteExamDialog";
 import { parseLockdownSettings } from "@/lib/lockdown";
 import { activeOrg, requireUser } from "@/lib/auth";
@@ -75,11 +76,10 @@ export default async function ExamsPage({
 
   return (
     <>
-      <PageTitle
-        eyebrow="Examinations · Institutional Assessment Suite"
+      <DashboardPageHeader
         title="Examinations"
-        subtitle="Formal, server-timed examinations with candidate admission, autosave and optional video proctoring."
-        action={
+        description="Formal, server-timed examinations with candidate admission, autosave and optional video proctoring."
+        actions={
           <div className="flex flex-wrap gap-2">
             {examLinksEnabled && <ButtonLink href="/dashboard/exams/links" variant="outline">Exam Links &amp; Codes</ButtonLink>}
             {examMonitoringEnabled && <ButtonLink href="/dashboard/monitoring" variant="outline">Live Monitoring</ButtonLink>}

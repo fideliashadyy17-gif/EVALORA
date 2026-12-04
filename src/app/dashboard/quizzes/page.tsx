@@ -1,5 +1,6 @@
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, Card, EmptyState, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, ButtonLink, Card, EmptyState, Input, Select, StatCard } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
@@ -52,11 +53,10 @@ export default async function QuizzesPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageTitle
-        eyebrow="Assessment Authoring · Quiz Assembly & Live Launch"
+      <DashboardPageHeader
         title="Quiz Studio"
-        subtitle="Assemble quizzes from your question bank, publish them, then run live sessions or attach them to examinations."
-        action={perms.canCreate ? <ButtonLink href="/dashboard/quizzes/new">+ New quiz</ButtonLink> : undefined}
+        description="Assemble quizzes from your question bank, publish them, then run live sessions or attach them to examinations."
+        actions={perms.canCreate ? <ButtonLink href="/dashboard/quizzes/new">+ New quiz</ButtonLink> : undefined}
       />
       {sp.e === "module" && (
         <p className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">

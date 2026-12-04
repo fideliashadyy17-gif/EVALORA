@@ -1,9 +1,10 @@
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { loadGradebook } from "@/lib/gradebookServer";
 import { GradebookTable } from "@/components/academic/GradebookView";
-import { PageTitle, Select, Button } from "@/components/ui";
+import { Select, Button } from "@/components/ui";
 import { requestFormatter } from "@/lib/formattingRequest";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -54,10 +55,9 @@ export default async function GradebookPage({
 
   return (
     <div className="space-y-6">
-      <PageTitle
-        eyebrow="Academic · Gradebook"
+      <DashboardPageHeader
         title={className ? `Gradebook — ${className}` : "Gradebook"}
-        subtitle="Every student's recorded marks in one grid, with what counts towards a result, what is recorded only, and what is still owed. Nothing is written here: the official consolidated result is still produced by the consolidation engine."
+        description="Every student's recorded marks in one grid, with what counts towards a result, what is recorded only, and what is still owed. Nothing is written here: the official consolidated result is still produced by the consolidation engine."
       />
 
       <form method="get" className="flex flex-wrap items-end gap-2">
