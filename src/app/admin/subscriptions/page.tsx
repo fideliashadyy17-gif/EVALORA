@@ -1,5 +1,6 @@
+import { AdminMetricStrip } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
-import { Button, Card, Field, Input, PageTitle, Select, StatCard, Textarea } from "@/components/ui";
+import { Button, Card, Field, Input, PageTitle, Select, Textarea } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
 import { Award, CheckCircle2, Clock, Sliders } from "lucide-react";
@@ -79,12 +80,16 @@ export default async function AdminSubscriptions({
       />
       {sp.saved && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Done — the change is in the audit log.</p>}
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Active subscriptions" value={activeCount} icon={<CheckCircle2 className="h-5 w-5" />} />
-        <StatCard label="Active trials" value={trialingCount} icon={<Clock className="h-5 w-5" />} />
-        <StatCard label="Complimentary & grants" value={grantCount} icon={<Award className="h-5 w-5" />} />
-        <StatCard label="Custom limit overrides" value={customCount} icon={<Sliders className="h-5 w-5" />} />
-      </div>
+      <AdminMetricStrip
+        columns={4}
+        className="mb-6"
+        items={[
+          { label: "Active subscriptions", value: activeCount, icon: <CheckCircle2 className="h-4 w-4" />, tone: "emerald", href: "/admin/subscriptions?status=active" },
+          { label: "Active trials", value: trialingCount, icon: <Clock className="h-4 w-4" />, tone: "teal", href: "/admin/subscriptions?status=trialing" },
+          { label: "Complimentary & grants", value: grantCount, icon: <Award className="h-4 w-4" />, tone: "brass" },
+          { label: "Custom limit overrides", value: customCount, icon: <Sliders className="h-4 w-4" />, tone: "default" },
+        ]}
+      />
 
       <Card className="mb-8 p-6" >
         <h2 id="assign" className="font-display text-lg font-semibold text-evergreen-950">Assign a subscription</h2>

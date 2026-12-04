@@ -1,5 +1,6 @@
+import { AdminFilterBar, AdminMetricStrip } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { Badge, Button, ButtonLink, Input, PageTitle, Select } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { COMPETITION_FORMATS } from "@/lib/brand";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -81,35 +82,41 @@ export default async function AdminCompetitions({
       />
       {sp.saved && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Done — the change is in the audit log.</p>}
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <StatCard label="Competitions" value={totalComps} icon={<Trophy className="h-5 w-5" />} />
-        <StatCard label="Live right now" value={liveNow} icon={<Wifi className="h-5 w-5" />} />
-        <StatCard label="Registrations" value={regTotal} icon={<Users className="h-5 w-5" />} />
-      </div>
+      <AdminMetricStrip
+        columns={3}
+        className="mb-5"
+        items={[
+          { label: "Competitions", value: totalComps, icon: <Trophy className="h-4 w-4" />, tone: "brass", href: "/admin/competitions" },
+          { label: "Live right now", value: liveNow, icon: <Wifi className="h-4 w-4" />, tone: liveNow > 0 ? "emerald" : "default", href: "/admin/competitions/live" },
+          { label: "Registrations", value: regTotal, icon: <Users className="h-4 w-4" />, tone: "teal", href: "/admin/competitions/participants" },
+        ]}
+      />
 
-      <form method="get" className="mb-5 flex flex-wrap items-end gap-2">
-        <div className="min-w-[220px] flex-1">
-          <Input name="q" defaultValue={sp.q} placeholder="Search competitions…" aria-label="Search competitions" />
-        </div>
-        <Select name="org" defaultValue={sp.org ?? ""} className="w-56" aria-label="Filter by organization">
-          <option value="">All organizations</option>
-          {(orgs ?? []).map((o) => (
-            <option key={o.id} value={o.id}>{o.name}</option>
-          ))}
-        </Select>
-        <Select name="status" defaultValue={sp.status ?? ""} className="w-44" aria-label="Filter by status">
-          <option value="">All statuses</option>
-          {["draft", "published", "scheduled", "live", "paused", "ended", "cancelled", "archived"].map((s) => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </Select>
-        <Button type="submit" variant="outline">Filter</Button>
-        {(sp.q || sp.org || sp.status) && (
-          <Link href="/admin/competitions" className="inline-flex min-h-10 items-center px-2.5 text-sm font-medium text-evergreen-800 underline underline-offset-2">
-            Reset
-          </Link>
-        )}
-      </form>
+      <AdminFilterBar>
+        <form method="get" className="flex flex-wrap items-end gap-2.5">
+          <div className="min-w-[220px] flex-1">
+            <Input name="q" defaultValue={sp.q} placeholder="Search competitions…" aria-label="Search competitions" />
+          </div>
+          <Select name="org" defaultValue={sp.org ?? ""} className="w-56" aria-label="Filter by organization">
+            <option value="">All organizations</option>
+            {(orgs ?? []).map((o) => (
+              <option key={o.id} value={o.id}>{o.name}</option>
+            ))}
+          </Select>
+          <Select name="status" defaultValue={sp.status ?? ""} className="w-44" aria-label="Filter by status">
+            <option value="">All statuses</option>
+            {["draft", "published", "scheduled", "live", "paused", "ended", "cancelled", "archived"].map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </Select>
+          <Button type="submit" variant="primary">Filter</Button>
+          {(sp.q || sp.org || sp.status) && (
+            <Link href="/admin/competitions" className="inline-flex min-h-10 items-center px-2.5 text-xs font-semibold text-teal-800 underline underline-offset-2">
+              Reset
+            </Link>
+          )}
+        </form>
+      </AdminFilterBar>
 
       {(comps ?? []).length === 0 ? (
         <p className="rounded-2xl border border-dashed border-evergreen-900/30 bg-paper px-6 py-12 text-center text-sm text-ink-soft">

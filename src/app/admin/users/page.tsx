@@ -1,5 +1,6 @@
+import { AdminFilterBar, AdminMetricStrip } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { Badge, Button, ButtonLink, Input, PageTitle, Select } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
 import { ShieldCheck, UserCheck, Users, UserX } from "lucide-react";
@@ -69,34 +70,40 @@ export default async function AdminUsers({
         }}
       />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total accounts" value={totalCount} icon={<Users className="h-5 w-5" />} />
-        <StatCard label="Super Admins" value={adminCount} icon={<ShieldCheck className="h-5 w-5" />} />
-        <StatCard label="Active accounts" value={activeCount} icon={<UserCheck className="h-5 w-5" />} />
-        <StatCard label="Suspended" value={suspendedCount} icon={<UserX className="h-5 w-5" />} />
-      </div>
+      <AdminMetricStrip
+        columns={4}
+        className="mb-5"
+        items={[
+          { label: "Total accounts", value: totalCount, icon: <Users className="h-4 w-4" />, tone: "default", href: "/admin/users" },
+          { label: "Super Admins", value: adminCount, icon: <ShieldCheck className="h-4 w-4" />, tone: "brass", href: "/admin/users?role=super_admin" },
+          { label: "Active accounts", value: activeCount, icon: <UserCheck className="h-4 w-4" />, tone: "emerald", href: "/admin/users?status=active" },
+          { label: "Suspended", value: suspendedCount, icon: <UserX className="h-4 w-4" />, tone: suspendedCount > 0 ? "danger" : "default", href: "/admin/users?status=suspended" },
+        ]}
+      />
 
-      <form method="get" className="mb-5 flex flex-wrap items-end gap-2">
-        <div className="min-w-[220px] flex-1">
-          <Input name="q" defaultValue={sp.q} placeholder="Search name or email…" aria-label="Search users" />
-        </div>
-        <Select name="role" defaultValue={sp.role ?? ""} className="w-48" aria-label="Filter by role">
-          <option value="">All roles</option>
-          <option value="super_admin">Administrators</option>
-          <option value="user">Standard users</option>
-        </Select>
-        <Select name="status" defaultValue={sp.status ?? ""} className="w-40" aria-label="Filter by status">
-          <option value="">All statuses</option>
-          <option value="active">Active</option>
-          <option value="suspended">Suspended</option>
-        </Select>
-        <Button type="submit" variant="outline">Filter</Button>
-        {(sp.q || sp.role || sp.status) && (
-          <Link href="/admin/users" className="inline-flex min-h-10 items-center px-2.5 text-sm font-medium text-evergreen-800 underline underline-offset-2">
-            Reset
-          </Link>
-        )}
-      </form>
+      <AdminFilterBar>
+        <form method="get" className="flex flex-wrap items-end gap-2.5">
+          <div className="min-w-[220px] flex-1">
+            <Input name="q" defaultValue={sp.q} placeholder="Search name or email…" aria-label="Search users" />
+          </div>
+          <Select name="role" defaultValue={sp.role ?? ""} className="w-48" aria-label="Filter by role">
+            <option value="">All roles</option>
+            <option value="super_admin">Administrators</option>
+            <option value="user">Standard users</option>
+          </Select>
+          <Select name="status" defaultValue={sp.status ?? ""} className="w-40" aria-label="Filter by status">
+            <option value="">All statuses</option>
+            <option value="active">Active</option>
+            <option value="suspended">Suspended</option>
+          </Select>
+          <Button type="submit" variant="primary">Filter</Button>
+          {(sp.q || sp.role || sp.status) && (
+            <Link href="/admin/users" className="inline-flex min-h-10 items-center px-2.5 text-xs font-semibold text-teal-800 underline underline-offset-2">
+              Reset
+            </Link>
+          )}
+        </form>
+      </AdminFilterBar>
 
       {(users ?? []).length === 0 ? (
         <p className="rounded-2xl border border-dashed border-evergreen-900/30 bg-paper px-6 py-12 text-center text-sm text-ink-soft">

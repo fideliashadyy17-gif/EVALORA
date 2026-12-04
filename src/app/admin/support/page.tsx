@@ -1,5 +1,6 @@
+import { AdminFilterPills, AdminMetricStrip } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, Card, EmptyState, Input, PageTitle, Select, StatCard, buttonClass } from "@/components/ui";
+import { Badge, Button, ButtonLink, Card, EmptyState, Input, PageTitle, Select, buttonClass } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
 import { CheckCircle2, Clock3, Inbox, LifeBuoy, Mail } from "lucide-react";
@@ -68,40 +69,34 @@ export default async function AdminSupport({
         subtitle="Inbound inquiries from institutions, organizers and candidates via the public contact channel. Reply directly by email and track resolution status."
       />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Open queue" value={openCount} hint={openCount > 0 ? "Needs first response" : "Inbox zero"} icon={<LifeBuoy className="h-5 w-5" />} />
-        <StatCard label="In progress" value={inProgressCount} hint="Active investigation" icon={<Clock3 className="h-5 w-5" />} />
-        <StatCard label="Resolved / closed" value={closedCount} icon={<CheckCircle2 className="h-5 w-5" />} />
-        <StatCard label="Total inquiries" value={totalAll} icon={<Inbox className="h-5 w-5" />} />
-      </div>
+      <AdminMetricStrip
+        columns={4}
+        className="mb-5"
+        items={[
+          { label: "Open queue", value: openCount, hint: openCount > 0 ? "Needs first response" : "Inbox zero", icon: <LifeBuoy className="h-4 w-4" />, tone: openCount > 0 ? "amber" : "emerald", href: "/admin/support?status=open" },
+          { label: "In progress", value: inProgressCount, hint: "Active investigation", icon: <Clock3 className="h-4 w-4" />, tone: "teal", href: "/admin/support?status=in_progress" },
+          { label: "Resolved / closed", value: closedCount, icon: <CheckCircle2 className="h-4 w-4" />, tone: "emerald", href: "/admin/support?status=closed" },
+          { label: "Total inquiries", value: totalAll, icon: <Inbox className="h-4 w-4" />, tone: "default", href: "/admin/support" },
+        ]}
+      />
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        {tabs.map((tab) => {
-          const active = statusFilter === tab.key;
+      <AdminFilterPills
+        items={tabs.map((tab) => {
           const params = new URLSearchParams();
           if (tab.key) params.set("status", tab.key);
           if (q) params.set("q", q);
-          const href = params.toString() ? `/admin/support?${params.toString()}` : "/admin/support";
-          return (
-            <Link
-              key={tab.label}
-              href={href}
-              className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
-                active
-                  ? "border-evergreen-800 bg-evergreen-800 text-white"
-                  : "border-evergreen-900/15 bg-paper text-evergreen-900 hover:bg-evergreen-50"
-              }`}
-            >
-              <span>{tab.label}</span>
-              <span className={`rounded-full px-2 py-0.5 tabular-nums ${active ? "bg-white/20 text-white" : "bg-cream text-ink-soft"}`}>
-                {tab.count}
-              </span>
-            </Link>
-          );
+          return {
+            key: tab.key,
+            label: tab.label,
+            count: tab.count,
+            active: statusFilter === tab.key,
+            tone: tab.key === "open" && tab.count > 0 ? "amber" : tab.key === "closed" ? "emerald" : "default",
+            href: params.toString() ? `/admin/support?${params.toString()}` : "/admin/support",
+          };
         })}
-      </div>
+      />
 
-      <form method="get" className="mb-6 flex flex-wrap items-end gap-2 rounded-2xl border border-evergreen-900/15 bg-paper p-4 shadow-[var(--shadow-card)]">
+      <form method="get" className="mb-6 flex flex-wrap items-end gap-2.5 rounded-2xl border border-slate-900/[0.08] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
         <div className="min-w-[220px] flex-1">
           <label htmlFor="support-q" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-soft">Search tickets</label>
           <Input id="support-q" name="q" defaultValue={q} placeholder="Search subject, sender name, email or message…" />

@@ -1,9 +1,12 @@
+import { AdminMetricStrip } from "@/components/admin/AdminPage";
+import { DonutDistributionChart, SegmentedBarChart } from "@/components/charts/InteractiveCharts";
 import { ExportButton, PrintButton } from "@/components/ExportTools";
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Card, PageTitle, StatCard } from "@/components/ui";
+import { Badge, Card, PageTitle } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
 import { toCsv } from "@/lib/utils";
+import { CheckCircle2, CircleDollarSign, Clock3, Repeat } from "lucide-react";
 import type { Metadata } from "next";
 import { Section, Table } from "../ui";
 import { requestFormatter } from "@/lib/formattingRequest";
@@ -87,60 +90,72 @@ export default async function AdminRevenue({
         action={<span className="flex gap-2"><ExportButton filename="evalora-approved-payments.csv" csv={csv} /><PrintButton /></span>}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Recognized revenue (approved)" value={totalLabel} />
-        <StatCard label="Approved payments" value={rows.length} />
-        {counts.slice(0, 2).map(([s, n]) => (
-          <StatCard key={s} label={s === "pending" ? "Awaiting review" : "Approved (all time)"} value={n} />
-        ))}
-      </div>
+      <AdminMetricStrip
+        columns={4}
+        items={[
+          { label: "Recognized revenue", value: totalLabel, hint: "Approved payments only", icon: <CircleDollarSign className="h-4 w-4" />, tone: "brass" },
+          { label: "Approved payments", value: rows.length, icon: <CheckCircle2 className="h-4 w-4" />, tone: "emerald" },
+          { label: "Awaiting review", value: counts.find(([s]) => s === "pending")?.[1] ?? 0, href: "/admin/payments?status=pending", icon: <Clock3 className="h-4 w-4" />, tone: "amber" },
+          { label: "Active & trialing subs", value: (subs.data ?? []).length, href: "/admin/subscriptions", icon: <Repeat className="h-4 w-4" />, tone: "teal" },
+        ]}
+      />
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Card className="p-6">
-          <h2 className="font-display text-lg font-semibold text-evergreen-950">Monthly revenue</h2>
+      <div className="mt-6 grid gap-4 lg:grid-cols-3">
+        <DonutDistributionChart
+          theme="admin"
+          title="Subscription distribution"
+          subtitle="Active paid & trialing organizations by tier."
+          centerLabel="Subs"
+          emptyText="No active or trialing subscriptions yet."
+          slices={[...dist.entries()].map(([name, d], i) => ({
+            id: name,
+            label: `${name} (${d.active} active${d.trialing ? `, ${d.trialing} trial` : ""})`,
+            value: d.active + d.trialing,
+            color: ["#0f172a", "#0f766e", "#c9a227", "#475569"][i % 4],
+            href: "/admin/subscriptions",
+          }))}
+        />
+
+        <SegmentedBarChart
+          theme="admin"
+          title="Payment pipeline"
+          subtitle="All manual submission statuses."
+          emptyText="No payment submissions yet."
+          items={counts.map(([s, n]) => ({
+            id: s,
+            label: s,
+            value: n,
+            color: s === "approved" ? "#0f766e" : s === "pending" ? "#c9a227" : s === "rejected" ? "#be123c" : "#64748b",
+            href: `/admin/payments?status=${s}`,
+          }))}
+        />
+
+        <Card className="p-5">
+          <h2 className="font-display text-[1.02rem] font-semibold tracking-tight text-slate-900">Monthly revenue</h2>
+          <p className="mt-0.5 text-xs text-slate-500">Trailing 12 months of verified settlements.</p>
           {monthRows.length === 0 ? (
-            <p className="mt-2 text-sm text-ink-soft">No approved payments yet.</p>
+            <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-10 text-center text-xs text-slate-500">
+              No approved payments yet.
+            </div>
           ) : (
-            <ul className="mt-3 divide-y divide-evergreen-900/10 text-sm">
+            <ul className="mt-4 divide-y divide-slate-100 text-xs">
               {monthRows.map(([m, byCur]) => (
                 <li key={m} className="flex items-center justify-between py-2">
-                  <span className="font-medium">{m}</span>
-                  <span className="tabular-nums">{[...byCur.entries()].map(([c, v]) => money(v, c)).join(" · ")}</span>
+                  <span className="font-mono font-medium text-slate-700">{m}</span>
+                  <span className="font-semibold tabular-nums text-slate-950">
+                    {[...byCur.entries()].map(([c, v]) => money(v, c)).join(" · ")}
+                  </span>
                 </li>
               ))}
             </ul>
           )}
-          <h2 className="mt-6 font-display text-lg font-semibold text-evergreen-950">Payment pipeline</h2>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-4 flex flex-wrap gap-1.5 border-t border-slate-100 pt-3">
             {counts.map(([s, n]) => (
-              <Badge key={s} tone={s === "approved" ? "green" : s === "pending" ? "amber" : "gray"}>{s}: {n}</Badge>
+              <Badge key={s} tone={s === "approved" ? "green" : s === "pending" ? "amber" : "gray"}>
+                {s}: {n}
+              </Badge>
             ))}
           </div>
-        </Card>
-
-        <Card className="p-6">
-          <h2 className="font-display text-lg font-semibold text-evergreen-950">Subscription distribution</h2>
-          {dist.size === 0 ? (
-            <p className="mt-2 text-sm text-ink-soft">No active or trialing subscriptions yet.</p>
-          ) : (
-            <ul className="mt-3 space-y-3 text-sm">
-              {[...dist.entries()].map(([name, d]) => {
-                const total = d.active + d.trialing;
-                const max = Math.max(...[...dist.values()].map((x) => x.active + x.trialing), 1);
-                return (
-                  <li key={name}>
-                    <div className="mb-1 flex justify-between">
-                      <span className="font-medium">{name}</span>
-                      <span className="text-ink-soft">{d.active} paid · {d.trialing} trial</span>
-                    </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-evergreen-100">
-                      <div className="h-full bg-evergreen-700" style={{ width: `${(total / max) * 100}%` }} />
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
         </Card>
       </div>
 

@@ -1,4 +1,6 @@
-import { Badge, ButtonLink, Card, PageTitle, StatCard } from "@/components/ui";
+import { AdminMetricStrip } from "@/components/admin/AdminPage";
+import { HorizontalBarChart } from "@/components/charts/InteractiveCharts";
+import { Badge, ButtonLink, Card, PageTitle } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { getLiveKitEnvStatus } from "@/lib/livekit";
 import { createClient } from "@/lib/supabase/server";
@@ -91,11 +93,30 @@ export default async function AdminSystem() {
         </Card>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard label="Database footprint" value={human(stats.database_bytes)} hint="PostgreSQL live relation size" icon={<Database className="h-5 w-5" />} />
-            <StatCard label="Auth identities" value={fmtNumber(stats.auth_users, 0)} hint="Supabase Auth accounts" icon={<Users className="h-5 w-5" />} />
-            <StatCard label="Object storage" value={fmtNumber(stats.storage_objects, 0)} hint={`${human(stats.storage_bytes)} stored media & assets`} icon={<HardDrive className="h-5 w-5" />} />
-            <StatCard label="Tracked tables" value={stats.tables.length} hint={`${fmtNumber(totalRows, 0)} total rows · ${fmtDateTime(stats.generated_at)}`} icon={<Activity className="h-5 w-5" />} />
+          <AdminMetricStrip
+            columns={4}
+            items={[
+              { label: "Database footprint", value: human(stats.database_bytes), hint: "PostgreSQL live relation size", icon: <Database className="h-4 w-4" />, tone: "default" },
+              { label: "Auth identities", value: fmtNumber(stats.auth_users, 0), hint: "Supabase Auth accounts", icon: <Users className="h-4 w-4" />, tone: "teal" },
+              { label: "Object storage", value: fmtNumber(stats.storage_objects, 0), hint: `${human(stats.storage_bytes)} stored media`, icon: <HardDrive className="h-4 w-4" />, tone: "brass" },
+              { label: "Tracked tables", value: stats.tables.length, hint: `${fmtNumber(totalRows, 0)} rows · ${fmtDateTime(stats.generated_at)}`, icon: <Activity className="h-4 w-4" />, tone: "emerald" },
+            ]}
+          />
+
+          <div className="mt-6">
+            <HorizontalBarChart
+              theme="admin"
+              title="Top tables by live row volume"
+              subtitle="Instant snapshot of PostgreSQL storage and indexing hotspots."
+              items={sortedTables.slice(0, 8).map((tbl, i) => ({
+                id: tbl.table,
+                label: tbl.table,
+                value: tbl.rows,
+                valueLabel: `${fmtNumber(tbl.rows, 0)} rows`,
+                meta: `${totalRows > 0 ? ((tbl.rows / totalRows) * 100).toFixed(1) : "0.0"}% of tracked rows`,
+                color: i === 0 ? "#0f172a" : i < 3 ? "#0f766e" : "#475569",
+              }))}
+            />
           </div>
 
           <Section title="Environment & service integrations" hint="Verifies presence of server runtime configuration without exposing secret values.">
