@@ -2784,3 +2784,35 @@ body:has(.messenger-panel) .exam-workspace {
   .aoc-btn,
   .aoc-add { transition: none; }
 }
+
+/* ── Organization Dashboard (.dashboard-chrome) Design System ───────────── */
+.dashboard-chrome .evalora-page-title {
+  border-bottom: 1px solid rgb(6 53 31 / 0.1);
+  padding-bottom: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.dashboard-chrome .evalora-card {
+  border-color: rgb(6 53 31 / 0.12);
+}
+
+.dashboard-chrome table {
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-chrome thead th {
+  background-color: rgb(245 243 236 / 0.65);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+
+.dashboard-chrome tbody tr {
+  transition: background-color 120ms ease;
+}
+
+.dashboard-chrome tbody tr:hover {
+  background-color: rgb(238 247 241 / 0.45);
+}

@@ -1,6 +1,7 @@
 import { StudentImportWizard } from "@/components/StudentImportWizard";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, Card, DataTable, EmptyState, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { Badge, Button, ButtonLink, Card, DataTable, EmptyState, Field, Input, Select, StatCard } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
 import { identityKey } from "@/lib/studentImport";
@@ -151,11 +152,11 @@ export default async function DashboardStudentsPage({ searchParams }: { searchPa
 
   return (
     <>
-      <PageTitle
-        eyebrow="People & Academics · Student Register"
+      <DashboardPageHeader
         title="Students"
-        subtitle="Register students into your school's classes, import registers from CSV, Excel, PDF or Word, and manage enrollments."
-        action={<ButtonLink href="/dashboard/academics/classes" variant="outline">Manage classes</ButtonLink>}
+        description="Register students into your school's classes, import registers from CSV, Excel, PDF or Word, and manage enrollments."
+        badge={<Badge tone="green">{totalActiveStudents} active</Badge>}
+        actions={<ButtonLink href="/dashboard/academics/classes" variant="outline">Manage classes</ButtonLink>}
       />
       {sp.ok && OK[sp.ok] && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">{OK[sp.ok]}</p>}
       {sp.e && <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{ERR[sp.e] ?? decodeURIComponent(sp.e)}</p>}
