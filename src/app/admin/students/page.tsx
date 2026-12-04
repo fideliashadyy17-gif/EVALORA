@@ -62,21 +62,21 @@ export default async function AdminStudents({
         </p>
       ) : (
         <>
-          <form method="get" className="mb-5 flex flex-wrap items-end gap-2">
+          <form method="get" className="mb-5 flex flex-wrap items-end gap-2.5 rounded-2xl border border-slate-900/[0.08] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <label className="block">
-              <span className="mb-1.5 block text-sm font-medium text-evergreen-900">School / organization</span>
+              <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-500">School / organization</span>
               <Select name="org" defaultValue={selected.id} className="min-w-[260px]">
                 {(orgs ?? []).map((o) => (
                   <option key={o.id} value={o.id}>{o.name} ({o.type.replace(/_/g, " ")})</option>
                 ))}
               </Select>
             </label>
-            <Button type="submit" variant="outline">Open roster</Button>
+            <Button type="submit" variant="primary">Open roster</Button>
             <Link
               href={`/admin/organizations/${selected.id}?tab=academics`}
-              className="pb-2 text-sm font-medium text-evergreen-700 underline-offset-2 hover:underline"
+              className="pb-2 text-xs font-semibold text-teal-800 underline-offset-2 hover:underline"
             >
-              Manage years, levels & classes →
+              Manage years, levels &amp; classes →
             </Link>
           </form>
 

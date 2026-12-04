@@ -1,5 +1,6 @@
+import { AdminFilterPills, AdminMetricStrip } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, Card, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { Badge, Button, ButtonLink, Card, Field, Input, PageTitle, Select } from "@/components/ui";
 import { describeIncidentType } from "@/lib/integrity";
 import { requireSuperAdmin } from "@/lib/auth";
 import {
@@ -10,6 +11,7 @@ import {
   loadPlatformReviewHistory,
 } from "@/lib/proctoring";
 import { createAdminClient } from "@/lib/supabase/server";
+import { AlertTriangle, CheckCircle2, ShieldCheck, Video } from "lucide-react";
 import type { Metadata } from "next";
 import { adminReviewIncident } from "../actions";
 import { Section, Table } from "../ui";
@@ -37,6 +39,7 @@ interface SP {
   exam?: string;
   candidate?: string;
   decision?: string;
+  severity?: string;
   from?: string;
   to?: string;
   saved?: string;
@@ -50,6 +53,7 @@ export default async function AdminProctoring({ searchParams }: { searchParams: 
   const [{ dateTime: fmtDateTime }, sp] = await Promise.all([requestFormatter(null), searchParams]);
   const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
   const pageSize = 25;
+  const severityFilter = sp.severity && ["high", "medium", "low"].includes(sp.severity) ? sp.severity : "";
   const admin = createAdminClient();
 
   let incidentQuery = admin
@@ -63,6 +67,7 @@ export default async function AdminProctoring({ searchParams }: { searchParams: 
   if (sp.org && isUuid(sp.org)) incidentQuery = incidentQuery.eq("organization_id", sp.org);
   if (sp.exam && isUuid(sp.exam)) incidentQuery = incidentQuery.eq("exam_id", sp.exam);
   if (sp.candidate && isUuid(sp.candidate)) incidentQuery = incidentQuery.eq("candidate_id", sp.candidate);
+  if (severityFilter) incidentQuery = incidentQuery.eq("severity", severityFilter);
 
   // Run all independent filters, observations page, rooms, recordings, counts,
   // review history, and retention lookups in parallel instead of 4 serial waves.
@@ -107,7 +112,7 @@ export default async function AdminProctoring({ searchParams }: { searchParams: 
 
   const query = (over: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
-    const merged = { org: sp.org, exam: sp.exam, candidate: sp.candidate, decision: sp.decision, from: sp.from, to: sp.to, ...over };
+    const merged = { org: sp.org, exam: sp.exam, candidate: sp.candidate, decision: sp.decision, severity: severityFilter || undefined, from: sp.from, to: sp.to, ...over };
     Object.entries(merged).forEach(([k, v]) => { if (v) p.set(k, v); });
     const s = p.toString();
     return `/admin/proctoring${s ? `?${s}` : ""}`;
@@ -118,17 +123,30 @@ export default async function AdminProctoring({ searchParams }: { searchParams: 
       <PageTitle
         eyebrow="Examinations · Proctoring Oversight & Human Review"
         title="Proctoring oversight"
-        subtitle="Platform-wide view of supervised examinations, observations, reviewer decisions and evidence retention. Observations are reports for human review — never automatic proof of misconduct."
+        subtitle="Supervised examinations, integrity observations, reviewer decisions and retention controls. Observations support human review — never automatic proof of misconduct."
         action={<ButtonLink href="/admin/proctoring/retention">Retention policies</ButtonLink>}
       />
-      {sp.saved && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Review saved and audit-logged.</p>}
+      {sp.saved && <p className="mb-4 rounded-xl border border-emerald-700/20 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-950">Review saved and audit-logged.</p>}
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Awaiting review" value={openCount.count ?? 0} hint="Observations open or under investigation" />
-        <StatCard label="Supervision rooms" value={(rooms.data ?? []).length} hint={`${recordings.count ?? 0} recording(s)`} />
-        <StatCard label="Decisions recorded" value={history.filter((h) => h.decision !== "reported").length} hint="Decisions in the current filter" />
-        <StatCard label="Retention policies" value={`${retentionConfigured} / ${(orgs.data ?? []).length}`} hint={`${retainedCount.count ?? 0} observation(s) redacted by policy`} />
-      </div>
+      <AdminMetricStrip
+        columns={4}
+        className="mb-5"
+        items={[
+          { label: "Awaiting review", value: openCount.count ?? 0, hint: "Open or investigating", icon: <AlertTriangle className="h-4 w-4" />, tone: (openCount.count ?? 0) > 0 ? "amber" : "emerald" },
+          { label: "Supervision rooms", value: (rooms.data ?? []).length, hint: `${recordings.count ?? 0} recording(s)`, icon: <Video className="h-4 w-4" />, tone: "teal" },
+          { label: "Decisions recorded", value: history.filter((h) => h.decision !== "reported").length, hint: "In current filter", icon: <CheckCircle2 className="h-4 w-4" />, tone: "default" },
+          { label: "Retention policies", value: `${retentionConfigured} / ${(orgs.data ?? []).length}`, hint: `${retainedCount.count ?? 0} redacted by policy`, icon: <ShieldCheck className="h-4 w-4" />, tone: "brass", href: "/admin/proctoring/retention" },
+        ]}
+      />
+
+      <AdminFilterPills
+        items={[
+          { key: "all", label: "All severities", href: query({ severity: undefined, page: undefined }), active: !severityFilter },
+          { key: "high", label: "High severity", href: query({ severity: "high", page: undefined }), active: severityFilter === "high", tone: "danger" },
+          { key: "medium", label: "Medium severity", href: query({ severity: "medium", page: undefined }), active: severityFilter === "medium", tone: "amber" },
+          { key: "low", label: "Low severity", href: query({ severity: "low", page: undefined }), active: severityFilter === "low" },
+        ]}
+      />
 
       <Card className="mb-6 p-5">
         <h2 className="mb-3 font-display text-lg font-semibold text-evergreen-950">Filter</h2>

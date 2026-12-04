@@ -1,5 +1,6 @@
+import { AdminMetricStrip } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { Badge, Button, ButtonLink, Input, PageTitle, Select } from "@/components/ui";
 import { RichContent } from "@/components/RichContent";
 import type { RichDoc } from "@/lib/content";
 import { ExportButton } from "@/components/ExportTools";
@@ -97,14 +98,18 @@ export default async function AdminQuestions({
       {sp.saved && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Done — the change is in the audit log.</p>}
       {sp.e === "confirm" && <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">Tick the confirmation box before deleting.</p>}
 
-      <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total bank items" value={totalBankCount} icon={<BookOpen className="h-5 w-5" />} />
-        <StatCard label="Published items" value={publishedCount} icon={<CheckCircle2 className="h-5 w-5" />} />
-        <StatCard label="Approved for competition" value={approvedReviewCount} icon={<Sparkles className="h-5 w-5" />} />
-        <StatCard label="Pending review" value={pendingCount} icon={<Clock className="h-5 w-5" />} />
-      </div>
+      <AdminMetricStrip
+        columns={4}
+        className="mb-5"
+        items={[
+          { label: "Total bank items", value: totalBankCount, icon: <BookOpen className="h-4 w-4" />, tone: "default", href: "/admin/questions" },
+          { label: "Published items", value: publishedCount, icon: <CheckCircle2 className="h-4 w-4" />, tone: "emerald", href: "/admin/questions?status=published" },
+          { label: "Approved for competition", value: approvedReviewCount, icon: <Sparkles className="h-4 w-4" />, tone: "brass", href: "/admin/questions?review=approved" },
+          { label: "Pending review", value: pendingCount, icon: <Clock className="h-4 w-4" />, tone: pendingCount > 0 ? "amber" : "default", href: "/admin/questions?status=pending_review" },
+        ]}
+      />
 
-      <form method="get" className="mb-4 grid gap-3 rounded-2xl border border-evergreen-900/10 bg-paper p-4 sm:grid-cols-2 xl:grid-cols-5">
+      <form method="get" className="mb-5 grid gap-3 rounded-2xl border border-slate-900/[0.08] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:grid-cols-2 xl:grid-cols-5">
         <Input name="q" defaultValue={sp.q} placeholder="Search question text…" aria-label="Search question text" />
         <Select name="status" defaultValue={sp.status ?? ""} aria-label="Filter by question status">
           <option value="">All statuses</option>

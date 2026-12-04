@@ -1,6 +1,7 @@
+import { AdminMetricStrip } from "@/components/admin/AdminPage";
 import { ExportButton } from "@/components/ExportTools";
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, EmptyState, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { Badge, Button, ButtonLink, EmptyState, Input, PageTitle, Select } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
 import { toCsv } from "@/lib/utils";
@@ -112,14 +113,18 @@ export default async function AdminAudit({
         }
       />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total audit records" value={totalEvents} icon={<ShieldCheck className="h-5 w-5" />} />
-        <StatCard label="Last 24 hours" value={last24hEvents} hint="Privileged actions recorded" icon={<Clock3 className="h-5 w-5" />} />
-        <StatCard label="Matching filter" value={filteredTotal ?? 0} hint={`Actors in view: ${uniqueActorsOnPage}`} icon={<Activity className="h-5 w-5" />} />
-        <StatCard label="Tenants in view" value={uniqueOrgsOnPage} hint="Scoped organization contexts" icon={<Building2 className="h-5 w-5" />} />
-      </div>
+      <AdminMetricStrip
+        columns={4}
+        className="mb-5"
+        items={[
+          { label: "Total audit records", value: totalEvents, icon: <ShieldCheck className="h-4 w-4" />, tone: "default" },
+          { label: "Last 24 hours", value: last24hEvents, hint: "Privileged actions recorded", icon: <Clock3 className="h-4 w-4" />, tone: "teal" },
+          { label: "Matching filter", value: filteredTotal ?? 0, hint: `Actors in view: ${uniqueActorsOnPage}`, icon: <Activity className="h-4 w-4" />, tone: "brass" },
+          { label: "Tenants in view", value: uniqueOrgsOnPage, hint: "Scoped organization contexts", icon: <Building2 className="h-4 w-4" />, tone: "emerald" },
+        ]}
+      />
 
-      <form method="get" className="mb-5 flex flex-wrap items-end gap-2 rounded-2xl border border-evergreen-900/15 bg-paper p-4 shadow-[var(--shadow-card)]">
+      <form method="get" className="mb-5 flex flex-wrap items-end gap-2.5 rounded-2xl border border-slate-900/[0.08] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
         <div className="min-w-[220px] flex-1">
           <label htmlFor="audit-q" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-soft">Action or entity</label>
           <Input id="audit-q" name="q" defaultValue={q} placeholder="Search e.g. payment, workspace, plan, exam…" />

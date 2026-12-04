@@ -1,5 +1,6 @@
+import { AdminMetricStrip } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, Card, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { Badge, Button, ButtonLink, Card, Field, Input, PageTitle, Select } from "@/components/ui";
 import { ExportButton } from "@/components/ExportTools";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -94,11 +95,15 @@ export default async function AdminPayments({
         action={<ButtonLink href="/admin/payments/new" variant="gold">+ Add payment</ButtonLink>}
       />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <StatCard label="Awaiting verification" value={pending.length} hint="Never counted as revenue yet" icon={<Clock className="h-5 w-5" />} />
-        <StatCard label="Verified revenue (all time)" value={revenueLabel} icon={<CircleDollarSign className="h-5 w-5" />} />
-        <StatCard label="Approved this month" value={money(monthTotal)} icon={<TrendingUp className="h-5 w-5" />} />
-      </div>
+      <AdminMetricStrip
+        columns={3}
+        className="mb-6"
+        items={[
+          { label: "Awaiting verification", value: pending.length, hint: "Never counted as revenue yet", icon: <Clock className="h-4 w-4" />, tone: pending.length > 0 ? "amber" : "emerald" },
+          { label: "Verified revenue (all time)", value: revenueLabel, hint: "Approved settlements only", icon: <CircleDollarSign className="h-4 w-4" />, tone: "brass" },
+          { label: "Approved this month", value: money(monthTotal), icon: <TrendingUp className="h-4 w-4" />, tone: "teal" },
+        ]}
+      />
 
       <h2 className="mb-3 font-display text-xl font-semibold text-evergreen-950">Awaiting review ({pending.length})</h2>
       {pending.length === 0 && <p className="mb-8 text-sm text-ink-soft">Nothing pending. Record offline money with “Add payment”.</p>}

@@ -1,5 +1,6 @@
+import { AdminFilterBar, AdminFilterPills, AdminMetricStrip } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { Badge, Button, ButtonLink, Input, PageTitle, Select } from "@/components/ui";
 import { DeleteExamDialog } from "@/components/DeleteExamDialog";
 import { parseLockdownSettings } from "@/lib/lockdown";
 import { registerClassForExam } from "../actions/academics";
@@ -98,37 +99,55 @@ export default async function AdminExaminations({
       {sp.e === "protected_benchmark" && <p className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">Official platform benchmark examinations cannot be deleted.</p>}
       {sp.saved && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Done — the change is in the audit log.</p>}
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Matching examinations" value={filteredTotal ?? 0} icon={<FileCheck2 className="h-5 w-5" />} />
-        <StatCard label="Open now" value={openCount ?? 0} icon={<CheckCircle2 className="h-5 w-5" />} />
-        <StatCard label="Scheduled / paused" value={scheduledCount ?? 0} icon={<ShieldAlert className="h-5 w-5" />} />
-        <StatCard label="Closed" value={closedCount ?? 0} icon={<Video className="h-5 w-5" />} />
-      </div>
+      <AdminMetricStrip
+        columns={4}
+        className="mb-5"
+        items={[
+          { label: "Matching examinations", value: filteredTotal ?? 0, icon: <FileCheck2 className="h-4 w-4" />, tone: "default", href: "/admin/examinations" },
+          { label: "Open now", value: openCount ?? 0, icon: <CheckCircle2 className="h-4 w-4" />, tone: "emerald", href: "/admin/examinations?status=open" },
+          { label: "Scheduled / paused", value: scheduledCount ?? 0, icon: <ShieldAlert className="h-4 w-4" />, tone: "amber", href: "/admin/examinations?status=paused" },
+          { label: "Closed", value: closedCount ?? 0, icon: <Video className="h-4 w-4" />, tone: "teal", href: "/admin/examinations?status=closed" },
+        ]}
+      />
 
-      <form method="get" className="mb-4 flex flex-wrap items-center gap-2">
-        <Input name="q" defaultValue={sp.q} placeholder="Search exam title…" className="max-w-sm" aria-label="Search exam title" />
-        <Select name="status" defaultValue={sp.status ?? ""} className="w-48" aria-label="Status">
-          <option value="">All active examinations</option>
-          <option value="open">Open</option>
-          <option value="scheduled">Scheduled</option>
-          <option value="paused">Paused</option>
-          <option value="draft">Draft</option>
-          <option value="closed">Closed</option>
-          <option value="archived">Archived / Deleted</option>
-        </Select>
-        <Select name="org" defaultValue={sp.org ?? ""} className="w-56" aria-label="Organization">
-          <option value="">All organizations</option>
-          {(orgList ?? []).map((o) => (
-            <option key={o.id} value={o.id}>{o.name}</option>
-          ))}
-        </Select>
-        <Button type="submit" variant="outline">Filter</Button>
-        {hasFilters && (
-          <Link href="/admin/examinations" className="inline-flex min-h-10 items-center px-2.5 text-sm font-medium text-evergreen-800 underline underline-offset-2">
-            Reset
-          </Link>
-        )}
-      </form>
+      <AdminFilterPills
+        items={[
+          { key: "all", label: "Active", href: "/admin/examinations", active: !sp.status },
+          { key: "open", label: "Open", href: "/admin/examinations?status=open", active: sp.status === "open", count: openCount ?? 0, tone: "emerald" },
+          { key: "scheduled", label: "Scheduled", href: "/admin/examinations?status=scheduled", active: sp.status === "scheduled" },
+          { key: "paused", label: "Paused", href: "/admin/examinations?status=paused", active: sp.status === "paused", tone: "amber" },
+          { key: "draft", label: "Draft", href: "/admin/examinations?status=draft", active: sp.status === "draft" },
+          { key: "closed", label: "Closed", href: "/admin/examinations?status=closed", active: sp.status === "closed", count: closedCount ?? 0 },
+          { key: "archived", label: "Archived", href: "/admin/examinations?status=archived", active: sp.status === "archived" },
+        ]}
+      />
+
+      <AdminFilterBar>
+        <form method="get" className="flex flex-wrap items-center gap-2.5">
+          <Input name="q" defaultValue={sp.q} placeholder="Search exam title…" className="max-w-sm flex-1 min-w-[200px]" aria-label="Search exam title" />
+          <Select name="status" defaultValue={sp.status ?? ""} className="w-48" aria-label="Status">
+            <option value="">All active examinations</option>
+            <option value="open">Open</option>
+            <option value="scheduled">Scheduled</option>
+            <option value="paused">Paused</option>
+            <option value="draft">Draft</option>
+            <option value="closed">Closed</option>
+            <option value="archived">Archived / Deleted</option>
+          </Select>
+          <Select name="org" defaultValue={sp.org ?? ""} className="w-56" aria-label="Organization">
+            <option value="">All organizations</option>
+            {(orgList ?? []).map((o) => (
+              <option key={o.id} value={o.id}>{o.name}</option>
+            ))}
+          </Select>
+          <Button type="submit" variant="primary">Filter</Button>
+          {hasFilters && (
+            <Link href="/admin/examinations" className="inline-flex min-h-10 items-center px-2.5 text-xs font-semibold text-teal-800 underline underline-offset-2">
+              Reset
+            </Link>
+          )}
+        </form>
+      </AdminFilterBar>
 
       <Table head={["Examination", "Organization", "Window", "Candidates / attempts", "Security & Environment", "Status", "Actions"]}>
         {(exams ?? []).map((e) => {

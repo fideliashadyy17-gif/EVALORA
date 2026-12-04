@@ -1,17 +1,26 @@
-import { Badge, Card, PageTitle, StatCard } from "@/components/ui";
+import { AdminMetricStrip } from "@/components/admin/AdminPage";
+import {
+  AreaTrendChart,
+  DonutDistributionChart,
+  SegmentedBarChart,
+} from "@/components/charts/InteractiveCharts";
 import { ExportButton } from "@/components/ExportTools";
+import { Badge, Card, PageTitle } from "@/components/ui";
+import { buildDailyTrend, computeWindowDelta } from "@/lib/analyticsHelpers";
 import { requireSuperAdmin } from "@/lib/auth";
+import { requestFormatter } from "@/lib/formattingRequest";
 import { createAdminClient } from "@/lib/supabase/server";
 import { toCsv } from "@/lib/utils";
 import { Activity, Building2, CreditCard, FileCheck2, GraduationCap, Library, Trophy, Users } from "lucide-react";
 import type { Metadata } from "next";
 import { Section, Table } from "../ui";
-import { requestFormatter } from "@/lib/formattingRequest";
 
 export const metadata: Metadata = { title: "Platform statistics" };
 export const dynamic = "force-dynamic";
 
 type Row = Record<string, unknown>;
+
+const PALETTE = ["#0f172a", "#0f766e", "#c9a227", "#0284c7", "#475569", "#10b981", "#d97706", "#64748b"];
 
 function countBy(rows: Row[] | null | undefined, key: string) {
   const out = new Map<string, number>();
@@ -22,22 +31,40 @@ function countBy(rows: Row[] | null | undefined, key: string) {
   return [...out.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
+function toSlices(rows: [string, number][], max = 6) {
+  const top = rows.slice(0, max);
+  const rest = rows.slice(max).reduce((s, [, v]) => s + v, 0);
+  const list = top.map(([label, value], i) => ({
+    id: `${label}-${i}`,
+    label: label.replace(/_/g, " "),
+    value,
+    color: PALETTE[i % PALETTE.length],
+  }));
+  if (rest > 0) list.push({ id: "other", label: "other", value: rest, color: "#cbd5e1" });
+  return list;
+}
+
 function Breakdown({ title, rows, total }: { title: string; rows: [string, number][]; total: number }) {
   return (
     <Card className="p-5">
-      <h3 className="font-display text-base font-semibold text-evergreen-950">{title}</h3>
-      <div className="mt-4 space-y-3">
-        {rows.length === 0 && <p className="text-sm text-ink-soft">No records yet.</p>}
-        {rows.map(([label, count]) => {
+      <h3 className="font-display text-[1rem] font-semibold tracking-tight text-slate-900">{title}</h3>
+      <div className="mt-4 space-y-2.5">
+        {rows.length === 0 && <p className="text-xs text-slate-500">No records yet.</p>}
+        {rows.map(([label, count], idx) => {
           const pct = total > 0 ? Math.round((count / total) * 100) : 0;
           return (
             <div key={label}>
-              <div className="mb-1 flex items-center justify-between gap-3 text-sm">
-                <span className="capitalize text-ink">{label.replace(/_/g, " ")}</span>
-                <span className="tabular-nums text-ink-soft">{count} · {pct}%</span>
+              <div className="mb-1 flex items-center justify-between gap-3 text-xs">
+                <span className="font-medium capitalize text-slate-800">{label.replace(/_/g, " ")}</span>
+                <span className="tabular-nums text-slate-500">
+                  <strong className="text-slate-900">{count}</strong> · {pct}%
+                </span>
               </div>
-              <div className="h-2 overflow-hidden rounded-full bg-evergreen-900/10">
-                <div className="h-full rounded-full bg-evergreen-600" style={{ width: `${pct}%` }} />
+              <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full"
+                  style={{ width: `${pct}%`, backgroundColor: PALETTE[idx % PALETTE.length] }}
+                />
               </div>
             </div>
           );
@@ -49,9 +76,7 @@ function Breakdown({ title, rows, total }: { title: string; rows: [string, numbe
 
 export default async function PlatformStatisticsPage() {
   await requireSuperAdmin();
-  // Configured date, time and number profile (Platform Control Center →
-  // Presentation), resolved once per request from the platform-wide scope.
-  const { money } = await requestFormatter(null);
+  const { money, number: fmtNum } = await requestFormatter(null);
   const admin = createAdminClient();
   const head = { count: "exact" as const, head: true };
   const count = async (table: string, apply?: (q: ReturnType<typeof admin.from>) => unknown) => {
@@ -83,7 +108,7 @@ export default async function PlatformStatisticsPage() {
     admin.from("quizzes").select("status, organization_id").limit(10000).then((r) => (r.data ?? []) as Row[]),
     admin.from("competitions").select("status, format, results_published, organization_id").limit(10000).then((r) => (r.data ?? []) as Row[]),
     admin.from("exams").select("status, organization_id").limit(10000).then((r) => (r.data ?? []) as Row[]),
-    admin.from("exam_attempts").select("status, exams(organization_id)").limit(20000).then((r) => (r.data ?? []) as Row[]),
+    admin.from("exam_attempts").select("status, started_at, exams(organization_id)").limit(20000).then((r) => (r.data ?? []) as Row[]),
     admin.from("subscriptions").select("status, source, billing_period, organization_id").limit(10000).then((r) => (r.data ?? []) as Row[]),
     admin.from("payment_requests").select("status, source, amount_cents, currency, organization_id").limit(20000).then((r) => (r.data ?? []) as Row[]),
     admin.from("audit_logs").select("action, created_at").gte("created_at", since30).limit(20000).then((r) => (r.data ?? []) as Row[]),
@@ -97,7 +122,9 @@ export default async function PlatformStatisticsPage() {
   const quizRows = withoutDemo(quizRowsRaw);
   const competitionRows = withoutDemo(competitionRowsRaw);
   const examRows = withoutDemo(examRowsRaw);
-  const attemptRows = demoId ? attemptRowsRaw.filter((r) => (r.exams as { organization_id?: string } | null)?.organization_id !== demoId) : attemptRowsRaw;
+  const attemptRows = demoId
+    ? attemptRowsRaw.filter((r) => (r.exams as { organization_id?: string } | null)?.organization_id !== demoId)
+    : attemptRowsRaw;
   const subscriptionRows = withoutDemo(subscriptionRowsRaw);
   const paymentRows = withoutDemo(paymentRowsRaw);
 
@@ -109,17 +136,10 @@ export default async function PlatformStatisticsPage() {
     }
   }
 
-  const auditByDay = new Map<string, number>();
-  for (let i = 29; i >= 0; i--) {
-    const d = new Date(Date.now() - i * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    auditByDay.set(d, 0);
-  }
-  for (const row of auditRows) {
-    const d = String(row.created_at ?? "").slice(0, 10);
-    if (auditByDay.has(d)) auditByDay.set(d, (auditByDay.get(d) ?? 0) + 1);
-  }
-  const auditDays = [...auditByDay.entries()];
-  const maxAudit = Math.max(1, ...auditDays.map(([, v]) => v));
+  const auditTrend = buildDailyTrend(auditRows.map((r) => (r.created_at ? String(r.created_at) : null)), 30);
+  const attemptTrend = buildDailyTrend(attemptRows.map((r) => (r.started_at ? String(r.started_at) : null)), 30);
+  const auditDelta = computeWindowDelta(auditTrend, 7);
+  const attemptDelta = computeWindowDelta(attemptTrend, 7);
 
   const exportRows: (string | number)[][] = [["Metric", "Breakdown", "Count"]];
   const push = (metric: string, rows: [string, number][]) => rows.forEach(([label, value]) => exportRows.push([metric, label, value]));
@@ -132,74 +152,140 @@ export default async function PlatformStatisticsPage() {
   push("Subscriptions by source", countBy(subscriptionRows, "source"));
   push("Payments by status", countBy(paymentRows, "status"));
 
+  const qTypeCols = countBy(questionRows, "type")
+    .slice(0, 6)
+    .map(([label, value], i) => ({
+      id: label,
+      label: label.replace(/_/g, " "),
+      shortLabel: label.replace(/_/g, " ").split(" ")[0],
+      value,
+      color: PALETTE[i % PALETTE.length],
+    }));
+
   return (
     <>
       <PageTitle
-        eyebrow="Overview · Platform Analytics"
+        eyebrow="Executive · Platform Analytics"
         title="Platform statistics"
-        subtitle="Live operational breakdowns across institutions, learning content, assessments and verified commerce. The DEMO school is excluded."
-        action={<ExportButton filename="evalora-platform-statistics.csv" csv={toCsv(exportRows)} label="Export statistics" />}
+        subtitle="Live operational intelligence across institutions, assessments, and verified commerce. The permanent DEMO school is excluded."
+        action={<ExportButton filename="evalora-platform-statistics.csv" csv={toCsv(exportRows)} label="Export CSV" />}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Platform users" value={users} icon={<Users className="h-5 w-5" />} />
-        <StatCard label="Organizations / schools" value={orgs} icon={<Building2 className="h-5 w-5" />} />
-        <StatCard label="Students" value={students} icon={<GraduationCap className="h-5 w-5" />} />
-        <StatCard label="Questions" value={questions} icon={<Library className="h-5 w-5" />} />
-        <StatCard label="Quizzes" value={quizzes} icon={<Activity className="h-5 w-5" />} />
-        <StatCard label="Competitions" value={competitions} icon={<Trophy className="h-5 w-5" />} />
-        <StatCard label="Examinations" value={exams} icon={<FileCheck2 className="h-5 w-5" />} />
-        <StatCard label="Payment records" value={paymentRows.length} icon={<CreditCard className="h-5 w-5" />} />
-      </div>
+      <AdminMetricStrip
+        columns={4}
+        items={[
+          { label: "Platform users", value: fmtNum(users), icon: <Users className="h-4 w-4" />, tone: "teal" },
+          { label: "Organizations", value: fmtNum(orgs), icon: <Building2 className="h-4 w-4" />, tone: "default" },
+          { label: "Students", value: fmtNum(students), icon: <GraduationCap className="h-4 w-4" />, tone: "default" },
+          { label: "Questions", value: fmtNum(questions), icon: <Library className="h-4 w-4" />, tone: "emerald" },
+          { label: "Quizzes", value: fmtNum(quizzes), icon: <Activity className="h-4 w-4" />, tone: "default" },
+          { label: "Competitions", value: fmtNum(competitions), icon: <Trophy className="h-4 w-4" />, tone: "brass" },
+          { label: "Examinations", value: fmtNum(exams), hint: `${fmtNum(attemptRows.length)} attempts`, icon: <FileCheck2 className="h-4 w-4" />, tone: "teal" },
+          { label: "Payment records", value: fmtNum(paymentRows.length), icon: <CreditCard className="h-4 w-4" />, tone: "brass" },
+        ]}
+      />
 
-      <Section title="Institutions and people">
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Breakdown title="Organizations by type" rows={countBy(orgRows, "type")} total={orgRows.length} />
-          <Breakdown title="Organization members by role" rows={countBy(memberRows, "role")} total={memberRows.length} />
-          <Breakdown title="Students by status" rows={countBy(studentRows, "status")} total={studentRows.length} />
-        </div>
+      <Section title="30-day operational velocity" subtitle="Switch between daily examination attempts and immutable audit-log events (excluding DEMO).">
+        <AreaTrendChart
+          theme="admin"
+          title="Trailing 30-day activity"
+          series={[
+            {
+              id: "attempts",
+              label: "Exam attempts",
+              unit: "attempts",
+              color: "#0f766e",
+              points: attemptTrend,
+              deltaLabel: attemptDelta?.label ?? null,
+              deltaTone: attemptDelta?.tone,
+            },
+            {
+              id: "audit",
+              label: "Audit events",
+              unit: "events",
+              color: "#c9a227",
+              points: auditTrend,
+              deltaLabel: auditDelta?.label ?? null,
+              deltaTone: auditDelta?.tone,
+            },
+          ]}
+        />
       </Section>
 
-      <Section title="Learning and assessment">
+      <Section title="Learning & assessment distributions">
         <div className="grid gap-4 lg:grid-cols-3">
-          <Breakdown title="Questions by type" rows={countBy(questionRows, "type")} total={questionRows.length} />
+          <DonutDistributionChart
+            theme="admin"
+            title="Examinations by status"
+            centerLabel="Exams"
+            slices={toSlices(countBy(examRows, "status"))}
+          />
+          <DonutDistributionChart
+            theme="admin"
+            title="Exam attempts by status"
+            centerLabel="Attempts"
+            slices={toSlices(countBy(attemptRows, "status"))}
+          />
+          <SegmentedBarChart
+            theme="admin"
+            title="Top question types"
+            subtitle="Hover any bar for exact bank share."
+            items={qTypeCols}
+          />
+        </div>
+        <div className="mt-4 grid gap-4 lg:grid-cols-3">
           <Breakdown title="Questions by difficulty" rows={countBy(questionRows, "difficulty")} total={questionRows.length} />
           <Breakdown title="Quizzes by status" rows={countBy(quizRows, "status")} total={quizRows.length} />
           <Breakdown title="Competitions by status" rows={countBy(competitionRows, "status")} total={competitionRows.length} />
-          <Breakdown title="Examinations by status" rows={countBy(examRows, "status")} total={examRows.length} />
-          <Breakdown title="Exam attempts by status" rows={countBy(attemptRows, "status")} total={attemptRows.length} />
+        </div>
+      </Section>
+
+      <Section title="Institutions & membership">
+        <div className="grid gap-4 lg:grid-cols-3">
+          <DonutDistributionChart
+            theme="admin"
+            title="Organizations by type"
+            centerLabel="Orgs"
+            slices={toSlices(countBy(orgRows, "type"))}
+          />
+          <DonutDistributionChart
+            theme="admin"
+            title="Members by role"
+            centerLabel="Members"
+            slices={toSlices(countBy(memberRows, "role"))}
+          />
+          <Breakdown title="Students by status" rows={countBy(studentRows, "status")} total={studentRows.length} />
         </div>
       </Section>
 
       <Section title="Commerce integrity" hint="Only approved payments are shown as verified revenue. Administrative grants remain separate from paid subscriptions.">
         <div className="grid gap-4 lg:grid-cols-3">
           <Breakdown title="Payments by status" rows={countBy(paymentRows, "status")} total={paymentRows.length} />
-          <Breakdown title="Subscriptions by status" rows={countBy(subscriptionRows, "status")} total={subscriptionRows.length} />
-          <Breakdown title="Subscriptions by source" rows={countBy(subscriptionRows, "source")} total={subscriptionRows.length} />
+          <DonutDistributionChart
+            theme="admin"
+            title="Subscriptions by status"
+            centerLabel="Subs"
+            slices={toSlices(countBy(subscriptionRows, "status"))}
+          />
+          <DonutDistributionChart
+            theme="admin"
+            title="Subscriptions by source"
+            centerLabel="Subs"
+            slices={toSlices(countBy(subscriptionRows, "source"))}
+          />
         </div>
         <div className="mt-4">
           <Table head={["Currency", "Verified approved revenue"]}>
             {[...verifiedByCurrency.entries()].length === 0 ? (
-              <tr><td colSpan={2} className="text-center text-ink-soft">No approved payments yet.</td></tr>
+              <tr><td colSpan={2} className="text-center text-slate-500">No approved payments yet.</td></tr>
             ) : [...verifiedByCurrency.entries()].map(([currency, cents]) => (
-              <tr key={currency}><td><Badge tone="gold">{currency}</Badge></td><td className="font-semibold tabular-nums">{money(cents, currency)}</td></tr>
+              <tr key={currency}>
+                <td><Badge tone="gold">{currency}</Badge></td>
+                <td className="font-semibold tabular-nums">{money(cents, currency)}</td>
+              </tr>
             ))}
           </Table>
         </div>
-      </Section>
-
-      <Section title="Administrative activity — last 30 days">
-        <Card className="p-5">
-          <div className="flex h-36 items-end gap-1" aria-label="Audit events per day for the last 30 days">
-            {auditDays.map(([day, value]) => (
-              <div key={day} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${day}: ${value} audit events`}>
-                <span className="text-[10px] tabular-nums text-ink-soft">{value || ""}</span>
-                <div className="w-full rounded-t bg-evergreen-600" style={{ height: `${Math.max(3, (value / maxAudit) * 104)}px` }} />
-              </div>
-            ))}
-          </div>
-          <p className="mt-3 text-xs text-ink-soft">Daily audit-log volume. Open Activity Monitoring for the underlying immutable operational records.</p>
-        </Card>
       </Section>
     </>
   );

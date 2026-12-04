@@ -1,6 +1,7 @@
+import { AdminFilterBar, AdminMetricStrip } from "@/components/admin/AdminPage";
 import { PlatformUrlActions } from "@/components/platform/PlatformUrlActions";
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { Badge, Button, ButtonLink, Input, PageTitle, Select } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { ORG_TYPES } from "@/lib/brand";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -66,35 +67,41 @@ export default async function AdminOrganizations({
       />
       <Notice ok={sp.ok} e={sp.e} messages={{ deleted: "Organization permanently deleted." }} />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <StatCard label="Organizations" value={total} icon={<Building2 className="h-5 w-5" />} />
-        <StatCard label="Schools" value={schools} icon={<GraduationCap className="h-5 w-5" />} />
-        <StatCard label="Active students" value={students} hint="Across every school roster" icon={<Users className="h-5 w-5" />} />
-      </div>
+      <AdminMetricStrip
+        columns={3}
+        className="mb-5"
+        items={[
+          { label: "Organizations", value: total, hint: "Excluding DEMO school", icon: <Building2 className="h-4 w-4" />, tone: "default" },
+          { label: "Schools", value: schools, hint: "Active K-12 & IB institutions", icon: <GraduationCap className="h-4 w-4" />, tone: "teal" },
+          { label: "Active students", value: students, hint: "Across every school roster", icon: <Users className="h-4 w-4" />, tone: "brass" },
+        ]}
+      />
 
-      <form className="mb-5 flex flex-wrap items-end gap-2" method="get">
-        <div className="min-w-[220px] flex-1">
-          <Input name="q" placeholder="Search by name…" defaultValue={sp.q ?? ""} aria-label="Search organizations" />
-        </div>
-        <Select name="type" defaultValue={sp.type ?? ""} className="w-52" aria-label="Filter by type">
-          <option value="">All types</option>
-          {ORG_TYPES.map((t) => (
-            <option key={t.value} value={t.value}>{t.label}</option>
-          ))}
-        </Select>
-        <Select name="status" defaultValue={sp.status ?? ""} className="w-44" aria-label="Filter by status">
-          <option value="">All statuses</option>
-          <option value="active">Active</option>
-          <option value="suspended">Suspended</option>
-          <option value="archived">Archived</option>
-        </Select>
-        <Button type="submit" variant="outline">Filter</Button>
-        {(sp.q || sp.type || sp.status) && (
-          <Link href="/admin/organizations" className="inline-flex min-h-10 items-center px-2.5 text-sm font-medium text-evergreen-800 underline underline-offset-2">
-            Reset
-          </Link>
-        )}
-      </form>
+      <AdminFilterBar>
+        <form className="flex flex-wrap items-end gap-2.5" method="get">
+          <div className="min-w-[220px] flex-1">
+            <Input name="q" placeholder="Search by name…" defaultValue={sp.q ?? ""} aria-label="Search organizations" />
+          </div>
+          <Select name="type" defaultValue={sp.type ?? ""} className="w-52" aria-label="Filter by type">
+            <option value="">All types</option>
+            {ORG_TYPES.map((t) => (
+              <option key={t.value} value={t.value}>{t.label}</option>
+            ))}
+          </Select>
+          <Select name="status" defaultValue={sp.status ?? ""} className="w-44" aria-label="Filter by status">
+            <option value="">All statuses</option>
+            <option value="active">Active</option>
+            <option value="suspended">Suspended</option>
+            <option value="archived">Archived</option>
+          </Select>
+          <Button type="submit" variant="primary">Filter</Button>
+          {(sp.q || sp.type || sp.status) && (
+            <Link href="/admin/organizations" className="inline-flex min-h-10 items-center px-2.5 text-xs font-semibold text-teal-800 underline underline-offset-2">
+              Reset
+            </Link>
+          )}
+        </form>
+      </AdminFilterBar>
 
       {(orgs ?? []).length === 0 ? (
         <p className="rounded-2xl border border-dashed border-evergreen-900/30 bg-paper px-6 py-12 text-center text-sm text-ink-soft">

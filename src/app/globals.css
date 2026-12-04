@@ -791,118 +791,268 @@ html.assessment-protected img {
   box-shadow: var(--shadow-card);
 }
 
+/* ── EVALORA Super Admin Enterprise SaaS Console (.admin-console) ─────────
+ * Distinct obsidian-slate, champagne-brass & precision-teal command-plane
+ * identity — intentionally separate from the evergreen/gold Organization
+ * workspace (.dashboard-chrome) so Super Admins always know when they are
+ * operating across all institutions.
+ * ──────────────────────────────────────────────────────────────────────── */
 .admin-console {
+  --sa-rail-top: #0c121a;
+  --sa-rail-bottom: #070b10;
+  --sa-rail-border: rgb(255 255 255 / 0.075);
+  --sa-rail-surface: rgb(255 255 255 / 0.045);
+  --sa-rail-hover: rgb(255 255 255 / 0.08);
+  --sa-rail-active-bg: rgb(220 185 74 / 0.14);
+  --sa-rail-active-border: rgb(220 185 74 / 0.34);
+  --sa-brass: #e2c25f;
+  --sa-brass-solid: #c9a227;
+  --sa-teal: #0f766e;
+  --sa-ink: #0f172a;
+  --sa-ink-soft: #475569;
+  --sa-border: rgb(15 23 42 / 0.085);
+  --sa-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 10px 28px -18px rgb(15 23 42 / 0.14);
   background:
-    radial-gradient(ellipse at 78% 0%, rgb(226 236 225 / 0.55), transparent 34rem),
-    #f4f6f3;
+    radial-gradient(ellipse 60rem 26rem at 82% -4%, rgb(203 213 225 / 0.34), transparent 70%),
+    radial-gradient(ellipse 40rem 22rem at 14% 0%, rgb(226 194 95 / 0.07), transparent 65%),
+    #f3f5f8;
+  color: var(--sa-ink);
 }
+
 .admin-console .admin-sidebar {
-  border-color: rgb(255 255 255 / 0.12);
-  background: linear-gradient(180deg, #0b3023 0%, #08271d 100%);
-  color: #f5f7f4;
+  border-color: var(--sa-rail-border);
+  background:
+    radial-gradient(circle at 18% 0%, rgb(226 194 95 / 0.09), transparent 16rem),
+    radial-gradient(circle at 85% 18%, rgb(15 118 110 / 0.1), transparent 18rem),
+    linear-gradient(180deg, var(--sa-rail-top) 0%, var(--sa-rail-bottom) 100%);
+  color: #e2e8f0;
+  box-shadow: 1px 0 0 rgb(15 23 42 / 0.12);
 }
+
+.admin-console .admin-sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(148 163 184 / 0.25) transparent;
+}
+.admin-console .admin-sidebar-scroll::-webkit-scrollbar { width: 5px; }
+.admin-console .admin-sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
+.admin-console .admin-sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgb(148 163 184 / 0.25);
+  border-radius: 9999px;
+}
+
 .admin-console .admin-brand {
   display: flex;
   align-items: center;
-  min-height: 3.25rem;
-  border-radius: 0.85rem;
-  background: #fff;
-  padding: 0.25rem 0.6rem;
+  min-height: 2.85rem;
+  border-radius: 0.75rem;
+  background: #ffffff;
+  padding: 0.22rem 0.55rem;
+  box-shadow: 0 2px 10px -4px rgb(0 0 0 / 0.45);
 }
-.admin-console .admin-sidebar > div > button {
-  color: #d5e6dc;
+
+.admin-console .admin-nav-link {
+  position: relative;
+  color: #cbd5e1;
+  border: 1px solid transparent;
+  min-height: 2.2rem;
 }
-.admin-console .admin-sidebar > div > button:hover {
-  background: rgb(255 255 255 / 0.08);
-  color: #fff;
+.admin-console .admin-nav-link:hover {
+  background: var(--sa-rail-hover);
+  color: #ffffff;
 }
-.admin-console .admin-sidebar nav a:not([class*="bg-evergreen-700"]) {
-  color: #dce9e1;
+.admin-console .admin-nav-link[data-active="true"] {
+  background: var(--sa-rail-active-bg);
+  border-color: var(--sa-rail-active-border);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 6px 18px -12px rgb(0 0 0 / 0.65);
 }
-.admin-console .admin-sidebar nav a:not([class*="bg-evergreen-700"]):hover {
-  background: rgb(255 255 255 / 0.09);
-  color: #fff;
+.admin-console .admin-nav-link[data-active="true"]::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 0.38rem;
+  bottom: 0.38rem;
+  width: 3px;
+  border-radius: 9999px;
+  background: var(--sa-brass);
 }
-.admin-console .admin-sidebar nav a[class*="bg-evergreen-700"] {
-  background: #c9a227;
-  color: #10271c;
-  box-shadow: 0 5px 14px rgb(0 0 0 / 0.16);
+.admin-console .admin-nav-link[data-active="true"] svg {
+  color: var(--sa-brass);
 }
-.admin-console .admin-sidebar nav > div > button {
-  color: #d6e2da;
+
+.admin-console .admin-nav-group-btn {
+  color: #94a3b8;
 }
-.admin-console .admin-sidebar nav > div > button:hover {
-  background: rgb(255 255 255 / 0.08);
-  color: #fff;
+.admin-console .admin-nav-group-btn:hover {
+  background: rgb(255 255 255 / 0.055);
+  color: #f1f5f9;
 }
-.admin-console .admin-sidebar nav [role="status"] { color: #e4eee8; }
-.admin-console .admin-sidebar input[type="search"] {
-  border-color: rgb(255 255 255 / 0.24);
-  background: rgb(255 255 255 / 0.08);
-  color: #fff;
+.admin-console .admin-nav-group-btn[data-has-active="true"] {
+  color: #f8fafc;
 }
-.admin-console .admin-sidebar input[type="search"]::placeholder { color: #d2e0d7; }
+
 .admin-console #admin-mobile-navigation {
-  border-color: rgb(255 255 255 / 0.14);
-  background: #0b3023;
+  border-color: var(--sa-rail-border);
+  background:
+    radial-gradient(circle at 20% 0%, rgb(226 194 95 / 0.08), transparent 16rem),
+    linear-gradient(180deg, var(--sa-rail-top) 0%, var(--sa-rail-bottom) 100%);
 }
-.admin-console #admin-mobile-navigation nav > div > button { color: #d6e2da; }
-.admin-console #admin-mobile-navigation nav > div > button:hover {
-  background: rgb(255 255 255 / 0.08);
-  color: #fff;
-}
-.admin-console #admin-mobile-navigation nav a:not([class*="bg-evergreen-700"]) { color: #dce9e1; }
-.admin-console #admin-mobile-navigation nav a:not([class*="bg-evergreen-700"]):hover {
-  background: rgb(255 255 255 / 0.09);
-  color: #fff;
-}
-.admin-console #admin-mobile-navigation nav a[class*="bg-evergreen-700"] {
-  background: #c9a227;
-  color: #10271c;
-}
-.admin-console #admin-mobile-navigation nav [role="status"] { color: #e4eee8; }
-.admin-console #admin-mobile-navigation input[type="search"] {
-  border-color: rgb(255 255 255 / 0.24);
-  background: rgb(255 255 255 / 0.08);
-  color: #fff;
-}
-.admin-console #admin-mobile-navigation input[type="search"]::placeholder { color: #d2e0d7; }
-.admin-console .admin-sidebar > div:last-child {
-  border-color: rgb(255 255 255 / 0.16);
-}
-.admin-console .admin-sidebar > div:last-child p { color: #dce9e1; }
-.admin-console .admin-sidebar > div:last-child a {
-  border-color: rgb(255 255 255 / 0.22);
-  color: #fff;
-}
-.admin-console .admin-sidebar > div:last-child a:hover { background: rgb(255 255 255 / 0.09); }
+
 .admin-console .admin-header {
-  border-color: rgb(6 53 31 / 0.12);
-  background: rgb(255 255 255 / 0.9);
-  box-shadow: 0 3px 18px rgb(6 53 31 / 0.035);
+  border-color: rgb(15 23 42 / 0.08);
+  background: rgb(255 255 255 / 0.86);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 1px 0 rgb(15 23 42 / 0.04), 0 8px 24px -18px rgb(15 23 42 / 0.12);
 }
-.admin-console .admin-content { min-height: calc(100vh - 4rem); }
+
+.admin-console .admin-content {
+  min-height: calc(100vh - 3.75rem);
+}
+
+/* Global architectural elevation for all 104 /admin/* views */
+.admin-console .admin-content .evalora-page-title {
+  margin-bottom: 1.5rem;
+  padding-bottom: 1.15rem;
+  border-bottom: 1px solid rgb(15 23 42 / 0.08);
+}
+.admin-console .admin-content .evalora-page-title h1 {
+  color: #0f172a;
+  letter-spacing: -0.025em;
+}
+.admin-console .admin-content .evalora-page-title p:first-child {
+  color: #0f766e;
+  letter-spacing: 0.11em;
+}
+
+.admin-console .admin-content .evalora-card {
+  border-color: var(--sa-border);
+  background: #ffffff;
+  border-radius: 1rem;
+  box-shadow: var(--sa-shadow);
+}
+.admin-console .admin-content .evalora-stat-card {
+  position: relative;
+  overflow: hidden;
+  border-color: var(--sa-border);
+  background: #ffffff;
+  border-radius: 1rem;
+  box-shadow: var(--sa-shadow);
+  transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
+}
+.admin-console .admin-content .evalora-stat-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2.5px;
+  background: linear-gradient(90deg, #0f172a 0%, #0f766e 55%, rgb(201 162 39 / 0.45) 100%);
+  opacity: 0.72;
+}
+.admin-console .admin-content .evalora-stat-card:hover {
+  border-color: rgb(15 23 42 / 0.16);
+  box-shadow: 0 12px 28px -18px rgb(15 23 42 / 0.22);
+}
+.admin-console .admin-content .evalora-stat-card .font-display {
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+.admin-console .admin-content .evalora-stat-card .bg-evergreen-50 {
+  background: #f1f5f9;
+  color: #0f172a;
+  box-shadow: inset 0 0 0 1px rgb(15 23 42 / 0.06);
+}
+
+/* SaaS button alignment inside Super Admin content */
+.admin-console .admin-content [class*="bg-evergreen-700"]:not([class*="hover:bg-evergreen-700"]) {
+  background-color: #0f172a;
+}
+.admin-console .admin-content [class*="bg-evergreen-700"]:hover {
+  background-color: #1e293b;
+}
+
+/* Precision DataTable presentation */
+.admin-console .admin-content div[role="region"].overflow-x-auto {
+  border-color: var(--sa-border);
+  background: #ffffff;
+  border-radius: 1rem;
+  box-shadow: var(--sa-shadow);
+}
 .admin-console .admin-content table {
   border-collapse: separate;
   border-spacing: 0;
+}
+.admin-console .admin-content thead tr {
+  background: #f8fafc;
+  border-color: rgb(15 23 42 / 0.08);
 }
 .admin-console .admin-content thead th {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: #eff4ef;
-  color: #43554a;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.69rem;
+  font-weight: 700;
   letter-spacing: 0.075em;
+  border-bottom: 1px solid rgb(15 23 42 / 0.08);
+  padding-top: 0.72rem;
+  padding-bottom: 0.72rem;
 }
-.admin-console .admin-content tbody tr { transition: background-color 100ms ease; }
-.admin-console .admin-content tbody tr:hover { background: #f5f8f4; }
+.admin-console .admin-content tbody tr {
+  transition: background-color 110ms ease;
+}
+.admin-console .admin-content tbody tr:hover {
+  background: #f8fafc;
+}
+.admin-console .admin-content tbody td {
+  border-color: rgb(15 23 42 / 0.06);
+}
+
+/* Refined form controls */
 .admin-console .admin-content input:not([type="checkbox"]):not([type="radio"]),
 .admin-console .admin-content select,
 .admin-console .admin-content textarea {
-  border-color: rgb(6 53 31 / 0.24);
+  border-color: #cbd5e1;
+  background-color: #ffffff;
   border-radius: 0.65rem;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
 }
-.admin-console nav a { min-height: 2.625rem; }
+.admin-console .admin-content input:not([type="checkbox"]):not([type="radio"]):focus,
+.admin-console .admin-content select:focus,
+.admin-console .admin-content textarea:focus {
+  border-color: #0f172a;
+  box-shadow: 0 0 0 3px rgb(15 23 42 / 0.08);
+  outline: none;
+}
+
+/* Executive Obsidian Hero used on /admin overview */
+.admin-command-hero {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  background:
+    radial-gradient(ellipse 34rem 18rem at 92% 0%, rgb(226 194 95 / 0.18), transparent 65%),
+    radial-gradient(ellipse 28rem 18rem at 12% 100%, rgb(15 118 110 / 0.24), transparent 68%),
+    linear-gradient(132deg, #0d141f 0%, #090e16 58%, #0f1b24 100%);
+  box-shadow: 0 24px 60px -30px rgb(2 6 23 / 0.72);
+}
+.admin-command-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.28;
+  background-image: radial-gradient(rgb(255 255 255 / 0.16) 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: linear-gradient(110deg, transparent 25%, #000 100%);
+}
+.admin-command-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, #e2c25f 0%, #14b8a6 45%, transparent 100%);
+}
 
 /* ── Organization Dashboard Shell (.dashboard-chrome) ───────────────────── */
 .dashboard-chrome {
