@@ -1,5 +1,7 @@
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, ButtonLink, Card, DataTable, EmptyState, PageTitle, StatCard } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { ExamDetailSubNav } from "@/components/dashboard/InternalNav";
+import { Badge, ButtonLink, Card, DataTable, EmptyState, StatCard } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { getEntitlement } from "@/lib/entitlements";
 import { CHANGE_TYPE_LABEL, MODERATION_LABEL, loadGradeHistory, loadModerationHistory } from "@/lib/grading";
@@ -68,11 +70,16 @@ export default async function ExamGradesPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Examinations", href: "/dashboard/exams" },
+          { label: exam.title, href: `/dashboard/exams/${id}` },
+          { label: "Grade history" },
+        ]}
         eyebrow="Examinations · Immutable Grade Ledger"
         title="Grade history"
-        subtitle={`${exam.title} · every change to a mark is appended, attributed and never rewritten.`}
-        action={
+        description={`${exam.title} · every mark change is appended, attributed, and preserved permanently.`}
+        actions={
           <div className="flex flex-wrap gap-2">
             {scoreAdjustmentEligible && (
               <ButtonLink href={`/dashboard/exams/${id}/adjustments`} variant="outline">
@@ -83,6 +90,7 @@ export default async function ExamGradesPage({
           </div>
         }
       />
+      <ExamDetailSubNav examId={id} active="grades" />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Recorded changes" value={String(history.length)} />

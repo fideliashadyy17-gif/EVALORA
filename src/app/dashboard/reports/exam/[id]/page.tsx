@@ -1,5 +1,7 @@
 import { RichContent } from "@/components/RichContent";
-import { Badge, ButtonLink, Card, DataTable, PageTitle, StatCard } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { ExamDetailSubNav } from "@/components/dashboard/InternalNav";
+import { Badge, ButtonLink, Card, DataTable, StatCard } from "@/components/ui";
 import { ExportButton, PrintButton } from "@/components/ExportTools";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
@@ -134,11 +136,21 @@ export default async function ExamReportPage({ params }: { params: Promise<{ id:
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Examinations", href: "/dashboard/exams" },
+          { label: exam.title, href: `/dashboard/exams/${id}` },
+          { label: "Report" },
+        ]}
         eyebrow="Analytics & Evidence · Examination Report"
         title={exam.title}
-        subtitle={`Pass mark ${passMark}% · Results ${settings.results_published ? "published" : "not yet published"}`}
-        action={
+        badge={
+          <Badge tone={settings.results_published ? "green" : "gray"}>
+            {settings.results_published ? "Published" : "Unpublished"}
+          </Badge>
+        }
+        description={`Pass mark ${passMark}% · Results ${settings.results_published ? "published" : "not yet published"}`}
+        actions={
           <div className="flex flex-wrap gap-2 print:hidden">
             <ButtonLink href={`/dashboard/exams/${id}`} variant="outline">← Examination</ButtonLink>
             {hasCriteria && (
@@ -157,6 +169,9 @@ export default async function ExamReportPage({ params }: { params: Promise<{ id:
           </div>
         }
       />
+      <div className="print:hidden">
+        <ExamDetailSubNav examId={id} active="report" />
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-4">
         <StatCard label="Registered candidates" value={candidateTotal ?? 0} />

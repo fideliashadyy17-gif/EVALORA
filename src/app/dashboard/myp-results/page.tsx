@@ -1,4 +1,6 @@
-import { PageTitle, ButtonLink, Card } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { MypResultsSubNav } from "@/components/dashboard/InternalNav";
+import { ButtonLink, Card } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { MypFilters } from "@/components/myp/MypFilters";
@@ -63,11 +65,15 @@ export default async function MypResultsPage({ searchParams }: { searchParams: S
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Results", href: "/dashboard/results" },
+          { label: "MYP criterion results" },
+        ]}
         eyebrow="Assessment · MYP results"
         title="MYP criterion results"
-        subtitle="Criterion marks, achievement levels 0–8 and the overall MYP grade 1–7 for every student in your organization. Every view and export reads the same authoritative result engine."
-        action={
+        description="Criterion marks, achievement levels 0–8, and overall MYP grade 1–7 for every student in your organization — backed by the authoritative result engine."
+        actions={
           <div className="flex flex-wrap gap-2">
             {access.canManage && (
               <ButtonLink href="/dashboard/myp-results/settings" variant="outline">Grading settings</ButtonLink>
@@ -94,6 +100,7 @@ export default async function MypResultsPage({ searchParams }: { searchParams: S
           </>
         }
       />
+      <MypResultsSubNav active="results" />
 
       <MypFilters
         action="/dashboard/myp-results"

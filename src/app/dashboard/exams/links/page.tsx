@@ -1,6 +1,7 @@
 import { CopyInvitation } from "@/components/CopyInvitation";
 import { LocalTime } from "@/components/LocalTime";
-import { Badge, Button, ButtonLink, Card, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, ButtonLink, Card, Input, Select, StatCard } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import {
@@ -140,11 +141,15 @@ export default async function OrgExamLinksPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Examinations", href: "/dashboard/exams" },
+          { label: "Links & codes" },
+        ]}
         eyebrow="Examinations · Admission Links & Access Codes"
         title="Exam Links, Codes & Expiration"
-        subtitle="Manage examination invitation links, access codes, scheduled activation windows, and link expiration for this organization. Expiration blocks only new starts — candidates already sitting keep their timer."
-        action={
+        description="Manage examination invitation links, access codes, scheduled activation windows, and expiration. Expiration blocks only new starts — active sittings keep their timer."
+        actions={
           <div className="flex flex-wrap gap-2">
             <ButtonLink href="/dashboard/exams" variant="outline">← Examinations</ButtonLink>
             <ButtonLink href="/dashboard/monitoring" variant="outline">Live Monitoring</ButtonLink>

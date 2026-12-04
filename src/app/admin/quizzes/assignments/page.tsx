@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminQuizzesSubNav } from "@/components/admin/AdminPage";
 import { Badge, Button, PageTitle, Select, StatCard } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -56,11 +57,13 @@ export default async function QuizAssignmentsPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Quizzes", href: "/admin/quizzes" }, { label: "Assignments" }]} />
       <PageTitle
         eyebrow="Assessment Authoring · Delivery Channels"
         title="Quiz assignments"
         subtitle="A quiz reaches learners in three controlled ways: a hosted quiz session, a live competition, or a proctored examination. This page brings every assignment channel together without duplicating data."
       />
+      <AdminQuizzesSubNav active="assignments" />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Quiz sessions" value={(sessions ?? []).length} icon={<PlayCircle className="h-5 w-5" />} />

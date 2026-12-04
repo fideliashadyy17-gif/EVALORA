@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminExamsSubNav } from "@/components/admin/AdminPage";
 import { Badge, Button, ButtonLink, Card, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -76,12 +77,14 @@ export default async function ExaminationSchedulePage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Examinations", href: "/admin/examinations" }, { label: "Schedule" }]} />
       <PageTitle
         eyebrow="Examinations · Window Timetable & Lifecycle Status"
         title="Examination schedule"
         subtitle="Control examination windows and lifecycle status. The candidate API blocks entry before opening and after closing, independently of what any browser clock displays."
         action={<ButtonLink href="/admin/examinations/new" variant="gold">+ Schedule examination</ButtonLink>}
       />
+      <AdminExamsSubNav active="schedule" />
 
       <Notice ok={sp.ok} e={sp.e} messages={MESSAGES} />
 

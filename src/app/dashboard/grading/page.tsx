@@ -2,7 +2,9 @@ import { activeOrg, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { isStaffRole } from "@/lib/navAccess";
-import { PageTitle, Card } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { AcademicSubNav } from "@/components/dashboard/InternalNav";
+import { Card } from "@/components/ui";
 import { GradingSystemsClient } from "@/components/grading/GradingSystemsClient";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -45,11 +47,12 @@ export default async function GradingSystemsPage({
 
   return (
     <div className="space-y-6">
-      <PageTitle
+      <DashboardPageHeader
         eyebrow="Assessment · Configurable Grading"
         title="Grading Systems"
-        subtitle="Create reusable grading rules per curriculum — marks out of 20 with coefficients, letter boundaries, AP section weights, custom ranges — then attach one to any examination. Reference curricula stay separate from your own configurations."
+        description="Create reusable grading rules per curriculum — marks out of 20 with coefficients, letter boundaries, AP section weights, custom ranges — then attach one to any examination."
       />
+      <AcademicSubNav active="grading" />
       {sp.ok === "saved" && (
         <p role="status" className="rounded-lg bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
           Grading system saved.

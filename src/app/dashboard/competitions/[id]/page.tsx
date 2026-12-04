@@ -1,5 +1,6 @@
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, Select, StatCard } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { COMPETITION_FORMATS } from "@/lib/brand";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
@@ -159,11 +160,16 @@ export default async function OrganizationCompetitionPage({
           ← All competitions
         </Link>
       </p>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Competitions", href: "/dashboard/competitions" },
+          { label: comp.title },
+        ]}
         eyebrow="Live Operations · Competition Workspace"
         title={comp.title}
-        subtitle={`${FORMAT_LABELS[comp.format] ?? comp.format} · created ${fmtDateTime(comp.created_at)}${comp.quizzes ? ` · quiz ${(comp.quizzes as unknown as { title: string }).title}` : ""}`}
-        action={<Badge tone={comp.status === "live" ? "green" : comp.status === "draft" ? "gray" : "amber"}>{comp.status}</Badge>}
+        badge={<Badge tone={comp.status === "live" ? "green" : comp.status === "draft" ? "gray" : "amber"}>{comp.status}</Badge>}
+        description={`${FORMAT_LABELS[comp.format] ?? comp.format} · created ${fmtDateTime(comp.created_at)}${comp.quizzes ? ` · quiz ${(comp.quizzes as unknown as { title: string }).title}` : ""}`}
+        actions={<ButtonLink href="/dashboard/competitions" variant="outline">All competitions</ButtonLink>}
       />
 
       {sp.ok === "phase_created" && (

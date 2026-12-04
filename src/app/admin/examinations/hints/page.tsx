@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
 import { Badge, Button, ButtonLink, Card, Field, Input, PageTitle, Select, StatCard, Textarea } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -141,6 +142,7 @@ export default async function ExamHintsPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Examinations", href: "/admin/examinations" }, { label: "Guided hints" }]} />
       <PageTitle
         eyebrow="Examinations · Pedagogical Hints & Answer-Leak Guard"
         title="Examination hints"

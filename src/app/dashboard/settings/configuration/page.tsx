@@ -1,4 +1,6 @@
-import { Badge, ButtonLink, Card, PageTitle, StatCard } from "@/components/ui";
+import { DashboardMetricStrip, DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { SettingsSubNav } from "@/components/dashboard/InternalNav";
+import { Badge, ButtonLink, Card } from "@/components/ui";
 import { ConfigNamespacePanel, ConfigNamespaceTabs } from "@/components/config/ConfigNamespacePanel";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
@@ -80,11 +82,15 @@ export default async function OrgConfigurationPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Settings", href: "/dashboard/settings" },
+          { label: "Configuration" },
+        ]}
         eyebrow={`${org.name} · Workspace settings`}
         title="Configuration"
-        subtitle="Settings your organization controls. Everything you leave alone inherits the platform default, and the badge on each setting tells you exactly which layer is in effect."
-        action={
+        description="Settings your organization controls. Everything left untouched inherits the platform default, with layer badges on each option."
+        actions={
           <>
             <ButtonLink href="/dashboard/settings" variant="outline">
               Workspace settings
@@ -95,6 +101,7 @@ export default async function OrgConfigurationPage({
           </>
         }
       />
+      <SettingsSubNav active="configuration" />
 
       {sp.e === "module" && (
         <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-900 ring-1 ring-red-600/30">
@@ -102,11 +109,13 @@ export default async function OrgConfigurationPage({
         </p>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Your overrides" value={overridden} hint="Settings you have changed" />
-        <StatCard label="Inherited from platform" value={coverage.fromGlobal} hint="Platform values in effect" />
-        <StatCard label="On built-in defaults" value={coverage.fromDefault} hint="Neither layer set a value" />
-      </div>
+      <DashboardMetricStrip
+        items={[
+          { label: "Your overrides", value: overridden, hint: "Settings you changed", tone: overridden > 0 ? "gold" : "default" },
+          { label: "Inherited from platform", value: coverage.fromGlobal, hint: "Platform values in effect", tone: "emerald" },
+          { label: "On built-in defaults", value: coverage.fromDefault, hint: "Neither layer overridden", tone: "muted" },
+        ]}
+      />
 
       {!canEdit && (
         <Card className="mt-6 border-amber-600/30 bg-amber-50/60 p-5">

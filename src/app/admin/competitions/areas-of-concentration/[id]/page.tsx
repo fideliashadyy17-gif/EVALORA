@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Badge, PageTitle } from "@/components/ui";
 import { requestFormatter } from "@/lib/formattingRequest";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -58,6 +59,7 @@ export default async function SubmissionReview({
         <ArrowLeft aria-hidden className="h-4 w-4" /> Areas of Concentration
       </Link>
 
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Competitions", href: "/admin/competitions" }, { label: "Areas of concentration", href: "/admin/competitions/areas-of-concentration" }, { label: "Submission" }]} />
       <PageTitle
         eyebrow={`${submission.classGrade} · ${COPY.subject.options[submission.subject].short}`}
         title={submission.teacherName}

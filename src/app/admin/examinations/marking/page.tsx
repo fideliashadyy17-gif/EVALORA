@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminExamsSubNav } from "@/components/admin/AdminPage";
 import { Badge, Button, Card, Field, Input, PageTitle, Select, StatCard, Textarea } from "@/components/ui";
 import { PageNavigation } from "@/components/PageNavigation";
 import { RichContent } from "@/components/RichContent";
@@ -147,11 +148,13 @@ export default async function ExaminationMarkingPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Examinations", href: "/admin/examinations" }, { label: "Marking" }]} />
       <PageTitle
         eyebrow="Examinations · Constructed-Response Marking Queue"
         title="Marking & grading"
         subtitle="Objective questions and typed multi-part answers are scored by the server at submission. This queue lists open constructed responses requiring a first marker and every answer the server could not grade (not graded or grading failed), so nothing is hidden as a silent zero. A failed answer shows its exact reason in the complete script."
       />
+      <AdminExamsSubNav active="marking" />
 
       <Notice ok={sp.ok} e={sp.e} messages={MESSAGES} />
 

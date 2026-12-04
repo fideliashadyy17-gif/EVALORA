@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import { Badge, Card, DataTable, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { AiWorkspaceSubNav } from "@/components/dashboard/InternalNav";
+import { Badge, Card, DataTable } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
@@ -46,7 +48,15 @@ export default async function AiActivityPage({ searchParams }: { searchParams: P
   if (error) {
     return (
       <div className="space-y-4">
-        <PageTitle title="AI operation log" />
+        <DashboardPageHeader
+          breadcrumbs={[
+            { label: "AI Workspace", href: "/dashboard/ai" },
+            { label: "Activity log" },
+          ]}
+          eyebrow="AI Workspace"
+          title="AI operation log"
+        />
+        <AiWorkspaceSubNav active="activity" />
         <Card className="p-6">
           <p className="text-sm text-ink-soft">
             The journal could not be read ({error.message}). Nothing is shown rather than an incomplete picture presented as
@@ -61,11 +71,17 @@ export default async function AiActivityPage({ searchParams }: { searchParams: P
 
   return (
     <div className="space-y-5">
-      <PageTitle
-        eyebrow={<Badge tone="green">{rows.length} shown</Badge>}
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "AI Workspace", href: "/dashboard/ai" },
+          { label: "Activity log" },
+        ]}
+        eyebrow="AI Workspace · Audit Journal"
         title="AI operation log"
-        subtitle="Every AI call in this workspace: who asked, through which surface, which operation, its risk class and its outcome. Arguments are stored as digests, never as raw candidate data."
+        badge={<Badge tone="green">{rows.length} shown</Badge>}
+        description="Every AI call in this workspace: caller, surface, operation, risk class, and outcome. Arguments are stored as digests, never as raw candidate data."
       />
+      <AiWorkspaceSubNav active="activity" />
       <Card className="p-0">
         <DataTable head={["When", "Operation", "Risk", "Actor", "Surface", "Status", "Latency"]} label="AI operation log">
           {rows.length === 0 && (

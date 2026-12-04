@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Button, ButtonLink, PageTitle, Select } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -30,6 +31,7 @@ export default async function CompetitionRegistrationPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Competitions", href: "/admin/competitions" }, { label: "Registrations" }]} />
       <PageTitle
         eyebrow="Live Competitions · Individual & Roster Enrollment"
         title="Participant registration"

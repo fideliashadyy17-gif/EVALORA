@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminExamsSubNav } from "@/components/admin/AdminPage";
 import { Badge, Button, PageTitle, Select, StatCard } from "@/components/ui";
 import { PageNavigation } from "@/components/PageNavigation";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -194,11 +195,13 @@ export default async function ExaminationMonitoringPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Examinations", href: "/admin/examinations" }, { label: "Monitoring" }]} />
       <PageTitle
         eyebrow="Examinations · Live Supervision & Pause Control"
         title="Examination monitoring"
         subtitle="Live candidate progress, server deadlines, saved-answer volume and human-reviewed proctoring incidents. Incidents are observations for review, never automatic proof of misconduct."
       />
+      <AdminExamsSubNav active="monitoring" />
 
       <Notice ok={sp.ok} e={sp.e} messages={MESSAGES} />
       {sp.security_ok && (

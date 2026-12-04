@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Badge, Button, Card, Field, Input, Select } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { ORG_ROLES } from "@/lib/brand";
@@ -49,14 +50,19 @@ export default async function UserDetailPage({
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <Link href="/admin/users" className="font-medium text-evergreen-700 underline-offset-2 hover:underline">← All users</Link>
-        <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-evergreen-800">
-          <Link href="/admin/users/roles" className="underline-offset-2 hover:underline">Roles &amp; permissions</Link>
-          <span>·</span>
-          <Link href={`/admin/audit?q=${encodeURIComponent(user.email)}`} className="underline-offset-2 hover:underline">Security audit trail →</Link>
-        </div>
-      </div>
+      <AdminBreadcrumbs
+        items={[
+          { label: "Super Admin", href: "/admin" },
+          { label: "Users", href: "/admin/users" },
+          { label: user.full_name || user.email },
+        ]}
+        action={
+          <div className="flex flex-wrap items-center gap-2 font-medium text-teal-800">
+            <Link href="/admin/users/roles" className="rounded-md bg-slate-100 px-2 py-1 transition hover:bg-slate-200">Roles &amp; permissions</Link>
+            <Link href={`/admin/audit?q=${encodeURIComponent(user.email)}`} className="rounded-md bg-slate-100 px-2 py-1 transition hover:bg-slate-200">Security audit trail →</Link>
+          </div>
+        }
+      />
       <Flash />
       <Notice
         ok={sp.ok}
@@ -79,10 +85,15 @@ export default async function UserDetailPage({
         }}
       />
 
-      <Card className="p-6">
+      <Card className="relative overflow-hidden border-slate-900/[0.1] p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-20px_rgba(15,23,42,0.16)]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#0c121a] via-[#0f766e] to-[#c9a227]"
+        />
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="font-display text-2xl font-semibold text-evergreen-950">{user.full_name || user.email}</h1>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-teal-800">Platform Account Record</p>
+            <h1 className="mt-1 font-display text-2xl font-semibold text-slate-950">{user.full_name || user.email}</h1>
             <p className="mt-0.5 text-sm text-ink-soft">{user.email} · joined {fmtDate(user.created_at)}</p>
             <p className="mt-2 flex flex-wrap items-center gap-2">
               {user.platform_role === "super_admin" ? (

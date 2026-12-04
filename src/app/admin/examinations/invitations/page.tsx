@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
 import { Badge, Button, ButtonLink, Card, Field, Input, PageTitle, Select, Textarea } from "@/components/ui";
 import { ExaminationAccessCard } from "@/components/ExaminationAccessCard";
@@ -65,6 +66,7 @@ export default async function ExamInvitationsPage({
   return (
     <>
       <Flash />
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Examinations", href: "/admin/examinations" }, { label: "Invitations" }]} />
       <PageTitle
         eyebrow="Examinations · Shareable Links & Identity Policy"
         title="Examination access: links, codes & candidate workflow"

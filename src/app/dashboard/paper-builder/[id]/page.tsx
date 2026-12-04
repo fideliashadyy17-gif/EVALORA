@@ -1,4 +1,5 @@
-import { ButtonLink, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { ButtonLink } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { getCapabilities } from "@/lib/capabilities";
@@ -92,11 +93,15 @@ export default async function EditPaperPage({ params }: { params: Promise<{ id: 
   if (bankError) {
     return (
       <>
-        <PageTitle
+        <DashboardPageHeader
+          breadcrumbs={[
+            { label: "Paper Builder", href: "/dashboard/paper-builder" },
+            { label: quiz.title },
+          ]}
           eyebrow="Question Paper Builder · Edit paper"
           title="Edit examination paper"
-          subtitle={quiz.title}
-          action={<ButtonLink href="/dashboard/paper-builder" variant="outline">All papers</ButtonLink>}
+          description={quiz.title}
+          actions={<ButtonLink href="/dashboard/paper-builder" variant="outline">All papers</ButtonLink>}
         />
         <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
           The question bank could not be loaded: {bankError}. Your paper was not changed — go back and try again.
@@ -108,11 +113,15 @@ export default async function EditPaperPage({ params }: { params: Promise<{ id: 
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Paper Builder", href: "/dashboard/paper-builder" },
+          { label: quiz.title },
+        ]}
         eyebrow="Question Paper Builder · Edit paper"
         title="Edit examination paper"
-        subtitle={quiz.title}
-        action={<ButtonLink href="/dashboard/paper-builder" variant="outline">All papers</ButtonLink>}
+        description={quiz.title}
+        actions={<ButtonLink href="/dashboard/paper-builder" variant="outline">All papers</ButtonLink>}
       />
       <PaperBuilder
         bank={(bank ?? []).map((q) => ({

@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminQuestionsSubNav } from "@/components/admin/AdminPage";
 import { QuestionForm } from "@/components/QuestionForm";
 import { Button, ButtonLink, Card, Field, PageTitle, Select } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -33,11 +34,14 @@ export default async function AdminNewQuestionPage({
   if (!selected) {
     return (
       <>
+        <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Question Bank", href: "/admin/questions" }, { label: "New question" }]} />
         <PageTitle
+          eyebrow="Question Bank · Authoring"
           title="Create question"
           subtitle="A question needs an owning organization or school."
           action={<ButtonLink href="/admin/organizations/new" variant="gold">+ Create organization</ButtonLink>}
         />
+        <AdminQuestionsSubNav active="new" />
         <Card className="p-8 text-center text-sm text-ink-soft">
           Create an organization first, then return here to author questions with the unified mathematical editor.
         </Card>
@@ -74,12 +78,14 @@ export default async function AdminNewQuestionPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Question Bank", href: "/admin/questions" }, { label: "New question" }]} />
       <PageTitle
         eyebrow="Assessment Authoring · Mathematical Question Studio"
         title="Create question"
         subtitle="Author once in the professional mathematical editor, then reuse the same question in quizzes, live competitions and examinations."
         action={<ButtonLink href="/admin/questions" variant="outline">← Question Bank</ButtonLink>}
       />
+      <AdminQuestionsSubNav active="new" />
 
       <form method="get" className="mb-6 flex max-w-2xl flex-wrap items-end gap-3">
         <div className="min-w-[280px] flex-1">

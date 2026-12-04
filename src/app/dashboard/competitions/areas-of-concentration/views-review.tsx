@@ -1,6 +1,7 @@
 "use client";
 
-import { Badge, Button, ButtonLink, Card, PageTitle, Textarea } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, ButtonLink, Card, Textarea } from "@/components/ui";
 import Link from "next/link";
 import { useAocAdmin } from "./console";
 import { ConsoleFrame, ConsoleNotice } from "./frames";
@@ -66,11 +67,11 @@ export function SubmissionReviewView({
 
   return (
     <ConsoleFrame active="review">
-      <PageTitle
+      <DashboardPageHeader
         eyebrow={`${round.organizationName} · ${round.academicYearLabel}`}
         title={t.review.title}
-        subtitle={`${submission.grade} · ${SUBJECT_LABEL[submission.subject] ?? submission.subject} · ${submission.teacherName}`}
-        action={
+        description={`${submission.grade} · ${SUBJECT_LABEL[submission.subject] ?? submission.subject} · ${submission.teacherName}`}
+        actions={
           <ButtonLink href={backHref} variant="outline">
             {t.review.back}
           </ButtonLink>

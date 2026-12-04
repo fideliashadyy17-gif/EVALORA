@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminControlCenterSubNav } from "@/components/admin/AdminPage";
 import { PageTitle, ButtonLink } from "@/components/ui";
 import { HistoryClient, type HistoryRow } from "./history-client";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -75,6 +76,7 @@ export default async function ConfigHistoryPage() {
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Control Center", href: "/admin/control-center" }, { label: "History" }]} />
       <PageTitle
         eyebrow="Platform Control Center"
         title="Configuration history & rollback"
@@ -93,6 +95,7 @@ export default async function ConfigHistoryPage() {
           </>
         }
       />
+      <AdminControlCenterSubNav active="history" />
       <HistoryClient rows={rows} organizations={orgs} namespaces={namespaces} />
     </>
   );

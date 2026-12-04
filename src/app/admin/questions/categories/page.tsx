@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminQuestionsSubNav } from "@/components/admin/AdminPage";
 import { Button, ButtonLink, Card, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -37,11 +38,14 @@ export default async function QuestionCategoriesPage({
   if (!selected) {
     return (
       <>
+        <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Question Bank", href: "/admin/questions" }, { label: "Categories" }]} />
         <PageTitle
+          eyebrow="Question Bank · Categories"
           title="Question categories"
           subtitle="Categories belong to an organization and organize its Question Bank."
           action={<ButtonLink href="/admin/organizations/new" variant="gold">+ Create organization</ButtonLink>}
         />
+        <AdminQuestionsSubNav active="categories" />
         <Card className="p-8 text-center text-sm text-ink-soft">Create an organization before adding categories.</Card>
       </>
     );
@@ -58,12 +62,14 @@ export default async function QuestionCategoriesPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Question Bank", href: "/admin/questions" }, { label: "Categories" }]} />
       <PageTitle
         eyebrow="Assessment Authoring · Taxonomy & Topics"
         title="Question categories"
         subtitle="Create, rename and remove organization-scoped categories used by the Question Bank."
         action={<ButtonLink href={`/admin/questions/new?org=${selected.id}`} variant="gold">+ Create question</ButtonLink>}
       />
+      <AdminQuestionsSubNav active="categories" />
       <Notice
         ok={sp.ok}
         e={sp.e}

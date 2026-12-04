@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { getPaymentConfig } from "@/lib/admin";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -47,10 +48,18 @@ export default async function PaymentDetailPage({
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <Link href="/admin/payments" className="font-medium text-evergreen-700 underline-offset-2 hover:underline">← All payments</Link>
-        <Link href="/admin/revenue" className="text-xs font-medium text-evergreen-800 underline-offset-2 hover:underline">Recognized revenue report →</Link>
-      </div>
+      <AdminBreadcrumbs
+        items={[
+          { label: "Super Admin", href: "/admin" },
+          { label: "Payments", href: "/admin/payments" },
+          { label: p.transaction_ref },
+        ]}
+        action={
+          <Link href="/admin/revenue" className="rounded-md bg-slate-100 px-2 py-1 font-medium text-teal-800 transition hover:bg-slate-200">
+            Recognized revenue report →
+          </Link>
+        }
+      />
       <Notice
         ok={sp.ok}
         e={sp.e}
@@ -68,10 +77,15 @@ export default async function PaymentDetailPage({
         }}
       />
 
-      <Card className="p-6">
+      <Card className="relative overflow-hidden border-slate-900/[0.1] p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-20px_rgba(15,23,42,0.16)]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#0c121a] via-[#0f766e] to-[#c9a227]"
+        />
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="font-display text-3xl font-semibold text-evergreen-950">{money(p.amount_cents, p.currency)}</h1>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-teal-800">Payment Transaction Record</p>
+            <h1 className="mt-1 font-display text-3xl font-semibold tabular-nums text-slate-950">{money(p.amount_cents, p.currency)}</h1>
             <p className="mt-1 text-sm text-ink-soft">
               Ref <span className="font-mono font-semibold text-evergreen-800">{p.transaction_ref}</span> · {p.method ?? "—"} ·{" "}
               {org && <Link href={`/admin/organizations/${org.id}?tab=subscription`} className="font-medium text-evergreen-700 underline-offset-2 hover:underline">{org.name}</Link>}

@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Badge, ButtonLink, Card, PageTitle, StatCard } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { ORG_ROLES } from "@/lib/brand";
@@ -47,6 +48,7 @@ export default async function RolesPermissionsPage() {
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Users", href: "/admin/users" }, { label: "Roles & permissions" }]} />
       <PageTitle
         eyebrow="Users & Identity · RBAC & RLS Policy Matrix"
         title="Roles and permissions"

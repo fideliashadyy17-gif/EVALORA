@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Badge, Button, ButtonLink, Card, Field, Input, PageTitle, Select, StatCard, Textarea } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { describeRetention, getRetentionPolicy, isUuid, loadRetentionRuns } from "@/lib/proctoring";
@@ -46,6 +47,7 @@ export default async function AdminRetentionPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Proctoring", href: "/admin/proctoring" }, { label: "Retention policy" }]} />
       <PageTitle
         eyebrow="Examinations · Evidence Retention & Legal Hold"
         title="Proctoring retention policies"

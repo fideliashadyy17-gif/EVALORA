@@ -1,4 +1,5 @@
-import { Badge, Button, ButtonLink, PageTitle, Select } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, ButtonLink, Select } from "@/components/ui";
 import { MypResultDetail } from "@/components/myp/MypResultDetail";
 import { isMypLearner, mypAccess } from "@/lib/mypAccess";
 import { loadMypHistory, loadMypResult } from "@/lib/mypResults";
@@ -45,11 +46,16 @@ export default async function MypResultPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Results", href: "/dashboard/results" },
+          { label: "MYP results", href: "/dashboard/myp-results" },
+          { label: result.studentName },
+        ]}
         eyebrow="Assessment · MYP result"
         title={result.studentName}
-        subtitle={`${result.examTitle}${result.mypYearLabel ? ` · ${result.mypYearLabel}` : ""}${result.className ? ` · ${result.className}` : ""} · ${result.subjectLabel}`}
-        action={
+        description={`${result.examTitle}${result.mypYearLabel ? ` · ${result.mypYearLabel}` : ""}${result.className ? ` · ${result.className}` : ""} · ${result.subjectLabel}`}
+        actions={
           <div className="flex flex-wrap gap-2">
             <ButtonLink href="/dashboard/myp-results" variant="outline">← All MYP results</ButtonLink>
             {isAttemptEligibleForPaperPdf(result.attemptStatus) && (

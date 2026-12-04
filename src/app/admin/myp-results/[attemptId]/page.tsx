@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Badge, ButtonLink, PageTitle } from "@/components/ui";
 import { MypResultDetail } from "@/components/myp/MypResultDetail";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -26,6 +27,7 @@ export default async function AdminMypResultPage({ params }: { params: Promise<{
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "MYP Results", href: "/admin/myp-results" }, { label: "Attempt result" }]} />
       <PageTitle
         eyebrow="Platform · MYP result"
         title={result.studentName}

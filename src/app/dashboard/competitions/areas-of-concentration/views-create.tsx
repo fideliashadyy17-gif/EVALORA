@@ -1,6 +1,7 @@
 "use client";
 
-import { Button, ButtonLink, Card, Field, Input, PageTitle, Select, Textarea } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Button, ButtonLink, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { AOC_GRADES, AOC_SUBJECTS, type AocGrade, type AocSubject } from "@/lib/competitions/aocCopy";
 import type { AocRoundSettings } from "@/lib/competitions/areasOfConcentration";
 import { useState } from "react";
@@ -48,7 +49,11 @@ export function CreateRoundView({
 
   return (
     <ConsoleFrame active="new">
-      <PageTitle eyebrow={t.header.eyebrow} title={t.create.title} subtitle={t.create.subtitle} />
+      <DashboardPageHeader
+        eyebrow={t.header.eyebrow}
+        title={t.create.title}
+        description={t.create.subtitle}
+      />
 
       {errorText && <ConsoleNotice tone="error" body={errorText} />}
 

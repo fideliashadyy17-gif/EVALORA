@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminStudentsSubNav } from "@/components/admin/AdminPage";
 import { Button, ButtonLink, Card, Field, Input, PageTitle, Select, Textarea } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -26,12 +27,14 @@ export default async function NewStudentPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Students", href: "/admin/students" }, { label: "Add student" }]} />
       <PageTitle
         eyebrow="Learners & Rosters · Individual Enrollment"
         title="Register a student"
         subtitle="The student joins the school roster immediately. Add an email to also enable a login account later."
         action={<ButtonLink href="/admin/students" variant="outline">← Schools & students</ButtonLink>}
       />
+      <AdminStudentsSubNav active="new" />
       <Notice e={sp.e} messages={{ name: "Full name is required.", email: "That email looks invalid.", failed: "Student could not be registered.", class_org: "That class does not belong to the selected school." }} />
       {selectedOrg && (
         <form method="get" className="mb-4 flex flex-wrap items-end gap-2">

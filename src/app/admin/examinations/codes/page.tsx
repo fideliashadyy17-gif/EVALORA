@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminExamsSubNav } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
 import { Button, ButtonLink, Input, PageTitle, Select, StatCard } from "@/components/ui";
 import { ExportButton } from "@/components/ExportTools";
@@ -71,12 +72,14 @@ export default async function ExaminationCodesPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Examinations", href: "/admin/examinations" }, { label: "Codes" }]} />
       <PageTitle
         eyebrow="Examinations · Credentials & Access Verification"
         title="Examination access codes"
         subtitle="Two supported flows: the legacy two-credential exam code + personal candidate code, and the general shareable link + server-verified access code with mandatory first/last name and class validation. Both are verified on the server."
         action={<div className="flex flex-wrap gap-2"><ExportButton filename="exam-candidate-codes.csv" csv={csv} label="Export candidate codes" /><ButtonLink href="/admin/examinations/invitations" variant="outline">Share links & codes</ButtonLink><ButtonLink href="/admin/examinations/register" variant="gold">Register candidates</ButtonLink></div>}
       />
+      <AdminExamsSubNav active="codes" />
 
       <Notice ok={sp.ok} e={sp.e} messages={MESSAGES} />
 

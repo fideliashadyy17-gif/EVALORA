@@ -1,4 +1,5 @@
-import { Button, ButtonLink, Card, Field, Input, PageTitle, Select, Textarea } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Button, ButtonLink, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { getCapabilities } from "@/lib/capabilities";
 import { canOperate } from "@/lib/operationalAccess";
@@ -61,11 +62,15 @@ export default async function NewExamPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Examinations", href: "/dashboard/exams" },
+          { label: "New examination" },
+        ]}
         eyebrow="Examinations · Paper Scheduling & Integrity Policy"
         title="New examination"
-        subtitle="A formal paper built from one of your published quizzes."
-        action={<ButtonLink href="/dashboard/exams" variant="outline">All examinations</ButtonLink>}
+        description="Configure a formal examination from one of your published quizzes — duration, access window, lockdown, and grading rules."
+        actions={<ButtonLink href="/dashboard/exams" variant="outline">All examinations</ButtonLink>}
       />
       {sp.e && <p role="alert" className="mb-4 max-w-3xl rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{{
         fields: "Check the title, published paper, duration and pass mark.",

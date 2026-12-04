@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import { Badge, Card, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { AiWorkspaceSubNav } from "@/components/dashboard/InternalNav";
+import { Badge, Card } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
@@ -34,7 +36,16 @@ export default async function AgentsPage() {
   if (!canManage) {
     return (
       <div className="space-y-4">
-        <PageTitle title="AI agents" subtitle="External AI connectivity for this workspace." />
+        <DashboardPageHeader
+          breadcrumbs={[
+            { label: "AI Workspace", href: "/dashboard/ai" },
+            { label: "Agents" },
+          ]}
+          eyebrow="AI Workspace"
+          title="AI agents"
+          description="External AI connectivity for this workspace."
+        />
+        <AiWorkspaceSubNav active="agents" />
         <Card className="p-6">
           <h2 className="font-display text-lg font-semibold text-evergreen-900">Managers only</h2>
           <p className="mt-2 text-sm text-ink-soft">
@@ -59,10 +70,19 @@ export default async function AgentsPage() {
 
   return (
     <div className="space-y-5">
-      <PageTitle
-        eyebrow={<Badge tone={provider.configured ? "gold" : "gray"}>{provider.configured ? `Model: ${provider.provider}` : "No model credential"}</Badge>}
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "AI Workspace", href: "/dashboard/ai" },
+          { label: "Agents" },
+        ]}
+        eyebrow="AI Workspace · External Connectivity"
         title="AI agents"
-        subtitle={
+        badge={
+          <Badge tone={provider.configured ? "gold" : "gray"}>
+            {provider.configured ? `Model: ${provider.provider}` : "No model credential"}
+          </Badge>
+        }
+        description={
           <>
             Credentials for <strong className="font-semibold text-evergreen-950">{org.name}</strong> only. Let an
             external assistant (ChatGPT, Claude, Gemini or any MCP client) work inside this
@@ -70,12 +90,13 @@ export default async function AgentsPage() {
             complete audit trail.
           </>
         }
-        action={
-          <Link href="/dashboard/ai" className="rounded-xl border border-evergreen-900/25 px-3 py-2 text-sm font-medium text-evergreen-900 hover:bg-evergreen-50">
+        actions={
+          <Link href="/dashboard/ai" className="rounded-xl border border-evergreen-900/25 bg-white px-3.5 py-2 text-xs font-semibold text-evergreen-900 transition hover:bg-evergreen-50">
             Open the assistant
           </Link>
         }
       />
+      <AiWorkspaceSubNav active="agents" />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-4">

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Badge, Card, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { AiWorkspaceSubNav } from "@/components/dashboard/InternalNav";
+import { Badge, Card } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
@@ -46,7 +48,16 @@ export default async function ApprovalsPage() {
   if (!canManage) {
     return (
       <div className="space-y-4">
-        <PageTitle title="AI approvals" subtitle="Sensitive operations waiting for a human decision." />
+        <DashboardPageHeader
+          breadcrumbs={[
+            { label: "AI Workspace", href: "/dashboard/ai" },
+            { label: "Approvals" },
+          ]}
+          eyebrow="AI Workspace"
+          title="AI approvals"
+          description="Sensitive operations waiting for a human decision."
+        />
+        <AiWorkspaceSubNav active="approvals" />
         <Card className="p-6">
           <p className="text-sm text-ink-soft">
             Reviewing approvals requires the <code className="font-mono text-xs">ai.manage_agents</code> permission.
@@ -78,16 +89,22 @@ export default async function ApprovalsPage() {
 
   return (
     <div className="space-y-5">
-      <PageTitle
-        eyebrow={<Badge tone={rows.length ? "amber" : "gray"}>{rows.length} waiting</Badge>}
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "AI Workspace", href: "/dashboard/ai" },
+          { label: "Approvals" },
+        ]}
+        eyebrow="AI Workspace · Human-in-the-Loop"
         title="AI approvals"
-        subtitle="Publishing examinations or results, applying score adjustments, proposing marks and revoking agents wait here until a person decides. Approving runs the operation once; it does not grant standing permission."
-        action={
-          <Link href="/dashboard/ai/agents" className="rounded-xl border border-evergreen-900/25 px-3 py-2 text-sm font-medium text-evergreen-900 hover:bg-evergreen-50">
+        badge={<Badge tone={rows.length ? "amber" : "gray"}>{rows.length} waiting</Badge>}
+        description="Publishing examinations or results, applying score adjustments, proposing marks and revoking agents wait here until a person decides. Approving runs the operation once; it does not grant standing permission."
+        actions={
+          <Link href="/dashboard/ai/agents" className="rounded-xl border border-evergreen-900/25 bg-white px-3.5 py-2 text-xs font-semibold text-evergreen-900 transition hover:bg-evergreen-50">
             Agents
           </Link>
         }
       />
+      <AiWorkspaceSubNav active="approvals" />
 
       <Card className="p-4">
         <h2 className="font-display text-base font-semibold text-evergreen-900">Waiting for a decision</h2>

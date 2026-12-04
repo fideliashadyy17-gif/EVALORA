@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { DataTable, PageTitle } from "@/components/ui";
 import { requestFormatter } from "@/lib/formattingRequest";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -48,6 +49,7 @@ export default async function SubmissionLinks({
   if (!round) {
     return (
       <>
+        <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Competitions", href: "/admin/competitions" }, { label: "Areas of concentration", href: "/admin/competitions/areas-of-concentration" }, { label: "Links" }]} />
         <PageTitle eyebrow="Competitions · Areas of Concentration" title="Submission links" />
         <p className="mt-6 text-sm text-ink-soft">No round exists for this academic year yet.</p>
       </>
@@ -73,6 +75,7 @@ export default async function SubmissionLinks({
         <ArrowLeft aria-hidden className="h-4 w-4" /> Areas of Concentration
       </Link>
 
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Competitions", href: "/admin/competitions" }, { label: "Areas of concentration", href: "/admin/competitions/areas-of-concentration" }, { label: "Links" }]} />
       <PageTitle
         eyebrow={`Competitions · ${round.title} ${round.academicYearLabel}`}
         title="Submission links"

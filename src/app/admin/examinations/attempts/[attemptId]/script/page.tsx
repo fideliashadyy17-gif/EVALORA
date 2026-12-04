@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { AnswerResponseView } from "@/components/AnswerResponseView";
 import { CandidatePaperDownloadButton } from "@/components/CandidatePaperDownloadButton";
 import { MathText } from "@/components/MathText";
@@ -59,6 +60,14 @@ export default async function ExaminationScriptPage({
 
   return (
     <div className="space-y-6">
+      <AdminBreadcrumbs
+        items={[
+          { label: "Super Admin", href: "/admin" },
+          { label: "Examinations", href: "/admin/examinations" },
+          { label: "Marking queue", href: "/admin/examinations/marking" },
+          { label: script.candidate.name },
+        ]}
+      />
       <PageTitle
         eyebrow="Examinations · Complete script review"
         title={script.candidate.name}

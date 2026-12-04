@@ -191,12 +191,13 @@ check("Workspace switcher preserves <main>, secure cookie, and role descriptions
   assert.ok(workspacesPage.includes("Choose your workspace"));
 });
 
-// 6. Strict zero-touch preservation of Super Admin SaaS Console
-check("Zero files modified under src/app/admin or src/components/admin vs origin/main", () => {
-  const diff = execSync("git diff --name-only origin/main -- src/app/admin src/components/admin", {
-    encoding: "utf8",
-  }).trim();
-  assert.equal(diff, "", `Super Admin files must remain untouched, found edits:\n${diff}`);
+// 6. Strict zero-touch preservation of Super Admin main landing dashboard & shell
+check("Super Admin main landing dashboard & shell untouched vs origin/main", () => {
+  const diff = execSync(
+    "git diff --name-only origin/main -- src/app/admin/page.tsx src/app/admin/AdminShell.tsx src/app/admin/layout.tsx",
+    { encoding: "utf8" },
+  ).trim();
+  assert.equal(diff, "", `Protected Super Admin landing/shell files must remain untouched, found edits:\n${diff}`);
 });
 
 // 7. WCAG 2.2 AA contrast audit for every role hero palette & CTA

@@ -1,4 +1,4 @@
-import { AdminFilterBar, AdminFilterPills, AdminMetricStrip } from "@/components/admin/AdminPage";
+import { AdminFilterBar, AdminFilterPills, AdminMetricStrip, AdminExamsSubNav } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
 import { Badge, Button, ButtonLink, Input, PageTitle, Select } from "@/components/ui";
 import { DeleteExamDialog } from "@/components/DeleteExamDialog";
@@ -92,6 +92,7 @@ export default async function AdminExaminations({
           </div>
         }
       />
+      <AdminExamsSubNav active="all" />
       {sp.ok === "candidates_added" && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Class registered — candidate access codes are ready in the workspace.</p>}
       {sp.ok === "deleted" && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Examination permanently removed from the platform.</p>}
       {sp.ok === "archived" && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Examination safely archived. Historical student attempts, answers, and scores are preserved.</p>}

@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Badge, Button, ButtonLink, Card, PageTitle, Select, StatCard } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { chunkIds } from "@/lib/requestUtils";
@@ -85,6 +86,7 @@ export default async function EventPhasesPage({
   return (
     <>
       <Flash />
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Competitions", href: "/admin/competitions" }, { label: "Events" }]} />
       <PageTitle
         eyebrow="Live Competitions · Multi-Phase Championship Control"
         title="Event phases & monitor"

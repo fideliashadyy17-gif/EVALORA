@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminQuizzesSubNav } from "@/components/admin/AdminPage";
 import { Badge, Button, PageTitle, Select, StatCard } from "@/components/ui";
 import { ExportButton } from "@/components/ExportTools";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -83,11 +84,13 @@ export default async function QuizResultsPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Quizzes", href: "/admin/quizzes" }, { label: "Results" }]} />
       <PageTitle
         eyebrow="Assessment Authoring · Session Leaderboards"
         title="Quiz results"
         subtitle="Session-level scores and participant leaderboards for hosted quizzes. Competition rankings and examination marks have their own controlled result centers."
       />
+      <AdminQuizzesSubNav active="results" />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Sessions shown" value={(sessions ?? []).length} icon={<PlayCircle className="h-5 w-5" />} />

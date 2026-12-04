@@ -1,11 +1,11 @@
-import { Badge, Card, DataTable, EmptyState, PageTitle, StatCard } from "@/components/ui";
+import { DashboardMetricStrip, DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, ButtonLink, Card, DataTable, EmptyState } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { canOperate } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { Award, Trophy } from "lucide-react";
 
 export const metadata: Metadata = { title: "Competition rankings & results" };
 export const dynamic = "force-dynamic";
@@ -78,18 +78,25 @@ export default async function CompetitionRankingsPage() {
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Competitions", href: "/dashboard/competitions" },
+          { label: "Rankings & results" },
+        ]}
         eyebrow="Live Competitions · Official Rankings"
         title="Rankings & results"
-        subtitle={`Official per-competition rankings for ${org.name}, computed from each competition's live session. Publication is controlled from the competition screens.`}
+        description={`Official per-competition rankings for ${org.name}, computed from each live session. Publication is managed from individual competition workspaces.`}
+        actions={<ButtonLink href="/dashboard/competitions" variant="outline">All competitions</ButtonLink>}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Competitions with sessions" value={rows.length} icon={<Trophy className="h-5 w-5" />} />
-        <StatCard label="Ranked participants" value={participantTotal} icon={<Award className="h-5 w-5" />} />
-        <StatCard label="Results published" value={published} />
-        <StatCard label="Module" value="competition_results" hint="Plan & Module Management" />
-      </div>
+      <DashboardMetricStrip
+        items={[
+          { label: "Competitions with sessions", value: rows.length },
+          { label: "Ranked participants", value: participantTotal, tone: "emerald" },
+          { label: "Results published", value: published, tone: published > 0 ? "gold" : "default" },
+          { label: "Module", value: "competition_results", hint: "Plan & Module Management", tone: "muted" },
+        ]}
+      />
 
       {rows.length === 0 ? (
         <div className="mt-6">

@@ -4,7 +4,8 @@ import { Logo } from "@/components/Logo";
 import { MypExportButton } from "@/components/myp/MypExportButton";
 import { MypResultDetail } from "@/components/myp/MypResultDetail";
 import { SignOutButton } from "@/components/SignOutButton";
-import { ButtonLink, Card, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, ButtonLink, Card } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { isMypLearner } from "@/lib/mypAccess";
 import { loadMypResult } from "@/lib/mypResults";
@@ -115,11 +116,20 @@ export default async function StudentResultPage({ params }: { params: Promise<{ 
           </Card>
         ) : (
           <>
-            <PageTitle
+            <DashboardPageHeader
+              breadcrumbs={[
+                { label: "My workspace", href: "/student" },
+                { label: result.examTitle },
+              ]}
               eyebrow="My results · MYP"
               title={result.examTitle}
-              subtitle={`${result.mypYearLabel ?? ""}${result.className ? ` · ${result.className}` : ""} · ${result.subjectLabel} · ${result.published ? "Released" : "Not released"}`}
-              action={
+              badge={
+                <Badge tone={result.published ? "green" : "gray"}>
+                  {result.published ? "Released" : "Not released"}
+                </Badge>
+              }
+              description={`${result.mypYearLabel ?? ""}${result.className ? ` · ${result.className}` : ""} · ${result.subjectLabel}`}
+              actions={
                 <div className="flex flex-wrap gap-2">
                   <ButtonLink href="/student" variant="outline">
                     ← My workspace

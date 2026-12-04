@@ -1,6 +1,7 @@
 "use client";
 
-import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, PageTitle, Select, StatCard, Textarea } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, Select, StatCard, Textarea } from "@/components/ui";
 import { AOC_GRADES, AOC_SUBJECTS, type AocGrade, type AocSubject } from "@/lib/competitions/aocCopy";
 import { CalendarClock, CheckCircle2, Inbox, Link2 } from "lucide-react";
 import Link from "next/link";
@@ -148,11 +149,15 @@ export function RoundDetailView({
 
   return (
     <ConsoleFrame active="detail">
-      <PageTitle
+      <DashboardPageHeader
         eyebrow={`${round.organizationName} · ${round.academicYearLabel}`}
         title={round.title}
-        subtitle={round.description ?? round.slug}
-        action={<Badge tone={round.status === "open" ? "green" : round.status === "closed" ? "amber" : "gray"}>{(t.status as Record<string, string>)[round.status] ?? round.status}</Badge>}
+        badge={
+          <Badge tone={round.status === "open" ? "green" : round.status === "closed" ? "amber" : "gray"}>
+            {(t.status as Record<string, string>)[round.status] ?? round.status}
+          </Badge>
+        }
+        description={round.description ?? round.slug}
       />
 
       {okText && (

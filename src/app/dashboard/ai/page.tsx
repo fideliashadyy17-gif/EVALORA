@@ -1,4 +1,5 @@
 import { DashboardMetricStrip, DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { AiWorkspaceSubNav } from "@/components/dashboard/InternalNav";
 import type { Metadata } from "next";
 import { Badge, ButtonLink, Card } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
@@ -77,6 +78,7 @@ export default async function AiAssistantPage() {
           ) : undefined
         }
       />
+      <AiWorkspaceSubNav active="assistant" />
 
       <DashboardMetricStrip
         items={[

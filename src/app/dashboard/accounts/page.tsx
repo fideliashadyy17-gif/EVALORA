@@ -1,5 +1,6 @@
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, Card, DataTable, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, Card, DataTable, Field, Input, Select, StatCard } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { formatOrganizationRoleLabel } from "@/lib/accountCreationPolicy";
 import { loadAccountCreationRoles } from "@/lib/accountCreationRoles";
@@ -92,19 +93,23 @@ export default async function AccountsPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Team", href: "/dashboard/team" },
+          { label: "Accounts & permissions" },
+        ]}
         eyebrow="Workspace Administration · Account Credentials & Access"
         title="Accounts & permissions"
-        subtitle={`Create and control the accounts that belong to ${org.name}. Roles are loaded from the centralized RBAC catalog, and passwords are stored only by Supabase Auth.`}
-        action={
-          <div className="flex flex-wrap items-center gap-4">
+        description={`Create and manage accounts belonging to ${org.name}. Roles derive from the centralized RBAC catalog; passwords stay isolated inside Supabase Auth.`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
             {canViewRoles && (
-              <Link href="/dashboard/rbac" className="text-sm font-medium text-evergreen-700 underline-offset-2 hover:underline">
-                Role &amp; Access Management →
+              <Link href="/dashboard/rbac" className="rounded-xl border border-evergreen-900/20 bg-white px-3 py-1.5 text-xs font-semibold text-evergreen-900 transition hover:bg-evergreen-50">
+                Role &amp; Access Management
               </Link>
             )}
-            <Link href="/dashboard/team" className="text-sm font-medium text-evergreen-700 underline-offset-2 hover:underline">
-              Roles &amp; invitations →
+            <Link href="/dashboard/team" className="rounded-xl border border-evergreen-900/20 bg-white px-3 py-1.5 text-xs font-semibold text-evergreen-900 transition hover:bg-evergreen-50">
+              Team &amp; invitations
             </Link>
           </div>
         }

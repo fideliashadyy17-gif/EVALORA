@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Badge, Button, Card } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { COMPETITION_FORMATS } from "@/lib/brand";
@@ -98,18 +99,26 @@ export default async function CompetitionDetailPage({
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <Link href="/admin/competitions" className="font-medium text-evergreen-700 underline-offset-2 hover:underline">← All competitions</Link>
-        <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-evergreen-800">
-          <Link href={`/admin/competitions/questions?comp=${id}`} className="underline-offset-2 hover:underline">Question preview</Link>
-          <span>·</span>
-          <Link href="/admin/competitions/live" className="underline-offset-2 hover:underline">Live operations room</Link>
-          <span>·</span>
-          <Link href={`/admin/competitions/results?comp=${id}`} className="underline-offset-2 hover:underline">Rankings center →</Link>
-        </div>
-      </div>
+      <AdminBreadcrumbs
+        items={[
+          { label: "Super Admin", href: "/admin" },
+          { label: "Competitions", href: "/admin/competitions" },
+          { label: comp.title },
+        ]}
+        action={
+          <div className="flex flex-wrap items-center gap-2 font-medium text-teal-800">
+            <Link href={`/admin/competitions/questions?comp=${id}`} className="rounded-md bg-slate-100 px-2 py-1 transition hover:bg-slate-200">Question preview</Link>
+            <Link href="/admin/competitions/live" className="rounded-md bg-slate-100 px-2 py-1 transition hover:bg-slate-200">Live operations room</Link>
+            <Link href={`/admin/competitions/results?comp=${id}`} className="rounded-md bg-slate-100 px-2 py-1 transition hover:bg-slate-200">Rankings center →</Link>
+          </div>
+        }
+      />
 
-      <Card className="p-6">
+      <Card className="relative overflow-hidden border-slate-900/[0.1] p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-20px_rgba(15,23,42,0.16)]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#0c121a] via-[#0f766e] to-[#c9a227]"
+        />
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="font-display text-2xl font-semibold text-evergreen-950">{comp.title}</h1>

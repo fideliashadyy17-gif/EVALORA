@@ -1,4 +1,6 @@
-import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, PageTitle, Textarea } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { SettingsSubNav } from "@/components/dashboard/InternalNav";
+import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, Textarea } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { describeRetention, getRetentionPolicy, loadRetentionRuns } from "@/lib/proctoring";
@@ -46,17 +48,22 @@ export default async function ProctoringRetentionPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Settings", href: "/dashboard/settings" },
+          { label: "Proctoring retention" },
+        ]}
         eyebrow="Workspace Administration · Evidence Governance"
         title="Proctoring data retention"
-        subtitle={`Configure how long ${org.name} keeps proctoring evidence. EVALORA does not impose a legal retention period — your institution decides, and nothing is removed until a period is set.`}
-        action={
+        description={`Configure how long ${org.name} retains proctoring evidence. Your institution decides the period, and nothing is removed until configured.`}
+        actions={
           <div className="flex flex-wrap gap-2">
-            <ButtonLink href="/dashboard/settings" variant="outline">Settings</ButtonLink>
             <ButtonLink href="/dashboard/proctoring" variant="outline">Proctoring console</ButtonLink>
+            <ButtonLink href="/dashboard/settings" variant="outline">Settings</ButtonLink>
           </div>
         }
       />
+      <SettingsSubNav active="proctoring" />
 
       {message && (
         <p className={`mb-4 rounded-lg px-4 py-3 text-sm ${sp.e ? "bg-red-50 text-red-800" : "bg-evergreen-50 text-evergreen-900"}`}>

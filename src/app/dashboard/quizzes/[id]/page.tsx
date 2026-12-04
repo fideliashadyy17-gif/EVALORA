@@ -1,5 +1,6 @@
 import { setQuizGradingSystem } from "@/app/dashboard/grading/actions";
-import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, PageTitle, Select } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, Select } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { moduleEnabled } from "@/lib/modules";
@@ -313,11 +314,16 @@ export default async function EditQuizPage({
   if (!canEdit) {
     return (
       <>
-        <PageTitle
+        <DashboardPageHeader
+          breadcrumbs={[
+            { label: "Quizzes", href: "/dashboard/quizzes" },
+            { label: quiz.title },
+          ]}
           eyebrow="Assessment Authoring · Read-Only Quiz Overview"
           title={quiz.title}
-          subtitle={quiz.description || "Read-only inspection of quiz structure and attached questions."}
-          action={<ButtonLink href="/dashboard/quizzes" variant="outline">← All quizzes</ButtonLink>}
+          badge={<Badge tone={quiz.status === "published" ? "green" : "gray"}>{quiz.status}</Badge>}
+          description={quiz.description || "Read-only inspection of quiz structure and attached questions."}
+          actions={<ButtonLink href="/dashboard/quizzes" variant="outline">← All quizzes</ButtonLink>}
         />
         <Card className="mb-6 p-5">
           <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -354,11 +360,16 @@ export default async function EditQuizPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Quizzes", href: "/dashboard/quizzes" },
+          { label: quiz.title },
+        ]}
         eyebrow="Assessment Authoring · Quiz Editor"
         title="Edit quiz"
-        subtitle={quiz.title}
-        action={<ButtonLink href="/dashboard/quizzes" variant="outline">All quizzes</ButtonLink>}
+        badge={<Badge tone={quiz.status === "published" ? "green" : "gray"}>{quiz.status}</Badge>}
+        description={quiz.title}
+        actions={<ButtonLink href="/dashboard/quizzes" variant="outline">All quizzes</ButtonLink>}
       />
 
       {sp.ok === "grading" && (

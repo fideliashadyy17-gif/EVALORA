@@ -1,4 +1,5 @@
 import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { SettingsSubNav } from "@/components/dashboard/InternalNav";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
 import { LogoUpload } from "@/components/LogoUpload";
 import { activeOrg, requireUser } from "@/lib/auth";
@@ -120,33 +121,27 @@ export default async function SettingsPage({
         eyebrow="Administration · Workspace"
         title="Settings"
         description="Manage institutional branding, organization profile, personal security, and single sign-on preferences."
+        actions={
+          isManager ? (
+            <div className="flex flex-wrap gap-2">
+              <Link
+                href="/dashboard/settings/proctoring"
+                className="rounded-xl border border-evergreen-900/20 bg-white px-3 py-1.5 text-xs font-semibold text-evergreen-900 transition hover:bg-evergreen-50"
+              >
+                Proctoring retention
+              </Link>
+              <Link
+                href="/dashboard/platform"
+                className="rounded-xl border border-evergreen-900/20 bg-white px-3 py-1.5 text-xs font-semibold text-evergreen-900 transition hover:bg-evergreen-50"
+              >
+                Institution portal
+              </Link>
+            </div>
+          ) : undefined
+        }
       />
 
-      {isManager && (
-        <nav
-          aria-label="Settings sub-sections"
-          className="flex flex-wrap items-center gap-1.5 rounded-xl border border-evergreen-950/[0.08] bg-[#f8f9f6] p-2.5"
-        >
-          <span className="px-2 text-[11px] font-semibold uppercase tracking-[0.07em] text-ink-soft">
-            More configuration:
-          </span>
-          {[
-            ["/dashboard/settings/templates", "Paper templates"],
-            ["/dashboard/settings/notifications", "Notification wording"],
-            ["/dashboard/settings/reports", "Saved reports"],
-            ["/dashboard/settings/proctoring", "Proctoring retention"],
-            ["/dashboard/platform", "Institution portal"],
-          ].map(([href, label]) => (
-            <Link
-              key={href}
-              href={href}
-              className="rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-[#062518] ring-1 ring-evergreen-950/[0.08] transition-colors hover:bg-evergreen-50 hover:text-evergreen-900"
-            >
-              {label} →
-            </Link>
-          ))}
-        </nav>
-      )}
+      {isManager && <SettingsSubNav active="general" />}
 
       {sp.saved && (
         <p role="status" className="rounded-xl border border-evergreen-200 bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">

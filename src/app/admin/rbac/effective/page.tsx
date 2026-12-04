@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminRbacSubNav } from "@/components/admin/AdminPage";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { listPermissions } from "@/lib/rbac";
@@ -48,6 +49,7 @@ export default async function Effective({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "RBAC", href: "/admin/rbac" }, { label: "Effective access" }]} />
       <PageTitle
         eyebrow="Platform Administration · RBAC & User Role Management"
         title="Effective permissions & overrides"
@@ -59,6 +61,7 @@ export default async function Effective({
           </div>
         }
       />
+      <AdminRbacSubNav active="effective" />
 
       <form className="mb-6 grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end" method="get">
         <Field label="Organization">

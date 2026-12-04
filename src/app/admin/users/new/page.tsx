@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Button, ButtonLink, Card, Field, Input, PageTitle, Select } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { ORG_ROLES } from "@/lib/brand";
@@ -21,6 +22,7 @@ export default async function NewUserPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Users", href: "/admin/users" }, { label: "New account" }]} />
       <PageTitle
         eyebrow="Users & Identity · Account Provisioning"
         title="Create user / invite administrator"

@@ -1,4 +1,6 @@
-import { Badge, Button, ButtonLink, Card, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { ExamDetailSubNav } from "@/components/dashboard/InternalNav";
+import { Badge, Button, ButtonLink, Card } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { getCapabilities } from "@/lib/capabilities";
 import { getLiveKitEnvStatus } from "@/lib/livekit";
@@ -52,11 +54,16 @@ export default async function ProctorPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Examinations", href: "/dashboard/exams" },
+          { label: exam.title, href: `/dashboard/exams/${id}` },
+          { label: "Proctoring" },
+        ]}
         eyebrow="Examinations · LiveKit Video Supervision"
         title={`Proctoring — ${exam.title}`}
-        subtitle="Live supervision grid (12 feeds per page). You are invisible to candidates; only their media is consumed."
-        action={
+        description="Live supervision grid (12 feeds per page). Supervisors remain invisible to candidates; only media feeds are consumed."
+        actions={
           <div className="flex flex-wrap gap-2">
             <ButtonLink href={`/dashboard/exams/${id}/monitor`} variant="outline">Live monitor</ButtonLink>
             <ButtonLink href={`/dashboard/proctoring?exam=${id}`} variant="outline">Incident ledger</ButtonLink>
@@ -64,6 +71,7 @@ export default async function ProctorPage({
           </div>
         }
       />
+      <ExamDetailSubNav examId={id} active="proctor" />
 
       {sp.ok === "proctoring" && (
         <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">

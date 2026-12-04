@@ -7,8 +7,9 @@ import {
 import { loadExamScoreAdjustmentContext } from "@/lib/scoreAdjustmentsServer";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { ExamDetailSubNav } from "@/components/dashboard/InternalNav";
 import { GradeAdjustmentLedgerClient } from "@/components/assessments/GradeAdjustmentLedgerClient";
-import { PageTitle } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -69,11 +70,17 @@ export default async function ExamGradeAdjustmentsPage({
 
   return (
     <div>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Examinations", href: "/dashboard/exams" },
+          { label: context.exam.title, href: `/dashboard/exams/${context.exam.id}` },
+          { label: "Grade adjustments" },
+        ]}
         eyebrow="Academic Assessment Layer"
         title="Individual Grade Adjustments"
-        subtitle="Record as many individual adjustments as legitimately necessary — per student, per criterion, positive or negative — each with its reason, actor, original value and adjusted value. The original examination score is preserved and never overwritten."
+        description="Record audited individual adjustments per student or criterion with reason, actor, and before/after values. The original examination mark is preserved."
       />
+      <ExamDetailSubNav examId={context.exam.id} active="adjustments" />
       <GradeAdjustmentLedgerClient context={context} readOnly={auth.readOnly} criteria={fallbackCriteria} />
     </div>
   );

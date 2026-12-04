@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminControlCenterSubNav } from "@/components/admin/AdminPage";
 import { Badge, Button, Card, DataTable, EmptyState, PageTitle, Select, Textarea, Input, Field } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -63,6 +64,7 @@ export default async function PresetsPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Control Center", href: "/admin/control-center" }, { label: "Presets" }]} />
       <PageTitle
         eyebrow="Platform Control Center"
         title="Configuration presets"
@@ -78,6 +80,7 @@ export default async function PresetsPage({ searchParams }: { searchParams: Prom
           </>
         }
       />
+      <AdminControlCenterSubNav active="presets" />
 
       <Flash />
 

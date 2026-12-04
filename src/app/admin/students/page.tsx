@@ -1,3 +1,4 @@
+import { AdminStudentsSubNav } from "@/components/admin/AdminPage";
 import { Button, ButtonLink, PageTitle, Select, StatCard } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -45,6 +46,7 @@ export default async function AdminStudents({
           </>
         }
       />
+      <AdminStudentsSubNav active="all" />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <StatCard label="Schools" value={schoolCount} icon={<Building2 className="h-5 w-5" />} />

@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { PageTitle, ButtonLink } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { getLiveKitEnvStatus } from "@/lib/livekit";
@@ -100,6 +101,7 @@ export default async function PlanModuleManagementPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Plans", href: "/admin/plans" }, { label: "Module entitlements" }]} />
       <PageTitle
         eyebrow="Commerce & Entitlements · Modules"
         title="Plan & Module Management"

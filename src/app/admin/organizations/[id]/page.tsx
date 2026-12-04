@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { PlatformUrlActions } from "@/components/platform/PlatformUrlActions";
 import { Badge, Button, Card } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -71,20 +72,27 @@ export default async function OrganizationDetailPage({
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <Link href="/admin/organizations" className="font-medium text-evergreen-700 underline-offset-2 hover:underline">← All organizations</Link>
-        <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-evergreen-800">
-          <Link href={`/admin/classes?org=${id}`} className="underline-offset-2 hover:underline">Classes ({classCount})</Link>
-          <span>·</span>
-          <Link href={`/admin/questions?org=${id}`} className="underline-offset-2 hover:underline">Question bank</Link>
-          <span>·</span>
-          <Link href={`/admin/examinations?org=${id}`} className="underline-offset-2 hover:underline">Examinations ({examCount})</Link>
-          <span>·</span>
-          <Link href={`/admin/operations?org=${id}`} className="underline-offset-2 hover:underline">Operational bridge</Link>
-        </div>
-      </div>
+      <AdminBreadcrumbs
+        items={[
+          { label: "Super Admin", href: "/admin" },
+          { label: "Organizations", href: "/admin/organizations" },
+          { label: org.name },
+        ]}
+        action={
+          <div className="flex flex-wrap items-center gap-2 font-medium text-teal-800">
+            <Link href={`/admin/classes?org=${id}`} className="rounded-md bg-slate-100 px-2 py-1 transition hover:bg-slate-200">Classes ({classCount})</Link>
+            <Link href={`/admin/questions?org=${id}`} className="rounded-md bg-slate-100 px-2 py-1 transition hover:bg-slate-200">Question bank</Link>
+            <Link href={`/admin/examinations?org=${id}`} className="rounded-md bg-slate-100 px-2 py-1 transition hover:bg-slate-200">Examinations ({examCount})</Link>
+            <Link href={`/admin/operations?org=${id}`} className="rounded-md bg-slate-100 px-2 py-1 transition hover:bg-slate-200">Operational bridge</Link>
+          </div>
+        }
+      />
 
-      <Card className="p-6">
+      <Card className="relative overflow-hidden border-slate-900/[0.1] p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-20px_rgba(15,23,42,0.16)]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#0c121a] via-[#0f766e] to-[#c9a227]"
+        />
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-4">
             {org.logo_url && (

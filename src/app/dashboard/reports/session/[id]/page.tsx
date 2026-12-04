@@ -1,5 +1,6 @@
 import { RichContent } from "@/components/RichContent";
-import { Badge, ButtonLink, Card, DataTable, PageTitle, StatCard } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, ButtonLink, Card, DataTable, StatCard } from "@/components/ui";
 import { ExportButton, PrintButton } from "@/components/ExportTools";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
@@ -58,11 +59,15 @@ export default async function SessionReportPage({ params }: { params: Promise<{ 
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Reports", href: "/dashboard/reports" },
+          { label: session.title || (session.quizzes as { title: string } | null)?.title || "Session report" },
+        ]}
         eyebrow="Analytics & Evidence · Live Session Report"
         title={session.title || (session.quizzes as { title: string } | null)?.title || "Session report"}
-        subtitle={`${canViewCodes ? `Code ${session.join_code} · ` : ""}${session.mode} · ${session.status}`}
-        action={
+        description={`${canViewCodes ? `Code ${session.join_code} · ` : ""}${session.mode} · ${session.status}`}
+        actions={
           <div className="flex flex-wrap gap-2 print:hidden">
             <ButtonLink href="/dashboard/reports" variant="outline">← All reports</ButtonLink>
             {canExport && <ExportButton filename={`session-${canViewCodes ? session.join_code : session.id}.csv`} csv={csv} />}
