@@ -4,7 +4,6 @@ import {
   DashboardFilterBar,
   DashboardMetricStrip,
   DashboardPageHeader,
-  DashboardSectionHeading,
   DashboardTableContainer,
 } from "@/components/dashboard/DashboardPage";
 import { Badge, Button, ButtonLink, Card, DataTable, Input } from "@/components/ui";
@@ -16,7 +15,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { moduleEnabled } from "@/lib/modules";
 import { firstRel, relationCount } from "@/lib/requestUtils";
-import { Archive, Clock3, FileCheck2, ShieldCheck, Video } from "lucide-react";
+import { Archive, Calendar, Clock3, FileCheck2, ShieldCheck, Users, Video } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { deleteExam, pauseExam, setExamStatus } from "./actions";
@@ -58,7 +57,7 @@ export default async function ExamsPage({
   let examQuery = supabase
     .from("exams")
     .select(
-      "id, title, status, access_code, duration_minutes, settings, created_at, deleted_at, quizzes(title), exam_candidates(count), exam_attempts(id, status)",
+      "id, title, status, access_code, duration_minutes, starts_at, ends_at, settings, created_at, deleted_at, quizzes(title), exam_candidates(count), exam_attempts(id, status)",
       { count: "exact" },
     )
     .eq("organization_id", org.id)
@@ -86,142 +85,32 @@ export default async function ExamsPage({
   ]);
 
   const rows = exams ?? [];
-  const showGrouped = !sp.status;
-  const activeExams = rows.filter((e) => e.status === "open" || e.status === "paused");
-  const upcomingExams = rows.filter((e) => e.status === "scheduled" || e.status === "draft");
-  const closedExams = rows.filter((e) => e.status === "closed" || (e.status !== "open" && e.status !== "paused" && e.status !== "scheduled" && e.status !== "draft"));
 
-  function renderExamCard(e: (typeof rows)[number], featured = false) {
-    const settings = (e.settings ?? {}) as Record<string, unknown>;
-    const lockdown = parseLockdownSettings(settings.lockdown);
-    const attempts = (e.exam_attempts as { status: string }[]) ?? [];
-    const candidates = relationCount(e.exam_candidates);
-    const submitted = attempts.filter((a) => a.status !== "in_progress").length;
-    const inProgress = attempts.filter((a) => a.status === "in_progress").length;
-    const pctDone = candidates > 0 ? Math.min(100, Math.round((submitted / candidates) * 100)) : 0;
-    const isArchived = Boolean(e.deleted_at || settings.archived);
-    return (
-      <Card
-        key={e.id}
-        className={`flex flex-col p-5 transition-colors hover:border-evergreen-700/25 ${
-          featured && e.status === "open" ? "border-evergreen-700/25 bg-white" : ""
-        }`}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {isArchived ? (
-              <Badge tone="gray"><Archive className="h-3 w-3" /> Archived</Badge>
-            ) : e.status === "open" ? (
-              <Badge tone="green">
-                <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-evergreen-600" />
-                Live · Open
-              </Badge>
-            ) : (
-              <Badge tone={e.status === "paused" ? "amber" : e.status === "closed" ? "gray" : "gold"}>
-                {e.status}
-              </Badge>
-            )}
-            {Boolean(settings.proctoring) && (
-              <Badge tone="gray"><Video className="h-3 w-3" /> Proctored</Badge>
-            )}
-            {Boolean(lockdown.enabled) && (
-              <Badge tone="gray"><ShieldCheck className="h-3 w-3" /> Lockdown</Badge>
-            )}
-          </div>
-          <span className="inline-flex items-center gap-1 tabular-nums text-xs font-medium text-ink-soft">
-            <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
-            {e.duration_minutes} min
-          </span>
-        </div>
-
-        <h3 className="mt-3 font-display text-[16.5px] font-semibold leading-snug text-[#062518]">
-          <Link href={`/dashboard/exams/${e.id}`} className="hover:text-evergreen-800 hover:underline underline-offset-2">
-            {e.title}
-          </Link>
-        </h3>
-        <p className="mt-1 text-xs text-ink-soft">
-          Paper: <span className="font-medium text-ink">{firstRel(e.quizzes as { title: string } | { title: string }[] | null)?.title ?? "—"}</span>
-          {perms.canViewCodes ? (
-            <> · Code <span className="font-mono font-semibold text-evergreen-800">{e.access_code}</span></>
-          ) : (
-            <> · Access code protected</>
-          )}
-        </p>
-
-        {featured ? (
-          <div className="mt-4 rounded-lg border border-evergreen-950/[0.06] bg-[#f8f9f6] px-3 py-2.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-[#062518] tabular-nums">
-                {submitted} of {candidates} submitted
-                {inProgress > 0 ? ` · ${inProgress} sitting` : ""}
-              </span>
-              <span className="tabular-nums text-ink-soft">{pctDone}%</span>
-            </div>
-            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-evergreen-950/[0.09]">
-              <div
-                className="h-full rounded-full bg-evergreen-700 transition-all"
-                style={{ width: `${pctDone}%` }}
-              />
-            </div>
-          </div>
-        ) : (
-          <p className="mt-3 flex-1 tabular-nums text-xs text-ink-soft">
-            {candidates} candidate{candidates === 1 ? "" : "s"} · {submitted} submitted · Created {fmtDateTime(e.created_at)}
-          </p>
-        )}
-
-        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-evergreen-950/[0.07] pt-3 text-xs font-medium">
-          <Link href={`/dashboard/exams/${e.id}`} className="font-semibold text-evergreen-800 underline-offset-2 hover:underline">
-            {perms.canEdit ? "Manage" : "Inspect"}
-          </Link>
-          {featured && examMonitoringEnabled && (
-            <Link href={`/dashboard/exams/${e.id}/monitor`} className="text-evergreen-800 underline-offset-2 hover:underline">
-              Monitor
-            </Link>
-          )}
-          {perms.canEdit && !isArchived && (
-            e.status === "paused" ? (
-              <form action={pauseExam}>
-                <input type="hidden" name="id" value={e.id} />
-                <input type="hidden" name="pause_action" value="resume" />
-                <button className="text-amber-800 underline-offset-2 hover:underline">Resume</button>
-              </form>
-            ) : e.status !== "open" ? (
-              <form action={setExamStatus}>
-                <input type="hidden" name="id" value={e.id} />
-                <input type="hidden" name="status" value="open" />
-                <button className="text-amber-800 underline-offset-2 hover:underline">Open exam</button>
-              </form>
-            ) : (
-              <form action={setExamStatus}>
-                <input type="hidden" name="id" value={e.id} />
-                <input type="hidden" name="status" value="closed" />
-                <button className="text-red-700 underline-offset-2 hover:underline">Close</button>
-              </form>
-            )
-          )}
-          <Link href={`/dashboard/reports/exam/${e.id}`} className="text-ink-soft underline-offset-2 hover:text-[#062518] hover:underline">
-            Report
-          </Link>
-          <Link href={`/dashboard/exams/${e.id}/insights`} className="text-ink-soft underline-offset-2 hover:text-[#062518] hover:underline">
-            Insights
-          </Link>
-          {perms.canDelete && (
-            <div className="ml-auto">
-              <DeleteExamDialog
-                examId={e.id}
-                examTitle={e.title}
-                accessCode={e.access_code}
-                attemptCount={attempts.length}
-                candidateCount={candidates}
-                action={deleteExam}
-              />
-            </div>
-          )}
-        </div>
-      </Card>
-    );
+  function renderStatusBadge(status: string, isArchived: boolean) {
+    if (isArchived) {
+      return (
+        <Badge tone="gray">
+          <Archive className="h-3 w-3" /> Archived
+        </Badge>
+      );
+    }
+    if (status === "open") {
+      return (
+        <Badge tone="green">
+          <span className="mr-0.5 inline-block h-1.5 w-1.5 rounded-full bg-evergreen-600" />
+          Live · Open
+        </Badge>
+      );
+    }
+    if (status === "paused") return <Badge tone="amber">Paused</Badge>;
+    if (status === "scheduled") return <Badge tone="gold">Scheduled</Badge>;
+    if (status === "draft") return <Badge tone="gray">Draft</Badge>;
+    return <Badge tone="gray">Closed</Badge>;
   }
+
+  const statusFilterLabel = sp.status
+    ? `${sp.status.charAt(0).toUpperCase()}${sp.status.slice(1)} examinations`
+    : "All active examinations";
 
   return (
     <div className="space-y-6">
@@ -233,27 +122,27 @@ export default async function ExamsPage({
         actions={
           <>
             {examLinksEnabled && (
-              <ButtonLink href="/dashboard/exams/links" variant="outline" className="text-xs">
+              <ButtonLink href="/dashboard/exams/links" variant="outline" className="px-3 py-2 text-xs">
                 Links &amp; codes
               </ButtonLink>
             )}
             {examMonitoringEnabled && (
-              <ButtonLink href="/dashboard/monitoring" variant="outline" className="text-xs">
+              <ButtonLink href="/dashboard/monitoring" variant="outline" className="px-3 py-2 text-xs">
                 Live monitoring
               </ButtonLink>
             )}
             {rubricsEnabled && (
-              <ButtonLink href="/dashboard/rubrics" variant="outline" className="text-xs">
+              <ButtonLink href="/dashboard/rubrics" variant="outline" className="px-3 py-2 text-xs">
                 Rubrics
               </ButtonLink>
             )}
             {examTemplatesEnabled && perms.canManageTemplates && (
-              <ButtonLink href="/dashboard/settings/templates" variant="outline" className="text-xs">
+              <ButtonLink href="/dashboard/settings/templates" variant="outline" className="px-3 py-2 text-xs">
                 Templates
               </ButtonLink>
             )}
             {perms.canCreate && (
-              <ButtonLink href="/dashboard/exams/new" variant="primary" className="text-xs">
+              <ButtonLink href="/dashboard/exams/new" variant="primary" className="px-3.5 py-2 text-xs">
                 New examination
               </ButtonLink>
             )}
@@ -309,7 +198,7 @@ export default async function ExamsPage({
 
       <DashboardFilterBar>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter examinations by status">
             {[
               ["", "All active"],
               ["open", "Open"],
@@ -329,6 +218,7 @@ export default async function ExamsPage({
                 <Link
                   key={val || "all"}
                   href={href}
+                  aria-current={active ? "page" : undefined}
                   className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
                     active
                       ? "bg-[#0b2b1e] text-white shadow-sm"
@@ -347,11 +237,16 @@ export default async function ExamsPage({
               defaultValue={sp.q ?? ""}
               placeholder="Search examination title…"
               aria-label="Search examinations"
-              className="h-9 w-full min-w-[210px] py-1 text-xs sm:w-64"
+              className="h-9 w-full min-w-[200px] py-1 text-xs sm:w-64"
             />
-            <Button type="submit" variant="outline" className="h-9 px-3 py-1 text-xs">Search</Button>
+            <Button type="submit" variant="outline" className="h-9 px-3 py-1 text-xs">
+              Search
+            </Button>
             {(sp.q || sp.status) && (
-              <Link href="/dashboard/exams" className="text-xs font-medium text-evergreen-800 underline underline-offset-2">
+              <Link
+                href="/dashboard/exams"
+                className="inline-flex h-9 items-center px-1.5 text-xs font-medium text-evergreen-800 underline underline-offset-2"
+              >
                 Reset
               </Link>
             )}
@@ -370,88 +265,315 @@ export default async function ExamsPage({
           }
           action={perms.canCreate ? <ButtonLink href="/dashboard/exams/new">Create an examination</ButtonLink> : undefined}
         />
-      ) : showGrouped ? (
-        <div className="space-y-8">
-          {activeExams.length > 0 && (
-            <section className="space-y-3">
-              <DashboardSectionHeading
-                title="Active & paused sittings"
-                description="Live candidate progress and rapid invigilation controls."
-                badge={<Badge tone="green">{activeExams.length}</Badge>}
-              />
-              <div className="grid gap-4 lg:grid-cols-2">
-                {activeExams.map((e) => renderExamCard(e, true))}
-              </div>
-            </section>
-          )}
-
-          {upcomingExams.length > 0 && (
-            <section className="space-y-3">
-              <DashboardSectionHeading
-                title="Upcoming & drafts"
-                description="Scheduled sittings and papers still in preparation."
-                badge={<Badge tone="gold">{upcomingExams.length}</Badge>}
-              />
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {upcomingExams.map((e) => renderExamCard(e, false))}
-              </div>
-            </section>
-          )}
-
-          {closedExams.length > 0 && (
-            <section className="space-y-3">
-              <DashboardTableContainer
-                title="Completed examinations"
-                subtitle={`${closedExams.length} closed sitting${closedExams.length === 1 ? "" : "s"} on this page`}
-              >
-                <DataTable head={["Examination", "Paper", "Duration", "Submissions", "Created", "Actions"]} label="Completed examinations">
-                  {closedExams.map((e) => {
+      ) : (
+        <>
+          {/* Desktop & wide tablet: unified, scannable Examination Register */}
+          <div className="hidden lg:block">
+            <DashboardTableContainer
+              title={statusFilterLabel}
+              subtitle={`Showing ${rows.length} of ${examTotal ?? rows.length} examination${(examTotal ?? rows.length) === 1 ? "" : "s"}`}
+            >
+              <div className="[&>div[role='region']]:rounded-none [&>div[role='region']]:border-0 [&>div[role='region']]:shadow-none [&_th:last-child]:text-right">
+                <DataTable
+                  head={["Examination & Paper", "Status", "Schedule & Duration", "Submissions", "Actions"]}
+                  label="Examinations register"
+                >
+                  {rows.map((e) => {
+                    const settings = (e.settings ?? {}) as Record<string, unknown>;
+                    const lockdown = parseLockdownSettings(settings.lockdown);
                     const attempts = (e.exam_attempts as { status: string }[]) ?? [];
                     const candidates = relationCount(e.exam_candidates);
                     const submitted = attempts.filter((a) => a.status !== "in_progress").length;
+                    const inProgress = attempts.filter((a) => a.status === "in_progress").length;
+                    const pctDone = candidates > 0 ? Math.min(100, Math.round((submitted / candidates) * 100)) : 0;
+                    const isArchived = Boolean(e.deleted_at || settings.archived);
+                    const isLive = e.status === "open" || e.status === "paused";
+                    const paperTitle =
+                      firstRel(e.quizzes as { title: string } | { title: string }[] | null)?.title ?? "—";
+
                     return (
-                      <tr key={e.id} className="align-middle">
-                        <td>
+                      <tr key={e.id} className="align-top transition-colors hover:bg-[#f7faf7]">
+                        <td className="px-5 py-4">
                           <Link
                             href={`/dashboard/exams/${e.id}`}
-                            className="font-semibold text-[#062518] underline-offset-2 hover:text-evergreen-800 hover:underline"
+                            className="font-display text-[15px] font-semibold leading-snug text-[#062518] underline-offset-2 hover:text-evergreen-800 hover:underline"
                           >
                             {e.title}
                           </Link>
+                          <p className="mt-1 text-xs text-ink-soft">
+                            Paper: <span className="font-medium text-ink">{paperTitle}</span>
+                          </p>
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                            {perms.canViewCodes ? (
+                              <span className="inline-flex items-center rounded-md border border-evergreen-950/[0.09] bg-[#f8f9f6] px-2 py-0.5 font-mono text-[11px] font-semibold text-evergreen-900">
+                                {e.access_code}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center rounded-md bg-stone-100 px-2 py-0.5 text-[11px] text-ink-soft">
+                                Code protected
+                              </span>
+                            )}
+                            {Boolean(settings.proctoring) && (
+                              <Badge tone="gray" className="text-[11px]">
+                                <Video className="h-3 w-3" /> Proctored
+                              </Badge>
+                            )}
+                            {Boolean(lockdown.enabled) && (
+                              <Badge tone="gray" className="text-[11px]">
+                                <ShieldCheck className="h-3 w-3" /> Lockdown
+                              </Badge>
+                            )}
+                          </div>
                         </td>
-                        <td className="text-xs text-ink-soft">
-                          {firstRel(e.quizzes as { title: string } | { title: string }[] | null)?.title ?? "—"}
+
+                        <td className="px-4 py-4 whitespace-nowrap">
+                          {renderStatusBadge(e.status, isArchived)}
+                          {inProgress > 0 && !isArchived && (
+                            <p className="mt-1.5 text-[11px] font-medium text-evergreen-800 tabular-nums">
+                              {inProgress} sitting now
+                            </p>
+                          )}
                         </td>
-                        <td className="tabular-nums text-xs text-ink-soft">{e.duration_minutes} min</td>
-                        <td className="tabular-nums text-xs font-medium text-[#062518]">
-                          {submitted}/{candidates}
+
+                        <td className="px-4 py-4 text-xs">
+                          <div className="inline-flex items-center gap-1 font-semibold text-[#062518] tabular-nums">
+                            <Clock3 className="h-3.5 w-3.5 text-ink-soft" aria-hidden="true" />
+                            {e.duration_minutes} min
+                          </div>
+                          {e.starts_at ? (
+                            <p className="mt-1 flex items-center gap-1 text-ink-soft tabular-nums">
+                              <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span>{fmtDateTime(e.starts_at)}</span>
+                            </p>
+                          ) : (
+                            <p className="mt-1 text-ink-soft tabular-nums">
+                              Created {fmtDateTime(e.created_at)}
+                            </p>
+                          )}
                         </td>
-                        <td className="tabular-nums text-xs text-ink-soft">{fmtDateTime(e.created_at)}</td>
-                        <td>
-                          <div className="flex flex-wrap items-center gap-3 text-xs font-medium">
-                            <Link href={`/dashboard/exams/${e.id}`} className="text-evergreen-800 underline-offset-2 hover:underline">
-                              {perms.canEdit ? "Manage" : "Inspect"}
-                            </Link>
-                            <Link href={`/dashboard/reports/exam/${e.id}`} className="text-ink-soft underline-offset-2 hover:underline">
-                              Report
-                            </Link>
-                            <Link href={`/dashboard/exams/${e.id}/insights`} className="text-ink-soft underline-offset-2 hover:underline">
-                              Insights
-                            </Link>
+
+                        <td className="px-4 py-4">
+                          <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                            <span className="inline-flex items-center gap-1 font-semibold text-[#062518]">
+                              <Users className="h-3.5 w-3.5 text-ink-soft" aria-hidden="true" />
+                              {submitted} / {candidates}
+                            </span>
+                            {candidates > 0 && (
+                              <span className="text-[11px] text-ink-soft">{pctDone}%</span>
+                            )}
+                          </div>
+                          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-evergreen-950/[0.08]">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                e.status === "open"
+                                  ? "bg-evergreen-700"
+                                  : e.status === "paused"
+                                    ? "bg-amber-500"
+                                    : "bg-evergreen-900/45"
+                              }`}
+                              style={{ width: `${pctDone}%` }}
+                            />
+                          </div>
+                          <p className="mt-1 text-[11px] text-ink-soft tabular-nums">
+                            {candidates} candidate{candidates === 1 ? "" : "s"}
+                          </p>
+                        </td>
+
+                        <td className="px-5 py-4 text-right">
+                          <div className="flex flex-col items-end gap-2">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <ButtonLink
+                                href={`/dashboard/exams/${e.id}`}
+                                variant={isLive ? "primary" : "outline"}
+                                className="px-3 py-1.5 text-xs"
+                              >
+                                {perms.canEdit ? "Manage" : "Inspect"}
+                              </ButtonLink>
+                              {isLive && examMonitoringEnabled && (
+                                <ButtonLink
+                                  href={`/dashboard/exams/${e.id}/monitor`}
+                                  variant="outline"
+                                  className="px-2.5 py-1.5 text-xs"
+                                >
+                                  Monitor
+                                </ButtonLink>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs font-medium">
+                              {perms.canEdit && !isArchived && (
+                                e.status === "paused" ? (
+                                  <form action={pauseExam}>
+                                    <input type="hidden" name="id" value={e.id} />
+                                    <input type="hidden" name="pause_action" value="resume" />
+                                    <button className="text-amber-800 underline-offset-2 hover:underline">
+                                      Resume
+                                    </button>
+                                  </form>
+                                ) : e.status !== "open" ? (
+                                  <form action={setExamStatus}>
+                                    <input type="hidden" name="id" value={e.id} />
+                                    <input type="hidden" name="status" value="open" />
+                                    <button className="text-evergreen-800 underline-offset-2 hover:underline">
+                                      Open
+                                    </button>
+                                  </form>
+                                ) : (
+                                  <form action={setExamStatus}>
+                                    <input type="hidden" name="id" value={e.id} />
+                                    <input type="hidden" name="status" value="closed" />
+                                    <button className="text-red-700 underline-offset-2 hover:underline">
+                                      Close
+                                    </button>
+                                  </form>
+                                )
+                              )}
+                              <Link
+                                href={`/dashboard/reports/exam/${e.id}`}
+                                className="text-ink-soft underline-offset-2 hover:text-[#062518] hover:underline"
+                              >
+                                Report
+                              </Link>
+                              <Link
+                                href={`/dashboard/exams/${e.id}/insights`}
+                                className="text-ink-soft underline-offset-2 hover:text-[#062518] hover:underline"
+                              >
+                                Insights
+                              </Link>
+                              {perms.canDelete && (
+                                <DeleteExamDialog
+                                  examId={e.id}
+                                  examTitle={e.title}
+                                  accessCode={e.access_code}
+                                  attemptCount={attempts.length}
+                                  candidateCount={candidates}
+                                  action={deleteExam}
+                                />
+                              )}
+                            </div>
                           </div>
                         </td>
                       </tr>
                     );
                   })}
                 </DataTable>
-              </DashboardTableContainer>
-            </section>
-          )}
-        </div>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {rows.map((e) => renderExamCard(e, e.status === "open" || e.status === "paused"))}
-        </div>
+              </div>
+            </DashboardTableContainer>
+          </div>
+
+          {/* Mobile & narrow tablet: consistent stacked cards with zero horizontal overflow */}
+          <div className="space-y-3 lg:hidden">
+            {rows.map((e) => {
+              const settings = (e.settings ?? {}) as Record<string, unknown>;
+              const lockdown = parseLockdownSettings(settings.lockdown);
+              const attempts = (e.exam_attempts as { status: string }[]) ?? [];
+              const candidates = relationCount(e.exam_candidates);
+              const submitted = attempts.filter((a) => a.status !== "in_progress").length;
+              const inProgress = attempts.filter((a) => a.status === "in_progress").length;
+              const pctDone = candidates > 0 ? Math.min(100, Math.round((submitted / candidates) * 100)) : 0;
+              const isArchived = Boolean(e.deleted_at || settings.archived);
+              const isLive = e.status === "open" || e.status === "paused";
+              const paperTitle =
+                firstRel(e.quizzes as { title: string } | { title: string }[] | null)?.title ?? "—";
+
+              return (
+                <Card key={e.id} className="p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {renderStatusBadge(e.status, isArchived)}
+                      {Boolean(settings.proctoring) && (
+                        <Badge tone="gray"><Video className="h-3 w-3" /> Proctored</Badge>
+                      )}
+                      {Boolean(lockdown.enabled) && (
+                        <Badge tone="gray"><ShieldCheck className="h-3 w-3" /> Lockdown</Badge>
+                      )}
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-ink-soft tabular-nums">
+                      <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
+                      {e.duration_minutes} min
+                    </span>
+                  </div>
+
+                  <h2 className="mt-2.5 font-display text-base font-semibold leading-snug text-[#062518]">
+                    <Link href={`/dashboard/exams/${e.id}`} className="hover:text-evergreen-800 hover:underline underline-offset-2">
+                      {e.title}
+                    </Link>
+                  </h2>
+                  <p className="mt-1 text-xs text-ink-soft">
+                    Paper: <span className="font-medium text-ink">{paperTitle}</span>
+                    {perms.canViewCodes ? (
+                      <> · Code <span className="font-mono font-semibold text-evergreen-800">{e.access_code}</span></>
+                    ) : (
+                      <> · Code protected</>
+                    )}
+                  </p>
+
+                  <div className="mt-3 rounded-lg border border-evergreen-950/[0.06] bg-[#f8f9f6] px-3 py-2">
+                    <div className="flex items-center justify-between text-xs tabular-nums">
+                      <span className="font-medium text-[#062518]">
+                        {submitted} / {candidates} submitted{inProgress > 0 ? ` · ${inProgress} sitting` : ""}
+                      </span>
+                      <span className="text-ink-soft">{pctDone}%</span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-evergreen-950/[0.09]">
+                      <div className="h-full rounded-full bg-evergreen-700" style={{ width: `${pctDone}%` }} />
+                    </div>
+                  </div>
+
+                  <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-evergreen-950/[0.07] pt-3">
+                    <ButtonLink href={`/dashboard/exams/${e.id}`} variant={isLive ? "primary" : "outline"} className="px-3 py-1.5 text-xs">
+                      {perms.canEdit ? "Manage" : "Inspect"}
+                    </ButtonLink>
+                    {isLive && examMonitoringEnabled && (
+                      <ButtonLink href={`/dashboard/exams/${e.id}/monitor`} variant="outline" className="px-2.5 py-1.5 text-xs">
+                        Monitor
+                      </ButtonLink>
+                    )}
+                    <Link href={`/dashboard/reports/exam/${e.id}`} className="px-1.5 text-xs font-medium text-ink-soft hover:text-[#062518]">
+                      Report
+                    </Link>
+                    <Link href={`/dashboard/exams/${e.id}/insights`} className="px-1.5 text-xs font-medium text-ink-soft hover:text-[#062518]">
+                      Insights
+                    </Link>
+                    {perms.canEdit && !isArchived && (
+                      e.status === "paused" ? (
+                        <form action={pauseExam}>
+                          <input type="hidden" name="id" value={e.id} />
+                          <input type="hidden" name="pause_action" value="resume" />
+                          <button className="px-1.5 text-xs font-medium text-amber-800 hover:underline">Resume</button>
+                        </form>
+                      ) : e.status !== "open" ? (
+                        <form action={setExamStatus}>
+                          <input type="hidden" name="id" value={e.id} />
+                          <input type="hidden" name="status" value="open" />
+                          <button className="px-1.5 text-xs font-medium text-evergreen-800 hover:underline">Open</button>
+                        </form>
+                      ) : (
+                        <form action={setExamStatus}>
+                          <input type="hidden" name="id" value={e.id} />
+                          <input type="hidden" name="status" value="closed" />
+                          <button className="px-1.5 text-xs font-medium text-red-700 hover:underline">Close</button>
+                        </form>
+                      )
+                    )}
+                    {perms.canDelete && (
+                      <div className="ml-auto">
+                        <DeleteExamDialog
+                          examId={e.id}
+                          examTitle={e.title}
+                          accessCode={e.access_code}
+                          attemptCount={attempts.length}
+                          candidateCount={candidates}
+                          action={deleteExam}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        </>
       )}
 
       <PageNavigation

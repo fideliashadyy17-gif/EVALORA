@@ -7,6 +7,7 @@
  * database does not hold. A reconciliation reload runs even if a realtime event was missed.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Pause, Play } from "lucide-react";
 import { CandidatePaperDownloadButton } from "@/components/CandidatePaperDownloadButton";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -359,18 +360,20 @@ export function ExamMonitor({ examId, initial, canManage = true }: { examId: str
                 type="button"
                 disabled={pauseBusy !== null}
                 onClick={() => void pauseAction("exam", "resume")}
-                className={`${pauseButtonCls} bg-evergreen-950 text-paper`}
+                className={`${pauseButtonCls} inline-flex items-center gap-1.5 bg-evergreen-950 text-paper`}
               >
-                {pauseBusy === "exam" ? "Resuming…" : "▶ Resume assessment"}
+                <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                {pauseBusy === "exam" ? "Resuming…" : "Resume assessment"}
               </button>
             ) : (
               <button
                 type="button"
                 disabled={pauseBusy !== null}
                 onClick={() => void pauseAction("exam", "pause")}
-                className={`${pauseButtonCls} bg-amber-500 text-evergreen-950`}
+                className={`${pauseButtonCls} inline-flex items-center gap-1.5 bg-amber-500 text-evergreen-950`}
               >
-                {pauseBusy === "exam" ? "Pausing…" : "⏸ Pause assessment"}
+                <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                {pauseBusy === "exam" ? "Pausing…" : "Pause assessment"}
               </button>
             )}
           </span>
@@ -384,12 +387,12 @@ export function ExamMonitor({ examId, initial, canManage = true }: { examId: str
         </p>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_360px]">
         <section aria-label="Candidates" className="min-w-0 overflow-x-auto rounded-2xl border border-evergreen-900/15 bg-paper">
           {rows.length === 0 ? (
             <p className="px-6 py-10 text-center text-sm text-ink-soft">No candidate has started this examination yet.</p>
           ) : (
-            <table className="w-full min-w-[760px] text-left text-sm" aria-label="Live candidate status">
+            <table className="w-full text-left text-sm" aria-label="Live candidate status">
               <thead className="border-b border-evergreen-900/10 text-xs uppercase tracking-wide text-ink-soft">
                 <tr>
                   <th scope="col" className="px-3 py-2">Student</th>
@@ -470,8 +473,9 @@ export function ExamMonitor({ examId, initial, canManage = true }: { examId: str
                         {r.submitted_at && <p className="text-ink-soft">{clock(r.submitted_at)}</p>}
                         {r.status === "in_progress" && r.pause_reasons.length > 0 && (
                           <p className="mt-1">
-                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
-                              ⏸ Paused · {[r.pause_reasons.includes("assessment") ? "assessment" : null, r.pause_reasons.includes("student") ? "individual" : null, r.pause_reasons.includes("connection") ? "connection lost" : null].filter(Boolean).join(" + ")}
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                              <Pause className="h-2.5 w-2.5" aria-hidden="true" />
+                              Paused · {[r.pause_reasons.includes("assessment") ? "assessment" : null, r.pause_reasons.includes("student") ? "individual" : null, r.pause_reasons.includes("connection") ? "connection lost" : null].filter(Boolean).join(" + ")}
                             </span>
                             {r.paused_at && <span className="mt-0.5 block text-[11px] text-ink-soft">since {clock(r.paused_at)}</span>}
                           </p>
@@ -502,9 +506,10 @@ export function ExamMonitor({ examId, initial, canManage = true }: { examId: str
                                 type="button"
                                 disabled={pauseBusy !== null}
                                 onClick={() => void pauseAction("attempt", "resume", r.attempt_id)}
-                                className="rounded-lg bg-evergreen-950 px-3 py-1.5 text-xs font-semibold text-paper hover:bg-evergreen-900 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
+                                className="inline-flex items-center justify-center gap-1 rounded-lg bg-evergreen-950 px-3 py-1.5 text-xs font-semibold text-paper hover:bg-evergreen-900 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
                               >
-                                {pauseBusy === r.attempt_id ? "Resuming…" : "▶ Resume student"}
+                                <Play className="h-3 w-3" aria-hidden="true" />
+                                {pauseBusy === r.attempt_id ? "Resuming…" : "Resume student"}
                               </button>
                             ) : (
                               <button
@@ -512,9 +517,10 @@ export function ExamMonitor({ examId, initial, canManage = true }: { examId: str
                                 disabled={pauseBusy !== null || examPaused}
                                 title={examPaused ? "The whole assessment is already paused." : "Pause only this student's timer and composition."}
                                 onClick={() => void pauseAction("attempt", "pause", r.attempt_id)}
-                                className="rounded-lg border border-amber-500/60 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-50 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
+                                className="inline-flex items-center justify-center gap-1 rounded-lg border border-amber-500/60 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-50 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
                               >
-                                {pauseBusy === r.attempt_id ? "Pausing…" : "⏸ Pause student"}
+                                <Pause className="h-3 w-3" aria-hidden="true" />
+                                {pauseBusy === r.attempt_id ? "Pausing…" : "Pause student"}
                               </button>
                             )
                           )}

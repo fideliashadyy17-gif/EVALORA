@@ -266,7 +266,7 @@ export function AdminSubNav({
   return (
     <nav
       aria-label={label}
-      className={`nav-scroll-x -mt-1 mb-5 flex items-center gap-1 overflow-x-auto border-b border-slate-900/[0.08] pb-2 ${className}`}
+      className={`nav-scroll-x -mt-1 mb-5 flex w-full max-w-full min-w-0 items-center gap-1 overflow-x-auto border-b border-slate-900/[0.08] pb-2 ${className}`}
     >
       {tabs.map((tab) => {
         const isActive = tab.key === active;

@@ -540,8 +540,8 @@ export function DashboardChrome({
   return (
     <div
       className={cn(
-        "dashboard-chrome min-h-screen transition-[grid-template-columns] duration-200 lg:grid",
-        collapsed ? "lg:grid-cols-[72px_1fr]" : "lg:grid-cols-[276px_1fr]",
+        "dashboard-chrome min-h-screen overflow-x-clip transition-[grid-template-columns] duration-200 lg:grid",
+        collapsed ? "lg:grid-cols-[72px_minmax(0,1fr)]" : "lg:grid-cols-[276px_minmax(0,1fr)]",
       )}
     >
       <a href="#workspace-main" className="skip-link">
@@ -843,7 +843,7 @@ export function DashboardChrome({
 
         <main
           id="workspace-main"
-          className="workspace-content mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-7"
+          className="workspace-content mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-7"
         >
           {children}
         </main>

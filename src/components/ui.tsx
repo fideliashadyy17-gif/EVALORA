@@ -187,7 +187,7 @@ export function DataTable({
       role="region"
       aria-label={label ?? `Scrollable table: ${head.join(", ")}`}
       tabIndex={0}
-      className="overflow-x-auto rounded-2xl border border-evergreen-900/20 bg-paper shadow-[var(--shadow-card)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-evergreen-700"
+      className="w-full max-w-full min-w-0 overflow-x-auto rounded-2xl border border-evergreen-900/20 bg-paper shadow-[var(--shadow-card)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-evergreen-700"
     >
       <table className="w-full min-w-[640px] text-left text-sm">
         <thead>
