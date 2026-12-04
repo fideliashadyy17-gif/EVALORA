@@ -24,7 +24,7 @@ import {
 
 /** Bound on how many examinations the workspace reasons about. */
 const MAX_EXAMS = 120;
-const CHUNK = 200;
+const CHUNK = 50;
 
 export interface WorkspaceLoadResult {
   model: WorkspaceModel;
@@ -71,17 +71,26 @@ export async function loadTeacherWorkspace(
   const awaiting = new Map<string, number>();
   const marked = new Map<string, number>();
   if (attemptIds.length) {
+    const slices: string[][] = [];
     for (let i = 0; i < attemptIds.length; i += CHUNK) {
-      const slice = attemptIds.slice(i, i + CHUNK);
-      const { data: answers, error: answersError } = await supabase
-        .from("exam_answers")
-        .select("attempt_id, is_correct, questions(type)")
-        .in("attempt_id", slice);
+      slices.push(attemptIds.slice(i, i + CHUNK));
+    }
+    const batchResults = await Promise.all(
+      slices.map((slice) =>
+        supabase
+          .from("exam_answers")
+          .select("attempt_id, is_correct, questions!inner(type)")
+          .in("attempt_id", slice)
+          .in("questions.type", [...MARKABLE_QUESTION_TYPES]),
+      ),
+    );
+    for (const { data: answers, error: answersError } of batchResults) {
       // A failed answer query must not be read as "nothing to mark": that would
       // tell a teacher their queue is empty when it is not. Bail to degraded.
       if (answersError) return { model: deriveWorkspace([], now), degraded: true };
-      for (const row of (answers ?? []) as unknown as { attempt_id: string; is_correct: boolean | null; questions: { type: string } | null }[]) {
-        if (!row.questions || !(MARKABLE_QUESTION_TYPES as readonly string[]).includes(row.questions.type)) continue;
+      for (const row of (answers ?? []) as unknown as { attempt_id: string; is_correct: boolean | null; questions: { type: string } | { type: string }[] | null }[]) {
+        const q = Array.isArray(row.questions) ? row.questions[0] : row.questions;
+        if (!q || !(MARKABLE_QUESTION_TYPES as readonly string[]).includes(q.type)) continue;
         if (row.is_correct === null) awaiting.set(row.attempt_id, (awaiting.get(row.attempt_id) ?? 0) + 1);
         else marked.set(row.attempt_id, (marked.get(row.attempt_id) ?? 0) + 1);
       }

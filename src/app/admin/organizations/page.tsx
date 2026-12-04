@@ -5,6 +5,7 @@ import { requireSuperAdmin } from "@/lib/auth";
 import { ORG_TYPES } from "@/lib/brand";
 import { createAdminClient } from "@/lib/supabase/server";
 import { organizationPlatformAccess } from "@/lib/tenant";
+import { relationCount } from "@/lib/requestUtils";
 import { Building2, GraduationCap, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -33,7 +34,7 @@ export default async function AdminOrganizations({
   let query = admin
     .from("organizations")
     .select(
-      "id, name, slug, type, status, country, city, created_at, portal_enabled, custom_domain, platform_domain_status, organization_members(id), students(id), quizzes(id), exams(id), competitions(id), subscriptions(status, source, plans(name), trial_ends_at, current_period_end)",
+      "id, name, slug, type, status, country, city, created_at, portal_enabled, custom_domain, platform_domain_status, organization_members(count), students(count), quizzes(count), exams(count), competitions(count), subscriptions(status, source, plans(name), trial_ends_at, current_period_end)",
       { count: "exact" },
     )
     .order("created_at", { ascending: false })
@@ -41,10 +42,10 @@ export default async function AdminOrganizations({
   if (sp.q) query = query.ilike("name", `%${sp.q}%`);
   if (sp.type) query = query.eq("type", sp.type);
   if (sp.status) query = query.eq("status", sp.status);
-  const { data: orgs, count: filteredTotal } = await query;
 
   const head = { count: "exact" as const, head: true };
-  const [total, schools, students] = await Promise.all([
+  const [{ data: orgs, count: filteredTotal }, total, schools, students] = await Promise.all([
+    query,
     admin.from("organizations").select("id", head).eq("is_demo", false).then((r) => r.count ?? 0),
     admin.from("organizations").select("id", head).eq("type", "school").eq("is_demo", false).then((r) => r.count ?? 0),
     admin.from("students").select("id", head).eq("status", "active").then((r) => r.count ?? 0),
@@ -108,7 +109,7 @@ export default async function AdminOrganizations({
           {(orgs ?? []).map((o) => {
             const sub = ((o.subscriptions as unknown as { status: string; source?: string; plans: { name: string } | null; trial_ends_at: string | null; current_period_end: string | null }[]) ?? [])
               .find((s) => ["active", "trialing"].includes(s.status));
-            const cnt = (k: string) => (o[k as keyof typeof o] as unknown[])?.length ?? 0;
+            const cnt = (k: string) => relationCount(o[k as keyof typeof o]);
             return (
               <tr key={o.id}>
                 <td>

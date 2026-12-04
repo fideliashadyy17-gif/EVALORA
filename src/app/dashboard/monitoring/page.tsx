@@ -8,6 +8,7 @@ import { getLiveKitEnvStatus } from "@/lib/livekit";
 import { moduleEnabled } from "@/lib/modules";
 import { canOperateMany } from "@/lib/operationalAccess";
 import { presenceConnection } from "@/lib/presence";
+import { chunkIds } from "@/lib/requestUtils";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { Activity, Clock, Eye, ShieldAlert, Users, Video } from "lucide-react";
 import type { Metadata } from "next";
@@ -81,21 +82,22 @@ export default async function OrganizationMonitoringPage({
   searchParams: Promise<SearchParams>;
 }) {
   const ctx = await requireUser();
+  const supabase = await createClient();
   const org = activeOrg(ctx);
-  // Configured date, time and number profile (Platform Control Center →
-  // Presentation), resolved once per request from the session's own organization.
-  const { dateTime: fmtDateTime } = await requestFormatter(org?.id ?? null);
   if (!org) redirect("/dashboard");
 
-  const supabase = await createClient();
-  const { entitlement } = await getCapabilities(supabase, ctx, org.id);
+  // Configured date, time and number profile (Platform Control Center →
+  // Presentation), resolved once per request from the session's own organization.
+  const [{ dateTime: fmtDateTime }, { entitlement }, { canView, canManage }] = await Promise.all([
+    requestFormatter(org.id),
+    getCapabilities(supabase, ctx, org.id),
+    canOperateMany(ctx, org.id, {
+      canView: { permission: "proctoring.view", module: "exam_monitoring" },
+      canManage: { permission: "proctoring.manage", module: "exam_monitoring" },
+    }),
+  ]);
   // Server-side module enforcement (Premium / Institution or explicit ON override).
   requireModule(entitlement, "exam_monitoring", "/dashboard?e=module");
-
-  const { canView, canManage } = await canOperateMany(ctx, org.id, {
-    canView: { permission: "proctoring.view", module: "exam_monitoring" },
-    canManage: { permission: "proctoring.manage", module: "exam_monitoring" },
-  });
   if (!canView) redirect("/dashboard");
 
   const sp = (await searchParams) ?? {};
@@ -194,7 +196,13 @@ export default async function OrganizationMonitoringPage({
       .order("created_at", { ascending: false })
       .limit(50),
     quizIds.length
-      ? supabase.from("quiz_questions").select("quiz_id").in("quiz_id", quizIds)
+      ? Promise.all(
+          chunkIds(quizIds).map((batch) =>
+            supabase.from("quiz_questions").select("quiz_id").in("quiz_id", batch),
+          ),
+        ).then((batches) => ({
+          data: batches.flatMap((b) => (b.data ?? []) as { quiz_id: string }[]),
+        }))
       : Promise.resolve({ data: [] as { quiz_id: string }[] }),
     listSecurityIncidents(admin, { organizationId: org.id, examId: selectedExamId || null }),
   ]);
@@ -224,13 +232,23 @@ export default async function OrganizationMonitoringPage({
 
   const [presenceRes, classesRes] = await Promise.all([
     activeAttemptIds.length
-      ? supabase
-          .from("exam_presence")
-          .select("attempt_id, last_seen_at, current_question, pending_saves, unconfirmed_lost_at")
-          .in("attempt_id", activeAttemptIds)
+      ? Promise.all(
+          chunkIds(activeAttemptIds).map((batch) =>
+            supabase
+              .from("exam_presence")
+              .select("attempt_id, last_seen_at, current_question, pending_saves, unconfirmed_lost_at")
+              .in("attempt_id", batch),
+          ),
+        ).then((batches) => ({ data: batches.flatMap((b) => b.data ?? []) as unknown[] }))
       : Promise.resolve({ data: [] as unknown[] }),
     classIds.length
-      ? supabase.from("classes").select("id, name").eq("organization_id", org.id).in("id", classIds)
+      ? Promise.all(
+          chunkIds(classIds).map((batch) =>
+            supabase.from("classes").select("id, name").eq("organization_id", org.id).in("id", batch),
+          ),
+        ).then((batches) => ({
+          data: batches.flatMap((b) => (b.data ?? []) as { id: string; name: string }[]),
+        }))
       : Promise.resolve({ data: [] as { id: string; name: string }[] }),
   ]);
 

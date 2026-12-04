@@ -1,5 +1,6 @@
 import { Badge, Button, ButtonLink, Card, PageTitle, Select, StatCard } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
+import { chunkIds } from "@/lib/requestUtils";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -33,27 +34,46 @@ export default async function EventPhasesPage({
   const event = (sp.event && events.find((e) => e.id === sp.event)) || events[0] || null;
   const eventIds = events.map((e) => e.id);
 
-  const { data: phaseRows } = eventIds.length
-    ? await admin.from("competition_event_phases").select("*").in("event_id", eventIds).order("sort")
-    : { data: [] };
-  const phases = (phaseRows ?? []) as unknown as Phase[];
+  // Run phases, pools, and qualification records in parallel (collapses 6 sequential rounds to 3).
+  const [phaseRows, { data: poolRows }, { data: qualRows }] = await Promise.all([
+    eventIds.length
+      ? Promise.all(
+          chunkIds(eventIds).map((batch) =>
+            admin.from("competition_event_phases").select("*").in("event_id", batch).order("sort"),
+          ),
+        ).then((batches) => batches.flatMap((b) => b.data ?? []))
+      : Promise.resolve([]),
+    event?.id
+      ? admin.from("question_pools").select("id,phase_id,class_id,status").eq("event_id", event.id)
+      : Promise.resolve({ data: [] }),
+    event?.id
+      ? admin.from("qualification_records").select("id,to_phase_id,status,approval_status").eq("event_id", event.id)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const phases = (phaseRows as unknown as Phase[]).sort((a, b) => a.sort - b.sort);
   const phaseIds = phases.map((p) => p.id);
-  const { data: linkRows } = phaseIds.length
-    ? await admin.from("competition_phase_classes").select("*").in("phase_id", phaseIds)
-    : { data: [] };
-  const links = (linkRows ?? []) as unknown as LinkRow[];
+  const linkRows = phaseIds.length
+    ? (
+        await Promise.all(
+          chunkIds(phaseIds).map((batch) =>
+            admin.from("competition_phase_classes").select("*").in("phase_id", batch),
+          ),
+        )
+      ).flatMap((b) => b.data ?? [])
+    : [];
+  const links = linkRows as unknown as LinkRow[];
   const classIds = [...new Set(links.map((l) => l.class_id))];
-  const { data: classRows } = classIds.length
-    ? await admin.from("classes").select("id,name").in("id", classIds)
-    : { data: [] };
-  const classes = new Map(((classRows ?? []) as ClassRow[]).map((c) => [c.id, c.name]));
-  const { data: poolRows } = event?.id
-    ? await admin.from("question_pools").select("id,phase_id,class_id,status").eq("event_id", event.id)
-    : { data: [] };
+  const classRows = classIds.length
+    ? (
+        await Promise.all(
+          chunkIds(classIds).map((batch) =>
+            admin.from("classes").select("id,name").in("id", batch),
+          ),
+        )
+      ).flatMap((b) => b.data ?? [])
+    : [];
+  const classes = new Map((classRows as ClassRow[]).map((c) => [c.id, c.name]));
   const pools = (poolRows ?? []) as unknown as PoolRow[];
-  const { data: qualRows } = event?.id
-    ? await admin.from("qualification_records").select("id,to_phase_id,status,approval_status").eq("event_id", event.id)
-    : { data: [] };
   const quals = (qualRows ?? []) as unknown as { to_phase_id: string; status: string; approval_status: string }[];
   const counts = { approved: 0, pending: 0, rejected: 0 };
   for (const q of quals) {

@@ -15,6 +15,7 @@ import { canOperateMany } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { moduleEnabled } from "@/lib/modules";
+import { firstRel, relationCount } from "@/lib/requestUtils";
 import { Archive, Clock3, FileCheck2, ShieldCheck, Video } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -56,7 +57,10 @@ export default async function ExamsPage({
 
   let examQuery = supabase
     .from("exams")
-    .select("*, quizzes(title), exam_candidates(id), exam_attempts(id, status)", { count: "exact" })
+    .select(
+      "id, title, status, access_code, duration_minutes, settings, created_at, deleted_at, quizzes(title), exam_candidates(count), exam_attempts(id, status)",
+      { count: "exact" },
+    )
     .eq("organization_id", org.id)
     .order("created_at", { ascending: false });
 
@@ -91,7 +95,7 @@ export default async function ExamsPage({
     const settings = (e.settings ?? {}) as Record<string, unknown>;
     const lockdown = parseLockdownSettings(settings.lockdown);
     const attempts = (e.exam_attempts as { status: string }[]) ?? [];
-    const candidates = (e.exam_candidates as unknown[])?.length ?? 0;
+    const candidates = relationCount(e.exam_candidates);
     const submitted = attempts.filter((a) => a.status !== "in_progress").length;
     const inProgress = attempts.filter((a) => a.status === "in_progress").length;
     const pctDone = candidates > 0 ? Math.min(100, Math.round((submitted / candidates) * 100)) : 0;
@@ -136,7 +140,7 @@ export default async function ExamsPage({
           </Link>
         </h3>
         <p className="mt-1 text-xs text-ink-soft">
-          Paper: <span className="font-medium text-ink">{(e.quizzes as { title: string } | null)?.title ?? "—"}</span>
+          Paper: <span className="font-medium text-ink">{firstRel(e.quizzes as { title: string } | { title: string }[] | null)?.title ?? "—"}</span>
           {perms.canViewCodes ? (
             <> · Code <span className="font-mono font-semibold text-evergreen-800">{e.access_code}</span></>
           ) : (
@@ -403,7 +407,7 @@ export default async function ExamsPage({
                 <DataTable head={["Examination", "Paper", "Duration", "Submissions", "Created", "Actions"]} label="Completed examinations">
                   {closedExams.map((e) => {
                     const attempts = (e.exam_attempts as { status: string }[]) ?? [];
-                    const candidates = (e.exam_candidates as unknown[])?.length ?? 0;
+                    const candidates = relationCount(e.exam_candidates);
                     const submitted = attempts.filter((a) => a.status !== "in_progress").length;
                     return (
                       <tr key={e.id} className="align-middle">
@@ -416,7 +420,7 @@ export default async function ExamsPage({
                           </Link>
                         </td>
                         <td className="text-xs text-ink-soft">
-                          {(e.quizzes as { title: string } | null)?.title ?? "—"}
+                          {firstRel(e.quizzes as { title: string } | { title: string }[] | null)?.title ?? "—"}
                         </td>
                         <td className="tabular-nums text-xs text-ink-soft">{e.duration_minutes} min</td>
                         <td className="tabular-nums text-xs font-medium text-[#062518]">

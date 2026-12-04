@@ -71,13 +71,6 @@ interface ExamRow {
   exam_attempts: AttemptStat[];
 }
 
-interface AnswerStat {
-  id: string;
-  attempt_id: string;
-  is_correct: boolean | null;
-  questions: { type: string } | null;
-}
-
 const chunk = <T,>(items: T[], size: number): T[][] => {
   const out: T[][] = [];
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
@@ -90,27 +83,35 @@ export default async function ResultsManagementPage({
   searchParams: Promise<ResultsFilters & { page?: string; ok?: string; e?: string; exam?: string }>;
 }) {
   const ctx = await requireUser();
+  const [sp, supabase] = await Promise.all([searchParams, createClient()]);
   const org = activeOrg(ctx)!;
-  // Configured date, time and number profile (Platform Control Center →
-  // Presentation), resolved once per request from the session's own organization.
-  const { dateTime: fmtDateTime } = await requestFormatter(org?.id ?? null);
-  const sp = await searchParams;
   if (!isOperationalRole(org.role)) redirect("/student");
 
-  const { canView, isManager, canManageLinks, canGrade } = await canOperateMany(ctx, org.id, {
-    canView: { permission: "results.view", module: "exam_results" },
-    isManager: { permission: "results.publish" },
-    canManageLinks: { permission: "candidate_links.edit", module: "exam_share_codes" },
-    canGrade: { permission: "grading.edit", module: "exam_results" },
-  });
+  // Configured date, time and number profile (Platform Control Center →
+  // Presentation), resolved once per request from the session's own organization.
+  const [
+    { dateTime: fmtDateTime },
+    { canView, isManager, canManageLinks, canGrade },
+    { entitlement, isSuperAdmin },
+  ] = await Promise.all([
+    requestFormatter(org?.id ?? null),
+    canOperateMany(ctx, org.id, {
+      canView: { permission: "results.view", module: "exam_results" },
+      isManager: { permission: "results.publish" },
+      canManageLinks: { permission: "candidate_links.edit", module: "exam_share_codes" },
+      canGrade: { permission: "grading.edit", module: "exam_results" },
+    }),
+    getCapabilities(supabase, ctx, org.id),
+  ]);
   if (!canView) redirect("/dashboard?e=forbidden");
-  const supabase = await createClient();
   // Module activation (Plan & Module Management) gates this feature
   // server-side — disabling it hides the nav entry AND blocks the page,
   // without touching any results, links or examination data.
-  const { entitlement } = await getCapabilities(supabase, ctx, org.id);
   requireModule(entitlement, "exam_results", "/dashboard/results?e=module");
-  const orgRealEntitlement = await getEntitlement(supabase, org.id);
+  // For non-super-admins `getCapabilities` already returns the org's real
+  // entitlement; only super-admins (who receive unlimited effective limits)
+  // need the separate raw plan lookup for score-adjustment eligibility.
+  const orgRealEntitlement = isSuperAdmin ? await getEntitlement(supabase, org.id) : entitlement;
   const scoreAdjustmentEligible = isScoreAdjustmentPlanEligible(orgRealEntitlement);
 
   const { data: rawExams, error: examsError } = await supabase
@@ -125,30 +126,42 @@ export default async function ResultsManagementPage({
   const examsLoadFailed = Boolean(examsError);
 
   // Written-marking progress across every attempt of this organisation.
+  // Push open_ended filter into SQL (`!inner`) and batch in parallel 50-ID
+  // chunks instead of serially fetching thousands of auto-graded answer rows.
   const attemptIds = exams.flatMap((e) => e.exam_attempts.map((a) => a.id));
-  const answers: AnswerStat[] = [];
+  const answersByAttempt = new Map<string, { awaiting: number; marked: number }>();
   if (attemptIds.length) {
-    for (const part of chunk(attemptIds, 200)) {
-      const { data } = await supabase
-        .from("exam_answers")
-        .select("id, attempt_id, is_correct, questions(type)")
-        .in("attempt_id", part);
-      answers.push(...((data ?? []) as unknown as AnswerStat[]));
+    const batchResults = await Promise.all(
+      chunk(attemptIds, 50).map((part) =>
+        supabase
+          .from("exam_answers")
+          .select("attempt_id, is_correct, questions!inner(type)")
+          .in("attempt_id", part)
+          .eq("questions.type", "open_ended"),
+      ),
+    );
+    for (const { data } of batchResults) {
+      for (const answer of (data ?? []) as unknown as { attempt_id: string; is_correct: boolean | null }[]) {
+        const entry = answersByAttempt.get(answer.attempt_id) ?? { awaiting: 0, marked: 0 };
+        if (answer.is_correct === null) entry.awaiting += 1;
+        else entry.marked += 1;
+        answersByAttempt.set(answer.attempt_id, entry);
+      }
     }
-  }
-  const answersByAttempt = new Map<string, AnswerStat[]>();
-  for (const answer of answers) {
-    const list = answersByAttempt.get(answer.attempt_id) ?? [];
-    list.push(answer);
-    answersByAttempt.set(answer.attempt_id, list);
   }
 
   const rows = exams.map((exam) => {
     const attempts = exam.exam_attempts ?? [];
     const submitted = attempts.filter((a) => a.status !== "in_progress");
-    const written = attempts.flatMap((a) => answersByAttempt.get(a.id) ?? []).filter((a) => a.questions?.type === "open_ended");
-    const awaitingMarking = written.filter((a) => a.is_correct === null).length;
-    const markedCount = written.length - awaitingMarking;
+    let awaitingMarking = 0;
+    let markedCount = 0;
+    for (const a of attempts) {
+      const counts = answersByAttempt.get(a.id);
+      if (counts) {
+        awaitingMarking += counts.awaiting;
+        markedCount += counts.marked;
+      }
+    }
     const missingScores = submitted.filter((a) => a.score == null).length;
     const settings = (exam.settings ?? {}) as Record<string, unknown>;
     const status = deriveManagementStatus({

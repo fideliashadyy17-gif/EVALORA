@@ -33,18 +33,18 @@ export default async function FormulasPage({
     createClient(),
     canOperate(ctx, org.id, "exams.edit", "examinations"),
   ]);
-  const { entitlement } = await getCapabilities(supabase, ctx, org.id);
-  requireModule(entitlement, "examinations", "/dashboard?e=module");
-  const [{ data: subjects }, { data: rows }] = await Promise.all([
+  const [{ entitlement }, { data: subjects }, { data: rows }] = await Promise.all([
+    getCapabilities(supabase, ctx, org.id),
     supabase.from("subjects").select("id, name").eq("organization_id", org.id).order("name"),
     supabase
       .from("formula_library")
-      .select("*")
+      .select("id, organization_id, subject_id, topic, chapter, title, latex, note, created_by, created_at, updated_at")
       .eq("organization_id", org.id)
       .order("topic")
       .order("chapter")
       .order("title"),
   ]);
+  requireModule(entitlement, "examinations", "/dashboard?e=module");
 
   const entries = (rows ?? []) as FormulaLibraryEntry[];
   const grouped = groupLibraryEntries(entries);

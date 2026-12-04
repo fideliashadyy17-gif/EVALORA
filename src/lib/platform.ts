@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { SessionContext } from "./auth";
 import { createAdminClient } from "./supabase/server";
 
@@ -29,7 +30,7 @@ export const FEATURE_DEFAULTS: Record<FeatureKey, boolean> = {
   official_exam_paper: true,
 };
 
-export async function getFeatureFlags(): Promise<Record<FeatureKey, boolean>> {
+const loadFeatureFlagsForRequest = cache(async (): Promise<Record<FeatureKey, boolean>> => {
   try {
     const admin = createAdminClient();
     const { data } = await admin
@@ -42,6 +43,10 @@ export async function getFeatureFlags(): Promise<Record<FeatureKey, boolean>> {
   } catch {
     return { ...FEATURE_DEFAULTS };
   }
+});
+
+export async function getFeatureFlags(): Promise<Record<FeatureKey, boolean>> {
+  return loadFeatureFlagsForRequest();
 }
 
 export async function isFeatureEnabled(

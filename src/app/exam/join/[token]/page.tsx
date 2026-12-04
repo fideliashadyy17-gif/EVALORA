@@ -61,22 +61,6 @@ export default async function SharedExamJoinPage({
     path: `/exam/join/${cleanToken}`,
   });
 
-  const entitlement = await getEntitlement(admin, exam.organization_id);
-  const experience = examExperienceFromLimits(entitlement.limits);
-  // Device checks are an organization-level proctoring setting. Resolving it
-  // here (never in the browser) means the candidate is only ever asked for a
-  // camera or microphone this institution actually switched on, and a failure to
-  // read configuration degrades to "no checks" rather than blocking admission.
-  const proctoring = await resolveProctoringConfig(exam.organization_id);
-  const deviceChecks = {
-    camera: proctoring.requireCameraCheck,
-    microphone: proctoring.requireMicrophoneCheck,
-    browser: proctoring.requireBrowserCheck,
-  };
-  const language = detectExamLanguage(
-    examSettings.language,
-    [exam.title, exam.description, exam.instructions].filter(Boolean).join("\n"),
-  );
   const availability = examAccessAvailability({
     status: exam.status,
     starts_at: exam.starts_at,
@@ -92,32 +76,49 @@ export default async function SharedExamJoinPage({
   if (!availability.ok && availability.reason !== "exam_paused")
     return <Shell title={availability.label} body={availability.error ?? exam.title} />;
 
+  const stage = typeof examSettings.stage === "string" ? examSettings.stage : "elimination";
+  // Device checks are an organization-level proctoring setting. Resolving it
+  // in parallel with entitlement and eligibility links cuts join latency.
+  const [entitlement, proctoring, phasesRes, directLinksRes] = await Promise.all([
+    getEntitlement(admin, exam.organization_id),
+    resolveProctoringConfig(exam.organization_id),
+    exam.event_id
+      ? admin
+          .from("competition_event_phases")
+          .select("id")
+          .eq("event_id", exam.event_id)
+          .eq("phase_key", stage)
+      : Promise.resolve({ data: [] as { id: string }[] }),
+    admin
+      .from("competition_phase_classes")
+      .select("class_id,exam_id")
+      .eq("exam_id", exam.id),
+  ]);
+  const experience = examExperienceFromLimits(entitlement.limits);
+  const deviceChecks = {
+    camera: proctoring.requireCameraCheck,
+    microphone: proctoring.requireMicrophoneCheck,
+    browser: proctoring.requireBrowserCheck,
+  };
+  const language = detectExamLanguage(
+    examSettings.language,
+    [exam.title, exam.description, exam.instructions].filter(Boolean).join("\n"),
+  );
+
   // Restrict class options to this exam's own class, direct links, unassigned
   // links for the same stage, and any explicit configured allowlist. Later-phase
   // links must not expose another class's examination through a shared link.
-  const stage = typeof examSettings.stage === "string" ? examSettings.stage : "elimination";
   const linkRows: { class_id: string | null; exam_id: string | null }[] = [];
-  if (exam.event_id) {
-    const { data: phases } = await admin
-      .from("competition_event_phases")
-      .select("id")
-      .eq("event_id", exam.event_id)
-      .eq("phase_key", stage);
-    const phaseIds = (phases ?? []).map((p) => p.id as string);
-    if (phaseIds.length) {
-      const { data: stageLinks } = await admin
-        .from("competition_phase_classes")
-        .select("class_id,exam_id")
-        .in("phase_id", phaseIds)
-        .is("exam_id", null);
-      linkRows.push(...((stageLinks ?? []) as { class_id: string | null; exam_id: string | null }[]));
-    }
+  const phaseIds = (phasesRes.data ?? []).map((p) => p.id as string);
+  if (phaseIds.length) {
+    const { data: stageLinks } = await admin
+      .from("competition_phase_classes")
+      .select("class_id,exam_id")
+      .in("phase_id", phaseIds)
+      .is("exam_id", null);
+    linkRows.push(...((stageLinks ?? []) as { class_id: string | null; exam_id: string | null }[]));
   }
-  const { data: directLinks } = await admin
-    .from("competition_phase_classes")
-    .select("class_id,exam_id")
-    .eq("exam_id", exam.id);
-  linkRows.push(...((directLinks ?? []) as { class_id: string | null; exam_id: string | null }[]));
+  linkRows.push(...((directLinksRes.data ?? []) as { class_id: string | null; exam_id: string | null }[]));
   const baseEligibleClassIds = new Set<string>();
   for (const row of linkRows) {
     if (row.class_id && (!row.exam_id || row.exam_id === exam.id)) baseEligibleClassIds.add(row.class_id);

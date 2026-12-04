@@ -47,15 +47,38 @@ const isoDay = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 
 export default async function AdminProctoring({ searchParams }: { searchParams: Promise<SP> }) {
   await requireSuperAdmin();
-  // Configured date, time and number profile (Platform Control Center →
-  // Presentation), resolved once per request from the platform-wide scope.
-  const { dateTime: fmtDateTime } = await requestFormatter(null);
-  const sp = await searchParams;
+  const [{ dateTime: fmtDateTime }, sp] = await Promise.all([requestFormatter(null), searchParams]);
   const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
   const pageSize = 25;
   const admin = createAdminClient();
 
-  const [orgs, exams, candidates] = await Promise.all([
+  let incidentQuery = admin
+    .from("proctoring_incidents")
+    .select(
+      "id, type, note, retention_state, severity, status, created_at, reviewed_at, exams(title, organizations(name)), exam_candidates(full_name), profiles(email)",
+      { count: "exact" },
+    )
+    .order("created_at", { ascending: false })
+    .range((page - 1) * pageSize, page * pageSize - 1);
+  if (sp.org && isUuid(sp.org)) incidentQuery = incidentQuery.eq("organization_id", sp.org);
+  if (sp.exam && isUuid(sp.exam)) incidentQuery = incidentQuery.eq("exam_id", sp.exam);
+  if (sp.candidate && isUuid(sp.candidate)) incidentQuery = incidentQuery.eq("candidate_id", sp.candidate);
+
+  // Run all independent filters, observations page, rooms, recordings, counts,
+  // review history, and retention lookups in parallel instead of 4 serial waves.
+  const [
+    orgs,
+    exams,
+    candidates,
+    incidents,
+    rooms,
+    recordings,
+    openCount,
+    retainedCount,
+    history,
+    { data: orgRows },
+    selectedPolicy,
+  ] = await Promise.all([
     admin.from("organizations").select("id, name, slug").order("name").limit(500),
     sp.org && isUuid(sp.org)
       ? admin.from("exams").select("id, title").eq("organization_id", sp.org).order("title").limit(300)
@@ -63,38 +86,24 @@ export default async function AdminProctoring({ searchParams }: { searchParams: 
     sp.exam && isUuid(sp.exam)
       ? admin.from("exam_candidates").select("id, full_name").eq("exam_id", sp.exam).order("full_name").limit(500)
       : Promise.resolve({ data: [] as { id: string; full_name: string }[] }),
-  ]);
-
-  let incidentQuery = admin
-    .from("proctoring_incidents")
-    .select("*, exams(title, organizations(name)), exam_candidates(full_name), profiles(email)")
-    .order("created_at", { ascending: false })
-    .limit(100);
-  if (sp.org && isUuid(sp.org)) incidentQuery = incidentQuery.eq("organization_id", sp.org);
-  if (sp.exam && isUuid(sp.exam)) incidentQuery = incidentQuery.eq("exam_id", sp.exam);
-  if (sp.candidate && isUuid(sp.candidate)) incidentQuery = incidentQuery.eq("candidate_id", sp.candidate);
-
-  const [incidents, rooms, recordings, openCount, retainedCount] = await Promise.all([
     incidentQuery,
-    admin.from("proctoring_rooms").select("*, exams(title)").order("created_at", { ascending: false }).limit(20),
-    admin.from("proctoring_recordings").select("*").order("created_at", { ascending: false }).limit(20),
+    admin.from("proctoring_rooms").select("id, room_name, status, started_at, ended_at, created_at, last_event_at, exams(title)").order("created_at", { ascending: false }).limit(20),
+    admin.from("proctoring_recordings").select("id", { count: "exact", head: true }),
     admin.from("proctoring_incidents").select("id", { count: "exact", head: true }).in("status", ["open", "investigating"]),
     admin.from("proctoring_incidents").select("id", { count: "exact", head: true }).eq("retention_state", "anonymized"),
+    loadPlatformReviewHistory(admin, {
+      organizationId: sp.org,
+      examId: sp.exam,
+      candidateId: sp.candidate,
+      decision: sp.decision,
+      from: isoDay(sp.from) ? `${sp.from}T00:00:00.000Z` : null,
+      to: isoDay(sp.to) ? `${sp.to}T23:59:59.999Z` : null,
+      limit: 150,
+    }),
+    admin.from("proctoring_retention_policies").select("organization_id, legal_hold"),
+    sp.org && isUuid(sp.org) ? getRetentionPolicy(admin, sp.org) : Promise.resolve(null),
   ]);
-
-  const history = await loadPlatformReviewHistory(admin, {
-    organizationId: sp.org,
-    examId: sp.exam,
-    candidateId: sp.candidate,
-    decision: sp.decision,
-    from: isoDay(sp.from) ? `${sp.from}T00:00:00.000Z` : null,
-    to: isoDay(sp.to) ? `${sp.to}T23:59:59.999Z` : null,
-    limit: 150,
-  });
-
-  const { data: orgRows } = await admin.from("proctoring_retention_policies").select("organization_id, legal_hold");
   const retentionConfigured = (orgRows ?? []).length;
-  const selectedPolicy = sp.org && isUuid(sp.org) ? await getRetentionPolicy(admin, sp.org) : null;
 
   const query = (over: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
@@ -116,7 +125,7 @@ export default async function AdminProctoring({ searchParams }: { searchParams: 
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Awaiting review" value={openCount.count ?? 0} hint="Observations open or under investigation" />
-        <StatCard label="Supervision rooms" value={(rooms.data ?? []).length} hint={`${(recordings.data ?? []).length} recording(s)`} />
+        <StatCard label="Supervision rooms" value={(rooms.data ?? []).length} hint={`${recordings.count ?? 0} recording(s)`} />
         <StatCard label="Decisions recorded" value={history.filter((h) => h.decision !== "reported").length} hint="Decisions in the current filter" />
         <StatCard label="Retention policies" value={`${retentionConfigured} / ${(orgs.data ?? []).length}`} hint={`${retainedCount.count ?? 0} observation(s) redacted by policy`} />
       </div>
@@ -190,10 +199,14 @@ export default async function AdminProctoring({ searchParams }: { searchParams: 
               <td colSpan={7} className="px-4 py-6 text-center text-ink-soft">No observations match these filters.</td>
             </tr>
           )}
-          {(incidents.data ?? []).slice((page - 1) * pageSize, page * pageSize).map((i) => {
-            const ex = i.exams as { title?: string; organizations?: { name?: string } | null } | null;
-            const cand = i.exam_candidates as { full_name?: string } | null;
-            const reporter = i.profiles as { email?: string } | null;
+          {(incidents.data ?? []).map((i) => {
+            const exRel = i.exams as { title?: string; organizations?: { name?: string } | { name?: string }[] | null } | { title?: string; organizations?: { name?: string } | { name?: string }[] | null }[] | null;
+            const ex = Array.isArray(exRel) ? exRel[0] : exRel;
+            const orgName = ex?.organizations ? (Array.isArray(ex.organizations) ? ex.organizations[0]?.name : ex.organizations.name) : undefined;
+            const candRel = i.exam_candidates as { full_name?: string } | { full_name?: string }[] | null;
+            const cand = Array.isArray(candRel) ? candRel[0] : candRel;
+            const reporterRel = i.profiles as { email?: string } | { email?: string }[] | null;
+            const reporter = Array.isArray(reporterRel) ? reporterRel[0] : reporterRel;
             return (
               <tr key={i.id} className="align-top">
                 <td className="max-w-xs">
@@ -207,7 +220,7 @@ export default async function AdminProctoring({ searchParams }: { searchParams: 
                 </td>
                 <td className="text-ink-soft">
                   {ex?.title ?? "—"}
-                  {ex?.organizations?.name ? ` · ${ex.organizations.name}` : ""}
+                  {orgName ? ` · ${orgName}` : ""}
                 </td>
                 <td className="text-ink-soft">{cand?.full_name ?? "—"}</td>
                 <td><Badge tone={sevTone(i.severity)}>{i.severity}</Badge></td>
@@ -238,7 +251,7 @@ export default async function AdminProctoring({ searchParams }: { searchParams: 
         <PageNavigation
           page={page}
           pageSize={pageSize}
-          total={(incidents.data ?? []).length}
+          total={incidents.count ?? (incidents.data ?? []).length}
           pathname="/admin/proctoring"
           query={{ org: sp.org, exam: sp.exam, candidate: sp.candidate, decision: sp.decision, from: sp.from, to: sp.to }}
           label="observations"
@@ -286,7 +299,8 @@ export default async function AdminProctoring({ searchParams }: { searchParams: 
             </tr>
           )}
           {(rooms.data ?? []).map((r) => {
-            const ex = r.exams as { title?: string } | null;
+            const exRel = r.exams as { title?: string } | { title?: string }[] | null;
+            const ex = Array.isArray(exRel) ? exRel[0] : exRel;
             return (
               <tr key={r.id}>
                 <td className="font-mono text-xs">{r.room_name}</td>

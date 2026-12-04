@@ -1,8 +1,10 @@
 import { Badge, Button, ButtonLink, Card, PageTitle, Select, StatCard } from "@/components/ui";
+import { PageNavigation } from "@/components/PageNavigation";
 import { RichContent } from "@/components/RichContent";
 import { requireSuperAdmin } from "@/lib/auth";
 import type { RichDoc } from "@/lib/content";
 import { docIsEmpty } from "@/lib/content";
+import { chunkIds, parsePageParam } from "@/lib/requestUtils";
 import { createAdminClient } from "@/lib/supabase/server";
 import { Award, BookOpenCheck, CheckCircle2, FileCheck2 } from "lucide-react";
 import type { Metadata } from "next";
@@ -33,13 +35,16 @@ interface OptionRow {
   position: number;
 }
 
+const QUESTIONS_PAGE_SIZE = 20;
+
 export default async function ExaminationQuestionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ exam?: string }>;
+  searchParams: Promise<{ exam?: string; page?: string }>;
 }) {
   await requireSuperAdmin();
   const sp = await searchParams;
+  const page = parsePageParam(sp.page);
   const admin = createAdminClient();
 
   const { data: rawExams } = await admin
@@ -51,26 +56,47 @@ export default async function ExaminationQuestionsPage({
   const selected = (sp.exam && exams.find((e) => e.id === sp.exam)) || exams[0];
 
   let links: Record<string, unknown>[] = [];
+  let pageLinks: Record<string, unknown>[] = [];
+  let currentPage = page;
+  let pageOffset = 0;
   const optionsByQuestion = new Map<string, OptionRow[]>();
   if (selected?.quiz_id) {
-    const { data } = await admin
+    // Lean metadata query for full-paper totals; full rich prompt_doc/options
+    // are fetched ONLY for the 20 visible rows on the current page.
+    const { data: metaData } = await admin
       .from("quiz_questions")
-      .select("id, position, points, time_limit_seconds, questions(*, question_categories(name))")
+      .select("id, position, points, questions(points, status, explanation, explanation_doc)")
       .eq("quiz_id", selected.quiz_id)
       .order("position")
       .limit(500);
-    links = (data ?? []) as unknown as Record<string, unknown>[];
-    const qids = links
-      .map((l) => (l.questions as { id?: string } | null)?.id)
+    links = (metaData ?? []) as unknown as Record<string, unknown>[];
+    const pageCount = Math.max(1, Math.ceil(links.length / QUESTIONS_PAGE_SIZE));
+    currentPage = Math.min(page, pageCount);
+    pageOffset = (currentPage - 1) * QUESTIONS_PAGE_SIZE;
+    const { data: pageData } = await admin
+      .from("quiz_questions")
+      .select("id, position, points, time_limit_seconds, questions(id, type, status, points, topic, difficulty, prompt, prompt_doc, explanation, explanation_doc, question_categories(name))")
+      .eq("quiz_id", selected.quiz_id)
+      .order("position")
+      .range(pageOffset, pageOffset + QUESTIONS_PAGE_SIZE - 1);
+    pageLinks = (pageData ?? []) as unknown as Record<string, unknown>[];
+    const qids = pageLinks
+      .map((l) => {
+        const q = l.questions as { id?: string } | { id?: string }[] | null;
+        return Array.isArray(q) ? q[0]?.id : q?.id;
+      })
       .filter((v): v is string => Boolean(v));
     if (qids.length) {
-      const { data: opts } = await admin
-        .from("question_options")
-        .select("id, question_id, label, content_doc, is_correct, position")
-        .in("question_id", qids)
-        .order("position")
-        .limit(5000);
-      for (const o of (opts ?? []) as OptionRow[]) {
+      const optBatches = await Promise.all(
+        chunkIds(qids).map((batch) =>
+          admin
+            .from("question_options")
+            .select("id, question_id, label, content_doc, is_correct, position")
+            .in("question_id", batch)
+            .order("position"),
+        ),
+      );
+      for (const o of optBatches.flatMap((b) => (b.data ?? []) as OptionRow[])) {
         const list = optionsByQuestion.get(o.question_id) ?? [];
         list.push(o);
         optionsByQuestion.set(o.question_id, list);
@@ -160,8 +186,9 @@ export default async function ExaminationQuestionsPage({
             <p className="rounded-2xl border border-dashed border-evergreen-900/30 bg-paper px-6 py-10 text-center text-sm text-ink-soft">The attached paper has no questions yet.</p>
           ) : (
             <div className="space-y-4">
-              {links.map((link, index) => {
-                const q = link.questions as Record<string, unknown> | null;
+              {pageLinks.map((link, index) => {
+                const qRel = link.questions as Record<string, unknown> | Record<string, unknown>[] | null;
+                const q = Array.isArray(qRel) ? qRel[0] ?? null : qRel;
                 if (!q) return null;
                 const options = optionsByQuestion.get(String(q.id)) ?? [];
                 const explanationDoc = (q.explanation_doc as RichDoc | null) ?? null;
@@ -171,7 +198,7 @@ export default async function ExaminationQuestionsPage({
                   <Card key={String(link.id)} className="p-5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-display text-lg font-bold text-evergreen-800">Q{index + 1}</span>
+                        <span className="font-display text-lg font-bold text-evergreen-800">Q{pageOffset + index + 1}</span>
                         <Badge tone="gray">{String(q.type).replace(/_/g, " ")}</Badge>
                         <Badge tone={q.status === "published" ? "green" : "amber"}>{String(q.status)}</Badge>
                         <span className="text-xs text-ink-soft">
@@ -207,6 +234,14 @@ export default async function ExaminationQuestionsPage({
                   </Card>
                 );
               })}
+              <PageNavigation
+                page={currentPage}
+                pageSize={QUESTIONS_PAGE_SIZE}
+                total={links.length}
+                pathname="/admin/examinations/questions"
+                query={{ exam: sp.exam }}
+                label="questions"
+              />
             </div>
           )}
         </>

@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { formatDuration, parseExamPaperTemplate, parsePaperSections, resolveExamPaperHeader } from "@/lib/examPaper";
 import { resolveOrganizationIdentity } from "@/lib/orgIdentity";
+import { UUID_RE } from "@/lib/requestUtils";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -30,35 +31,40 @@ export default async function PrintableExam({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ mode?: string }>;
 }) {
-  const { id } = await params;
-  const sp = await searchParams;
-  const mode: Mode = MODES.includes(sp.mode as Mode) ? (sp.mode as Mode) : "paper";
   const ctx = await requireUser();
+  const [{ id }, sp, db] = await Promise.all([params, searchParams, createClient()]);
+  if (!UUID_RE.test(id)) notFound();
+  const mode: Mode = MODES.includes(sp.mode as Mode) ? (sp.mode as Mode) : "paper";
   const org = activeOrg(ctx);
-  if (!org || !(await canOperate(ctx, org.id, "exams.edit"))) notFound();
-  const db = await createClient();
+  if (!org) notFound();
+  const [canEdit, { entitlement: printableEnt }, { data: exam, error }, { data: orgRow }, identity] = await Promise.all([
+    canOperate(ctx, org.id, "exams.edit"),
+    getCapabilities(db, ctx, org.id),
+    db.from("exams")
+      .select("id, organization_id, quiz_id, title, instructions, duration_minutes, settings")
+      .eq("id", id).eq("organization_id", org.id).maybeSingle(),
+    db.from("organizations").select("name, logo_url").eq("id", org.id).maybeSingle(),
+    resolveOrganizationIdentity(org.id, org.name).catch(() => null),
+  ]);
+  if (!canEdit) notFound();
   // Printable papers are a separately entitled module (Plan & Module
   // Management) — enforced on the server, independent of any menu entry.
-  const { entitlement: printableEnt } = await getCapabilities(db, ctx, org.id);
   requireModule(printableEnt, "exam_printable", `/dashboard/exams/${id}?e=module`);
-  const { data: exam, error } = await db.from("exams")
-    .select("id, organization_id, quiz_id, title, instructions, duration_minutes, settings")
-    .eq("id", id).eq("organization_id", org.id).maybeSingle();
   if (error || !exam || !exam.quiz_id) notFound();
-  const { data: quiz, error: quizError } = await db.from("quizzes").select("id, settings")
-    .eq("id", exam.quiz_id).eq("organization_id", org.id).maybeSingle();
-  if (quizError || !quiz) notFound();
   const examSettings = (exam.settings ?? {}) as Record<string, unknown>;
-  const quizSettings = ((quiz.settings as Record<string, unknown> | null) ?? {});
-  const [{ data: orgRow }, { data: tplRow }, identity] = await Promise.all([
-    db.from("organizations").select("name, logo_url").eq("id", org.id).maybeSingle(),
+  const [{ data: quiz, error: quizError }, { data: tplRow }, { data: linkRows }, { data: candidateRows }] = await Promise.all([
+    db.from("quizzes").select("id, settings")
+      .eq("id", exam.quiz_id).eq("organization_id", org.id).maybeSingle(),
     typeof examSettings.exam_paper_template_id === "string" && examSettings.exam_paper_template_id
       ? db.from("exam_paper_templates").select("*").eq("id", examSettings.exam_paper_template_id).eq("organization_id", org.id).maybeSingle()
       : Promise.resolve({ data: null }),
-    // Organization-configured identity (display name, logo default, paper
-    // footer, accent colour) from the Control Center.
-    resolveOrganizationIdentity(org.id, org.name).catch(() => null),
+    db.from("exam_rubric_links")
+      .select("id, rubric_id, question_id, grading_rubrics(title, total_marks)")
+      .eq("exam_id", id).eq("organization_id", org.id),
+    db.from("exam_candidates").select("id, full_name, access_code").eq("exam_id", id),
   ]);
+  if (quizError || !quiz) notFound();
+  const quizSettings = ((quiz.settings as Record<string, unknown> | null) ?? {});
   const header = resolveExamPaperHeader({
     organizationName: (orgRow?.name as string | null) ?? org.name,
     organizationLogoUrl: (orgRow?.logo_url as string | null) ?? null,
@@ -75,24 +81,17 @@ export default async function PrintableExam({
   let questions: ReturnType<typeof preparePrintableQuestions> = [];
   let problem: string | null = null;
   try {
-    const { count, error: countError } = await db.from("quiz_questions").select("id", { count: "exact", head: true }).eq("quiz_id", exam.quiz_id);
+    const [{ count, error: countError }, rows] = await Promise.all([
+      db.from("quiz_questions").select("id", { count: "exact", head: true }).eq("quiz_id", exam.quiz_id),
+      loadQuizQuestions(db, exam.quiz_id, { failOnError: true }),
+    ]);
     if (countError || count === null) throw new PrintablePaperError("Question count could not be verified.");
-    const rows = await loadQuizQuestions(db, exam.quiz_id, { failOnError: true });
     if (rows.length !== count) throw new PrintablePaperError("The complete paper could not be loaded.");
     questions = preparePrintableQuestions(rows, org.id);
   } catch (e) {
     problem = e instanceof PrintablePaperError ? e.message : "The paper could not be loaded.";
   }
   const total = questions.reduce((sum, q) => sum + q.points, 0);
-
-  // Paper additions: candidates for packets, and the rubrics attached to the
-  // examination so the marker's grid matches the marking screen exactly.
-  const [{ data: linkRows }, { data: candidateRows }] = await Promise.all([
-    db.from("exam_rubric_links")
-      .select("id, rubric_id, question_id, grading_rubrics(title, total_marks)")
-      .eq("exam_id", id).eq("organization_id", org.id),
-    db.from("exam_candidates").select("id, full_name, access_code").eq("exam_id", id),
-  ]);
   const links = (linkRows ?? []) as unknown as ExamRubricLink[];
   const rubricIds = [...new Set(links.map((link) => link.rubric_id))];
   const { data: criteriaRows } = rubricIds.length
