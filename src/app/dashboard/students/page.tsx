@@ -1,13 +1,19 @@
 import { StudentImportWizard } from "@/components/StudentImportWizard";
-import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import {
+  DashboardDisclosure,
+  DashboardEmptyState,
+  DashboardMetricStrip,
+  DashboardPageHeader,
+  DashboardTableContainer,
+} from "@/components/dashboard/DashboardPage";
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, Card, DataTable, EmptyState, Field, Input, Select, StatCard } from "@/components/ui";
+import { Badge, Button, ButtonLink, Card, DataTable, EmptyState, Field, Input, Select } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
 import { identityKey } from "@/lib/studentImport";
 import { createClient } from "@/lib/supabase/server";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
-import { BookOpen, FileUp, KeyRound, Users } from "lucide-react";
+import { FileUp, UserPlus, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { transferStudent } from "../academics/actions";
@@ -151,122 +157,294 @@ export default async function DashboardStudentsPage({ searchParams }: { searchPa
   const totalWithLogin = (allStudents ?? []).filter((s) => Boolean(s.user_id)).length;
 
   return (
-    <>
+    <div className="space-y-6">
       <DashboardPageHeader
+        eyebrow="Academics · Enrollment"
         title="Students"
-        description="Register students into your school's classes, import registers from CSV, Excel, PDF or Word, and manage enrollments."
+        description="Search the student directory, manage class transfers and portal access, or import registers from CSV, Excel, PDF or Word."
         badge={<Badge tone="green">{totalActiveStudents} active</Badge>}
-        actions={<ButtonLink href="/dashboard/academics/classes" variant="outline">Manage classes</ButtonLink>}
+        actions={
+          <>
+            <ButtonLink href="/dashboard/academics/classes" variant="outline" className="text-xs">
+              Manage classes
+            </ButtonLink>
+            {canEdit && (years ?? []).length > 0 && (
+              <>
+                <ButtonLink href="#import-students" variant="outline" className="text-xs">
+                  Import register
+                </ButtonLink>
+                <ButtonLink href="#register-student" variant="primary" className="text-xs">
+                  Register student
+                </ButtonLink>
+              </>
+            )}
+          </>
+        }
       />
-      {sp.ok && OK[sp.ok] && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">{OK[sp.ok]}</p>}
-      {sp.e && <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{ERR[sp.e] ?? decodeURIComponent(sp.e)}</p>}
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Active students" value={totalActiveStudents} hint={`${(allStudents ?? []).length} total on roster`} icon={<Users className="h-5 w-5" />} />
-        <StatCard label="Active classes" value={activeClasses.length} icon={<BookOpen className="h-5 w-5" />} />
-        <StatCard label="Portal logins linked" value={totalWithLogin} icon={<KeyRound className="h-5 w-5" />} />
-        <StatCard label="Recent imports" value={(batches ?? []).length} icon={<FileUp className="h-5 w-5" />} />
-      </div>
+      {sp.ok && OK[sp.ok] && (
+        <p role="status" className="rounded-xl border border-evergreen-200 bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">
+          {OK[sp.ok]}
+        </p>
+      )}
+      {sp.e && (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {ERR[sp.e] ?? decodeURIComponent(sp.e)}
+        </p>
+      )}
 
-      {(years ?? []).length === 0 ? (
-        <Card className="mb-6 p-6">
+      <DashboardMetricStrip
+        items={[
+          {
+            label: "Active students",
+            value: totalActiveStudents,
+            hint: `${(allStudents ?? []).length} total`,
+            tone: "emerald",
+          },
+          { label: "Active classes", value: activeClasses.length },
+          {
+            label: "Portal logins linked",
+            value: totalWithLogin,
+            hint:
+              totalActiveStudents > 0
+                ? `${Math.round((totalWithLogin / totalActiveStudents) * 100)}% coverage`
+                : undefined,
+          },
+          { label: "Import batches", value: (batches ?? []).length, tone: "muted" },
+        ]}
+      />
+
+      {(years ?? []).length === 0 && (
+        <Card className="p-6">
           <EmptyState
             title="Set up your academic structure first"
             body="Student registration is organized by academic year and class. Create an academic year (and your education levels), then your first class — it takes a minute."
             action={<ButtonLink href="/dashboard/academics" variant="gold">Create academic year →</ButtonLink>}
           />
         </Card>
-      ) : canEdit ? (
-        <Card className="mb-6 p-6">
-          <h2 className="font-display text-lg font-semibold text-evergreen-950">Register a student</h2>
-          <p className="mb-4 mt-1 text-sm text-ink-soft">Classes are loaded from your school for the selected academic year. Need a new class? Create it inline without leaving this form.</p>
-          <StudentRegistrationForm
-            years={(years ?? []).map((y) => ({ id: y.id, name: y.name, is_current: y.is_current }))}
-            classes={activeClasses.map((c) => ({ id: c.id, name: c.name, code: c.code, academic_year_id: c.academic_year_id, level_id: c.level_id }))}
-            levels={levels ?? []} departments={departments ?? []} teachers={teachers}
-            canManageClasses={canManageClasses}
-          />
-        </Card>
-      ) : null}
-
-      {canEdit && (
-        <Card className="mb-6 p-6">
-          <h2 className="font-display text-lg font-semibold text-evergreen-950">Import students</h2>
-          <p className="mb-4 mt-1 text-sm text-ink-soft">Upload a register in CSV, XLS, XLSX, PDF, DOC or DOCX format — map the columns, fix anything flagged, then confirm. Every row is accounted for in the final report.</p>
-          <StudentImportWizard
-            organizationId={org.id}
-            classes={activeClasses.map((c) => ({ id: c.id, name: c.name, code: c.code, academic_year_id: c.academic_year_id, status: c.status }))}
-            years={(years ?? []).map((y) => ({ id: y.id, name: y.name, is_current: y.is_current }))}
-            existing={existing}
-          />
-          {(batches ?? []).length > 0 && (
-            <div className="mt-6 border-t border-evergreen-900/10 pt-4">
-              <h3 className="font-semibold text-evergreen-950">Recent import operations</h3>
-              <ul className="mt-2 divide-y divide-evergreen-900/10 text-sm">
-                {(batches ?? []).map((b) => (
-                  <li key={b.id} className="flex flex-wrap justify-between gap-2 py-2">
-                    <span className="text-ink"><strong>{b.file_name ?? "Import"}</strong> <span className="text-ink-soft">· {fmtDateTime(b.created_at)}</span></span>
-                    <span className="text-ink-soft">{b.status} · {b.imported_count} imported, {b.updated_count} updated, {b.skipped_count} skipped, {b.failed_count} failed / {b.total_rows}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </Card>
       )}
 
-      <Card className="p-6">
-        <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="font-display text-lg font-semibold text-evergreen-950">Student list</h2><span className="text-sm text-ink-soft">{studentTotal ?? 0} matching students · page {page}</span></div>
-        <form method="get" className="mt-4 grid gap-3 sm:grid-cols-4">
-          <Field label="Search"><Input name="q" defaultValue={sp.q ?? ""} placeholder="Name, email or reference" /></Field>
-          <Field label="Class"><Select name="class" defaultValue={sp.class ?? ""}><option value="">All classes</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
-          <Field label="Status"><Select name="status" defaultValue={sp.status ?? ""}><option value="">All statuses</option>{["active", "suspended", "graduated", "withdrawn"].map((s) => <option key={s} value={s}>{s}</option>)}</Select></Field>
-          <div className="flex items-end gap-3"><Button type="submit" variant="outline">Apply filters</Button><Link href="/dashboard/students" className="inline-flex min-h-11 items-center text-sm font-medium text-evergreen-800 underline underline-offset-2">Clear</Link></div>
-        </form>
+      {/* Primary workspace: Student Directory first */}
+      <DashboardTableContainer
+        title="Student directory"
+        subtitle={`${studentTotal ?? 0} matching student${studentTotal === 1 ? "" : "s"} · page ${page}`}
+        toolbar={
+          <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_0.9fr_auto]">
+            <Field label="Search">
+              <Input name="q" defaultValue={sp.q ?? ""} placeholder="Name, email or reference" />
+            </Field>
+            <Field label="Class">
+              <Select name="class" defaultValue={sp.class ?? ""}>
+                <option value="">All classes</option>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Status">
+              <Select name="status" defaultValue={sp.status ?? ""}>
+                <option value="">All statuses</option>
+                {["active", "suspended", "graduated", "withdrawn"].map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </Select>
+            </Field>
+            <div className="flex items-end gap-2">
+              <Button type="submit" variant="outline" className="text-xs">Apply</Button>
+              {(sp.q || sp.class || sp.status) && (
+                <Link
+                  href="/dashboard/students"
+                  className="inline-flex min-h-10 items-center px-2 text-xs font-medium text-evergreen-800 underline underline-offset-2"
+                >
+                  Clear
+                </Link>
+              )}
+            </div>
+          </form>
+        }
+      >
         {students.length === 0 ? (
-          <EmptyState title={sp.q || sp.class || sp.status ? "No students match these filters" : "No students yet"} body={sp.q || sp.class || sp.status ? "Try another search or clear the filters. Student records are unchanged." : "Register your first student above, or import a class register."} />
+          <div className="p-6">
+            <DashboardEmptyState
+              icon={<Users className="h-5 w-5" />}
+              title={sp.q || sp.class || sp.status ? "No students match these filters" : "No students enrolled yet"}
+              description={
+                sp.q || sp.class || sp.status
+                  ? "Try adjusting your search or clearing the active filters. Student records are unchanged."
+                  : "Expand “Register a student” or “Import student register” below to populate your school roster."
+              }
+            />
+          </div>
         ) : (
-          <div className="mt-4">
-            <DataTable head={["Student", "Reference", "Class", "Status", "Portal login", "Actions"]} label="Students roster">
-              {students.map((s) => (
-                <tr key={s.id} className="align-top">
-                  <td><strong className="text-evergreen-950">{s.full_name}</strong>{s.email ? <span className="block text-xs text-ink-soft">{s.email}</span> : null}</td>
-                  <td>{s.student_ref ?? "—"}</td>
-                  <td>{enrollmentByStudent.get(s.id) ? className.get(enrollmentByStudent.get(s.id)!) ?? "—" : "Not enrolled"}</td>
-                  <td><Badge tone={s.status === "active" ? "green" : "gray"}>{s.status}</Badge></td>
-                  <td>{s.user_id ? <Badge tone="green">Linked</Badge> : <span className="text-ink-soft">No login</span>}</td>
+          <DataTable head={["Student", "Reference", "Class", "Status", "Portal login", "Actions"]} label="Students roster">
+            {students.map((s) => {
+              const initials = String(s.full_name ?? "")
+                .split(/\s+/)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((p: string) => p[0]?.toUpperCase() ?? "")
+                .join("") || "S";
+              const enrolledClassId = enrollmentByStudent.get(s.id);
+              const enrolledClassName = enrolledClassId ? className.get(enrolledClassId) ?? "—" : null;
+              return (
+                <tr key={s.id} className="align-middle">
                   <td>
-                    {canEdit ? (
-                      <div className="flex flex-wrap gap-x-3 gap-y-1">
-                        <form action={transferStudent} className="flex gap-1">
-                          <input type="hidden" name="back" value="/dashboard/students" /><input type="hidden" name="student_id" value={s.id} />
-                          <Select name="class_id" aria-label="Move to class" className="max-w-40">
-                            {activeClasses.filter((c) => c.id !== enrollmentByStudent.get(s.id)).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                          </Select>
-                          <button className="text-evergreen-800 underline underline-offset-2" type="submit">Move</button>
-                        </form>
-                        <form action={setStudentStatus} className="flex gap-1">
-                          <input type="hidden" name="id" value={s.id} />
-                          <Select name="status" aria-label="Student status" defaultValue={s.status} className="max-w-32">
-                            {["active", "suspended", "graduated", "withdrawn"].map((st) => <option key={st} value={st}>{st}</option>)}
-                          </Select>
-                          <button className="text-evergreen-800 underline underline-offset-2" type="submit">Set</button>
-                        </form>
-                        <form action={createStudentLogin}>
-                          <input type="hidden" name="id" value={s.id} />
-                          <button className="text-evergreen-800 underline underline-offset-2" type="submit">{s.user_id ? "Reset login" : "Create login"}</button>
-                        </form>
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-evergreen-50 text-[11px] font-semibold text-evergreen-800 ring-1 ring-evergreen-900/10">
+                        {initials}
+                      </span>
+                      <div className="min-w-0">
+                        <Link
+                          href={`/dashboard/students/${s.id}`}
+                          className="block truncate text-[13.5px] font-semibold text-[#062518] underline-offset-2 hover:text-evergreen-800 hover:underline"
+                        >
+                          {s.full_name}
+                        </Link>
+                        {s.email ? (
+                          <span className="block truncate text-xs text-ink-soft">{s.email}</span>
+                        ) : null}
                       </div>
-                    ) : "—"}
+                    </div>
+                  </td>
+                  <td className="font-mono text-xs text-ink-soft">{s.student_ref ?? "—"}</td>
+                  <td>
+                    {enrolledClassName ? (
+                      <span className="text-[13px] font-medium text-ink">{enrolledClassName}</span>
+                    ) : (
+                      <span className="text-xs text-ink-soft">Not enrolled</span>
+                    )}
+                  </td>
+                  <td>
+                    <Badge tone={s.status === "active" ? "green" : s.status === "suspended" ? "amber" : "gray"}>
+                      {s.status}
+                    </Badge>
+                  </td>
+                  <td>
+                    {s.user_id ? (
+                      <Badge tone="green">Linked</Badge>
+                    ) : (
+                      <span className="text-xs text-ink-soft">No login</span>
+                    )}
+                  </td>
+                  <td>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+                      <Link
+                        href={`/dashboard/students/${s.id}`}
+                        className="font-semibold text-evergreen-800 underline-offset-2 hover:underline"
+                      >
+                        Profile
+                      </Link>
+                      {canEdit && (
+                        <>
+                          <form action={transferStudent} className="flex items-center gap-1">
+                            <input type="hidden" name="back" value="/dashboard/students" />
+                            <input type="hidden" name="student_id" value={s.id} />
+                            <Select name="class_id" aria-label="Move to class" className="h-8 max-w-36 py-1 text-xs">
+                              {activeClasses
+                                .filter((c) => c.id !== enrolledClassId)
+                                .map((c) => (
+                                  <option key={c.id} value={c.id}>{c.name}</option>
+                                ))}
+                            </Select>
+                            <button className="font-medium text-evergreen-800 underline underline-offset-2" type="submit">
+                              Move
+                            </button>
+                          </form>
+                          <form action={setStudentStatus} className="flex items-center gap-1">
+                            <input type="hidden" name="id" value={s.id} />
+                            <Select name="status" aria-label="Student status" defaultValue={s.status} className="h-8 max-w-28 py-1 text-xs">
+                              {["active", "suspended", "graduated", "withdrawn"].map((st) => (
+                                <option key={st} value={st}>{st}</option>
+                              ))}
+                            </Select>
+                            <button className="font-medium text-evergreen-800 underline underline-offset-2" type="submit">
+                              Set
+                            </button>
+                          </form>
+                          <form action={createStudentLogin}>
+                            <input type="hidden" name="id" value={s.id} />
+                            <button className="font-medium text-evergreen-800 underline underline-offset-2" type="submit">
+                              {s.user_id ? "Reset login" : "Create login"}
+                            </button>
+                          </form>
+                        </>
+                      )}
+                    </div>
                   </td>
                 </tr>
-              ))}
-            </DataTable>
-          </div>
+              );
+            })}
+          </DataTable>
         )}
-      </Card>
+      </DashboardTableContainer>
+
+      <PageNavigation
+        page={page}
+        pageSize={pageSize}
+        total={studentTotal ?? 0}
+        pathname="/dashboard/students"
+        query={{ q: sp.q, class: sp.class, status: sp.status }}
+        label="students"
+      />
+
+      {/* Secondary collapsible workflows: Registration & Bulk Import */}
+      {canEdit && (years ?? []).length > 0 && (
+        <div className="grid gap-4">
+          <DashboardDisclosure
+            id="register-student"
+            title="Register a student"
+            description="Enroll an individual student into an active class or create a new class inline."
+            icon={<UserPlus className="h-4 w-4" />}
+            defaultOpen={(allStudents ?? []).length === 0}
+          >
+            <StudentRegistrationForm
+              years={(years ?? []).map((y) => ({ id: y.id, name: y.name, is_current: y.is_current }))}
+              classes={activeClasses.map((c) => ({ id: c.id, name: c.name, code: c.code, academic_year_id: c.academic_year_id, level_id: c.level_id }))}
+              levels={levels ?? []}
+              departments={departments ?? []}
+              teachers={teachers}
+              canManageClasses={canManageClasses}
+            />
+          </DashboardDisclosure>
+
+          <DashboardDisclosure
+            id="import-students"
+            title="Import student register"
+            description="Upload CSV, XLS, XLSX, PDF, DOC or DOCX — map columns, resolve flagged rows, and confirm."
+            icon={<FileUp className="h-4 w-4" />}
+            badge={(batches ?? []).length > 0 ? <Badge tone="gray">{(batches ?? []).length} recent</Badge> : undefined}
+          >
+            <StudentImportWizard
+              organizationId={org.id}
+              classes={activeClasses.map((c) => ({ id: c.id, name: c.name, code: c.code, academic_year_id: c.academic_year_id, status: c.status }))}
+              years={(years ?? []).map((y) => ({ id: y.id, name: y.name, is_current: y.is_current }))}
+              existing={existing}
+            />
+            {(batches ?? []).length > 0 && (
+              <div className="mt-6 border-t border-evergreen-950/[0.08] pt-4">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-soft">
+                  Recent import operations
+                </h3>
+                <ul className="mt-2 divide-y divide-evergreen-950/[0.07] text-[13px]">
+                  {(batches ?? []).map((b) => (
+                    <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                      <span className="text-ink">
+                        <strong className="font-medium text-[#062518]">{b.file_name ?? "Import"}</strong>
+                        <span className="text-ink-soft"> · {fmtDateTime(b.created_at)}</span>
+                      </span>
+                      <span className="tabular-nums text-xs text-ink-soft">
+                        {b.status} · {b.imported_count} imported, {b.updated_count} updated, {b.skipped_count} skipped, {b.failed_count} failed / {b.total_rows}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </DashboardDisclosure>
+        </div>
+      )}
+
       <AssistantPanel title="Registration & roster assistant" />
-      <PageNavigation page={page} pageSize={pageSize} total={studentTotal ?? 0} pathname="/dashboard/students" query={{ q: sp.q, class: sp.class, status: sp.status }} label="students" />
-    </>
+    </div>
   );
 }

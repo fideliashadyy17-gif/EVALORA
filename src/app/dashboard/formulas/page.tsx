@@ -1,13 +1,12 @@
-import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { DashboardMetricStrip, DashboardPageHeader } from "@/components/dashboard/DashboardPage";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { groupLibraryEntries, type FormulaLibraryEntry } from "@/lib/formulaLibrary";
-import { Card } from "@/components/ui";
+import { Badge, ButtonLink } from "@/components/ui";
 import { FormulaLibraryClient } from "@/components/formulas/FormulaLibraryClient";
 import { isOperationalRole } from "@/lib/navAccess";
-import { Sigma } from "lucide-react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
@@ -49,35 +48,47 @@ export default async function FormulasPage({
 
   const entries = (rows ?? []) as FormulaLibraryEntry[];
   const grouped = groupLibraryEntries(entries);
+  const subjectIdsUsed = new Set(entries.map((e) => e.subject_id).filter(Boolean)).size;
+  const chapterCount = grouped.reduce((acc, g) => acc + g.chapters.length, 0);
 
   return (
     <div className="space-y-6">
       <DashboardPageHeader
+        eyebrow="Assessment · Scientific Reference"
         title="Formula Library"
-        description="Organize formulas by subject, topic and chapter once — then attach the exact set to any examination. Candidates see the attached sheet inside their paper without ever leaving the question."
+        description="Curate mathematical and scientific formulas by subject, topic, and chapter — then attach exact reference sheets directly to any examination."
+        badge={<Badge tone="green">{entries.length} formulas</Badge>}
+        actions={
+          <ButtonLink href="/dashboard/exams" variant="outline" className="text-xs">
+            Attach to examination
+          </ButtonLink>
+        }
       />
       {sp.ok && (
-        <p role="status" className="rounded-lg bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
+        <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
           {sp.ok === "deleted" ? "Formula removed from the library." : "Formula saved to the library."}
         </p>
       )}
       {sp.e && (
-        <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-900">
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-900">
           That formula could not be saved ({sp.e}). Check the topic, title and LaTeX length and try again.
         </p>
       )}
-      <Card className="p-6">
-        <div className="mb-4 flex items-center gap-2.5 border-b border-evergreen-900/10 pb-3">
-          <Sigma className="h-5 w-5 text-evergreen-700" aria-hidden="true" />
-          <h2 className="font-display text-lg font-semibold text-evergreen-950">Library</h2>
-          <span className="ml-auto text-xs font-medium text-ink-soft">{entries.length} formula(s)</span>
-        </div>
-        <FormulaLibraryClient
-          subjects={(subjects ?? []) as { id: string; name: string }[]}
-          grouped={grouped}
-          canEdit={canEdit}
-        />
-      </Card>
+
+      <DashboardMetricStrip
+        items={[
+          { label: "Total formulas", value: entries.length, tone: "emerald" },
+          { label: "Topics", value: grouped.length },
+          { label: "Chapters", value: chapterCount },
+          { label: "Subjects covered", value: subjectIdsUsed, hint: `of ${(subjects ?? []).length}` },
+        ]}
+      />
+
+      <FormulaLibraryClient
+        subjects={(subjects ?? []) as { id: string; name: string }[]}
+        grouped={grouped}
+        canEdit={canEdit}
+      />
     </div>
   );
 }

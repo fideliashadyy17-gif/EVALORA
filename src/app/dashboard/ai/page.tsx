@@ -1,11 +1,11 @@
-import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { DashboardMetricStrip, DashboardPageHeader } from "@/components/dashboard/DashboardPage";
 import type { Metadata } from "next";
-import { Badge, Card } from "@/components/ui";
+import { Badge, ButtonLink, Card } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { createClient } from "@/lib/supabase/server";
-import { describeCoreProvider, describeAiProviders } from "@/lib/ai/provider";
+import { describeAiProviders } from "@/lib/ai/provider";
 import { loadOrgGrounding } from "./grounding";
 import { AssistantClient } from "./AssistantClient";
 
@@ -23,7 +23,6 @@ export const dynamic = "force-dynamic";
 export default async function AiAssistantPage() {
   const ctx = await requireUser();
   const org = activeOrg(ctx)!;
-  // Server-side module gate: the sidebar hides the entry, this refuses the URL.
   const { entitlement } = await getCapabilities(await createClient(), ctx, org.id);
   requireModule(entitlement, "ai_assistant", "/dashboard?e=module");
   const [canUse, canManageAgents, grounding] = await Promise.all([
@@ -31,19 +30,22 @@ export default async function AiAssistantPage() {
     canOperate(ctx, org.id, "ai.manage_agents"),
     loadOrgGrounding(org.id),
   ]);
-  const provider = describeCoreProvider();
-  // What the provider manager will actually try, so the badge cannot claim a
-  // model is available when the manager would refuse it, or vice versa.
   const aiProviders = describeAiProviders();
 
   if (!canUse) {
     return (
-      <div className="space-y-4">
-        <DashboardPageHeader title="AI Assistant" description="One intelligent workspace for EVALORA." />
+      <div className="space-y-6">
+        <DashboardPageHeader
+          eyebrow="AI Workspace"
+          title="AI Assistant"
+          description="Permission-scoped institutional intelligence for drafting, review, and academic analysis."
+        />
         <Card className="p-6">
-          <h2 className="font-display text-lg font-semibold text-evergreen-900">The assistant is not enabled for your role</h2>
-          <p className="mt-2 text-sm text-ink-soft">
-            Using the assistant requires the <code className="font-mono text-xs">ai.use</code> permission. An administrator can
+          <h2 className="font-display text-lg font-semibold text-[#062518]">
+            The assistant is not enabled for your role
+          </h2>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-soft">
+            Using the assistant requires the <code className="rounded bg-[#f2f4f0] px-1.5 py-0.5 font-mono text-xs">ai.use</code> permission. An administrator can
             grant it in Role &amp; Access Management. Nothing about your workspace has changed.
           </p>
         </Card>
@@ -52,42 +54,43 @@ export default async function AiAssistantPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <DashboardPageHeader
+        eyebrow="AI Workspace · Grounded Intelligence"
         title="AI Assistant"
-        description="Ask EVALORA to draft an examination, generate questions, check a paper, analyse results or prepare a marking scheme — using the same services, permissions and rules as the rest of the workspace."
+        description="Draft examinations, author questions, audit papers, analyse results, or prepare marking schemes — grounded strictly in your institution's data and permissions."
+        badge={
+          <Badge tone={aiProviders.configured ? "green" : "gray"}>
+            {aiProviders.configured ? "Provider ready" : "Not configured"}
+          </Badge>
+        }
         actions={
           canManageAgents ? (
-            <a
-              href="/dashboard/ai/agents"
-              className="rounded-xl border border-evergreen-900/25 px-3 py-2 text-sm font-medium text-evergreen-900 hover:bg-evergreen-50"
-            >
-              Agents &amp; approvals
-            </a>
+            <>
+              <ButtonLink href="/dashboard/ai/approvals" variant="outline" className="text-xs">
+                Approvals
+              </ButtonLink>
+              <ButtonLink href="/dashboard/ai/agents" variant="outline" className="text-xs">
+                Agents &amp; activity
+              </ButtonLink>
+            </>
           ) : undefined
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { label: "Classes", value: grounding.classes },
+      <DashboardMetricStrip
+        items={[
+          { label: "Grounded classes", value: grounding.classes },
           { label: "Subjects", value: grounding.subjects },
-          { label: "Questions", value: grounding.questions },
+          { label: "Questions", value: grounding.questions, tone: "emerald" },
           { label: "Examinations", value: grounding.examinations },
-        ].map((item) => (
-          <Card key={item.label} className="px-4 py-3">
-            <p className="text-xs uppercase tracking-wide text-ink-soft">{item.label}</p>
-            <p className="font-display text-2xl font-semibold text-evergreen-900">{item.value}</p>
-          </Card>
-        ))}
-      </div>
+        ]}
+      />
 
       {grounding.notes.length > 0 && (
-        <Card className="border-amber-300 bg-amber-50 px-4 py-3">
-          <p className="text-xs text-amber-900">
-            <strong>Grounding caveats.</strong> {grounding.notes.join(" ")}
-          </p>
-        </Card>
+        <div role="status" className="rounded-xl border border-amber-300/60 bg-amber-50/75 px-4 py-3 text-xs text-amber-950">
+          <strong>Grounding notes:</strong> {grounding.notes.join(" ")}
+        </div>
       )}
 
       <AssistantClient

@@ -1,12 +1,17 @@
 import { RichContent } from "@/components/RichContent";
 import { PageNavigation } from "@/components/PageNavigation";
-import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
-import { Badge, Button, ButtonLink, Card, EmptyState, Input, Select, StatCard } from "@/components/ui";
+import {
+  DashboardEmptyState,
+  DashboardFilterBar,
+  DashboardMetricStrip,
+  DashboardPageHeader,
+} from "@/components/dashboard/DashboardPage";
+import { Badge, Button, ButtonLink, Card, Input, Select } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
-import { CheckCircle2, Clock3, FolderTree, Library } from "lucide-react";
+import { Library } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { createCategory, deleteQuestion, setQuestionStatus } from "./actions";
@@ -79,160 +84,241 @@ export default async function QuestionsPage({
   ]);
 
   return (
-    <>
+    <div className="space-y-6">
       <DashboardPageHeader
+        eyebrow="Assessment · Repository"
         title="Question Bank"
-        description="Reusable questions for quizzes and examinations. Imports wait here for review before they can be published."
+        description="Reusable, math-ready questions for quizzes and examinations. Imported items queue here for review before publication."
+        badge={<Badge tone="green">{questionTotal ?? 0} items</Badge>}
         actions={
           perms.canCreate ? (
-            <span className="flex flex-wrap items-center gap-2">
-              <ButtonLink href="/dashboard/questions/templates" variant="outline">Templates</ButtonLink>
-              <ButtonLink href="/dashboard/questions/new">+ New question</ButtonLink>
-            </span>
+            <>
+              <ButtonLink href="/dashboard/questions/templates" variant="outline" className="text-xs">
+                Templates
+              </ButtonLink>
+              <ButtonLink href="/dashboard/questions/new" variant="primary" className="text-xs">
+                New question
+              </ButtonLink>
+            </>
           ) : undefined
         }
       />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Matching questions" value={questionTotal ?? 0} icon={<Library className="h-5 w-5" />} />
-        <StatCard label="Published" value={publishedCount ?? 0} icon={<CheckCircle2 className="h-5 w-5" />} />
-        <StatCard label="Draft / pending review" value={reviewCount ?? 0} icon={<Clock3 className="h-5 w-5" />} />
-        <StatCard label="Categories" value={(categories ?? []).length} icon={<FolderTree className="h-5 w-5" />} />
-      </div>
+      <DashboardMetricStrip
+        items={[
+          { label: "Matching questions", value: questionTotal ?? 0 },
+          { label: "Published", value: publishedCount ?? 0, tone: "emerald" },
+          {
+            label: "Draft & review",
+            value: reviewCount ?? 0,
+            tone: (reviewCount ?? 0) > 0 ? "gold" : "muted",
+          },
+          { label: "Categories", value: (categories ?? []).length, tone: "muted" },
+        ]}
+      />
 
       {sp.e === "not_ready" && (
-        <p className="mb-5 rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-900 ring-1 ring-red-600/30">
+        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-900">
           That question cannot be published yet. Open it and check its answer key, accepted answers, numeric answer, pairs/items or marking criteria.
         </p>
       )}
       {sp.e === "not_found" && (
-        <p className="mb-5 rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-900 ring-1 ring-red-600/30">That question no longer exists.</p>
+        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-900">
+          That question no longer exists.
+        </p>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
-        <div>
-          <form className="mb-4 flex flex-wrap gap-2" method="get">
-            <Input name="q" placeholder="Search prompts…" defaultValue={sp.q} className="w-64" aria-label="Search question prompts" />
-            <Select name="status" defaultValue={sp.status ?? ""} aria-label="Filter by question status">
-              <option value="">All statuses</option>
-              <option value="published">Published</option>
-              <option value="pending_review">Pending review</option>
-              <option value="draft">Draft</option>
-              <option value="archived">Archived</option>
-            </Select>
-            <Select name="class" defaultValue={sp.class ?? ""} aria-label="Filter by class">
-              <option value="">All classes</option>
-              {(classList ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
-            <Select name="type" defaultValue={sp.type ?? ""} aria-label="Filter by question type">
-              <option value="">All types</option>
-              {[
-                ["single_choice", "Single choice"],
-                ["multiple_select", "Multiple select"],
-                ["true_false", "True / false"],
-                ["short_answer", "Short answer"],
-                ["numeric", "Numeric"],
-                ["open_ended", "Open ended (written)"],
-                ["assess_parts", "Assess parts"],
-                ["matching", "Matching"],
-                ["ordering", "Ordering"],
-                ["dragdrop", "Drag and drop"],
-                ["math_workspace", "Maths workspace"],
-                ["poll", "Poll"],
-                ["slide", "Slide"],
-              ].map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </Select>
-            <Button type="submit" variant="outline">Apply filters</Button>
-            <Link href="/dashboard/questions" className="inline-flex min-h-11 items-center text-sm font-medium text-evergreen-800 underline underline-offset-2">Clear</Link>
-          </form>
+      <div className="grid gap-6 xl:grid-cols-[1fr_290px]">
+        <div className="min-w-0 space-y-4">
+          <DashboardFilterBar>
+            <form className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-[1.4fr_0.9fr_0.9fr_1fr_auto]" method="get">
+              <Input
+                name="q"
+                placeholder="Search prompts…"
+                defaultValue={sp.q}
+                className="h-9 py-1 text-xs"
+                aria-label="Search question prompts"
+              />
+              <Select
+                name="status"
+                defaultValue={sp.status ?? ""}
+                className="h-9 py-1 text-xs"
+                aria-label="Filter by question status"
+              >
+                <option value="">All statuses</option>
+                <option value="published">Published</option>
+                <option value="pending_review">Pending review</option>
+                <option value="draft">Draft</option>
+                <option value="archived">Archived</option>
+              </Select>
+              <Select
+                name="class"
+                defaultValue={sp.class ?? ""}
+                className="h-9 py-1 text-xs"
+                aria-label="Filter by class"
+              >
+                <option value="">All classes</option>
+                {(classList ?? []).map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </Select>
+              <Select
+                name="type"
+                defaultValue={sp.type ?? ""}
+                className="h-9 py-1 text-xs"
+                aria-label="Filter by question type"
+              >
+                <option value="">All types</option>
+                {[
+                  ["single_choice", "Single choice"],
+                  ["multiple_select", "Multiple select"],
+                  ["true_false", "True / false"],
+                  ["short_answer", "Short answer"],
+                  ["numeric", "Numeric"],
+                  ["open_ended", "Open ended (written)"],
+                  ["assess_parts", "Assess parts"],
+                  ["matching", "Matching"],
+                  ["ordering", "Ordering"],
+                  ["dragdrop", "Drag and drop"],
+                  ["math_workspace", "Maths workspace"],
+                  ["poll", "Poll"],
+                  ["slide", "Slide"],
+                ].map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </Select>
+              <div className="flex items-center gap-2">
+                <Button type="submit" variant="outline" className="h-9 px-3 py-1 text-xs">Filter</Button>
+                {(sp.q || sp.status || sp.class || sp.type) && (
+                  <Link href="/dashboard/questions" className="text-xs font-medium text-evergreen-800 underline underline-offset-2">
+                    Clear
+                  </Link>
+                )}
+              </div>
+            </form>
+          </DashboardFilterBar>
 
           {(questions ?? []).length === 0 ? (
-            <EmptyState
+            <DashboardEmptyState
+              icon={<Library className="h-5 w-5" />}
               title={sp.q || sp.status || sp.class || sp.type ? "No questions match these filters" : "No questions yet"}
-              body={sp.q || sp.status || sp.class || sp.type ? "Try another search or clear the filters. No question content has been changed." : "No questions exist in this workspace yet."}
+              description={
+                sp.q || sp.status || sp.class || sp.type
+                  ? "Try another search or clear the filters. No question content has been changed."
+                  : "Author your first question or import a CSV batch from the side panel."
+              }
               action={perms.canCreate ? <ButtonLink href="/dashboard/questions/new">Create a question</ButtonLink> : undefined}
             />
           ) : (
-            <div className="space-y-3">
-              {(questions ?? []).map((q) => (
-                <Card key={q.id} className="p-5">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge tone="green">{q.type.replace(/_/g, " ")}</Badge>
-                        <Badge tone={STATUS_TONE[q.status] ?? "gray"}>{q.status.replace(/_/g, " ")}</Badge>
-                        <Badge tone="gold">{q.points} pt{Number(q.points) !== 1 ? "s" : ""}</Badge>
-                        {q.topic && <Badge tone="gray">{q.topic}</Badge>}
-                      </div>
-                      <div className="mt-2 line-clamp-2 font-medium text-ink">
-                        <RichContent doc={(q as { prompt_doc?: import("@/lib/content").RichDoc | null }).prompt_doc ?? null} text={q.prompt} />
-                      </div>
-                      <p className="mt-1 text-xs text-ink-soft">
-                        {(q.question_options as unknown[])?.length ?? 0} options
-                        {(q.question_categories as { name: string } | null)?.name
-                          ? ` · ${(q.question_categories as { name: string }).name}`
-                          : ""}{" "}
-                        · {q.difficulty}
-                      </p>
-                    </div>
-                    {(perms.canEdit || perms.canDelete) && (
-                      <div className="flex flex-wrap items-center gap-2">
-                        {perms.canEdit && (
-                          <Link href={`/dashboard/questions/${q.id}`} className="text-sm font-medium text-evergreen-700 underline-offset-2 hover:underline">Edit</Link>
+            <Card className="overflow-hidden p-0">
+              <div className="flex items-center justify-between border-b border-evergreen-950/[0.07] bg-[#f8f9f6] px-5 py-2.5 text-xs text-ink-soft">
+                <span>Showing {(questions ?? []).length} of {questionTotal ?? 0} items</span>
+                <span>Page {page}</span>
+              </div>
+              <ul className="divide-y divide-evergreen-950/[0.07]">
+                {(questions ?? []).map((q) => {
+                  const categoryName = (q.question_categories as { name: string } | null)?.name;
+                  const optionCount = (q.question_options as unknown[])?.length ?? 0;
+                  return (
+                    <li key={q.id} className="px-5 py-4 transition-colors hover:bg-[#f7faf8]">
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge tone={STATUS_TONE[q.status] ?? "gray"}>{q.status.replace(/_/g, " ")}</Badge>
+                            <Badge tone="gray">{q.type.replace(/_/g, " ")}</Badge>
+                            {q.topic && <span className="rounded-md bg-evergreen-50 px-2 py-0.5 text-[11px] font-medium text-evergreen-900">{q.topic}</span>}
+                            <span className="ml-auto tabular-nums text-xs font-semibold text-evergreen-900 sm:ml-1">
+                              {q.points} pt{Number(q.points) !== 1 ? "s" : ""}
+                            </span>
+                          </div>
+                          <div className="mt-2 line-clamp-2 text-[14px] leading-relaxed text-[#062518]">
+                            <RichContent doc={(q as { prompt_doc?: import("@/lib/content").RichDoc | null }).prompt_doc ?? null} text={q.prompt} />
+                          </div>
+                          <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-ink-soft">
+                            {categoryName && <span>{categoryName}</span>}
+                            {optionCount > 0 && <span className="tabular-nums">{optionCount} options</span>}
+                            {q.difficulty && <span className="capitalize">Difficulty: {q.difficulty}</span>}
+                          </p>
+                        </div>
+                        {(perms.canEdit || perms.canDelete) && (
+                          <div className="flex shrink-0 flex-wrap items-center gap-3 pt-0.5 text-xs font-medium">
+                            {perms.canEdit && (
+                              <Link href={`/dashboard/questions/${q.id}`} className="font-semibold text-evergreen-800 underline-offset-2 hover:underline">
+                                Edit
+                              </Link>
+                            )}
+                            {perms.canEdit && q.status !== "published" && (
+                              <form action={setQuestionStatus}>
+                                <input type="hidden" name="id" value={q.id} />
+                                <input type="hidden" name="status" value="published" />
+                                <button className="text-amber-800 underline-offset-2 hover:underline">Publish</button>
+                              </form>
+                            )}
+                            {perms.canDelete && (
+                              <form action={deleteQuestion}>
+                                <input type="hidden" name="id" value={q.id} />
+                                <button className="text-red-700 underline-offset-2 hover:underline">Delete</button>
+                              </form>
+                            )}
+                          </div>
                         )}
-                        {perms.canEdit && q.status !== "published" && (
-                          <form action={setQuestionStatus}>
-                            <input type="hidden" name="id" value={q.id} />
-                            <input type="hidden" name="status" value="published" />
-                            <button className="text-sm font-medium text-gold-700 underline-offset-2 hover:underline">Publish</button>
-                          </form>
-                        )}
-                        {perms.canDelete && (
-                          <form action={deleteQuestion}>
-                            <input type="hidden" name="id" value={q.id} />
-                            <button className="text-sm font-medium text-red-700 underline-offset-2 hover:underline">Delete</button>
-                          </form>
-                        )}
                       </div>
-                    )}
-                  </div>
-                </Card>
-              ))}
-            </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
           )}
+
+          <PageNavigation
+            page={page}
+            pageSize={pageSize}
+            total={questionTotal ?? 0}
+            pathname="/dashboard/questions"
+            query={{ q: sp.q, status: sp.status, class: sp.class, curr: sp.curr }}
+            label="questions"
+          />
         </div>
 
-        <div className="space-y-6">
+        <aside className="space-y-4">
           {perms.canCreate && <ImportCsv />}
           <Card className="p-5">
-            <h2 className="font-display text-lg font-semibold text-evergreen-950">Categories</h2>
-            <ul className="mt-3 space-y-1.5">
-              {(categories ?? []).map((c) => (
-                <li key={c.id} className="text-sm text-ink">{c.name}</li>
-              ))}
-              {(categories ?? []).length === 0 && <li className="text-sm text-ink-soft">None yet.</li>}
-            </ul>
+            <div className="flex items-center justify-between border-b border-evergreen-950/[0.06] pb-2.5">
+              <h2 className="font-display text-[15px] font-semibold text-[#062518]">Categories</h2>
+              <span className="tabular-nums text-xs text-ink-soft">{(categories ?? []).length}</span>
+            </div>
+            {(categories ?? []).length === 0 ? (
+              <p className="mt-3 text-xs text-ink-soft">No categories yet.</p>
+            ) : (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {(categories ?? []).map((c) => (
+                  <span
+                    key={c.id}
+                    className="rounded-lg border border-evergreen-950/[0.09] bg-[#f8f9f6] px-2.5 py-1 text-xs font-medium text-[#062518]"
+                  >
+                    {c.name}
+                  </span>
+                ))}
+              </div>
+            )}
             {perms.canCreate && (
               <form action={createCategory} className="mt-4 flex gap-2">
-                <Input name="name" placeholder="New category" required />
-                <Button type="submit" variant="outline">Add</Button>
+                <Input name="name" placeholder="New category" required className="h-9 py-1 text-xs" />
+                <Button type="submit" variant="outline" className="h-9 px-3 py-1 text-xs">Add</Button>
               </form>
             )}
           </Card>
-          <Card className="p-5">
-            <h2 className="font-display text-lg font-semibold text-evergreen-950">Mathematics</h2>
-            <p className="mt-2 text-sm text-ink-soft">
-              Write LaTeX anywhere: <code className="rounded bg-cream px-1">$x^2$</code> inline,{" "}
-              <code className="rounded bg-cream px-1">{"$$\\frac{3}{4}$$"}</code> as a block. It renders for
-              participants exactly as in the editor preview.
+          <Card className="bg-[#f8f9f6] p-5">
+            <h2 className="text-xs font-semibold uppercase tracking-[0.07em] text-ink-soft">LaTeX syntax</h2>
+            <p className="mt-2 text-xs leading-relaxed text-ink-soft">
+              Write LaTeX anywhere: <code className="rounded bg-white px-1.5 py-0.5 text-[11px] ring-1 ring-evergreen-950/10">$x^2$</code> inline,{" "}
+              <code className="rounded bg-white px-1.5 py-0.5 text-[11px] ring-1 ring-evergreen-950/10">{"$$\\frac{3}{4}$$"}</code> as a block. It renders identically inside candidate papers.
             </p>
           </Card>
-        </div>
+        </aside>
       </div>
+
       <AssistantPanel title="Question-bank assistant" />
-      <PageNavigation page={page} pageSize={pageSize} total={questionTotal ?? 0} pathname="/dashboard/questions" query={{ q: sp.q, status: sp.status, class: sp.class, curr: sp.curr }} label="questions" />
-    </>
+    </div>
   );
 }

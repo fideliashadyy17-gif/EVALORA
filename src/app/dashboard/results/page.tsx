@@ -1,11 +1,11 @@
-import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { DashboardMetricStrip, DashboardPageHeader } from "@/components/dashboard/DashboardPage";
 import { PageNavigation } from "@/components/PageNavigation";
 import { ConfirmSubmit } from "@/components/ConfirmSubmit";
 import { CopyResultLinkButton } from "@/components/CopyResultLinkButton";
 import { CandidatePaperDownloadButton } from "@/components/CandidatePaperDownloadButton";
 import { isAttemptEligibleForPaperPdf } from "@/lib/candidatePaper";
 import { ExportButton, PrintButton } from "@/components/ExportTools";
-import { Badge, Button, Card, DataTable, EmptyState, Field, Input, Select, StatCard } from "@/components/ui";
+import { Badge, Button, Card, DataTable, EmptyState, Field, Input, Select } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
@@ -23,14 +23,8 @@ import { toCsv } from "@/lib/utils";
 import { resolveAssessmentConfig } from "@/lib/assessmentConfig";
 import { passMarkFrom } from "@/lib/examFeedback";
 import {
-  AlertTriangle,
-  Award,
   CheckCircle2,
-  ClipboardList,
-  Eye,
   EyeOff,
-  FileCheck2,
-  ShieldCheck,
 } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -311,8 +305,9 @@ export default async function ResultsManagementPage({
   return (
     <div className="space-y-6">
       <DashboardPageHeader
+        eyebrow="Grading & Results · Validation & Publication"
         title="Results Management & Candidate Links"
-        description="One operational view of every examination: submissions, marking progress, provisional scores, validation, publication and each candidate's individual result link. Completing marking never publishes anything — validation and publication are explicit, audited actions."
+        description="Track submissions, marking progress, provisional scores, formal validation, publication status, and secure per-candidate result links. Completing marking never publishes automatically."
         actions={
           typeof sp.exam === "string" && sp.exam ? (
             <div className="flex flex-wrap gap-2">
@@ -343,13 +338,35 @@ export default async function ResultsManagementPage({
         </p>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <StatCard label="Examinations" value={totals.exams} icon={<FileCheck2 className="h-5 w-5" />} />
-        <StatCard label="Awaiting marking" value={totals.awaitingMarking} hint="written answers" icon={<ClipboardList className="h-5 w-5" />} />
-        <StatCard label="Awaiting validation" value={totals.awaitingValidation} hint="marking complete" icon={<ShieldCheck className="h-5 w-5" />} />
-        <StatCard label="Published" value={totals.published} hint="visible to candidates" icon={<Eye className="h-5 w-5" />} />
-        <StatCard label="Missing scores" value={totals.missingScores} hint="submitted, unmarked totals" icon={<AlertTriangle className="h-5 w-5" />} />
-      </div>
+      <DashboardMetricStrip
+        items={[
+          { label: "Examinations", value: totals.exams },
+          {
+            label: "Awaiting marking",
+            value: totals.awaitingMarking,
+            hint: "written answers",
+            tone: totals.awaitingMarking > 0 ? "gold" : "muted",
+          },
+          {
+            label: "Awaiting validation",
+            value: totals.awaitingValidation,
+            hint: "ready to review",
+            tone: totals.awaitingValidation > 0 ? "gold" : "muted",
+          },
+          {
+            label: "Published",
+            value: totals.published,
+            hint: "visible to candidates",
+            tone: "emerald",
+          },
+          {
+            label: "Missing scores",
+            value: totals.missingScores,
+            hint: "unmarked totals",
+            tone: totals.missingScores > 0 ? "danger" : "muted",
+          },
+        ]}
+      />
 
       {/* ── Candidate links (selected examination) ────────────────────── */}
       {selectedExamId && !candidateSection && (
@@ -392,13 +409,35 @@ export default async function ResultsManagementPage({
             </div>
           </div>
 
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            <StatCard label="Registered candidates" value={candidateSection.candidateTotal} icon={<FileCheck2 className="h-5 w-5" />} />
-            <StatCard label="Submitted attempts" value={candidateSection.attempts.filter((a) => a.status !== "in_progress").length} icon={<CheckCircle2 className="h-5 w-5" />} />
-            <StatCard label="Average score" value={candidateSection.percentages.length ? `${Math.round((candidateSection.percentages.reduce((a, b) => a + b, 0) / candidateSection.percentages.length) * 10) / 10}%` : "—"} icon={<Award className="h-5 w-5" />} />
-            <StatCard label="Pass rate" value={candidateSection.percentages.length ? `${Math.round((candidateSection.passes / candidateSection.percentages.length) * 1000) / 10}%` : "—"} hint={`${candidateSection.passes}/${candidateSection.percentages.length} at ${candidateSection.passMark}%`} icon={<CheckCircle2 className="h-5 w-5" />} />
-            <StatCard label="Link availability" value={candidateSection.exam.settings.results_published ? "Live" : "Withheld"} hint="per-candidate result links" icon={<Eye className="h-5 w-5" />} />
-          </div>
+          <DashboardMetricStrip
+            className="mt-4"
+            items={[
+              { label: "Registered candidates", value: candidateSection.candidateTotal },
+              {
+                label: "Submitted attempts",
+                value: candidateSection.attempts.filter((a) => a.status !== "in_progress").length,
+              },
+              {
+                label: "Average score",
+                value: candidateSection.percentages.length
+                  ? `${Math.round((candidateSection.percentages.reduce((a, b) => a + b, 0) / candidateSection.percentages.length) * 10) / 10}%`
+                  : "—",
+                tone: "emerald",
+              },
+              {
+                label: "Pass rate",
+                value: candidateSection.percentages.length
+                  ? `${Math.round((candidateSection.passes / candidateSection.percentages.length) * 1000) / 10}%`
+                  : "—",
+                hint: `${candidateSection.passes}/${candidateSection.percentages.length} ≥ ${candidateSection.passMark}%`,
+              },
+              {
+                label: "Result links",
+                value: candidateSection.exam.settings.results_published ? "Live" : "Withheld",
+                tone: candidateSection.exam.settings.results_published ? "emerald" : "gold",
+              },
+            ]}
+          />
 
           <div className="mt-4">
             {candidateSection.attempts.length === 0 ? (
