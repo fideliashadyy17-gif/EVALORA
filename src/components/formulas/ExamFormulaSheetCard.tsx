@@ -39,6 +39,9 @@ interface LibraryEntry {
   note: string | null;
 }
 
+const INITIAL_LIBRARY_LIMIT = 16;
+const LIBRARY_PAGE_STEP = 24;
+
 export function ExamFormulaSheetCard({
   examId,
   library,
@@ -56,15 +59,19 @@ export function ExamFormulaSheetCard({
     () => (sheet?.groups ?? []).map((g) => ({ title: g.title, items: [...g.items] })),
   );
   const [subjectFilter, setSubjectFilter] = useState("");
+  const [libraryLimit, setLibraryLimit] = useState(INITIAL_LIBRARY_LIMIT);
   /**
    * The custom-formula composer used to be a bare `Custom LaTeX` text box: the
    * teacher had to type `E = mc^{2}` and hope. It is now the shared visual
    * editor, and the LaTeX is derived from the structured document on save.
+   * Starts closed (-1) so opening an examination page does not eagerly mount
+   * the full interactive math keypad until the teacher chooses to compose or
+   * reopen a formula.
    */
   const [customNodes, setCustomNodes] = useState<MathNode[]>([]);
   const [customProblems, setCustomProblems] = useState<string[]>([]);
   const [customNote, setCustomNote] = useState("");
-  const [customTarget, setCustomTarget] = useState(0);
+  const [customTarget, setCustomTarget] = useState(-1);
 
   const itemCount = useMemo(() => groups.reduce((n, g) => n + g.items.length, 0), [groups]);
 
@@ -73,6 +80,12 @@ export function ExamFormulaSheetCard({
     if (!needle) return library;
     return library.filter((e) => [e.topic, e.chapter ?? "", e.title, e.latex].join(" ").toLowerCase().includes(needle));
   }, [library, subjectFilter]);
+
+  const renderedLibrary = useMemo(
+    () => visibleLibrary.slice(0, libraryLimit),
+    [visibleLibrary, libraryLimit],
+  );
+  const remainingLibraryCount = Math.max(0, visibleLibrary.length - renderedLibrary.length);
 
   const addToGroup = (entry: LibraryEntry, groupIndex: number) => {
     setGroups((prev) => {
@@ -291,13 +304,21 @@ export function ExamFormulaSheetCard({
             </Button>
           </div>
 
-          {/* Library picker */}
+          {/* Library picker — windowed rendering avoids running KaTeX synchronously on hundreds of off-screen rows */}
           <div className="rounded-xl border border-evergreen-900/15 bg-white p-3">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-semibold text-evergreen-950">Add from the formula library</p>
+              <p className="text-sm font-semibold text-evergreen-950">
+                Add from the formula library{" "}
+                <span className="text-xs font-normal text-ink-soft">
+                  ({visibleLibrary.length} {subjectFilter.trim() ? "matching" : "available"})
+                </span>
+              </p>
               <Input
                 value={subjectFilter}
-                onChange={(e) => setSubjectFilter(e.target.value)}
+                onChange={(e) => {
+                  setSubjectFilter(e.target.value);
+                  setLibraryLimit(INITIAL_LIBRARY_LIMIT);
+                }}
                 placeholder="Filter by topic or chapter…"
                 aria-label="Filter library"
                 className="ml-auto max-w-[14rem]"
@@ -309,10 +330,12 @@ export function ExamFormulaSheetCard({
             <div className="mt-2 max-h-56 space-y-1.5 overflow-y-auto pr-1">
               {visibleLibrary.length === 0 && (
                 <p className="text-xs text-ink-soft">
-                  The library is empty. Create formulas in the Formula Library first.
+                  {library.length === 0
+                    ? "The library is empty. Create formulas in the Formula Library first."
+                    : "No formulas match that filter."}
                 </p>
               )}
-              {visibleLibrary.map((entry) => (
+              {renderedLibrary.map((entry) => (
                 <div key={entry.id} className="flex items-center gap-2 rounded-lg bg-cream/60 px-2.5 py-1.5">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-semibold text-evergreen-950">
@@ -339,6 +362,31 @@ export function ExamFormulaSheetCard({
                   </select>
                 </div>
               ))}
+              {remainingLibraryCount > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 text-xs">
+                  <span className="text-ink-soft">
+                    Showing {renderedLibrary.length} of {visibleLibrary.length} formulas
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="rounded-md border border-evergreen-900/20 bg-white px-2.5 py-1 font-semibold text-evergreen-900 hover:bg-evergreen-50"
+                      onClick={() => setLibraryLimit((n) => n + LIBRARY_PAGE_STEP)}
+                    >
+                      Show {Math.min(LIBRARY_PAGE_STEP, remainingLibraryCount)} more
+                    </button>
+                    {remainingLibraryCount > LIBRARY_PAGE_STEP && (
+                      <button
+                        type="button"
+                        className="font-semibold text-evergreen-800 underline-offset-2 hover:underline"
+                        onClick={() => setLibraryLimit(visibleLibrary.length)}
+                      >
+                        Show all ({visibleLibrary.length})
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

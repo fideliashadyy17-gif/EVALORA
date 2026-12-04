@@ -9,6 +9,7 @@ export function PageNavigation({
   query = {},
   pageParam = "page",
   label = "records",
+  hash,
 }: {
   page: number;
   pageSize: number;
@@ -17,6 +18,7 @@ export function PageNavigation({
   query?: Record<string, string | undefined>;
   pageParam?: string;
   label?: string;
+  hash?: string;
 }) {
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const current = Math.min(Math.max(1, page), pageCount);
@@ -28,7 +30,8 @@ export function PageNavigation({
       if (value) params.set(key, value);
     }
     params.set(pageParam, String(nextPage));
-    return `${pathname}?${params.toString()}`;
+    const anchor = hash ? `#${hash.replace(/^#/, "")}` : "";
+    return `${pathname}?${params.toString()}${anchor}`;
   };
   const pageLink = "inline-flex min-h-10 items-center justify-center rounded-lg border px-3 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-evergreen-600";
 

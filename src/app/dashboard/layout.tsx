@@ -29,20 +29,27 @@ export default async function DashboardLayout({
   // with the plan entitlement. Defaults to visible when it cannot be read, so
   // a configuration outage hides nothing that already worked.
   let notificationsEnabled = true;
-  if (org) {
-    notificationsEnabled = await notificationsEnabledFor(org.id).catch(() => true);
-  }
+  let formatCfg: Awaited<ReturnType<typeof requestFormatConfig>> | null = null;
   if (org) {
     try {
       const { createClient } = await import("@/lib/supabase/server");
       const supabase = await createClient();
-      const [{ data }, caps] = await Promise.all([
-        supabase.from("organizations").select("logo_url").eq("id", org.id).maybeSingle(),
-        getCapabilities(supabase, ctx, org.id),
+      const [notifRes, logoRes, capsRes, fmtRes] = await Promise.all([
+        notificationsEnabledFor(org.id).catch(() => true),
+        supabase.from("organizations").select("logo_url").eq("id", org.id).maybeSingle().then(
+          (res) => res,
+          () => ({ data: null }),
+        ),
+        getCapabilities(supabase, ctx, org.id).catch(() => null),
+        requestFormatConfig(org.id).catch(() => null),
       ]);
-      orgLogoUrl = (data?.logo_url as string | null) ?? null;
-      modules = caps.entitlement.modules;
-      scoreAdjustmentEligible = isScoreAdjustmentPlanEligible(caps.entitlement);
+      notificationsEnabled = notifRes;
+      orgLogoUrl = (logoRes?.data?.logo_url as string | null) ?? null;
+      if (capsRes) {
+        modules = capsRes.entitlement.modules;
+        scoreAdjustmentEligible = isScoreAdjustmentPlanEligible(capsRes.entitlement);
+      }
+      formatCfg = fmtRes;
     } catch {
       orgLogoUrl = orgLogoUrl ?? null;
       // Entitlement read failed: leave `modules` undefined (nav renders the
@@ -97,10 +104,9 @@ export default async function DashboardLayout({
     );
   }
 
-  // This school's date/time/number profile, for the client components inside
-  // the workspace. Resolved from the session's own organization — never from a
-  // URL segment — and shared with the pages through React's request cache.
-  const formatCfg = await requestFormatConfig(org.id).catch(() => null);
+  // `formatCfg` was already resolved in parallel with the shell queries above
+  // from the session's own organization (never from a URL segment) and shared
+  // with child pages through React's request cache.
 
   return (
     <>
