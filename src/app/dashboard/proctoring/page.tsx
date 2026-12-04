@@ -1,5 +1,6 @@
+import { DashboardMetricStrip, DashboardPageHeader } from "@/components/dashboard/DashboardPage";
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, Select } from "@/components/ui";
 import { describeIncidentType } from "@/lib/integrity";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
@@ -139,12 +140,12 @@ export default async function ProctoringReviewPage({ searchParams }: { searchPar
   };
 
   return (
-    <>
-      <PageTitle
+    <div className="space-y-6">
+      <DashboardPageHeader
         eyebrow="Examinations · Integrity Review & Evidence Ledger"
         title="Proctoring review"
-        subtitle="Every observation and every reviewer decision in this workspace, with who decided, what they decided and when. Observations are reports for human review — never automatic proof of misconduct."
-        action={
+        description="Every observation and reviewer decision in this workspace, with full audit attribution. Observations are reports for human review — never automatic proof of misconduct."
+        actions={
           <div className="flex flex-wrap gap-2">
             <ButtonLink href="/dashboard/monitoring" variant="outline">Live Monitoring</ButtonLink>
             <ButtonLink href="/dashboard/exams" variant="outline">Examinations</ButtonLink>
@@ -153,9 +154,9 @@ export default async function ProctoringReviewPage({ searchParams }: { searchPar
         }
       />
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-evergreen-900/15 bg-white px-4 py-3 text-sm">
-        <span>
-          <strong>LiveKit Video Infrastructure:</strong>{" "}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-evergreen-900/12 bg-white px-4 py-3 text-xs shadow-xs">
+        <span className="text-ink-soft">
+          <strong className="text-evergreen-950">LiveKit Video Infrastructure:</strong>{" "}
           {livekitConfigured
             ? `Configured (${livekitStatus.host}) — authorized supervisors can connect to live candidate camera and screen-sharing rooms. Supabase incident logging, review workflows, retention policies and evidence ledger operate independently.`
             : `Live video transport is pending on this environment (${livekitStatus.missing.length ? `missing: ${livekitStatus.missing.join(", ")}` : "invalid NEXT_PUBLIC_LIVEKIT_URL"}). Supabase incident logging, review decisions, exports, retention policies and the evidence ledger remain fully operational.`}
@@ -166,20 +167,41 @@ export default async function ProctoringReviewPage({ searchParams }: { searchPar
       </div>
 
       {sp.ok && (
-        <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Review saved and added to the audit history.</p>
+        <p className="rounded-xl border border-emerald-700/20 bg-evergreen-50 px-4 py-3 text-xs font-medium text-evergreen-900">
+          Review saved and added to the audit history.
+        </p>
       )}
       {sp.incident_error && (
-        <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
+        <p className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-medium text-red-800">
           That decision could not be saved — the observation may have already been reviewed by someone else. Reload and retry.
         </p>
       )}
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Awaiting review" value={(pending ?? []).length} hint="Observations still open or under investigation" />
-        <StatCard label="Decisions recorded" value={decided.length} hint="Confirmed, dismissed and reopened decisions in view" />
-        <StatCard label="Supervision rooms" value={(rooms ?? []).length} hint={`${joined} participant join event(s) recorded`} />
-        <StatCard label="Evidence events" value={(events ?? []).length} hint="Join, leave and media events captured" />
-      </div>
+      <DashboardMetricStrip
+        items={[
+          {
+            label: "Awaiting review",
+            value: (pending ?? []).length,
+            hint: "Open or under investigation",
+            tone: (pending ?? []).length > 0 ? "gold" : "emerald",
+          },
+          {
+            label: "Decisions recorded",
+            value: decided.length,
+            hint: "Confirmed, dismissed & reopened",
+          },
+          {
+            label: "Supervision rooms",
+            value: (rooms ?? []).length,
+            hint: `${joined} participant join event(s)`,
+          },
+          {
+            label: "Evidence events",
+            value: (events ?? []).length,
+            hint: "Join, leave & media telemetry",
+          },
+        ]}
+      />
 
       <Card className="mb-6 p-5">
         <h2 className="mb-3 font-display text-lg font-semibold text-evergreen-950">Filter the review history</h2>
@@ -411,6 +433,6 @@ export default async function ProctoringReviewPage({ searchParams }: { searchPar
           </div>
         )}
       </Card>
-    </>
+    </div>
   );
 }

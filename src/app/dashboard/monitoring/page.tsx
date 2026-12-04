@@ -1,4 +1,5 @@
-import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { DashboardMetricStrip, DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, Select } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { authoritativeAttemptDeadline } from "@/lib/examSecurity";
@@ -10,7 +11,7 @@ import { canOperateMany } from "@/lib/operationalAccess";
 import { presenceConnection } from "@/lib/presence";
 import { chunkIds } from "@/lib/requestUtils";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
-import { Activity, Clock, Eye, ShieldAlert, Users, Video } from "lucide-react";
+import { Eye, Video } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -400,12 +401,22 @@ export default async function OrganizationMonitoringPage({
   }[];
 
   return (
-    <>
-      <PageTitle
+    <div className="space-y-6">
+      <DashboardPageHeader
         eyebrow="Assessment · Live Examination Supervision"
         title="Live Monitoring & Supervision"
-        subtitle="Real-time examination sessions, candidate progress, remaining time, authorized interventions, proctoring incidents and audit history for this organization."
-        action={
+        description="Real-time examination sessions, candidate progress, remaining time, authorized interventions, proctoring incidents, and audit history."
+        badge={
+          inProgressCount > 0 ? (
+            <Badge tone="green">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-600" />
+                {inProgressCount} live
+              </span>
+            </Badge>
+          ) : undefined
+        }
+        actions={
           <div className="flex flex-wrap gap-2">
             <ButtonLink href="/dashboard/exams" variant="outline">Examinations</ButtonLink>
             {proctoringModuleEnabled && (
@@ -481,32 +492,34 @@ export default async function OrganizationMonitoringPage({
       )}
 
       {/* ── KPI Strip ─────────────────────────────────────────────── */}
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Active examinations"
-          value={activeExams.length}
-          hint={`${exams.length} total in this workspace`}
-          icon={<Activity className="h-5 w-5" />}
-        />
-        <StatCard
-          label="Live candidates"
-          value={inProgressCount}
-          hint={`${onlineCount} online · ${pausedCount} paused · ${completedCount} completed`}
-          icon={<Users className="h-5 w-5" />}
-        />
-        <StatCard
-          label="Overdue / Pending retakes"
-          value={`${overdueCount} / ${pendingRetakes.length}`}
-          hint="Server-computed deadlines & restart requests"
-          icon={<Clock className="h-5 w-5" />}
-        />
-        <StatCard
-          label="Open proctoring incidents"
-          value={openIncidentCount}
-          hint={`${(roomsRes.data ?? []).length} supervision rooms · ${recordings.length} recordings`}
-          icon={<ShieldAlert className="h-5 w-5" />}
-        />
-      </div>
+      <DashboardMetricStrip
+        items={[
+          {
+            label: "Active examinations",
+            value: activeExams.length,
+            hint: `${exams.length} total in this workspace`,
+            tone: activeExams.length > 0 ? "emerald" : "default",
+          },
+          {
+            label: "Live candidates",
+            value: inProgressCount,
+            hint: `${onlineCount} online · ${pausedCount} paused · ${completedCount} completed`,
+            tone: inProgressCount > 0 ? "emerald" : "default",
+          },
+          {
+            label: "Overdue / Pending retakes",
+            value: `${overdueCount} / ${pendingRetakes.length}`,
+            hint: "Server-computed deadlines & requests",
+            tone: overdueCount > 0 || pendingRetakes.length > 0 ? "gold" : "default",
+          },
+          {
+            label: "Open proctoring incidents",
+            value: openIncidentCount,
+            hint: `${(roomsRes.data ?? []).length} rooms · ${recordings.length} recordings`,
+            tone: openIncidentCount > 0 ? "danger" : "emerald",
+          },
+        ]}
+      />
 
       {/* ── Active Examinations Control Strip ─────────────────────── */}
       <Card className="mb-6 p-5">
@@ -969,6 +982,6 @@ export default async function OrganizationMonitoringPage({
           )}
         </Card>
       </div>
-    </>
+    </div>
   );
 }

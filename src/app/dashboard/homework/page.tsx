@@ -4,11 +4,11 @@ import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { loadGradebook } from "@/lib/gradebookServer";
 import { buildHomeworkBoard, type HomeworkItem } from "@/lib/gradebook";
 import { loadHandinCounts } from "@/lib/homeworkServer";
-import { Badge, ButtonLink, Card, EmptyState, PageTitle, StatCard } from "@/components/ui";
+import { DashboardMetricStrip, DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, ButtonLink, Card, EmptyState } from "@/components/ui";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { CalendarClock, CheckCircle2, ClipboardList, AlertTriangle } from "lucide-react";
 
 export const metadata: Metadata = { title: "Homework" };
 export const dynamic = "force-dynamic";
@@ -84,11 +84,11 @@ export default async function HomeworkPage() {
 
   return (
     <div className="space-y-6">
-      <PageTitle
+      <DashboardPageHeader
         eyebrow="Academic · Homework"
         title="Homework"
-        subtitle="Work with a deadline, grouped by what needs you next. Homework is an assessment category: hand-in status and marks live in the same register as every other classroom assessment, so nothing here is a separate system."
-        action={
+        description="Work with a deadline, grouped by what needs you next. Hand-in status and marks stay synced with your assessment register."
+        actions={
           <span className="flex flex-wrap gap-2">
             <ButtonLink href="/dashboard/assessments" variant="gold">
               Record an assessment
@@ -100,12 +100,33 @@ export default async function HomeworkPage() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Overdue" value={board.totals.overdue} icon={<AlertTriangle className="h-5 w-5" />} />
-        <StatCard label="Due today or tomorrow" value={board.totals.dueSoon} icon={<CalendarClock className="h-5 w-5" />} />
-        <StatCard label="Settled" value={board.totals.settled} icon={<CheckCircle2 className="h-5 w-5" />} />
-        <StatCard label="With a deadline" value={board.totals.total} icon={<ClipboardList className="h-5 w-5" />} />
-      </div>
+      <DashboardMetricStrip
+        items={[
+          {
+            label: "Overdue",
+            value: board.totals.overdue,
+            hint: "Past deadline",
+            tone: board.totals.overdue > 0 ? "danger" : "default",
+          },
+          {
+            label: "Due today or tomorrow",
+            value: board.totals.dueSoon,
+            hint: "Next 48 hours",
+            tone: board.totals.dueSoon > 0 ? "gold" : "default",
+          },
+          {
+            label: "Settled",
+            value: board.totals.settled,
+            hint: "Returned & complete",
+            tone: board.totals.settled > 0 ? "emerald" : "default",
+          },
+          {
+            label: "With a deadline",
+            value: board.totals.total,
+            hint: undated.length > 0 ? `+ ${undated.length} undated` : "Scheduled tasks",
+          },
+        ]}
+      />
 
       {board.totals.total === 0 && undated.length === 0 ? (
         <EmptyState

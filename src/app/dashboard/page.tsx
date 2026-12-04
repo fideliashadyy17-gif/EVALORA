@@ -6,6 +6,14 @@ import {
 } from "@/components/charts/InteractiveCharts";
 import { DashboardMetricStrip } from "@/components/dashboard/DashboardPage";
 import {
+  CorrectorDashboardOverview,
+  OrganizerDashboardOverview,
+  SupervisorDashboardOverview,
+  TeacherDashboardOverview,
+  type RoleAssignedClass,
+  type RoleCompetitionSummary,
+} from "@/components/dashboard/RoleOverviews";
+import {
   WorkspaceLive,
   WorkspaceQueue,
   WorkspaceUpcoming,
@@ -369,6 +377,227 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       href: "/dashboard/exams?status=scheduled",
       tone: "emerald",
     });
+  }
+
+  const role = org.role;
+  const firstName = ctx.profile.full_name?.split(" ")[0] || "there";
+
+  // Dedicated role-tailored Overviews for non-owner/admin staff roles.
+  // Owner, Admin, and School Founder keep the completed PR #210 Executive Overview untouched.
+  if (role === "teacher" || role === "supervisor" || role === "corrector" || role === "organizer") {
+    const sharedProps = {
+      orgName: org.name,
+      planName: entitlement.planName,
+      firstName,
+      degradedMetrics,
+      moduleBlocked: sp?.e === "module",
+      workspaceModel: workspace.model,
+      workspaceLiveHref: "/dashboard/monitoring",
+      counts: data.counts,
+      recentExams: data.recentExams,
+      recentSessions: data.recentSessions,
+      perms: {
+        canCreateQuestion: perms.canCreateQuestion,
+        canCreateQuiz: perms.canCreateQuiz,
+        canCreateExam: perms.canCreateExam,
+        canHostSession: perms.canHostSession,
+        canViewExamCodes: perms.canViewExamCodes,
+      },
+      platformUrl: platform.url ?? "",
+      platformLabel: platform.label,
+      platformTone: platform.tone,
+      fmtNum,
+      fmtDateTime,
+    };
+
+    if (role === "teacher") {
+      const [taRes, hwDueRes] = await Promise.all([
+        supabase
+          .from("teaching_assignments")
+          .select("class_id, role, classes(id, name), subjects(name)")
+          .eq("organization_id", org.id)
+          .eq("teacher_id", ctx.user.id)
+          .limit(60),
+        supabase
+          .from("assessment_contributions")
+          .select("id", { count: "exact", head: true })
+          .eq("organization_id", org.id)
+          .eq("status", "published")
+          .eq("category_key", "homework")
+          .neq("submission_state", "returned"),
+      ]);
+
+      type TaRow = {
+        class_id: string;
+        role: string | null;
+        classes: { id: string; name: string } | null;
+        subjects: { name: string } | null;
+      };
+      const taRows = (taRes.data ?? []) as unknown as TaRow[];
+      const assignedClassIds = [...new Set(taRows.map((r) => r.class_id).filter(Boolean))];
+      const enrollCountByClass = new Map<string, number>();
+
+      if (assignedClassIds.length > 0) {
+        const enrollChunks = await Promise.all(
+          chunkIds(assignedClassIds).map((batch) =>
+            supabase
+              .from("student_enrollments")
+              .select("class_id")
+              .eq("organization_id", org.id)
+              .eq("status", "active")
+              .in("class_id", batch)
+              .limit(2000)
+              .then((r) => (r.data ?? []) as { class_id: string }[]),
+          ),
+        ).catch(() => [] as { class_id: string }[][]);
+        for (const row of enrollChunks.flat()) {
+          enrollCountByClass.set(row.class_id, (enrollCountByClass.get(row.class_id) ?? 0) + 1);
+        }
+      }
+
+      const classMap = new Map<string, RoleAssignedClass>();
+      for (const r of taRows) {
+        const cid = r.class_id;
+        const cname = r.classes?.name;
+        if (!cid || !cname) continue;
+        const cur = classMap.get(cid) ?? {
+          id: cid,
+          name: cname,
+          subjects: [],
+          studentCount: enrollCountByClass.get(cid) ?? 0,
+          role: r.role ?? "teacher",
+        };
+        if (r.subjects?.name && !cur.subjects.includes(r.subjects.name)) {
+          cur.subjects.push(r.subjects.name);
+        }
+        classMap.set(cid, cur);
+      }
+
+      const deltaLabel = attemptDelta?.label ?? null;
+
+      return (
+        <TeacherDashboardOverview
+          {...sharedProps}
+          mySubjects={mySubjects}
+          assignedClasses={[...classMap.values()]}
+          orgClassesCount={classesCount}
+          orgStudentsCount={studentsCount}
+          homeworkDueCount={hwDueRes.count ?? 0}
+          openExamsCount={openExamsCount}
+          scheduledExamsCount={scheduledExamsCount}
+          pendingMarkingCount={pendingMarkingCount}
+          gradedMeanPct={bands.averagePct}
+          gradedCount={bands.gradedCount}
+          attemptTrend={attemptTrend}
+          attemptDeltaLabel={deltaLabel}
+          scoreSlices={scoreSlices}
+          topExamBars={topExamBars}
+          totalAttempts={totalAttempts}
+        />
+      );
+    }
+
+    if (role === "supervisor") {
+      const [retakesRes, incHighRes, incMedRes, incLowRes] = await Promise.all([
+        supabase
+          .from("exam_retake_requests")
+          .select("id", { count: "exact", head: true })
+          .eq("organization_id", org.id)
+          .eq("status", "pending"),
+        supabase
+          .from("proctoring_incidents")
+          .select("id", { count: "exact", head: true })
+          .eq("organization_id", org.id)
+          .in("status", ["open", "investigating"])
+          .eq("severity", "high"),
+        supabase
+          .from("proctoring_incidents")
+          .select("id", { count: "exact", head: true })
+          .eq("organization_id", org.id)
+          .in("status", ["open", "investigating"])
+          .eq("severity", "medium"),
+        supabase
+          .from("proctoring_incidents")
+          .select("id", { count: "exact", head: true })
+          .eq("organization_id", org.id)
+          .in("status", ["open", "investigating"])
+          .eq("severity", "low"),
+      ]);
+
+      const inProgressAttemptsCount = attemptRows.filter((a) => a.status === "in_progress").length;
+
+      return (
+        <SupervisorDashboardOverview
+          {...sharedProps}
+          openExamsCount={openExamsCount}
+          scheduledExamsCount={scheduledExamsCount}
+          inProgressAttemptsCount={inProgressAttemptsCount}
+          pendingRetakesCount={retakesRes.count ?? 0}
+          incidentsHigh={incHighRes.count ?? 0}
+          incidentsMedium={incMedRes.count ?? 0}
+          incidentsLow={incLowRes.count ?? 0}
+        />
+      );
+    }
+
+    if (role === "corrector") {
+      const gaRes = await supabase
+        .from("grading_assignments")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", org.id)
+        .eq("grader_id", ctx.user.id);
+
+      const inProgressCount = attemptRows.filter((a) => a.status === "in_progress").length;
+      const pendingByExam = new Map<string, number>();
+      for (const a of attemptRows) {
+        if ((a.pending_manual_count ?? 0) > 0) {
+          pendingByExam.set(a.exam_id, (pendingByExam.get(a.exam_id) ?? 0) + 1);
+        }
+      }
+      const pendingExamBars = [...pendingByExam.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 6)
+        .map(([examId, cnt]) => {
+          const ex = examTitleMap.get(examId);
+          return {
+            id: examId,
+            label: ex?.title ?? "Examination",
+            value: cnt,
+            valueLabel: `${fmtNum(cnt)} pending`,
+            color: "#c9a227",
+            href: `/dashboard/exams/${examId}`,
+          };
+        });
+
+      return (
+        <CorrectorDashboardOverview
+          {...sharedProps}
+          pendingMarkingCount={pendingMarkingCount}
+          gradedCount={bands.gradedCount}
+          inProgressCount={inProgressCount}
+          assignedGradingCount={gaRes.count ?? 0}
+          gradedMeanPct={bands.averagePct}
+          scoreSlices={scoreSlices}
+          pendingExamBars={pendingExamBars}
+        />
+      );
+    }
+
+    // organizer
+    const compsRes = await supabase
+      .from("competitions")
+      .select("id, title, status, created_at")
+      .eq("organization_id", org.id)
+      .order("created_at", { ascending: false })
+      .limit(40);
+
+    return (
+      <OrganizerDashboardOverview
+        {...sharedProps}
+        competitions={(compsRes.data ?? []) as RoleCompetitionSummary[]}
+        qTypeBars={qTypeBars}
+      />
+    );
   }
 
   return (
