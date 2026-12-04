@@ -1,4 +1,5 @@
 import { DashboardFilterBar, DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { AcademicSubNav } from "@/components/dashboard/InternalNav";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
@@ -74,6 +75,7 @@ export default async function GradebookPage({
           </>
         }
       />
+      <AcademicSubNav active="gradebook" />
 
       <DashboardFilterBar>
         <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_0.8fr_1.1fr_auto]">

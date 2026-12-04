@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Badge, Button, ButtonLink, Card, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { authoritativeAttemptDeadline } from "@/lib/examSecurity";
@@ -93,6 +94,7 @@ export default async function ExaminationTimeLimitsPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Examinations", href: "/admin/examinations" }, { label: "Time limits" }]} />
       <PageTitle
         eyebrow="Examinations · Server Deadlines & Accommodations"
         title="Duration & time limits"

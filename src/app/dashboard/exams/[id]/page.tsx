@@ -6,7 +6,9 @@ import { PageNavigation } from "@/components/PageNavigation";
 import { assessPartsFromConfig, publicAssessParts } from "@/lib/assessParts";
 import { describeIncidentType } from "@/lib/integrity";
 import { ExaminationAccessCard } from "@/components/ExaminationAccessCard";
-import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, PageTitle, Select, StatCard, Textarea } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { ExamDetailSubNav } from "@/components/dashboard/InternalNav";
+import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, Select, StatCard, Textarea } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { resolveAssessmentConfig } from "@/lib/assessmentConfig";
 import { passMarkFrom } from "@/lib/examFeedback";
@@ -1154,11 +1156,20 @@ export default async function ExamDetailPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Examinations", href: "/dashboard/exams" },
+          { label: exam.title },
+        ]}
         eyebrow="Examinations · Assessment Control & Marking Studio"
         title={exam.title}
-        subtitle={`Paper: ${firstRel(exam.quizzes as unknown as { title: string } | { title: string }[] | null)?.title ?? "—"} · ${exam.duration_minutes} minutes · Pass mark ${passMarkFrom(settings, assessmentCfg.defaultPassPercent)}%`}
-        action={
+        badge={
+          <Badge tone={exam.status === "open" ? "green" : exam.status === "paused" ? "amber" : "gray"}>
+            {exam.status}
+          </Badge>
+        }
+        description={`Paper: ${firstRel(exam.quizzes as unknown as { title: string } | { title: string }[] | null)?.title ?? "—"} · ${exam.duration_minutes} minutes · Pass mark ${passMarkFrom(settings, assessmentCfg.defaultPassPercent)}%`}
+        actions={
           <div className="flex flex-wrap gap-2">
             {Boolean(settings.proctoring) && canManageProctoring && (
               <ButtonLink href={`/dashboard/exams/${id}/proctor`} variant="gold">🎥 Proctoring room</ButtonLink>
@@ -1185,6 +1196,7 @@ export default async function ExamDetailPage({
           </div>
         }
       />
+      <ExamDetailSubNav examId={id} active="overview" />
 
       {/*
         Phase 1B: the marking queue used to be the LAST card on this page, below

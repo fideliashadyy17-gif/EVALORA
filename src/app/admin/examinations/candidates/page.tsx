@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminExamsSubNav } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
 import { Badge, Button, ButtonLink, Input, PageTitle, Select, StatCard } from "@/components/ui";
 import { ExportButton } from "@/components/ExportTools";
@@ -108,12 +109,14 @@ export default async function ExaminationCandidatesPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Examinations", href: "/admin/examinations" }, { label: "Candidates" }]} />
       <PageTitle
         eyebrow="Examinations · Cross-Institution Candidate Register"
         title="Examination candidates"
         subtitle="The dedicated cross-examination candidate register. Each candidate is bound to one examination and receives a separate personal code in addition to the exam code."
         action={<div className="flex flex-wrap gap-2"><ExportButton filename="exam-candidates.csv" csv={csv} label="Export candidates" /><ButtonLink href="/admin/examinations/register" variant="gold">Register candidates</ButtonLink></div>}
       />
+      <AdminExamsSubNav active="candidates" />
 
       <Notice ok={sp.ok} e={sp.e} messages={MESSAGES} />
 

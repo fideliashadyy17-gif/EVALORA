@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Badge, Button, ButtonLink, Card, PageTitle, Select, StatCard } from "@/components/ui";
 import { PageNavigation } from "@/components/PageNavigation";
 import { RichContent } from "@/components/RichContent";
@@ -118,6 +119,7 @@ export default async function ExaminationQuestionsPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Examinations", href: "/admin/examinations" }, { label: "Questions" }]} />
       <PageTitle
         eyebrow="Examinations · Attached Question Paper"
         title="Examination questions"

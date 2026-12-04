@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Button, ButtonLink, Card, Field, Input, PageTitle, Select } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { CURRICULUM_SOURCES, GENERATION_COUNTS } from "@/lib/curriculum";
@@ -39,6 +40,7 @@ export default async function GenerateQuestionsPage({ searchParams }: { searchPa
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Question Bank", href: "/admin/questions" }, { label: "AI generator" }]} />
       <PageTitle
         eyebrow="Assessment Authoring · Parameterized Curriculum Generator"
         title="Question Generation"

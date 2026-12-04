@@ -1,3 +1,4 @@
+import { AdminQuizzesSubNav } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
 import { Badge, Button, ButtonLink, Input, PageTitle, Select, StatCard } from "@/components/ui";
 import { enterOrgWorkspace } from "../actions/orgs";
@@ -67,6 +68,7 @@ export default async function AdminQuizzes({
           </div>
         }
       />
+      <AdminQuizzesSubNav active="all" />
       {sp.saved && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Done — the change is in the audit log.</p>}
       {sp.e === "confirm" && <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">Tick the confirmation box before deleting.</p>}
 

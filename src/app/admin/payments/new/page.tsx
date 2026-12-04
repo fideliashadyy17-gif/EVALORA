@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Button, ButtonLink, Card, Field, Input, PageTitle, Select, Textarea } from "@/components/ui";
 import { getPaymentConfig } from "@/lib/admin";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -29,6 +30,7 @@ export default async function NewPaymentPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Payments", href: "/admin/payments" }, { label: "Record payment" }]} />
       <PageTitle
         eyebrow="Commerce & Entitlements · Manual Intake"
         title="Add a payment"

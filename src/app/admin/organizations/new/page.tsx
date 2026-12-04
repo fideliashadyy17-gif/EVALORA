@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Button, ButtonLink, Card, Field, Input, PageTitle, Select, Textarea } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { ORG_TYPES } from "@/lib/brand";
@@ -21,6 +22,7 @@ export default async function NewOrganizationPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Organizations", href: "/admin/organizations" }, { label: "New organization" }]} />
       <PageTitle
         eyebrow="Organizations & Tenants · Provisioning"
         title="Create organization"

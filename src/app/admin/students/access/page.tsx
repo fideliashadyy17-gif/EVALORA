@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminStudentsSubNav } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
 import { Badge, Button, ButtonLink, Input, PageTitle, Select, StatCard } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -94,12 +95,14 @@ export default async function StudentAccessPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Students", href: "/admin/students" }, { label: "Access & credentials" }]} />
       <PageTitle
         eyebrow="Learners & Rosters · Credential & Login Governance"
         title="Student access management"
         subtitle="Control roster status and linked student login accounts. Competition and examination code-based access remains separately controlled per event so one credential never opens unrelated assessments."
         action={<ButtonLink href="/admin/students/bulk" variant="gold">Register students</ButtonLink>}
       />
+      <AdminStudentsSubNav active="access" />
 
       <Flash />
       <Notice ok={sp.ok} e={sp.e} messages={MESSAGES} />

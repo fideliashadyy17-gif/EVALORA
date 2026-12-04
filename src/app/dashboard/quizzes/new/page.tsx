@@ -1,4 +1,5 @@
-import { ButtonLink, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { ButtonLink } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
@@ -23,11 +24,15 @@ export default async function NewQuizPage() {
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Quizzes", href: "/dashboard/quizzes" },
+          { label: "New quiz" },
+        ]}
         eyebrow="Assessment Authoring · Quiz Builder"
         title="New quiz"
-        subtitle="Assemble published questions into a quiz you can run live or attach to an examination."
-        action={<ButtonLink href="/dashboard/quizzes" variant="outline">All quizzes</ButtonLink>}
+        description="Assemble published questions into a quiz you can run live or attach to a formal examination."
+        actions={<ButtonLink href="/dashboard/quizzes" variant="outline">All quizzes</ButtonLink>}
       />
       <QuizBuilder bank={(bank ?? []).map((q) => ({ ...q, points: Number(q.points) }))} />
     </>

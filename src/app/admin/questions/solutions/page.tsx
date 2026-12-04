@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminQuestionsSubNav } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
 import { Badge, Button, ButtonLink, PageTitle, Select, StatCard } from "@/components/ui";
 import { RichContent } from "@/components/RichContent";
@@ -99,12 +100,14 @@ export default async function AnswersSolutionsPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Question Bank", href: "/admin/questions" }, { label: "Solutions" }]} />
       <PageTitle
         eyebrow="Assessment Authoring · Answer Key & Solution Audit"
         title="Answers and solutions"
         subtitle="Audit answer keys, accepted alternatives, marking criteria and worked solutions before questions are used in quizzes, competitions or examinations."
         action={<ButtonLink href="/admin/questions/new" variant="gold">+ Create question</ButtonLink>}
       />
+      <AdminQuestionsSubNav active="solutions" />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Questions audited" value={rows.length} icon={<BookOpen className="h-5 w-5" />} />

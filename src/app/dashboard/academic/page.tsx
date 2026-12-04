@@ -4,7 +4,9 @@ import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { loadGradebook } from "@/lib/gradebookServer";
 import { loadClassQueueSummary } from "@/lib/academicMarkingServer";
 import { ClassOverview } from "@/components/academic/GradebookView";
-import { ButtonLink, Card, EmptyState, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { AcademicSubNav } from "@/components/dashboard/InternalNav";
+import { ButtonLink, Card, EmptyState } from "@/components/ui";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
@@ -46,11 +48,11 @@ export default async function AcademicWorkspacePage({
 
   return (
     <div className="space-y-6">
-      <PageTitle
+      <DashboardPageHeader
         eyebrow="Academic · Classes"
         title={selected ? selected.name : "Academic workspace"}
-        subtitle="Your classes, each with its roster, its recorded assessments and the marks still owed. Choose a class to open its students, then a student for the full record."
-        action={
+        description="Your classes, each with its roster, recorded assessments, and marks still owed. Choose a class to inspect students and full records."
+        actions={
           <span className="flex flex-wrap gap-2">
             <ButtonLink href="/dashboard/gradebook" variant="outline">
               Gradebook
@@ -64,6 +66,7 @@ export default async function AcademicWorkspacePage({
           </span>
         }
       />
+      <AcademicSubNav active="classes" />
 
       <nav aria-label="Classes" className="flex flex-wrap gap-2">
         <Link

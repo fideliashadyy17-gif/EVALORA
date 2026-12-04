@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Badge, Card, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Card } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
@@ -116,12 +117,16 @@ export default async function AssignmentsPage({
 
   return (
     <div className="space-y-5">
-      <PageTitle
-        eyebrow={<Badge tone="gold">{org.name}</Badge>}
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Teachers", href: "/dashboard/teachers" },
+          { label: "Teaching assignments" },
+        ]}
+        eyebrow={`${org.name} · Academic Authority`}
         title="Teaching assignments"
-        subtitle="Who teaches what, and where. A subject assignment is authority over that subject's questions, examinations and marking in the chosen class. Homeroom is pastoral and grants no subject authority."
-        action={
-          <Link href="/dashboard/teachers" className="rounded-xl border border-evergreen-900/25 px-3 py-2 text-sm font-medium text-evergreen-900 hover:bg-evergreen-50">
+        description="Who teaches what, and where. A subject assignment grants authority over that subject's questions, examinations, and marking in the chosen class."
+        actions={
+          <Link href="/dashboard/teachers" className="rounded-xl border border-evergreen-900/25 bg-white px-3.5 py-2 text-xs font-semibold text-evergreen-900 transition hover:bg-evergreen-50">
             Teacher directory
           </Link>
         }

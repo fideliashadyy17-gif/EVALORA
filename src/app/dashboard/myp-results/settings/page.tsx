@@ -1,4 +1,6 @@
-import { Badge, Button, ButtonLink, Card, PageTitle, Select } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { MypResultsSubNav } from "@/components/dashboard/InternalNav";
+import { Badge, Button, ButtonLink, Card, Select } from "@/components/ui";
 import { isMypLearner, mypAccess } from "@/lib/mypAccess";
 import { MYP_CRITERION_PRESETS, presetForSubject } from "@/lib/myp";
 import { MYP_SUBJECT_GROUP_REFERENCE, MYP_REFERENCE_GAPS } from "@/lib/mypReference";
@@ -121,12 +123,18 @@ export default async function MypGradingSettingsPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Results", href: "/dashboard/results" },
+          { label: "MYP results", href: "/dashboard/myp-results" },
+          { label: "Grading settings" },
+        ]}
         eyebrow="Assessment · MYP grading"
         title="MYP grading configuration"
-        subtitle={`Criteria, achievement-level conversion and overall 1–7 boundaries for ${access.org.name}. Configuration is data: every screen, PDF and workbook reads these stored values.`}
-        action={<ButtonLink href="/dashboard/myp-results" variant="outline">← MYP results</ButtonLink>}
+        description={`Criteria, achievement-level conversion, and overall 1–7 boundaries for ${access.org.name}. Every screen, PDF, and workbook reads these stored values.`}
+        actions={<ButtonLink href="/dashboard/myp-results" variant="outline">← MYP results</ButtonLink>}
       />
+      <MypResultsSubNav active="settings" />
 
       {(ok || e) && (
         <div className={`mb-5 rounded-xl px-4 py-3 text-sm ${ok ? "bg-evergreen-50 text-evergreen-900" : "bg-red-50 text-red-800"}`}>

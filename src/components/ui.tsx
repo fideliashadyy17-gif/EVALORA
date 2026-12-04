@@ -211,16 +211,23 @@ export function EmptyState({
   title,
   body,
   action,
+  icon,
 }: {
   title: string;
   body?: string;
   action?: ReactNode;
+  icon?: ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-evergreen-900/30 bg-paper px-6 py-12 text-center">
-      <h3 className="font-display text-lg font-semibold text-evergreen-900">{title}</h3>
-      {body && <p className="mx-auto mt-1 max-w-md text-sm text-ink-soft">{body}</p>}
-      {action && <div className="mt-4 flex justify-center">{action}</div>}
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-evergreen-900/22 bg-paper/95 px-6 py-12 text-center shadow-[0_1px_2px_rgba(6,37,24,0.02)]">
+      {icon && (
+        <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-evergreen-900/10 bg-cream text-evergreen-800 shadow-xs">
+          {icon}
+        </div>
+      )}
+      <h3 className="font-display text-lg font-semibold tracking-tight text-evergreen-950">{title}</h3>
+      {body && <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-ink-soft">{body}</p>}
+      {action && <div className="mt-4 flex flex-wrap justify-center gap-2">{action}</div>}
     </div>
   );
 }

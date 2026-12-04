@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Badge, Button, ButtonLink, Input, PageTitle, Select, StatCard } from "@/components/ui";
 import { PlatformUrlActions } from "@/components/platform/PlatformUrlActions";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -70,6 +71,7 @@ export default async function OrganizationPlatformAccessPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Organizations", href: "/admin/organizations" }, { label: "Platform access" }]} />
       <PageTitle
         eyebrow="Organizations & Tenants · Subdomains & Portal Routing"
         title="Organization platform access"

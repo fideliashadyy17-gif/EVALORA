@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Button, Card, PageTitle, Select, StatCard } from "@/components/ui";
 import { ExportButton, PrintButton } from "@/components/ExportTools";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -152,6 +153,7 @@ export default async function CompetitionReportsPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Competitions", href: "/admin/competitions" }, { label: "Reports" }]} />
       <PageTitle
         eyebrow="Live Competitions · Portfolio Analytics & Export"
         title="Competition reports"

@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminQuestionsSubNav } from "@/components/admin/AdminPage";
 import { Badge, Button, ButtonLink, PageTitle, Select } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { QUESTION_TYPES } from "@/lib/brand";
@@ -111,12 +112,14 @@ export default async function QuestionTypesPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Question Bank", href: "/admin/questions" }, { label: "Types" }]} />
       <PageTitle
         eyebrow="Assessment Authoring · Supported Item Formats"
         title="Question types"
         subtitle={`What authors may create in ${scopeLabel}, as configured in Question Studio. Every supported type uses the same unified editor for prompts and worked solutions; choice options support their own equations and images.`}
         action={<ButtonLink href="/admin/questions" variant="outline">Open Question Bank</ButtonLink>}
       />
+      <AdminQuestionsSubNav active="types" />
 
       <form method="get" className="mb-6 flex flex-wrap items-end gap-3">
         <label className="block min-w-[280px]">

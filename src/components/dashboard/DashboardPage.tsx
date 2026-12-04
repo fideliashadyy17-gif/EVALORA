@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 export function DashboardPageHeader({
@@ -9,6 +10,7 @@ export function DashboardPageHeader({
   actions,
   badge,
   meta,
+  breadcrumbs,
   className,
 }: {
   eyebrow?: ReactNode;
@@ -17,6 +19,7 @@ export function DashboardPageHeader({
   actions?: ReactNode;
   badge?: ReactNode;
   meta?: ReactNode;
+  breadcrumbs?: { label: string; href?: string }[];
   className?: string;
 }) {
   return (
@@ -27,6 +30,31 @@ export function DashboardPageHeader({
       )}
     >
       <div className="min-w-0 space-y-1">
+        {breadcrumbs && breadcrumbs.length > 0 && (
+          <nav aria-label="Page breadcrumb" className="mb-1.5 flex flex-wrap items-center gap-1 text-xs text-ink-soft">
+            {breadcrumbs.map((crumb, idx) => {
+              const last = idx === breadcrumbs.length - 1;
+              return (
+                <span key={`${crumb.label}-${idx}`} className="inline-flex min-w-0 items-center gap-1">
+                  {idx > 0 && <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-50" aria-hidden="true" />}
+                  {crumb.href && !last ? (
+                    <Link
+                      href={crumb.href}
+                      prefetch={false}
+                      className="truncate font-medium text-evergreen-800/85 transition hover:text-evergreen-950 hover:underline underline-offset-2"
+                    >
+                      {crumb.label}
+                    </Link>
+                  ) : (
+                    <span className={cn("truncate", last ? "font-semibold text-evergreen-950" : "")}>
+                      {crumb.label}
+                    </span>
+                  )}
+                </span>
+              );
+            })}
+          </nav>
+        )}
         {eyebrow && (
           <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-evergreen-700/90">
             {eyebrow}

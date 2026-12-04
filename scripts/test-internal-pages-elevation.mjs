@@ -1,0 +1,215 @@
+import assert from "node:assert/strict";
+import { execSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+let passed = 0;
+let failed = 0;
+
+function check(name, fn) {
+  try {
+    fn();
+    passed++;
+    console.log(`  PASS  ${name}`);
+  } catch (err) {
+    failed++;
+    console.error(`  FAIL  ${name}\n        ${err?.message ?? err}`);
+  }
+}
+
+function walk(dir, out = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walk(full, out);
+    else if (/\.(ts|tsx)$/.test(entry.name)) out.push(full);
+  }
+  return out;
+}
+
+console.log("\nRunning Internal Pages & Submodule UI/UX Elevation regression suite...\n");
+
+// 1. Absolute protection of the 6 main landing pages + admin shell
+const PROTECTED = [
+  "src/app/admin/page.tsx",
+  "src/app/admin/AdminShell.tsx",
+  "src/app/admin/layout.tsx",
+  "src/app/dashboard/page.tsx",
+  "src/components/dashboard/RoleOverviews.tsx",
+  "src/app/student/page.tsx",
+  "src/app/supervision/page.tsx",
+  "src/app/workspaces/page.tsx",
+  "src/app/dashboard/exams/[id]/paper/page.tsx",
+];
+
+check("All 6 protected main landing pages + AdminShell + printable exam paper have 0 diff vs origin/main", () => {
+  const diff = execSync(`git diff --name-only origin/main -- ${PROTECTED.join(" ")}`, {
+    encoding: "utf8",
+  }).trim();
+  assert.equal(diff, "", `Protected files must remain unmodified, found:\n${diff}`);
+});
+
+// 2. Zero DB migrations added
+check("Zero new database migrations introduced", () => {
+  const diff = execSync("git status --porcelain -- supabase/migrations", { encoding: "utf8" }).trim();
+  assert.equal(diff, "", `No DB migrations should be added, found:\n${diff}`);
+});
+
+// 3. Zero legacy <PageTitle> across /dashboard/** and /student/**
+check("Zero legacy <PageTitle> across all src/app/dashboard/** and src/app/student/** files", () => {
+  const files = [...walk("src/app/dashboard"), ...walk("src/app/student")];
+  const offenders = files.filter((f) => /<PageTitle\b/.test(fs.readFileSync(f, "utf8")));
+  assert.deepEqual(offenders, [], `Found remaining <PageTitle> in:\n${offenders.join("\n")}`);
+});
+
+// 4. Shared sub-nav presets have 100% valid page.tsx targets
+check("Every static href in InternalNav.tsx and AdminPage.tsx resolves to a real page.tsx", () => {
+  const missing = [];
+  for (const file of ["src/components/dashboard/InternalNav.tsx", "src/components/admin/AdminPage.tsx"]) {
+    const src = fs.readFileSync(file, "utf8");
+    for (const m of src.matchAll(/href:\s*"(\/[^"]+)"/g)) {
+      const clean = m[1].split("?")[0];
+      const target = path.join("src/app", clean, "page.tsx");
+      if (!fs.existsSync(target)) missing.push(`${file} -> ${m[1]} (${target})`);
+    }
+  }
+  assert.deepEqual(missing, [], `Broken sub-nav links:\n${missing.join("\n")}`);
+});
+
+// 5. Key /dashboard/** submodule nav wiring
+const DASH_SUBNAV_CHECKS = [
+  ["src/app/dashboard/settings/page.tsx", "SettingsSubNav"],
+  ["src/app/dashboard/settings/campuses/page.tsx", "SettingsSubNav"],
+  ["src/app/dashboard/settings/configuration/page.tsx", "SettingsSubNav"],
+  ["src/app/dashboard/settings/notifications/page.tsx", "SettingsSubNav"],
+  ["src/app/dashboard/settings/proctoring/page.tsx", "SettingsSubNav"],
+  ["src/app/dashboard/settings/reports/page.tsx", "SettingsSubNav"],
+  ["src/app/dashboard/settings/templates/page.tsx", "SettingsSubNav"],
+  ["src/app/dashboard/ai/page.tsx", "AiWorkspaceSubNav"],
+  ["src/app/dashboard/ai/agents/page.tsx", "AiWorkspaceSubNav"],
+  ["src/app/dashboard/ai/approvals/page.tsx", "AiWorkspaceSubNav"],
+  ["src/app/dashboard/ai/activity/page.tsx", "AiWorkspaceSubNav"],
+  ["src/app/dashboard/exams/[id]/page.tsx", "ExamDetailSubNav"],
+  ["src/app/dashboard/exams/[id]/monitor/page.tsx", "ExamDetailSubNav"],
+  ["src/app/dashboard/exams/[id]/proctor/page.tsx", "ExamDetailSubNav"],
+  ["src/app/dashboard/exams/[id]/grades/page.tsx", "ExamDetailSubNav"],
+  ["src/app/dashboard/exams/[id]/insights/page.tsx", "ExamDetailSubNav"],
+  ["src/app/dashboard/exams/[id]/hints/page.tsx", "ExamDetailSubNav"],
+  ["src/app/dashboard/exams/[id]/consolidation/page.tsx", "ExamDetailSubNav"],
+  ["src/app/dashboard/exams/[id]/grade-adjustments/page.tsx", "ExamDetailSubNav"],
+  ["src/app/dashboard/reports/exam/[id]/page.tsx", "ExamDetailSubNav"],
+  ["src/app/dashboard/myp-results/page.tsx", "MypResultsSubNav"],
+  ["src/app/dashboard/myp-results/settings/page.tsx", "MypResultsSubNav"],
+  ["src/app/dashboard/academic/page.tsx", "AcademicSubNav"],
+  ["src/app/dashboard/gradebook/page.tsx", "AcademicSubNav"],
+  ["src/app/dashboard/grading/page.tsx", "AcademicSubNav"],
+];
+
+check(`All ${DASH_SUBNAV_CHECKS.length} /dashboard/** submodule routes mount their preset SubNav`, () => {
+  const missing = DASH_SUBNAV_CHECKS.filter(([f, token]) => !fs.readFileSync(f, "utf8").includes(token));
+  assert.deepEqual(missing, [], `Missing SubNav in: ${JSON.stringify(missing)}`);
+});
+
+// 6. All 5 flagship /admin detail pages mount AdminBreadcrumbs
+const ADMIN_DETAIL_PAGES = [
+  "src/app/admin/organizations/[id]/page.tsx",
+  "src/app/admin/users/[id]/page.tsx",
+  "src/app/admin/payments/[id]/page.tsx",
+  "src/app/admin/competitions/[id]/page.tsx",
+  "src/app/admin/examinations/attempts/[attemptId]/script/page.tsx",
+];
+
+check("All 5 flagship /admin detail pages render AdminBreadcrumbs", () => {
+  for (const f of ADMIN_DETAIL_PAGES) {
+    assert.ok(fs.readFileSync(f, "utf8").includes("AdminBreadcrumbs"), `Missing AdminBreadcrumbs in ${f}`);
+  }
+});
+
+// 7. All 35 /admin submodule routes mount their horizontal Admin*SubNav
+const ADMIN_SUBNAV_COUNTS = [
+  ["AdminExamsSubNav", 10],
+  ["AdminRbacSubNav", 5],
+  ["AdminControlCenterSubNav", 6],
+  ["AdminQuizzesSubNav", 4],
+  ["AdminQuestionsSubNav", 6],
+  ["AdminStudentsSubNav", 4],
+];
+
+check("All 35 /admin submodule pages mount their horizontal Admin*SubNav", () => {
+  const adminPages = walk("src/app/admin").filter((f) => f.endsWith("/page.tsx"));
+  for (const [token, expected] of ADMIN_SUBNAV_COUNTS) {
+    const count = adminPages.filter((f) => fs.readFileSync(f, "utf8").includes(`<${token}`)).length;
+    assert.equal(count, expected, `Expected ${expected} pages with <${token}>, found ${count}`);
+  }
+});
+
+// 8. Every nested /admin/*/* page using <PageTitle> includes AdminBreadcrumbs
+check("Every nested /admin/*/* <PageTitle> route mounts AdminBreadcrumbs", () => {
+  const adminPages = walk("src/app/admin").filter((f) => f.endsWith("/page.tsx"));
+  const missing = [];
+  for (const f of adminPages) {
+    const rel = f.replace("src/app/admin/", "").replace("/page.tsx", "");
+    if (!rel.includes("/")) continue;
+    const src = fs.readFileSync(f, "utf8");
+    if (/<PageTitle\b/.test(src) && !src.includes("AdminBreadcrumbs")) {
+      missing.push(rel);
+    }
+  }
+  assert.deepEqual(missing, [], `Nested /admin routes missing AdminBreadcrumbs:\n${missing.join("\n")}`);
+});
+
+// 9. Every /admin/** <PageTitle> preserves eyebrow= attribute
+check("All <PageTitle> tags in src/app/admin/** keep an eyebrow attribute", () => {
+  const adminFiles = walk("src/app/admin");
+  const missing = [];
+  for (const f of adminFiles) {
+    const src = fs.readFileSync(f, "utf8");
+    for (const m of src.matchAll(/<PageTitle\b([\s\S]*?)\/>/g)) {
+      if (!m[1].includes("eyebrow=")) missing.push(f);
+    }
+  }
+  assert.deepEqual(missing, [], `PageTitle missing eyebrow in:\n${missing.join("\n")}`);
+});
+
+// 10. System-state loading.tsx and error.tsx coverage
+check("Platform has >= 35 loading.tsx skeletons and >= 12 accessible error.tsx boundaries", () => {
+  const allFiles = walk("src/app");
+  const loadings = allFiles.filter((f) => f.endsWith("/loading.tsx"));
+  const errors = allFiles.filter((f) => f.endsWith("/error.tsx"));
+  assert.ok(loadings.length >= 35, `Expected >= 35 loading.tsx, found ${loadings.length}`);
+  assert.ok(errors.length >= 12, `Expected >= 12 error.tsx, found ${errors.length}`);
+  for (const ef of errors) {
+    const src = fs.readFileSync(ef, "utf8");
+    assert.ok(src.includes('"use client"'), `${ef} must be a Client Component`);
+    assert.ok(src.includes("reset"), `${ef} must expose a reset() recovery action`);
+  }
+});
+
+// 11. Critical domain & security contracts preserved
+check("Student MYP result detail preserves learner visibility & export guards", () => {
+  const src = fs.readFileSync("src/app/student/results/[attemptId]/page.tsx", "utf8");
+  for (const token of [
+    "DashboardPageHeader",
+    "isMypLearner",
+    "includeUnpublished: false",
+    "<MypExportButton",
+    "<CandidatePaperDownloadButton",
+  ]) {
+    assert.ok(src.includes(token), `Missing required contract token "${token}"`);
+  }
+});
+
+check("Dashboard globals.css preserves scoped internal surface utilities", () => {
+  const css = fs.readFileSync("src/app/globals.css", "utf8");
+  assert.ok(css.includes(".nav-scroll-x"), "Missing .nav-scroll-x helper");
+  assert.ok(css.includes(".dashboard-chrome"), "Missing .dashboard-chrome scope");
+  assert.ok(css.includes(".admin-console"), "Missing .admin-console scope");
+  assert.ok(css.includes("::backdrop"), "Missing modal dialog ::backdrop styling");
+});
+
+check("entitlements.ts stays React-free", () => {
+  const src = fs.readFileSync("src/lib/entitlements.ts", "utf8");
+  assert.ok(!/from\s+["']react["']/.test(src), "entitlements.ts must remain React-free");
+});
+
+console.log(`\nSummary: ${passed} passed, ${failed} failed.\n`);
+if (failed > 0) process.exit(1);

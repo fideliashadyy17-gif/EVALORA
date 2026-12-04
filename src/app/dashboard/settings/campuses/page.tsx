@@ -3,7 +3,9 @@ import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { canOperate } from "@/lib/operationalAccess";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { describeCampus, type Campus } from "@/lib/campuses";
-import { Badge, Button, ButtonLink, Card, DataTable, EmptyState, Field, Input, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { SettingsSubNav } from "@/components/dashboard/InternalNav";
+import { Badge, Button, ButtonLink, Card, DataTable, EmptyState, Field, Input } from "@/components/ui";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { Building2, Info } from "lucide-react";
@@ -85,16 +87,21 @@ export default async function CampusesPage({
 
   return (
     <div className="space-y-6">
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Settings", href: "/dashboard/settings" },
+          { label: "Campuses" },
+        ]}
         eyebrow="Organization · Campuses"
         title="Campuses and sites"
-        subtitle="Run several sites under one institution: the staff, plan and academic year stay shared, while each site's classes and rolls are kept apart."
-        action={
+        description="Run several sites under one institution: staff, plan, and academic year stay shared while each site's classes and rolls remain cleanly separated."
+        actions={
           <ButtonLink href="/dashboard/settings" variant="outline">
             Organization settings
           </ButtonLink>
         }
       />
+      <SettingsSubNav active="campuses" />
 
       {sp.e && (
         <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-900">{decodeURIComponent(sp.e)}</p>

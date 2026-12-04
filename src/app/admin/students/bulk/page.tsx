@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminStudentsSubNav } from "@/components/admin/AdminPage";
 import { Button, ButtonLink, Card, PageTitle, Select } from "@/components/ui";
 import { ExportButton } from "@/components/ExportTools";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -29,6 +30,7 @@ export default async function StudentRegistrationPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Students", href: "/admin/students" }, { label: "Bulk import / export" }]} />
       <PageTitle
         eyebrow="Learners & Rosters · Bulk CSV & Roster Import"
         title="Individual & bulk student registration"
@@ -40,6 +42,7 @@ export default async function StudentRegistrationPage({
           </div>
         }
       />
+      <AdminStudentsSubNav active="bulk" />
 
       <div className="mb-6 grid gap-4 md:grid-cols-3">
         <Card className="p-5">

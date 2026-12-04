@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { QuestionForm, type QuestionFormValues } from "@/components/QuestionForm";
 import { Button, PageTitle } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -86,6 +87,7 @@ export default async function AdminEditQuestionPage({
           ← Question Bank
         </Link>
       </p>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Question Bank", href: "/admin/questions" }, { label: "Edit question" }]} />
       <PageTitle
         eyebrow="Assessment Authoring · Mathematical Question Studio"
         title="Edit question"

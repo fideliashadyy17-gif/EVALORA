@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
 import { Badge, Button, ButtonLink, Input, PageTitle, Select, StatCard } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -54,6 +55,7 @@ export default async function OrganizationAdministratorsPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Organizations", href: "/admin/organizations" }, { label: "Administrators" }]} />
       <PageTitle
         eyebrow="Organizations & Tenants · Leadership Governance"
         title="Organization administrators"

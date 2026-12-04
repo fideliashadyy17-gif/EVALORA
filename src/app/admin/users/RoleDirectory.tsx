@@ -1,5 +1,6 @@
+import { AdminBreadcrumbs, AdminMetricStrip } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { Badge, Button, ButtonLink, Input, PageTitle, Select } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import type { OrgRole } from "@/lib/brand";
 import { ORG_ROLES } from "@/lib/brand";
@@ -60,6 +61,13 @@ export async function RoleDirectory({ eyebrow, title, subtitle, pathname, roles,
 
   return (
     <>
+      <AdminBreadcrumbs
+        items={[
+          { label: "Super Admin", href: "/admin" },
+          { label: "Users", href: "/admin/users" },
+          { label: title },
+        ]}
+      />
       <PageTitle
         eyebrow={eyebrow ?? "Users & Identity · Scoped Role Directory"}
         title={title}
@@ -67,12 +75,14 @@ export async function RoleDirectory({ eyebrow, title, subtitle, pathname, roles,
         action={<ButtonLink href="/admin/users/new" variant="gold">+ Create user</ButtonLink>}
       />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="People" value={distinctUsers} icon={<Users className="h-5 w-5" />} />
-        <StatCard label="Memberships shown" value={filtered.length} icon={<ShieldCheck className="h-5 w-5" />} />
-        <StatCard label="Active memberships" value={active} icon={<ShieldCheck className="h-5 w-5" />} />
-        <StatCard label="Organizations represented" value={distinctOrgs} icon={<Building2 className="h-5 w-5" />} />
-      </div>
+      <AdminMetricStrip
+        items={[
+          { label: "People", value: distinctUsers, icon: <Users className="h-4 w-4" />, tone: "teal" },
+          { label: "Memberships shown", value: filtered.length, icon: <ShieldCheck className="h-4 w-4" /> },
+          { label: "Active memberships", value: active, icon: <ShieldCheck className="h-4 w-4" />, tone: "emerald" },
+          { label: "Organizations represented", value: distinctOrgs, icon: <Building2 className="h-4 w-4" />, tone: "brass" },
+        ]}
+      />
 
       <form method="get" className="mb-5 flex flex-wrap items-end gap-2">
         <div className="min-w-[220px] flex-1">

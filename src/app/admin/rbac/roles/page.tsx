@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminRbacSubNav } from "@/components/admin/AdminPage";
 
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -71,6 +72,7 @@ export default async function ManageRoles({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "RBAC", href: "/admin/rbac" }, { label: "Roles" }]} />
       <PageTitle
         eyebrow="Platform Administration · Role-Based Access Control"
         title={isEditing ? `Edit role: ${editing?.name}` : "Create custom role"}
@@ -79,6 +81,7 @@ export default async function ManageRoles({
           : "Create a new custom role with a tailored permission set. Assign it to users from Role assignments."}
         action={<ButtonLink href="/admin/rbac" variant="outline">← Back to RBAC dashboard</ButtonLink>}
       />
+      <AdminRbacSubNav active="roles" />
 
       <Notice
         ok={sp.ok}

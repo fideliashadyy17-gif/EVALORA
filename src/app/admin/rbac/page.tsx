@@ -1,3 +1,4 @@
+import { AdminRbacSubNav } from "@/components/admin/AdminPage";
 
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -62,6 +63,7 @@ export default async function RbacDashboard({searchParams}: {searchParams: Promi
           </div>
         }
       />
+      <AdminRbacSubNav active="overview" />
 
       <Card className="mb-5 border-evergreen-700/30 bg-evergreen-50 p-4"><h2 className="font-semibold text-evergreen-950">Centralized enforcement active</h2><p className="mt-1 text-sm text-evergreen-900">Effective permissions resolved by PostgreSQL <code className="text-xs">access_has_permission</code> govern operational API routes, server actions, workspace surfaces, and the read-only institutional supervision workspace, intersected with organization module entitlements from Plan &amp; Module Management.</p></Card>
       <Notice

@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import Link from "next/link";
 import { requireSuperAdmin } from "@/lib/admin";
 import { getEntitlement } from "@/lib/entitlements";
@@ -85,6 +86,7 @@ export default async function AdminScoreAdjustmentsPage({
 
   return (
     <div className="space-y-6">
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Examinations", href: "/admin/examinations" }, { label: "Score adjustments" }]} />
       <PageTitle
         eyebrow="Super Admin Console · Examinations"
         title="Controlled Score Adjustment"

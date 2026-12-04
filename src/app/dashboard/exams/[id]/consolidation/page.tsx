@@ -7,7 +7,8 @@ import {
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { ConsolidationClient } from "@/components/assessments/ConsolidationClient";
-import { PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { ExamDetailSubNav } from "@/components/dashboard/InternalNav";
 
 export const dynamic = "force-dynamic";
 
@@ -50,11 +51,17 @@ export default async function ExamConsolidationPage({
 
   return (
     <div>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Examinations", href: "/dashboard/exams" },
+          { label: context.exam.title, href: `/dashboard/exams/${context.exam.id}` },
+          { label: "Consolidation" },
+        ]}
         eyebrow="Academic Assessment Layer"
         title="Grade Consolidation"
-        subtitle="Choose the consolidation method, select and weight the contributing assessments, preview the calculation, compare it with the original examination result, then publish. Invalid weights, missing scores and duplicate contributions are reported instead of silently producing a wrong number."
+        description="Choose the consolidation method, weight contributing assessments, preview against the original examination result, then publish with full audit logging."
       />
+      <ExamDetailSubNav examId={context.exam.id} active="consolidation" />
       <ConsolidationClient
         examId={context.exam.id}
         examTitle={context.exam.title}

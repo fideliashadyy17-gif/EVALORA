@@ -1,4 +1,6 @@
-import { Badge, Button, ButtonLink, Card, Field, Input, PageTitle, Textarea } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { SettingsSubNav } from "@/components/dashboard/InternalNav";
+import { Badge, Button, ButtonLink, Card, Field, Input, Textarea } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
@@ -33,12 +35,17 @@ export default async function TemplatesPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Settings", href: "/dashboard/settings" },
+          { label: "Paper templates" },
+        ]}
         eyebrow="Organization Settings · Official Examination Papers"
         title="Examination paper templates"
-        subtitle="Reusable official headers for every examination paper. Your organization name and logo are always taken from your branding — templates only set the period, year, grade, subject and instructions."
-        action={<ButtonLink href="/dashboard/settings" variant="outline">Organization settings</ButtonLink>}
+        description="Reusable official headers for examination papers. Organization name and logo inherit your branding automatically."
+        actions={<ButtonLink href="/dashboard/settings" variant="outline">Organization settings</ButtonLink>}
       />
+      <SettingsSubNav active="templates" />
       {sp.saved && <p role="status" className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Template saved.</p>}
       {sp.e === "name" && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">Give the template a name.</p>}
 

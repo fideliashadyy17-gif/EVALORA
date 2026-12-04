@@ -3151,3 +3151,60 @@ body:has(.messenger-panel) .exam-workspace {
 .dashboard-disclosure[open] > summary .dashboard-disclosure-chevron {
   transform: rotate(180deg);
 }
+
+/* ── Horizontal sub-navigation scroll utility ─────────────────────────── */
+.nav-scroll-x {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.nav-scroll-x::-webkit-scrollbar {
+  display: none;
+}
+
+/* ── Refined internal module surfaces inside .dashboard-chrome ────────── */
+.dashboard-chrome div[role="region"].overflow-x-auto {
+  border-color: rgb(6 37 24 / 0.1);
+  border-radius: 0.9rem;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgb(6 37 24 / 0.03), 0 8px 24px -20px rgb(6 37 24 / 0.16);
+}
+.dashboard-chrome div[role="region"].overflow-x-auto thead tr {
+  background: #f6f8f5;
+  border-color: rgb(6 37 24 / 0.08);
+}
+.dashboard-chrome div[role="region"].overflow-x-auto thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f6f8f5;
+  font-size: 0.69rem;
+  font-weight: 700;
+  letter-spacing: 0.065em;
+  color: #465a4f;
+  padding-top: 0.72rem;
+  padding-bottom: 0.72rem;
+}
+.dashboard-chrome div[role="region"].overflow-x-auto tbody tr {
+  transition: background-color 110ms ease;
+}
+.dashboard-chrome div[role="region"].overflow-x-auto tbody tr:hover {
+  background: #f7faf7;
+}
+.dashboard-chrome dialog {
+  border-radius: 1rem;
+  border: 1px solid rgb(6 37 24 / 0.12);
+  box-shadow: 0 24px 64px -24px rgb(4 28 18 / 0.45);
+}
+.dashboard-chrome dialog::backdrop {
+  background: rgb(6 28 18 / 0.45);
+  backdrop-filter: blur(4px);
+}
+.admin-console dialog {
+  border-radius: 1rem;
+  border: 1px solid rgb(15 23 42 / 0.14);
+  box-shadow: 0 24px 64px -24px rgb(15 23 42 / 0.5);
+}
+.admin-console dialog::backdrop {
+  background: rgb(7 11 16 / 0.52);
+  backdrop-filter: blur(4px);
+}

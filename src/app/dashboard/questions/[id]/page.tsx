@@ -1,4 +1,5 @@
-import { ButtonLink, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { ButtonLink } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
@@ -75,11 +76,15 @@ export default async function EditQuestionPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Question Bank", href: "/dashboard/questions" },
+          { label: "Edit question" },
+        ]}
         eyebrow="Assessment Authoring · Question Editor"
         title="Edit question"
-        subtitle="Changes affect linked papers and can affect existing attempts or grading. Use a copy when preserving past questions."
-        action={<ButtonLink href="/dashboard/questions" variant="outline">Question Bank</ButtonLink>}
+        description="Changes affect linked papers and may affect existing attempts or grading. Duplicate the question when preserving historical papers."
+        actions={<ButtonLink href="/dashboard/questions" variant="outline">Question Bank</ButtonLink>}
       />
       <QuestionForm
         studio={studio}

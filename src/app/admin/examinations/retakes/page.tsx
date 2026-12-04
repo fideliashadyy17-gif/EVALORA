@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminExamsSubNav } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
 import { Badge, Button, ButtonLink, Card, Field, Input, PageTitle, Select, StatCard, Textarea } from "@/components/ui";
 import { LocalTime } from "@/components/LocalTime";
@@ -155,12 +156,14 @@ export default async function RetakeRequestsPage({
   return (
     <>
       <Flash />
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Examinations", href: "/admin/examinations" }, { label: "Retakes" }]} />
       <PageTitle
         eyebrow="Examinations · Retake Authorization & Audit Ledger"
         title="Retake requests"
         subtitle="A submitted attempt is locked. Only an approval recorded here authorizes a further attempt, and each approval creates a separate, fully preserved attempt."
         action={<ButtonLink href="/admin/examinations/links" variant="outline">Link expiration</ButtonLink>}
       />
+      <AdminExamsSubNav active="retakes" />
       <Notice ok={sp.ok} e={sp.e} messages={MESSAGES} />
 
       {rowsError && (

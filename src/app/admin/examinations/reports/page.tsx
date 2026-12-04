@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminExamsSubNav } from "@/components/admin/AdminPage";
 import { Button, Card, PageTitle, Select, StatCard } from "@/components/ui";
 import { ExportButton, PrintButton } from "@/components/ExportTools";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -209,12 +210,14 @@ export default async function ExaminationReportsPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Examinations", href: "/admin/examinations" }, { label: "Reports" }]} />
       <PageTitle
         eyebrow="Examinations · Portfolio Analytics & Export"
         title="Examination reports & exports"
         subtitle="Portfolio-level completion, performance, integrity, marking backlog and publication reporting. Export is Excel-compatible CSV; Print creates a PDF-ready report."
         action={<div className="flex flex-wrap gap-2"><ExportButton filename="examination-report.csv" csv={csv} label="Export report (CSV / Excel)" /><PrintButton /></div>}
       />
+      <AdminExamsSubNav active="reports" />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Examinations" value={exams.length} icon={<FileCheck2 className="h-5 w-5" />} />

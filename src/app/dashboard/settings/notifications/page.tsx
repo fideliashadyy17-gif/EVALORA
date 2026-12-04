@@ -1,4 +1,6 @@
-import { ButtonLink, Card, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { SettingsSubNav } from "@/components/dashboard/InternalNav";
+import { ButtonLink, Card } from "@/components/ui";
 import { NotificationTemplateStudio } from "@/components/notifications/NotificationTemplateStudio";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
@@ -67,12 +69,17 @@ export default async function OrganizationNotificationTemplatesPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Settings", href: "/dashboard/settings" },
+          { label: "Notifications" },
+        ]}
         eyebrow="Organization Settings · Alerts & Communications"
         title="Notification wording"
-        subtitle="The copy your members read when something happens in your workspace — a subscription change, a membership, a retake decision. Edit your own wording, keep EVALORA's default where you have nothing to change, and send yourself a test before it goes to your people."
-        action={<ButtonLink href="/dashboard/settings" variant="outline">Organization settings</ButtonLink>}
+        description="Customize the copy members read for workspace events — subscriptions, memberships, and retake decisions — and send yourself a test before publishing."
+        actions={<ButtonLink href="/dashboard/settings" variant="outline">Organization settings</ButtonLink>}
       />
+      <SettingsSubNav active="notifications" />
 
       {!config.inAppEnabled && (
         <p role="alert" className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-600/25">

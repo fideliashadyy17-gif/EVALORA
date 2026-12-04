@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminRbacSubNav } from "@/components/admin/AdminPage";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import {
@@ -108,6 +109,7 @@ export default async function RoleAssignments({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "RBAC", href: "/admin/rbac" }, { label: "Assignments" }]} />
       <PageTitle
         eyebrow="Platform Administration · RBAC & User Role Management"
         title="User Role Assignments & Founder Provisioning"
@@ -120,6 +122,7 @@ export default async function RoleAssignments({
           </div>
         }
       />
+      <AdminRbacSubNav active="assignments" />
 
       <Notice
         ok={sp.ok}

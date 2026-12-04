@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminControlCenterSubNav } from "@/components/admin/AdminPage";
 import { ButtonLink, Card, PageTitle, StatCard } from "@/components/ui";
 import { ReportConsole } from "@/components/reports/ReportConsole";
 import { requireSuperAdmin } from "@/lib/admin";
@@ -91,6 +92,7 @@ export default async function PlatformReportTemplatesPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Control Center", href: "/admin/control-center" }, { label: "Reports" }]} />
       <PageTitle
         eyebrow="Platform Administration · Section H"
         title="Report templates"
@@ -102,6 +104,7 @@ export default async function PlatformReportTemplatesPage({
           </>
         }
       />
+      <AdminControlCenterSubNav active="reports" />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Report families" value={REPORT_FAMILIES.length} hint="Each one a whitelist, not a query builder" />

@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Badge, Button, ButtonLink, PageTitle, Select, StatCard } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { publicScreenPath } from "@/lib/liveDisplayToken";
@@ -131,6 +132,7 @@ export default async function LiveCompetitionMonitoringPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Competitions", href: "/admin/competitions" }, { label: "Live operations" }]} />
       <PageTitle
         eyebrow="Live Competitions · Real-Time Operations Room"
         title="Live competition monitoring"

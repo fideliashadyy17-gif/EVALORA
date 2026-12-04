@@ -1,4 +1,6 @@
-import { ButtonLink, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { SettingsSubNav } from "@/components/dashboard/InternalNav";
+import { ButtonLink } from "@/components/ui";
 import { ReportConsole } from "@/components/reports/ReportConsole";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
@@ -81,17 +83,22 @@ export default async function OrganizationReportsPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Settings", href: "/dashboard/settings" },
+          { label: "Saved reports" },
+        ]}
         eyebrow="Organization Settings · Results & Reports"
         title="Saved reports"
-        subtitle="Build the report your school actually asks for — the columns, the filters, the grouping — then save it so the next person runs it instead of rebuilding it. A saved report stores the definition, not a snapshot, so it re-runs on your current rows every time."
-        action={
+        description="Define reusable report columns, filters, and groupings. Each saved definition re-runs live against current records."
+        actions={
           <>
-            <ButtonLink href="/dashboard/reports" variant="outline">Results & Reports</ButtonLink>
+            <ButtonLink href="/dashboard/reports" variant="outline">Results &amp; Reports</ButtonLink>
             <ButtonLink href="/dashboard/settings" variant="outline">Organization settings</ButtonLink>
           </>
         }
       />
+      <SettingsSubNav active="reports" />
 
       {!canRun && (
         <p role="status" className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-600/25">

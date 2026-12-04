@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
 import { Badge, Button, Card, Field, Input, PageTitle, Select } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -59,6 +60,7 @@ export default async function QualificationsPage({
   return (
     <>
       <Flash />
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Competitions", href: "/admin/competitions" }, { label: "Qualifications" }]} />
       <PageTitle
         eyebrow="Live Competitions · Phase Progression & Admission"
         title="Qualification & admission review"

@@ -1,4 +1,5 @@
-import { ButtonLink, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { ButtonLink } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { publicScreenPath } from "@/lib/liveDisplayToken";
@@ -47,11 +48,15 @@ export default async function HostPage({ params }: { params: Promise<{ id: strin
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Competitions", href: "/dashboard/competitions" },
+          { label: competition?.title ?? session.title ?? quiz?.title ?? "Live session" },
+        ]}
         eyebrow="Live Operations · Private Organizer Console"
         title={`Host control: ${competition?.title ?? session.title ?? quiz?.title ?? "Live session"}`}
-        subtitle="Private organizer screen. The projected live page is also a full control centre — open it in this signed-in browser and the organizer toolbar appears at the bottom, so you can run the whole competition from the projector."
-        action={
+        description="Private organizer console. The projected live screen also shows the organizer toolbar at the bottom when opened in this signed-in browser."
+        actions={
           <div className="flex flex-wrap gap-2">
             <ButtonLink href="/dashboard/quizzes" variant="outline">Quiz Studio</ButtonLink>
             <ButtonLink href={`/dashboard/reports/session/${session.id}`} variant="outline">Session report</ButtonLink>

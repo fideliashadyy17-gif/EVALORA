@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Badge, ButtonLink, Card, PageTitle, StatCard } from "@/components/ui";
 import { ConfigNamespacePanel, ConfigNamespaceTabs } from "@/components/config/ConfigNamespacePanel";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -78,6 +79,7 @@ export default async function OrganizationConfigPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Control Center", href: "/admin/control-center" }, { label: "Organizations", href: "/admin/control-center/organizations" }, { label: "Tenant config" }]} />
       <PageTitle
         eyebrow={
           <>

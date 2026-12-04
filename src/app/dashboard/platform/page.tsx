@@ -1,6 +1,8 @@
 import { OrganizationPlatformCard } from "@/components/platform/OrganizationPlatformCard";
 import { PlatformUrlActions } from "@/components/platform/PlatformUrlActions";
-import { ButtonLink, Card, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { SettingsSubNav } from "@/components/dashboard/InternalNav";
+import { ButtonLink, Card } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { createClient } from "@/lib/supabase/server";
@@ -57,12 +59,17 @@ export default async function InstitutionPlatformPage() {
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Settings", href: "/dashboard/settings" },
+          { label: "Platform address" },
+        ]}
         eyebrow="Workspace Administration · Official Tenant Address"
         title="My institution's platform"
-        subtitle={`The official address of ${org.name} on EVALORA — share it with students, teachers and parents.`}
-        action={<ButtonLink href="/dashboard/settings" variant="outline">Organization settings</ButtonLink>}
+        description={`The official address of ${org.name} on EVALORA — share it with students, teachers, and parents.`}
+        actions={<ButtonLink href="/dashboard/settings" variant="outline">Organization settings</ButtonLink>}
       />
+      <SettingsSubNav active="general" />
 
       <OrganizationPlatformCard
         title="My Institution's Platform"

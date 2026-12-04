@@ -7,7 +7,8 @@ import { isScoreAdjustmentPlanEligible } from "@/lib/scoreAdjustments";
 import { isUuid, loadExamScoreAdjustmentContext } from "@/lib/scoreAdjustmentsServer";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { ScoreAdjustmentPanel } from "@/components/exam/ScoreAdjustmentPanel";
-import { Badge, ButtonLink, Card, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, ButtonLink, Card } from "@/components/ui";
 import { ArrowLeft, Award, ClipboardList, Info, SlidersHorizontal } from "lucide-react";
 import { redirect } from "next/navigation";
 
@@ -95,11 +96,15 @@ export default async function WorkspaceScoreAdjustmentsPage({
 
   return (
     <div className="space-y-6">
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Results", href: "/dashboard/results" },
+          { label: "Score adjustment" },
+        ]}
         eyebrow="Institution Examination Governance"
         title="Score Adjustment"
-        subtitle="Apply controlled, audited pre-validation score adjustments by MYP criterion, paper section or overall examination score. Adjustments fold silently into verified results — candidates never see an adjustment line."
-        action={
+        description="Apply controlled, audited pre-validation score adjustments by MYP criterion, paper section, or overall examination score. Adjustments fold silently into verified results."
+        actions={
           <div className="flex flex-wrap items-center gap-2">
             <ButtonLink href="/dashboard/exams" variant="outline">
               <ArrowLeft className="h-4 w-4" /> Examinations

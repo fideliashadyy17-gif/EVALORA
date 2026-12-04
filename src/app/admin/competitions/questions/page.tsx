@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Badge, Button, ButtonLink, Card, PageTitle, Select } from "@/components/ui";
 import { PageNavigation } from "@/components/PageNavigation";
 import { RichContent } from "@/components/RichContent";
@@ -86,6 +87,7 @@ export default async function CompetitionQuestionsPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Competitions", href: "/admin/competitions" }, { label: "Questions" }]} />
       <PageTitle
         eyebrow="Live Competitions · Question Set & Math Preview"
         title="Competition questions"

@@ -6,6 +6,7 @@ import {
 } from "@/lib/assessmentContributionsServer";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { DashboardBreadcrumbs } from "@/components/dashboard/InternalNav";
 import { AssessmentGradebookClient } from "@/components/assessments/AssessmentGradebookClient";
 import { HandinPanel } from "@/components/assessments/HandinPanel";
 import { loadAssessmentHandins } from "@/lib/assessmentHandinsServer";
@@ -54,6 +55,13 @@ export default async function AssessmentDetailPage({
 
   return (
     <div className="space-y-4">
+      <DashboardBreadcrumbs
+        items={[
+          { label: "Academic", href: "/dashboard/academic" },
+          { label: "Assessments", href: "/dashboard/assessments" },
+          { label: assessment.title },
+        ]}
+      />
       <AssessmentGradebookClient
         assessment={assessment}
         canEdit={editAuth.allowed}

@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminRbacSubNav } from "@/components/admin/AdminPage";
 import { cn } from "@/lib/utils";
 
 import { requireSuperAdmin } from "@/lib/auth";
@@ -77,6 +78,7 @@ export default async function PermissionMatrix() {
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "RBAC", href: "/admin/rbac" }, { label: "Permissions" }]} />
       <PageTitle
         eyebrow="Platform Administration · Role-Based Access Control"
         title="Permission Matrix"
@@ -85,6 +87,7 @@ export default async function PermissionMatrix() {
           <ButtonLink href="/admin/rbac/roles" variant="outline">← Back to roles</ButtonLink>
         }
       />
+      <AdminRbacSubNav active="permissions" />
 
       <Notice
         ok={undefined}

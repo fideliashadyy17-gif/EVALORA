@@ -1,4 +1,5 @@
-import { Badge, ButtonLink, Card, DataTable, EmptyState, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, ButtonLink, Card, DataTable, EmptyState } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
@@ -43,11 +44,15 @@ export default async function DashboardQuestionTemplatesPage() {
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Question Bank", href: "/dashboard/questions" },
+          { label: "Templates" },
+        ]}
         eyebrow="Assessment Authoring · Question Studio"
         title="Question templates"
-        subtitle="Start a new question from a prepared template: the prompt skeleton, answer options, marking configuration and appearance are copied into the editor for you to adapt."
-        action={<ButtonLink href="/dashboard/questions" variant="outline">Question Bank</ButtonLink>}
+        description="Start a new question from a prepared skeleton: prompt, options, marking configuration, and styling copy cleanly into the editor."
+        actions={<ButtonLink href="/dashboard/questions" variant="outline">Question Bank</ButtonLink>}
       />
 
       {templates.length === 0 ? (

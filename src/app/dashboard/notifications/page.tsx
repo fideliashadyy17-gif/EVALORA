@@ -1,8 +1,8 @@
 import { PageNavigation } from "@/components/PageNavigation";
-import { Badge, Button, ButtonLink, Card, EmptyState, PageTitle, StatCard } from "@/components/ui";
+import { DashboardMetricStrip, DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, ButtonLink, Card, EmptyState } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { Bell, CheckCircle2, MailOpen } from "lucide-react";
 import type { Metadata } from "next";
 import { revalidatePath } from "next/cache";
 import Link from "next/link";
@@ -49,11 +49,12 @@ export default async function NotificationsPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
         eyebrow="Workspace Inbox · Alerts & Decisions"
         title="Notifications"
-        subtitle="Payment decisions, retake resolutions, invitations and platform events."
-        action={
+        badge={unreadCount ? <Badge tone="amber">{unreadCount} unread</Badge> : undefined}
+        description="Payment decisions, retake resolutions, invitations, and platform events."
+        actions={
           <div className="flex flex-wrap gap-2">
             <ButtonLink href={sp.view === "unread" ? "/dashboard/notifications" : "/dashboard/notifications?view=unread"} variant="outline">
               {sp.view === "unread" ? "Show all" : "Unread only"}
@@ -63,10 +64,14 @@ export default async function NotificationsPage({
         }
       />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <StatCard label="Unread notifications" value={unreadCount ?? 0} icon={<Bell className="h-5 w-5" />} />
-        <StatCard label="Read" value={Math.max(0, (totalAll ?? 0) - (unreadCount ?? 0))} icon={<MailOpen className="h-5 w-5" />} />
-        <StatCard label="Total received" value={totalAll ?? 0} icon={<CheckCircle2 className="h-5 w-5" />} />
+      <div className="mb-6">
+        <DashboardMetricStrip
+          items={[
+            { label: "Unread notifications", value: unreadCount ?? 0, tone: (unreadCount ?? 0) > 0 ? "gold" : "emerald" },
+            { label: "Read", value: Math.max(0, (totalAll ?? 0) - (unreadCount ?? 0)) },
+            { label: "Total received", value: totalAll ?? 0, tone: "muted" },
+          ]}
+        />
       </div>
 
       {(data ?? []).length === 0 ? (

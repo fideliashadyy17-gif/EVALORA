@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Badge, Button, ButtonLink, Card, Field, Input, PageTitle, Select } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -135,6 +136,7 @@ export default async function QuestionPoolsPage({
   return (
     <>
       <Flash />
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Competitions", href: "/admin/competitions" }, { label: "Question pools" }]} />
       <PageTitle
         eyebrow="Live Competitions · Parameterized Pool Assembly"
         title="Generic question-pool assembly"

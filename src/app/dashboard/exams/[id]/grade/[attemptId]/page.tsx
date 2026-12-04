@@ -4,6 +4,7 @@ import { canOperate } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
 import { loadGradingContext } from "@/lib/markingQueueServer";
 import { requestFormatter } from "@/lib/formattingRequest";
+import { DashboardBreadcrumbs } from "@/components/dashboard/InternalNav";
 import { GradingScriptView, type GradingAnswerDetail } from "@/components/grading/GradingScriptView";
 import { markAnswer } from "../../../actions";
 import { notFound, redirect } from "next/navigation";
@@ -88,7 +89,16 @@ export default async function GradingPage({
     null;
 
   return (
-    <GradingScriptView
+    <div className="space-y-4">
+      <DashboardBreadcrumbs
+        items={[
+          { label: "Examinations", href: "/dashboard/exams" },
+          { label: context.exam.title, href: `/dashboard/exams/${context.exam.id}` },
+          { label: "Marking queue", href: `/dashboard/exams/${context.exam.id}/grade` },
+          { label: script.candidateName },
+        ]}
+      />
+      <GradingScriptView
       exam={context.exam}
       queue={context.queue}
       script={script}
@@ -107,5 +117,6 @@ export default async function GradingPage({
       }}
       markAction={markAnswer}
     />
+    </div>
   );
 }

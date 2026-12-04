@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminExamsSubNav } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
 import { Badge, Button, PageTitle, Select, StatCard } from "@/components/ui";
 import { ExportButton, PrintButton } from "@/components/ExportTools";
@@ -144,12 +145,14 @@ export default async function ExaminationResultsPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Examinations", href: "/admin/examinations" }, { label: "Results" }]} />
       <PageTitle
         eyebrow="Examinations · Results Management & Candidate Links"
         title="Results Management & Candidate Links"
         subtitle="Validate scores, control candidate result publication, and copy or distribute individual candidate result links. Until published, scores and worked solutions remain strictly withheld."
         action={selected ? <div className="flex flex-wrap gap-2"><ExportButton filename={`exam-results-${selected.id}.csv`} csv={csv} label="Export results (CSV / Excel)" /><PrintButton /></div> : undefined}
       />
+      <AdminExamsSubNav active="results" />
 
       <Notice ok={sp.ok} e={sp.e} messages={MESSAGES} />
 

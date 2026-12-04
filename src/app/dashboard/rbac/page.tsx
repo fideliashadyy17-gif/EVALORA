@@ -1,4 +1,5 @@
-import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, ButtonLink, Card, DataTable, Field, Input, Select, StatCard } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { formatOrganizationRoleLabel } from "@/lib/accountCreationPolicy";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
@@ -214,11 +215,15 @@ export default async function OrgRbacPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Team", href: "/dashboard/team" },
+          { label: "Roles & access" },
+        ]}
         eyebrow={`Organization Access Control · ${org.name}`}
         title="Role & Access Management"
-        subtitle={`Manage centralized RBAC role assignments for members of ${org.name}. All actions are strictly scoped to this organization and verified server-side.`}
-        action={
+        description={`Manage centralized RBAC role assignments for members of ${org.name}. All actions are tenant-scoped and verified server-side.`}
+        actions={
           <div className="flex flex-wrap gap-2">
             <ButtonLink href="/dashboard/accounts" variant="outline">Accounts &amp; staff</ButtonLink>
             <ButtonLink href="/dashboard/team" variant="outline">Team &amp; invitations</ButtonLink>

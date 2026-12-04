@@ -2,7 +2,9 @@ import { activeOrg, requireUser } from "@/lib/auth";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { loadExamPedagogy } from "@/lib/pedagogyServer";
-import { Badge, ButtonLink, Card, DataTable, EmptyState, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { ExamDetailSubNav } from "@/components/dashboard/InternalNav";
+import { Badge, ButtonLink, Card, DataTable, EmptyState } from "@/components/ui";
 import { notFound, redirect } from "next/navigation";
 import { AiPhrasing } from "./AiPhrasing";
 import type { Metadata } from "next";
@@ -46,11 +48,16 @@ export default async function ExamInsightsPage({ params }: { params: Promise<{ i
 
   return (
     <div className="space-y-6">
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Examinations", href: "/dashboard/exams" },
+          { label: view.title, href: `/dashboard/exams/${view.examId}` },
+          { label: "Insights" },
+        ]}
         eyebrow="Results Management · Pedagogical insights"
         title={view.title}
-        subtitle="Findings computed from the marked answers of this examination. Each one names its figure, its denominator and the questions behind it — a teacher can check the claim, not just trust it."
-        action={
+        description="Findings computed from the marked answers of this examination, each citing its exact figure, denominator, and source questions."
+        actions={
           <span className="flex flex-wrap gap-2">
             <ButtonLink href={`/dashboard/exams/${view.examId}/grade`} variant="outline">
               Marking queue
@@ -64,6 +71,7 @@ export default async function ExamInsightsPage({ params }: { params: Promise<{ i
           </span>
         }
       />
+      <ExamDetailSubNav examId={view.examId} active="insights" />
 
       {view.truncated && (
         <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">

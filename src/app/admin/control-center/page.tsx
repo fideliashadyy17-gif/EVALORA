@@ -1,3 +1,4 @@
+import { AdminControlCenterSubNav } from "@/components/admin/AdminPage";
 import { Badge, ButtonLink, Card, PageTitle, StatCard } from "@/components/ui";
 import { ConfigNamespacePanel, ConfigNamespaceTabs } from "@/components/config/ConfigNamespacePanel";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -116,6 +117,7 @@ export default async function ControlCenterPage({
           </>
         }
       />
+      <AdminControlCenterSubNav active="overview" />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Settings in schema" value={coverage.total} hint="Validated, versioned keys" />

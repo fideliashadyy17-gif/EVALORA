@@ -1,6 +1,7 @@
 "use client";
 
-import { Badge, ButtonLink, Card, DataTable, EmptyState, PageTitle, StatCard } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, ButtonLink, Card, DataTable, EmptyState, StatCard } from "@/components/ui";
 import { CalendarClock, Inbox, Link2, ListChecks } from "lucide-react";
 import Link from "next/link";
 import type { AocAdminCopy } from "@/lib/competitions/aocAdminCopy";
@@ -74,11 +75,11 @@ export function RoundListView({
 
   return (
     <ConsoleFrame active="list">
-      <PageTitle
+      <DashboardPageHeader
         eyebrow={t.header.eyebrow}
         title={t.header.title}
-        subtitle={global ? t.header.globalSubtitle : t.header.subtitle}
-        action={
+        description={global ? t.header.globalSubtitle : t.header.subtitle}
+        actions={
           <ButtonLink href={`${basePath}/new`} variant="primary">
             {t.list.create}
           </ButtonLink>

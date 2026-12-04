@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminExamsSubNav } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
 import { Badge, Button, ButtonLink, Card, Input, PageTitle, Select, StatCard } from "@/components/ui";
 import { CopyInvitation } from "@/components/CopyInvitation";
@@ -114,12 +115,14 @@ export default async function ExamLinksPage({
   return (
     <>
       <Flash />
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Examinations", href: "/admin/examinations" }, { label: "Links" }]} />
       <PageTitle
         eyebrow="Examinations · Link Expiration & Lifecycle Governance"
         title="Examination link expiration & lifecycle"
         subtitle="Every examination link has an explicit expiration, a status and a full audit trail. Expiration only stops NEW starts — a candidate who has already begun keeps their timer, answers and deadline."
         action={<ButtonLink href="/admin/examinations/invitations" variant="outline">Share links & access codes</ButtonLink>}
       />
+      <AdminExamsSubNav active="links" />
       <Notice ok={sp.ok} e={sp.e} messages={MESSAGES} />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

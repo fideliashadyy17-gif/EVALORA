@@ -1,4 +1,4 @@
-import { AdminMetricStrip } from "@/components/admin/AdminPage";
+import { AdminMetricStrip, AdminQuestionsSubNav } from "@/components/admin/AdminPage";
 import { PageNavigation } from "@/components/PageNavigation";
 import { Badge, Button, ButtonLink, Input, PageTitle, Select } from "@/components/ui";
 import { RichContent } from "@/components/RichContent";
@@ -94,6 +94,7 @@ export default async function AdminQuestions({
           </div>
         }
       />
+      <AdminQuestionsSubNav active="all" />
       <Notice ok={sp.ok} e={sp.e} messages={{ duplicated: "Question duplicated as a draft.", duplicate_failed: "The question could not be duplicated.", confirm: "Tick the confirmation box before deleting.", not_ready: "That question cannot be approved/published yet — it needs at least two options with a correct answer marked. Open Answers & Solutions to see what is missing.", not_found: "That question no longer exists.", generated: `Generation complete: ${sp.n ?? 0} new questions added as Pending review${sp.dup && sp.dup !== "0" ? `, ${sp.dup} duplicates skipped` : ""}${sp.short && sp.short !== "0" ? `, shortfall of ${sp.short} reported (not padded with repeats)` : ""}. Review and approve them below.`, review_approved: "Question approved and published to its class pool.", review_rejected: "Question rejected (kept as draft for correction).", review_reviewed: "Marked as reviewed — still needs approval before competition use.", review_archived: "Question archived.", review_draft: "Question sent back to draft." }} />
       {sp.saved && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Done — the change is in the audit log.</p>}
       {sp.e === "confirm" && <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">Tick the confirmation box before deleting.</p>}

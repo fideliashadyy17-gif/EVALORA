@@ -1,4 +1,5 @@
-import { Badge, ButtonLink, Card, EmptyState, PageTitle, StatCard } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, ButtonLink, Card, EmptyState, StatCard } from "@/components/ui";
 import { PageNavigation } from "@/components/PageNavigation";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
@@ -65,11 +66,11 @@ export default async function PaperBuilderPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
         eyebrow="Assessment Authoring · Question Paper Builder"
         title="Question Paper Builder"
-        subtitle="Assemble examination papers from your Question Bank: organize Section A (MCQ) and Section B (Theory), set randomization and the scientific calculator, choose an official paper template, then publish and schedule the examination."
-        action={
+        description="Assemble examination papers from your Question Bank with Section A (MCQ) and Section B (Theory), randomization, calculator rules, and official templates."
+        actions={
           <div className="flex flex-wrap gap-2">
             <ButtonLink href="/dashboard/questions" variant="outline">
               <Library className="mr-1.5 h-4 w-4" /> Question Bank

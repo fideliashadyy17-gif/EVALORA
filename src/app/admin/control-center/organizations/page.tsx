@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminControlCenterSubNav } from "@/components/admin/AdminPage";
 import { Badge, ButtonLink, Card, DataTable, EmptyState, PageTitle, StatCard } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -75,6 +76,7 @@ export default async function OrganizationConfigurationPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Control Center", href: "/admin/control-center" }, { label: "Organizations" }]} />
       <PageTitle
         eyebrow="Platform Control Center"
         title="Organization configuration"
@@ -90,6 +92,7 @@ export default async function OrganizationConfigurationPage({
           </>
         }
       />
+      <AdminControlCenterSubNav active="organizations" />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Organizations" value={orgs.length} hint="Active tenants" />

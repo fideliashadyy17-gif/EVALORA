@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminQuizzesSubNav } from "@/components/admin/AdminPage";
 import { Button, ButtonLink, Card, PageTitle, Select, StatCard } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -36,12 +37,14 @@ export default async function CreateQuizPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Quizzes", href: "/admin/quizzes" }, { label: "New quiz" }]} />
       <PageTitle
         eyebrow="Assessment Authoring · Quiz Builder Launchpad"
         title="Create quiz"
         subtitle="Quizzes belong to an organization so questions, permissions and results stay tenant-safe. Choose the owner, then use the shared Quiz Builder with the same mathematical content used everywhere else."
         action={selected ? <ButtonLink href={`/admin/questions/new?org=${selected.id}`} variant="outline">+ Create a question first</ButtonLink> : undefined}
       />
+      <AdminQuizzesSubNav active="new" />
 
       <form method="get" className="mb-6 flex flex-wrap items-end gap-3">
         <label className="block min-w-[300px] flex-1">

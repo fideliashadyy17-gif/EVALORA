@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminControlCenterSubNav } from "@/components/admin/AdminPage";
 import { ButtonLink, Card, PageTitle } from "@/components/ui";
 import { NotificationTemplateStudio } from "@/components/notifications/NotificationTemplateStudio";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -73,6 +74,7 @@ export default async function NotificationTemplatesPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Control Center", href: "/admin/control-center" }, { label: "Notifications" }]} />
       <PageTitle
         eyebrow="Platform Control Center"
         title="Notification wording"
@@ -88,6 +90,7 @@ export default async function NotificationTemplatesPage({
           </div>
         }
       />
+      <AdminControlCenterSubNav active="notifications" />
 
       {!canManage && (
         <p role="alert" className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-600/25">

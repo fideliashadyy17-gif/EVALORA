@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Badge, Button, ButtonLink, Input, PageTitle, Select } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { ORG_TYPES } from "@/lib/brand";
@@ -34,6 +35,7 @@ export default async function OrganizationSettingsPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Organizations", href: "/admin/organizations" }, { label: "Settings" }]} />
       <PageTitle
         eyebrow="Organizations & Tenants · Configuration Matrix"
         title="Organization settings"

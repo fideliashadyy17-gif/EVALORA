@@ -1,5 +1,6 @@
 import { QuestionForm, type QuestionSaveFn } from "@/components/QuestionForm";
-import { ButtonLink, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { ButtonLink } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
@@ -55,11 +56,15 @@ export default async function NewQuestionPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Question Bank", href: "/dashboard/questions" },
+          { label: "New question" },
+        ]}
         eyebrow="Assessment Authoring · Mathematical Question Studio"
         title="New question"
-        subtitle="Author once with the full mathematical editor — reuse in quizzes, live competitions and examinations."
-        action={<ButtonLink href="/dashboard/questions" variant="outline">Question Bank</ButtonLink>}
+        description="Author once with the full mathematical editor — reuse in quizzes, live competitions, and examinations."
+        actions={<ButtonLink href="/dashboard/questions" variant="outline">Question Bank</ButtonLink>}
       />
       {templateInitial && (
         <p className="mb-4 rounded-lg border border-evergreen-900/20 bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">

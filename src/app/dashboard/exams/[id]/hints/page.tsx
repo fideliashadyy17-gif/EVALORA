@@ -1,4 +1,6 @@
-import { Badge, Button, ButtonLink, Card, Field, PageTitle, Select, StatCard, Textarea } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { ExamDetailSubNav } from "@/components/dashboard/InternalNav";
+import { Badge, Button, ButtonLink, Card, Field, Select, StatCard, Textarea } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { canOperateMany } from "@/lib/operationalAccess";
@@ -120,12 +122,18 @@ export default async function OrgExamHintsPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Examinations", href: "/dashboard/exams" },
+          { label: exam.title, href: `/dashboard/exams/${id}` },
+          { label: "Hints" },
+        ]}
         eyebrow="Examinations · Guided Hints Studio"
         title={`Examination hints — ${exam.title}`}
-        subtitle="Author progressive hints (levels 1–3) that guide candidates without revealing answers. Every draft is screened by the server-side answer-leak guard before saving or publishing."
-        action={<ButtonLink href={`/dashboard/exams/${id}`} variant="outline">← Examination</ButtonLink>}
+        description="Author progressive hints (levels 1–3) that guide candidates without revealing answers. Every draft is screened by the server-side answer-leak guard."
+        actions={<ButtonLink href={`/dashboard/exams/${id}`} variant="outline">← Examination</ButtonLink>}
       />
+      <ExamDetailSubNav examId={id} active="hints" />
 
       {sp.ok && OK_MESSAGES[sp.ok] && (
         <p role="status" className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">

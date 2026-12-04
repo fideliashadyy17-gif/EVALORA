@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { Badge, Button, ButtonLink, Card, Field, Input, PageTitle, Select } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -60,6 +61,7 @@ export default async function CompetitionEventPage({ params, searchParams }: { p
   return (
     <>
       <p className="mb-3 text-sm"><Link href="/admin/competitions/events" className="font-medium text-evergreen-700 underline-offset-2 hover:underline">← Competition Events</Link></p>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Competitions", href: "/admin/competitions" }, { label: "Events", href: "/admin/competitions/events" }, { label: "Event detail" }]} />
       <PageTitle
         eyebrow="Live Competitions · Multi-Phase Event Workspace"
         title={ev.name}

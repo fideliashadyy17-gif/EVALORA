@@ -2,11 +2,12 @@ import { activeOrg, requireUser } from "@/lib/auth";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { loadClassWorkspace } from "@/lib/classWorkspaceServer";
-import { Badge, ButtonLink, Card, DataTable, EmptyState, PageTitle, StatCard } from "@/components/ui";
+import { DashboardMetricStrip, DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, ButtonLink, Card, DataTable, EmptyState } from "@/components/ui";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { AlertTriangle, BookOpen, CalendarCheck, ClipboardList, PenLine, Users } from "lucide-react";
+import { AlertTriangle, CalendarCheck, ClipboardList, Users } from "lucide-react";
 
 export const metadata: Metadata = { title: "Class workspace" };
 export const dynamic = "force-dynamic";
@@ -64,10 +65,14 @@ export default async function ClassWorkspacePage({ params }: { params: Promise<{
         </ButtonLink>
       </div>
 
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Academic", href: "/dashboard/academic" },
+          { label: klass.name },
+        ]}
         eyebrow="Academic · Class"
         title={klass.name}
-        subtitle={[
+        description={[
           klass.level,
           `${klass.studentCount} student${klass.studentCount === 1 ? "" : "s"}`,
           `${klass.subjectCount} subject${klass.subjectCount === 1 ? "" : "s"}`,
@@ -77,40 +82,43 @@ export default async function ClassWorkspacePage({ params }: { params: Promise<{
           .join(" · ")}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Class average"
-          value={pct(assessments.averagePercent)}
-          icon={<BookOpen className="h-5 w-5" />}
-          hint={
-            marked.length === 0
-              ? "Nothing marked yet — no average is claimed."
-              : `From ${marked.length} of ${students.length} students with at least one mark.`
-          }
-        />
-        <StatCard
-          label="Marking owed"
-          value={marking.awaiting}
-          icon={<PenLine className="h-5 w-5" />}
-          hint={marking.awaiting === 0 ? "Every script is marked." : `in ${marking.exams} examination(s)`}
-        />
-        <StatCard
-          label="Published assessments"
-          value={assessments.published}
-          icon={<ClipboardList className="h-5 w-5" />}
-          hint={`${assessments.draft} draft · ${assessments.contributing} count towards a result`}
-        />
-        <StatCard
-          label="Attendance"
-          value={attendance.presentRate === null ? "—" : `${attendance.presentRate}%`}
-          icon={<CalendarCheck className="h-5 w-5" />}
-          hint={
-            attendance.sessions === 0
-              ? "No register recorded for this class."
-              : `${attendance.sessions} register(s) · present or late`
-          }
-        />
-      </div>
+      <DashboardMetricStrip
+        items={[
+          {
+            label: "Class average",
+            value: pct(assessments.averagePercent),
+            hint:
+              marked.length === 0
+                ? "No marks recorded yet"
+                : `${marked.length} of ${students.length} students marked`,
+          },
+          {
+            label: "Marking owed",
+            value: marking.awaiting,
+            tone: marking.awaiting > 0 ? "gold" : "emerald",
+            hint: marking.awaiting === 0 ? "Every script is marked" : `in ${marking.exams} exam(s)`,
+          },
+          {
+            label: "Published assessments",
+            value: assessments.published,
+            hint: `${assessments.draft} draft · ${assessments.contributing} counted`,
+          },
+          {
+            label: "Attendance",
+            value: attendance.presentRate === null ? "—" : `${attendance.presentRate}%`,
+            tone:
+              attendance.presentRate !== null && attendance.presentRate < 85
+                ? "danger"
+                : attendance.presentRate !== null
+                  ? "emerald"
+                  : "default",
+            hint:
+              attendance.sessions === 0
+                ? "No register recorded"
+                : `${attendance.sessions} register(s)`,
+          },
+        ]}
+      />
 
       {marking.firstHref && (
         <Card className="flex flex-wrap items-center justify-between gap-3 p-4" data-marking-card>

@@ -1,4 +1,6 @@
-import { ButtonLink, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { ExamDetailSubNav } from "@/components/dashboard/InternalNav";
+import { ButtonLink } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { loadMonitorSnapshot } from "@/lib/examMonitoring";
@@ -28,11 +30,16 @@ export default async function ExamMonitorPage({ params }: { params: Promise<{ id
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Examinations", href: "/dashboard/exams" },
+          { label: loaded.exam.title, href: `/dashboard/exams/${id}` },
+          { label: "Live monitor" },
+        ]}
         eyebrow="Examinations · Real-Time Candidate Supervision"
         title={`Live monitor — ${loaded.exam.title}`}
-        subtitle="Progress, connection, authorized interventions (pause/resume, extra time, session restart) and private messages for each candidate. Updates automatically."
-        action={
+        description="Progress, connection status, authorized interventions (pause/resume, extra time, session restart), and private messages per candidate."
+        actions={
           <div className="flex flex-wrap gap-2">
             <ButtonLink href="/dashboard/monitoring" variant="outline">All live sessions</ButtonLink>
             {proctoringEnabled && canManage && (
@@ -42,6 +49,7 @@ export default async function ExamMonitorPage({ params }: { params: Promise<{ id
           </div>
         }
       />
+      <ExamDetailSubNav examId={id} active="monitor" />
       <ExamMonitor examId={id} initial={loaded.snapshot} canManage={canManage} />
     </>
   );

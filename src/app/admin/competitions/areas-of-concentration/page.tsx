@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs } from "@/components/admin/AdminPage";
 import { DataTable, StatCard } from "@/components/ui";
 import { requestFormatter } from "@/lib/formattingRequest";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -50,6 +51,7 @@ export default async function AreasOfConcentrationConsole({
   if (!round) {
     return (
       <>
+        <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Competitions", href: "/admin/competitions" }, { label: "Areas of concentration" }]} />
         <PageTitle eyebrow="Competitions · Academic preparation" title="Areas of Concentration" />
         <div className="mt-6 rounded-xl border border-gold-600/40 bg-gold-50 p-5 text-sm text-ink">
           No Areas of Concentration round exists for the 2026–2027 competition. Apply
@@ -89,6 +91,7 @@ export default async function AreasOfConcentrationConsole({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Competitions", href: "/admin/competitions" }, { label: "Areas of concentration" }]} />
       <PageTitle
         eyebrow={`Competitions · ${COPY.header.portalName}`}
         title="Areas of Concentration"

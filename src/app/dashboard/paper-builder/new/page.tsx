@@ -1,4 +1,5 @@
-import { ButtonLink, PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { ButtonLink } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { getCapabilities } from "@/lib/capabilities";
@@ -41,11 +42,15 @@ export default async function NewPaperPage() {
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Paper Builder", href: "/dashboard/paper-builder" },
+          { label: "New paper" },
+        ]}
         eyebrow="Question Paper Builder · New paper"
         title="New examination paper"
-        subtitle="Assemble published questions into an official paper with Section A and Section B, randomization, calculator and template settings."
-        action={<ButtonLink href="/dashboard/paper-builder" variant="outline">All papers</ButtonLink>}
+        description="Assemble published questions into an official paper with Section A and Section B, randomization, calculator, and template settings."
+        actions={<ButtonLink href="/dashboard/paper-builder" variant="outline">All papers</ButtonLink>}
       />
       <PaperBuilder
         bank={(bank ?? []).map((q) => ({

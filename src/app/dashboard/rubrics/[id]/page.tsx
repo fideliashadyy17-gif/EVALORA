@@ -1,4 +1,5 @@
-import { Badge, Button, ButtonLink, Card, Field, Input, PageTitle, Select, Textarea } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, ButtonLink, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import type { RubricCriterion, RubricPerformanceLevel } from "@/lib/grading";
@@ -142,27 +143,33 @@ export default async function RubricDetailPage({
 
   return (
     <>
-      <PageTitle
+      <DashboardPageHeader
+        breadcrumbs={[
+          { label: "Rubrics", href: "/dashboard/rubrics" },
+          { label: rubric.title },
+        ]}
         eyebrow="Marking & Moderation · Rubric Designer"
         title={rubric.title}
-        subtitle={
-          <span className="flex flex-wrap items-center gap-2">
+        badge={
+          <span className="flex flex-wrap items-center gap-1.5">
             <Badge tone={rubric.status === "published" ? "green" : rubric.status === "draft" ? "amber" : "gray"}>
               {rubric.status}
             </Badge>
-            <span>
-              {Number(rubric.total_marks)} marks · {bands.length} criteria · updated {fmtDateTime(rubric.updated_at)}
-            </span>
             <Badge tone="gold">v{Number((rubric as { version?: number }).version ?? 1)}</Badge>
+          </span>
+        }
+        description={`${Number(rubric.total_marks)} marks · ${bands.length} criteria · updated ${fmtDateTime(rubric.updated_at)}`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
             {canMark && (
               <form action={duplicateRubric} className="inline">
                 <input type="hidden" name="id" value={rubric.id} />
                 <Button type="submit" variant="outline" className="text-xs">Duplicate as new version</Button>
               </form>
             )}
-          </span>
+            <ButtonLink href="/dashboard/rubrics" variant="outline">All rubrics</ButtonLink>
+          </div>
         }
-        action={<ButtonLink href="/dashboard/rubrics" variant="outline">All rubrics</ButtonLink>}
       />
 
       {sp.ok && MESSAGES[sp.ok] && (

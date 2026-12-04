@@ -1,3 +1,4 @@
+import { AdminBreadcrumbs, AdminQuestionsSubNav } from "@/components/admin/AdminPage";
 import { Badge, Button, ButtonLink, Card, DataTable, EmptyState, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
 import { ConfirmField, Notice, Section, StatusBadge } from "../../ui";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -94,12 +95,14 @@ export default async function QuestionTemplatesPage({
 
   return (
     <>
+      <AdminBreadcrumbs items={[{ label: "Super Admin", href: "/admin" }, { label: "Question Bank", href: "/admin/questions" }, { label: "Templates" }]} />
       <PageTitle
         eyebrow="Assessment Authoring · Question Studio"
         title="Question templates"
         subtitle="Reusable starting points for the mathematical question editor. Applying a template copies its content and appearance into a new question; it never edits an existing one."
         action={<ButtonLink href="/admin/questions/types" variant="outline">Question types</ButtonLink>}
       />
+      <AdminQuestionsSubNav active="templates" />
       <Notice
         ok={sp.ok}
         e={sp.e}
