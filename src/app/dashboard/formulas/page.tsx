@@ -1,9 +1,10 @@
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { groupLibraryEntries, type FormulaLibraryEntry } from "@/lib/formulaLibrary";
-import { PageTitle, Card } from "@/components/ui";
+import { Card } from "@/components/ui";
 import { FormulaLibraryClient } from "@/components/formulas/FormulaLibraryClient";
 import { isOperationalRole } from "@/lib/navAccess";
 import { Sigma } from "lucide-react";
@@ -51,10 +52,9 @@ export default async function FormulasPage({
 
   return (
     <div className="space-y-6">
-      <PageTitle
-        eyebrow="Examinations · Reusable Reference"
+      <DashboardPageHeader
         title="Formula Library"
-        subtitle="Organize formulas by subject, topic and chapter once — then attach the exact set to any examination. Candidates see the attached sheet inside their paper without ever leaving the question."
+        description="Organize formulas by subject, topic and chapter once — then attach the exact set to any examination. Candidates see the attached sheet inside their paper without ever leaving the question."
       />
       {sp.ok && (
         <p role="status" className="rounded-lg bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">

@@ -1,4 +1,5 @@
-import { Badge, Button, Card, DataTable, Field, Input, PageTitle, Select, StatCard } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, Button, Card, DataTable, Field, Input, Select, StatCard } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { formatOrganizationRoleLabel } from "@/lib/accountCreationPolicy";
 import { loadAccountCreationRoles } from "@/lib/accountCreationRoles";
@@ -66,11 +67,10 @@ export default async function TeamPage({
 
   return (
     <>
-      <PageTitle
-        eyebrow="Workspace Administration · Roles & Invitations"
+      <DashboardPageHeader
         title="Team & Roles"
-        subtitle={`Permissions are enforced on the server for every action — hiding a button is never the security model. Plan allows ${ent.limits.max_members === -1 ? "unlimited" : ent.limits.max_members} members.`}
-        action={
+        description={`Permissions are enforced on the server for every action — hiding a button is never the security model. Plan allows ${ent.limits.max_members === -1 ? "unlimited" : ent.limits.max_members} members.`}
+        actions={
           isManager ? (
             <div className="flex flex-wrap items-center gap-4">
               {canViewRoles && (
