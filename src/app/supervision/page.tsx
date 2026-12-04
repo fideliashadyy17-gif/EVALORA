@@ -2,7 +2,7 @@ import { activeOrg, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { requirePermission } from "@/lib/rbac";
 import { MODULE_CATALOG, moduleEnabled } from "@/lib/modules";
-import { Badge, Card, DataTable, PageTitle, StatCard } from "@/components/ui";
+import { Badge, Card, DataTable, StatCard } from "@/components/ui";
 import { SignOutButton } from "@/components/SignOutButton";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -242,6 +242,11 @@ function stateBadgeTone(state: string | undefined): "green" | "amber" | "gold" |
   }
 }
 
+function clampPct(v: number | null | undefined): number {
+  if (v === null || v === undefined || !Number.isFinite(v)) return 0;
+  return Math.max(0, Math.min(100, Math.round(v)));
+}
+
 export default async function SupervisionPage() {
   const ctx = await requireUser();
   const org = activeOrg(ctx);
@@ -258,58 +263,132 @@ export default async function SupervisionPage() {
   }
   const overview = data as SupervisionOverview;
   const effectiveModules = overview.enabled_modules?.effective_modules ?? {};
+  const enabledModuleCount = MODULE_CATALOG.filter((m) => moduleEnabled(effectiveModules, m.key)).length;
+  const pubCount = overview.results?.published_exam_count ?? 0;
+  const unpubCount = overview.results?.unpublished_exam_count ?? 0;
+  const pubTotal = pubCount + unpubCount;
+  const pubRatioPct = pubTotal > 0 ? Math.round((pubCount / pubTotal) * 100) : null;
+  const correctionPct = overview.marking_progress?.correction_completion_pct ?? null;
+  const completionPct = overview.participation_summary?.completion_rate_pct ?? null;
+  const avgScorePct = overview.participation_summary?.average_score_pct ?? null;
 
   return (
-    <main className="mx-auto max-w-6xl space-y-8 px-5 py-10">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <Link
-            href="/dashboard"
-            className="inline-flex items-center rounded-lg border border-evergreen-900/20 bg-paper px-3.5 py-2 text-sm font-semibold text-evergreen-900 shadow-sm transition hover:bg-evergreen-50"
-          >
-            ← Organization Dashboard
-          </Link>
-          <Badge tone="gold">Institutional supervision · read-only</Badge>
+    <div className="supervision-console min-h-screen">
+      {/* Sticky Executive Navigation Bar */}
+      <header className="supervision-nav-rail sticky top-0 z-30 border-b">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center rounded-xl border border-evergreen-900/15 bg-white px-3 py-1.5 text-xs font-semibold text-evergreen-900 shadow-xs transition hover:bg-evergreen-50"
+            >
+              ← Organization Dashboard
+            </Link>
+            <Badge tone="gold">Institutional supervision · read-only</Badge>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <span className="hidden text-xs font-medium text-ink-soft sm:inline">
+              {overview.enabled_modules?.plan_name ?? "Institution"} · {enabledModuleCount}/{MODULE_CATALOG.length} modules
+            </span>
+            <SignOutButton />
+          </div>
         </div>
-        <SignOutButton />
-      </div>
+        <nav
+          aria-label="Supervision sections"
+          className="mx-auto flex max-w-6xl items-center gap-1 overflow-x-auto border-t border-evergreen-900/[0.06] px-4 py-1.5 text-xs font-semibold text-evergreen-900/80 sm:px-6"
+        >
+          {[
+            { href: "#overview", label: "Overview" },
+            { href: "#results", label: "Results & correction" },
+            { href: "#examinations", label: "Examinations" },
+            { href: "#configuration", label: "Assessment config" },
+            { href: "#admission", label: "Admission" },
+            { href: "#academics", label: "Academics" },
+            { href: "#content", label: "Question bank & papers" },
+            { href: "#competitions", label: "Quizzes & competitions" },
+            { href: "#rankings", label: "Rankings & reports" },
+            { href: "#proctoring", label: "Proctoring" },
+            { href: "#modules", label: "Enabled modules" },
+          ].map((item) => (
+            <a
+              key={item.href}
+              href={item.href}
+              className="shrink-0 rounded-lg px-2.5 py-1 transition hover:bg-evergreen-50 hover:text-evergreen-950"
+            >
+              {item.label}
+            </a>
+          ))}
+        </nav>
+      </header>
 
-      <PageTitle
-        title={overview.organization?.name ?? org.name}
-        eyebrow="School Founder / Institutional Supervisor"
-        subtitle="Executive read-only oversight summary for your institution across examinations, published and unpublished results, validation and correction progress, academic structures, question bank, Paper Builder, competitions, proctoring summaries, and enabled modules. Mutations, access credentials, and live recordings are strictly disabled."
-      />
+      <main className="mx-auto max-w-6xl space-y-9 px-4 py-7 sm:px-6 sm:py-9">
+        {/* Executive Read-Only Hero Banner */}
+        <section className="supervision-hero rounded-[1.5rem] px-6 py-7 text-white sm:px-9 sm:py-8">
+          <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-2xl">
+              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#e2c25f]">
+                School Founder / Institutional Supervisor
+              </p>
+              <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+                {overview.organization?.name ?? org.name}
+              </h1>
+              <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-emerald-100/85">
+                Executive read-only oversight summary across examinations, published and unpublished results, validation
+                and correction progress, academic structures, question bank, Paper Builder, competitions, proctoring
+                summaries, and enabled modules. Mutations, access credentials, and live recordings are strictly
+                disabled.
+              </p>
+            </div>
 
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-evergreen-900/15 bg-paper px-4 py-3 text-xs font-semibold text-evergreen-900">
-        <span className="text-ink-soft">Operational views:</span>
-        <Link href="/dashboard" className="rounded-md bg-evergreen-50 px-2.5 py-1 hover:bg-evergreen-100">Dashboard overview</Link>
-        <Link href="/dashboard/exams" className="rounded-md bg-evergreen-50 px-2.5 py-1 hover:bg-evergreen-100">Examinations</Link>
-        <Link href="/dashboard/results" className="rounded-md bg-evergreen-50 px-2.5 py-1 hover:bg-evergreen-100">Results &amp; validation</Link>
-        <Link href="/dashboard/myp-results" className="rounded-md bg-evergreen-50 px-2.5 py-1 hover:bg-evergreen-100">MYP results</Link>
-        <Link href="/dashboard/students" className="rounded-md bg-evergreen-50 px-2.5 py-1 hover:bg-evergreen-100">Students</Link>
-        <Link href="/dashboard/academics/classes" className="rounded-md bg-evergreen-50 px-2.5 py-1 hover:bg-evergreen-100">Classes</Link>
-        <Link href="/dashboard/competitions" className="rounded-md bg-evergreen-50 px-2.5 py-1 hover:bg-evergreen-100">Competitions</Link>
-        <Link href="/dashboard/proctoring" className="rounded-md bg-evergreen-50 px-2.5 py-1 hover:bg-evergreen-100">Proctoring</Link>
-        <Link href="/dashboard/reports" className="rounded-md bg-evergreen-50 px-2.5 py-1 hover:bg-evergreen-100">Reports</Link>
-      </div>
+            {/* Live Institutional Health Headline Indicators */}
+            <div className="grid shrink-0 grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-2">
+              <div className="rounded-xl border border-white/12 bg-white/[0.06] px-3.5 py-2.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-200/80">Completion</p>
+                <p className="mt-0.5 font-display text-xl font-semibold tabular-nums text-white">
+                  {pct(completionPct)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-white/12 bg-white/[0.06] px-3.5 py-2.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-200/80">Correction</p>
+                <p className="mt-0.5 font-display text-xl font-semibold tabular-nums text-[#e2c25f]">
+                  {pct(correctionPct)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-white/12 bg-white/[0.06] px-3.5 py-2.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-200/80">Avg score</p>
+                <p className="mt-0.5 font-display text-xl font-semibold tabular-nums text-white">{pct(avgScorePct)}</p>
+              </div>
+              <div className="rounded-xl border border-white/12 bg-white/[0.06] px-3.5 py-2.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-200/80">Published</p>
+                <p className="mt-0.5 font-display text-xl font-semibold tabular-nums text-emerald-200">
+                  {pubTotal > 0 ? `${pubCount}/${pubTotal}` : "0"}
+                </p>
+              </div>
+            </div>
+          </div>
 
-      <nav aria-label="Supervision sections" className="flex flex-wrap gap-3 border-b border-evergreen-900/10 pb-3 text-sm font-semibold text-evergreen-800">
-        <a href="#overview" className="hover:underline">Overview</a>
-        <a href="#results" className="hover:underline">Results &amp; correction</a>
-        <a href="#examinations" className="hover:underline">Examinations</a>
-        <a href="#configuration" className="hover:underline">Assessment config</a>
-        <a href="#admission" className="hover:underline">Admission</a>
-        <a href="#academics" className="hover:underline">Academics</a>
-        <a href="#content" className="hover:underline">Question bank &amp; papers</a>
-        <a href="#competitions" className="hover:underline">Quizzes &amp; competitions</a>
-        <a href="#rankings" className="hover:underline">Rankings &amp; reports</a>
-        <a href="#proctoring" className="hover:underline">Proctoring</a>
-        <a href="#modules" className="hover:underline">Enabled modules</a>
-      </nav>
+          <div className="relative z-10 mt-6 flex flex-wrap items-center gap-1.5 border-t border-white/12 pt-4 text-xs font-medium">
+            <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-emerald-200/75">
+              Operational views:
+            </span>
+            <Link href="/dashboard" className="rounded-lg bg-white/10 px-2.5 py-1 text-white transition hover:bg-white/20">Dashboard overview</Link>
+            <Link href="/dashboard/exams" className="rounded-lg bg-white/10 px-2.5 py-1 text-white transition hover:bg-white/20">Examinations</Link>
+            <Link href="/dashboard/results" className="rounded-lg bg-white/10 px-2.5 py-1 text-white transition hover:bg-white/20">Results &amp; validation</Link>
+            <Link href="/dashboard/myp-results" className="rounded-lg bg-white/10 px-2.5 py-1 text-white transition hover:bg-white/20">MYP results</Link>
+            <Link href="/dashboard/students" className="rounded-lg bg-white/10 px-2.5 py-1 text-white transition hover:bg-white/20">Students</Link>
+            <Link href="/dashboard/academics/classes" className="rounded-lg bg-white/10 px-2.5 py-1 text-white transition hover:bg-white/20">Classes</Link>
+            <Link href="/dashboard/competitions" className="rounded-lg bg-white/10 px-2.5 py-1 text-white transition hover:bg-white/20">Competitions</Link>
+            <Link href="/dashboard/proctoring" className="rounded-lg bg-white/10 px-2.5 py-1 text-white transition hover:bg-white/20">Proctoring</Link>
+            <Link href="/dashboard/reports" className="rounded-lg bg-white/10 px-2.5 py-1 text-white transition hover:bg-white/20">Reports</Link>
+          </div>
+        </section>
 
       {/* 1. Institutional Dashboard & Participation Summary */}
-      <section id="overview" className="space-y-4">
-        <h2 className="font-display text-xl font-semibold text-evergreen-950">Institutional overview &amp; participation</h2>
+      <section id="overview" className="scroll-mt-28 space-y-4">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-evergreen-700">Domain 01 · Snapshot</p>
+          <h2 className="mt-0.5 font-display text-xl font-semibold text-evergreen-950">Institutional overview &amp; participation</h2>
+        </div>
         {overview.summary && (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             {overview.summary.examinations !== null && overview.summary.examinations !== undefined && (
@@ -340,13 +419,50 @@ export default async function SupervisionPage() {
             <StatCard label="Average score" value={pct(overview.participation_summary.average_score_pct)} hint="Across graded attempts" />
           </div>
         )}
+        {(completionPct !== null || pubRatioPct !== null || correctionPct !== null) && (
+          <Card className="p-5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-ink-soft">Visual progress benchmarks</h3>
+            <div className="mt-3.5 grid gap-4 md:grid-cols-3">
+              <div>
+                <div className="flex items-baseline justify-between text-xs">
+                  <span className="font-medium text-evergreen-950">Attempt completion rate</span>
+                  <span className="font-semibold tabular-nums text-evergreen-900">{pct(completionPct)}</span>
+                </div>
+                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-evergreen-900/10">
+                  <div className="h-full rounded-full bg-evergreen-700" style={{ width: `${clampPct(completionPct)}%` }} />
+                </div>
+              </div>
+              <div>
+                <div className="flex items-baseline justify-between text-xs">
+                  <span className="font-medium text-evergreen-950">Correction completion</span>
+                  <span className="font-semibold tabular-nums text-evergreen-900">{pct(correctionPct)}</span>
+                </div>
+                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-evergreen-900/10">
+                  <div className="h-full rounded-full bg-[#c9a227]" style={{ width: `${clampPct(correctionPct)}%` }} />
+                </div>
+              </div>
+              <div>
+                <div className="flex items-baseline justify-between text-xs">
+                  <span className="font-medium text-evergreen-950">Published examination ratio</span>
+                  <span className="font-semibold tabular-nums text-evergreen-900">
+                    {pubRatioPct === null ? "—" : `${pubRatioPct}%`}
+                  </span>
+                </div>
+                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-evergreen-900/10">
+                  <div className="h-full rounded-full bg-teal-700" style={{ width: `${clampPct(pubRatioPct)}%` }} />
+                </div>
+              </div>
+            </div>
+          </Card>
+        )}
       </section>
 
       {/* 2. Results Visibility: Published, Unpublished, Awaiting Validation & Ongoing Correction */}
       {overview.results && (
-        <section id="results" className="space-y-6">
+        <section id="results" className="scroll-mt-28 space-y-6">
           <div>
-            <h2 className="font-display text-xl font-semibold text-evergreen-950">Results oversight &amp; correction progress</h2>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-evergreen-700">Domain 02 · Assessment Integrity</p>
+            <h2 className="mt-0.5 font-display text-xl font-semibold text-evergreen-950">Results oversight &amp; correction progress</h2>
             <p className="mt-1 text-sm text-ink-soft">
               Full visibility across published results, unpublished results, results awaiting validation, and ongoing manual correction — strictly read-only.
             </p>
@@ -361,12 +477,23 @@ export default async function SupervisionPage() {
 
           {overview.marking_progress && (
             <Card className="p-5">
-              <h3 className="font-display text-base font-semibold text-evergreen-950">Marking &amp; grading progress</h3>
-              <div className="mt-3 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
-                <div><p className="text-xs text-ink-soft">Graded attempts</p><p className="text-lg font-semibold">{overview.marking_progress.graded_attempts ?? 0}</p></div>
-                <div><p className="text-xs text-ink-soft">Awaiting manual</p><p className="text-lg font-semibold text-amber-800">{overview.marking_progress.awaiting_manual_grading ?? 0}</p></div>
-                <div><p className="text-xs text-ink-soft">Pending manual items</p><p className="text-lg font-semibold">{overview.marking_progress.pending_manual_items ?? 0}</p></div>
-                <div><p className="text-xs text-ink-soft">Grading alerts</p><p className="text-lg font-semibold">{overview.marking_progress.grading_failed_attempts ?? 0}</p></div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display text-base font-semibold text-evergreen-950">Marking &amp; grading progress</h3>
+                <Badge tone={clampPct(overview.marking_progress.correction_completion_pct) >= 90 ? "green" : "gold"}>
+                  {pct(overview.marking_progress.correction_completion_pct)} complete
+                </Badge>
+              </div>
+              <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-evergreen-900/10">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-evergreen-700 to-emerald-500"
+                  style={{ width: `${clampPct(overview.marking_progress.correction_completion_pct)}%` }}
+                />
+              </div>
+              <div className="mt-4 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+                <div><p className="text-xs text-ink-soft">Graded attempts</p><p className="text-lg font-semibold tabular-nums">{overview.marking_progress.graded_attempts ?? 0}</p></div>
+                <div><p className="text-xs text-ink-soft">Awaiting manual</p><p className="text-lg font-semibold tabular-nums text-amber-800">{overview.marking_progress.awaiting_manual_grading ?? 0}</p></div>
+                <div><p className="text-xs text-ink-soft">Pending manual items</p><p className="text-lg font-semibold tabular-nums">{overview.marking_progress.pending_manual_items ?? 0}</p></div>
+                <div><p className="text-xs text-ink-soft">Grading alerts</p><p className="text-lg font-semibold tabular-nums">{overview.marking_progress.grading_failed_attempts ?? 0}</p></div>
                 <div><p className="text-xs text-ink-soft">Moderated answers</p><p className="text-lg font-semibold">{overview.marking_progress.moderated_answers ?? 0}</p></div>
                 <div><p className="text-xs text-ink-soft">Completion</p><p className="text-lg font-semibold">{pct(overview.marking_progress.correction_completion_pct)}</p></div>
               </div>
@@ -683,8 +810,11 @@ export default async function SupervisionPage() {
       </section>
 
       {overview.proctoring_overview && (
-        <section id="proctoring" className="space-y-3">
-          <h2 className="font-display text-xl font-semibold text-evergreen-950">Proctoring overview</h2>
+        <section id="proctoring" className="scroll-mt-28 space-y-3">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-evergreen-700">Domain 09 · Integrity Summary</p>
+            <h2 className="mt-0.5 font-display text-xl font-semibold text-evergreen-950">Proctoring overview</h2>
+          </div>
           <p className="text-xs text-ink-soft">Aggregate monitoring telemetry only; live camera feeds, recordings, and individual candidate reports are private.</p>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard label="Proctored / lockdown exams" value={`${overview.proctoring_overview.proctored_exams ?? 0} / ${overview.proctoring_overview.lockdown_exams ?? 0}`} />
@@ -692,29 +822,59 @@ export default async function SupervisionPage() {
             <StatCard label="Open / investigating" value={(overview.proctoring_overview.open_incidents ?? 0) + (overview.proctoring_overview.investigating_incidents ?? 0)} />
             <StatCard label="Resolved incidents" value={overview.proctoring_overview.resolved_incidents ?? 0} hint={`${overview.proctoring_overview.total_incidents ?? 0} total`} />
           </div>
+          {(overview.proctoring_overview.total_incidents ?? 0) > 0 && (() => {
+            const totalInc = overview.proctoring_overview.total_incidents ?? 0;
+            const resolvedInc = overview.proctoring_overview.resolved_incidents ?? 0;
+            const resolvedPct = Math.round((resolvedInc / totalInc) * 100);
+            return (
+              <Card className="p-4">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-evergreen-950">Incident resolution rate</span>
+                  <span className="font-semibold tabular-nums text-evergreen-900">
+                    {resolvedInc} / {totalInc} ({resolvedPct}%)
+                  </span>
+                </div>
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-amber-900/10">
+                  <div className="h-full rounded-full bg-evergreen-700" style={{ width: `${clampPct(resolvedPct)}%` }} />
+                </div>
+              </Card>
+            );
+          })()}
         </section>
       )}
 
       {/* 10. Enabled Modules & Subscription */}
-      <Card id="modules" className="p-5">
-        <h2 className="font-display text-xl font-semibold text-evergreen-950">Enabled modules &amp; subscription</h2>
+      <Card id="modules" className="scroll-mt-28 p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-evergreen-700">Entitlements &amp; Plan</p>
+            <h2 className="mt-0.5 font-display text-xl font-semibold text-evergreen-950">Enabled modules &amp; subscription</h2>
+          </div>
+          <Badge tone="green">
+            {enabledModuleCount} / {MODULE_CATALOG.length} active
+          </Badge>
+        </div>
         <p className="my-2 text-sm text-ink-soft">
           <strong>{overview.enabled_modules?.plan_name ?? "Free"}</strong> · {overview.enabled_modules?.subscription_status ?? "free"}
           {overview.enabled_modules?.current_period_end ? ` · active through ${fmtDate(overview.enabled_modules.current_period_end)}` : ""}
           {" · "}Subscription and module settings are strictly read-only.
         </p>
-        <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
           {MODULE_CATALOG.map((m) => {
             const enabled = moduleEnabled(effectiveModules, m.key);
             return (
-              <div key={m.key} className="flex items-center justify-between gap-2 border-b border-evergreen-900/10 py-2 text-sm">
-                <span>{m.label}</span>
+              <div
+                key={m.key}
+                className="flex items-center justify-between gap-2 rounded-xl border border-evergreen-900/10 bg-cream/40 px-3.5 py-2.5 text-sm"
+              >
+                <span className="font-medium text-evergreen-950">{m.label}</span>
                 <Badge tone={enabled ? "green" : "gray"}>{enabled ? "Enabled" : "Disabled"}</Badge>
               </div>
             );
           })}
         </div>
       </Card>
-    </main>
+      </main>
+    </div>
   );
 }

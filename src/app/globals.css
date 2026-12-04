@@ -1372,13 +1372,29 @@ html.assessment-protected img {
 .public-journey-step:hover { background: rgb(255 255 255 / 0.09); }
 .student-hub {
   background:
-    radial-gradient(ellipse at 82% 0%, rgb(226 236 225 / 0.72), transparent 35rem),
-    #f4f6f2;
+    radial-gradient(ellipse 52rem 26rem at 86% -4%, rgb(209 233 220 / 0.62), transparent 68%),
+    radial-gradient(ellipse 38rem 20rem at 8% 0%, rgb(232 203 107 / 0.14), transparent 65%),
+    #f4f6f3;
+}
+.student-topbar {
+  border-color: rgb(6 53 31 / 0.09);
+  background: rgb(255 255 255 / 0.88);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 1px 0 rgb(6 53 31 / 0.04), 0 8px 24px -18px rgb(6 53 31 / 0.14);
 }
 .student-hero {
   background:
-    radial-gradient(ellipse at 12% 10%, rgb(30 98 66 / 0.55), transparent 28rem),
-    linear-gradient(135deg, #08271d 0%, #06351f 60%, #0a5032 100%);
+    radial-gradient(ellipse 32rem 18rem at 90% 8%, rgb(226 194 95 / 0.2), transparent 65%),
+    radial-gradient(ellipse 28rem 20rem at 10% 100%, rgb(20 132 88 / 0.45), transparent 65%),
+    linear-gradient(132deg, #072318 0%, #0a3b27 56%, #0d4f35 100%);
+  box-shadow: 0 24px 60px -30px rgb(4 32 20 / 0.65);
+}
+.student-hero-guardian {
+  background:
+    radial-gradient(ellipse 32rem 18rem at 90% 8%, rgb(226 194 95 / 0.22), transparent 65%),
+    radial-gradient(ellipse 28rem 20rem at 10% 100%, rgb(15 118 110 / 0.4), transparent 65%),
+    linear-gradient(132deg, #0e2426 0%, #0b332d 56%, #0c4437 100%);
+  box-shadow: 0 24px 60px -30px rgb(4 32 28 / 0.65);
 }
 .student-hero-orbit {
   position: absolute;
@@ -1387,19 +1403,19 @@ html.assessment-protected img {
   top: -11rem;
   width: min(62vw, 36rem);
   aspect-ratio: 1;
-  border: 1px solid rgb(245 236 200 / 0.18);
+  border: 1px solid rgb(245 236 200 / 0.16);
   border-radius: 50%;
-  box-shadow: 0 0 0 2rem rgb(245 236 200 / 0.035), 0 0 0 4rem rgb(245 236 200 / 0.025);
+  box-shadow: 0 0 0 2rem rgb(245 236 200 / 0.03), 0 0 0 4rem rgb(245 236 200 / 0.02);
   pointer-events: none;
 }
 .student-hero-mark {
   position: absolute;
   z-index: 0;
-  right: 7%;
+  right: 6%;
   bottom: -6rem;
   color: rgb(255 255 255 / 0.035);
   font-family: var(--font-display);
-  font-size: clamp(18rem, 38vw, 32rem);
+  font-size: clamp(16rem, 34vw, 28rem);
   font-weight: 700;
   line-height: 0.9;
   pointer-events: none;
@@ -1415,22 +1431,57 @@ html.assessment-protected img {
 }
 .student-entry-icon {
   display: grid;
-  width: 2.75rem;
-  height: 2.75rem;
+  width: 2.65rem;
+  height: 2.65rem;
   flex: none;
   place-items: center;
   border: 1px solid rgb(10 92 54 / 0.14);
-  border-radius: 0.9rem;
+  border-radius: 0.85rem;
   background: #eaf3ed;
   color: #08472a;
 }
 .student-entry-icon-gold {
-  border-color: rgb(133 104 22 / 0.18);
+  border-color: rgb(133 104 22 / 0.2);
   background: #fbf7e8;
   color: #6e5710;
 }
+.student-entry-icon-teal {
+  border-color: rgb(15 118 110 / 0.2);
+  background: #e6f4f2;
+  color: #0f5c56;
+}
 .student-footer button { color: #08472a; }
 .student-footer button:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+/* ── Institutional Supervision Console (/supervision) ───────────────────── */
+.supervision-console {
+  background:
+    radial-gradient(ellipse 56rem 24rem at 85% -4%, rgb(226 236 225 / 0.55), transparent 68%),
+    radial-gradient(ellipse 36rem 18rem at 12% 0%, rgb(226 194 95 / 0.11), transparent 62%),
+    #f4f5f2;
+}
+.supervision-hero {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  background:
+    radial-gradient(ellipse 34rem 18rem at 92% 0%, rgb(226 194 95 / 0.22), transparent 65%),
+    radial-gradient(ellipse 26rem 16rem at 12% 100%, rgb(20 132 88 / 0.35), transparent 68%),
+    linear-gradient(132deg, #071e15 0%, #0b2d20 55%, #0e3b2a 100%);
+  box-shadow: 0 24px 60px -30px rgb(4 28 18 / 0.72);
+}
+.supervision-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2.5px;
+  background: linear-gradient(90deg, #e2c25f 0%, #34d399 48%, transparent 100%);
+}
+.supervision-nav-rail {
+  border-color: rgb(6 53 31 / 0.1);
+  background: rgb(255 255 255 / 0.9);
+  backdrop-filter: blur(12px);
+}
 
 @media (max-width: 640px) {
   .student-hero-mark { right: -1rem; bottom: -4rem; font-size: 17rem; }

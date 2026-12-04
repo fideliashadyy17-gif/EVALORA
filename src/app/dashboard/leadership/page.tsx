@@ -3,11 +3,13 @@ import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { loadInstitutionOverview } from "@/lib/institutionServer";
 import { integrationStatus } from "@/lib/integrationStatus";
-import { Badge, ButtonLink, Card, DataTable, EmptyState, PageTitle, Select, StatCard } from "@/components/ui";
+import { HorizontalBarChart } from "@/components/charts/InteractiveCharts";
+import { DashboardFilterBar, DashboardMetricStrip, DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, ButtonLink, Card, DataTable, EmptyState, Select } from "@/components/ui";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { AlertTriangle, BarChart3, CalendarCheck, GraduationCap, PenLine, Plug, TrendingDown, Users } from "lucide-react";
+import { AlertTriangle, GraduationCap, Plug, TrendingDown } from "lucide-react";
 import { PageNavigation } from "@/components/PageNavigation";
 
 export const metadata: Metadata = { title: "Leadership" };
@@ -66,13 +68,26 @@ export default async function LeadershipPage({
     (a, b) => (a.averagePercent ?? 999) - (b.averagePercent ?? 999) || a.className.localeCompare(b.className),
   );
 
+  const scoredClassBars = sortedClasses
+    .filter((k) => k.averagePercent !== null)
+    .slice(0, 6)
+    .map((k) => ({
+      id: k.classId,
+      label: k.className,
+      value: k.averagePercent ?? 0,
+      valueLabel: `${k.averagePercent}%`,
+      meta: `${k.markedStudents}/${k.studentCount} marked · ${k.assessmentsRecorded} assessments`,
+      color: (k.averagePercent ?? 0) >= 70 ? "#0a5c36" : (k.averagePercent ?? 0) >= 50 ? "#c9a227" : "#b91c1c",
+      href: `/dashboard/academic/${k.classId}`,
+    }));
+
   return (
     <div className="space-y-6">
-      <PageTitle
+      <DashboardPageHeader
         eyebrow="Institution · Leadership"
         title={selectedClass ? `Leadership — ${selectedClass.name}` : "Leadership overview"}
-        subtitle="Academic activity across this institution, with every rate stated against the population it was computed over. Undefined figures are shown as “—”, never as zero."
-        action={
+        description="Academic activity across this institution, with every rate stated against its actual population. Undefined figures render as “—”, never as zero."
+        actions={
           <span className="flex flex-wrap gap-2">
             <ButtonLink href="/dashboard/reports" variant="outline">
               Reports
@@ -85,7 +100,7 @@ export default async function LeadershipPage({
             </ButtonLink>
             <a
               href={`/dashboard/leadership/export?window=${windowDays}${sp.class ? `&class=${sp.class}` : ""}`}
-              className="inline-flex min-h-11 items-center rounded-lg border border-evergreen-900/20 px-4 text-sm font-medium text-evergreen-800 hover:bg-cream"
+              className="inline-flex min-h-9 items-center rounded-xl border border-evergreen-900/18 bg-white px-3.5 text-xs font-semibold text-evergreen-900 transition hover:bg-cream"
             >
               Export CSV
             </a>
@@ -93,85 +108,92 @@ export default async function LeadershipPage({
         }
       />
 
-      <form method="get" className="flex flex-wrap items-end gap-2">
-        <label className="text-xs font-medium text-ink-soft">
-          Class
-          <Select name="class" defaultValue={sp.class ?? ""} className="mt-1 min-w-48">
-            <option value="">All classes in scope</option>
-            {view.classes.map((klass) => (
-              <option key={klass.id} value={klass.id}>
-                {klass.name}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <label className="text-xs font-medium text-ink-soft">
-          Activity window
-          <Select name="window" defaultValue={String(windowDays)} className="mt-1 min-w-40">
-            <option value="7">Last 7 days</option>
-            <option value="30">Last 30 days</option>
-            <option value="90">Last 90 days</option>
-          </Select>
-        </label>
-        <button
-          type="submit"
-          className="inline-flex min-h-11 items-center rounded-lg border border-evergreen-900/20 px-4 text-sm font-medium text-evergreen-800 hover:bg-cream"
-        >
-          Apply
-        </button>
-      </form>
+      <DashboardFilterBar>
+        <form method="get" className="flex flex-wrap items-end gap-3">
+          <label className="text-xs font-medium text-ink-soft">
+            Class
+            <Select name="class" defaultValue={sp.class ?? ""} className="mt-1 min-w-48">
+              <option value="">All classes in scope</option>
+              {view.classes.map((klass) => (
+                <option key={klass.id} value={klass.id}>
+                  {klass.name}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <label className="text-xs font-medium text-ink-soft">
+            Activity window
+            <Select name="window" defaultValue={String(windowDays)} className="mt-1 min-w-40">
+              <option value="7">Last 7 days</option>
+              <option value="30">Last 30 days</option>
+              <option value="90">Last 90 days</option>
+            </Select>
+          </label>
+          <button
+            type="submit"
+            className="inline-flex min-h-10 items-center rounded-xl bg-evergreen-800 px-4 text-xs font-semibold text-white transition hover:bg-evergreen-900"
+          >
+            Apply
+          </button>
+        </form>
+      </DashboardFilterBar>
 
       {view.scope.restricted && (
-        <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <p className="rounded-xl border border-amber-400/40 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-950">
           You are scoped to your own classes: every figure below covers only those. Institution-wide totals belong to an
           administrator.
         </p>
       )}
       {view.scope.truncated.length > 0 && (
-        <p className="rounded-lg bg-cream px-4 py-3 text-xs text-ink-soft">
+        <p className="rounded-xl bg-cream px-4 py-3 text-xs text-ink-soft">
           Showing a bounded slice: {view.scope.truncated.join(", ")} reached its limit. Narrow the class or the window to
           see older data.
         </p>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Institution average"
-          value={pct(performance.institutionAveragePercent)}
-          icon={<BarChart3 className="h-5 w-5" />}
-          hint={
-            performance.institutionAveragePercent === null
-              ? "No published assessment has a mark yet."
-              : "Mean of each student's counted average."
-          }
+      <DashboardMetricStrip
+        items={[
+          {
+            label: "Institution average",
+            value: pct(performance.institutionAveragePercent),
+            hint:
+              performance.institutionAveragePercent === null
+                ? "No published assessment has a mark yet."
+                : "Mean of each student's counted average.",
+          },
+          {
+            label: "Students",
+            value: institution.students,
+            hint: `across ${institution.classes} class${institution.classes === 1 ? "" : "es"}`,
+          },
+          {
+            label: "Scripts awaiting marking",
+            value: marking.scriptsAwaitingMarking,
+            tone: marking.scriptsAwaitingMarking > 0 ? "gold" : "emerald",
+            hint:
+              marking.oldestUnmarkedExamDays === null
+                ? "Nothing is waiting."
+                : `oldest examination waiting ${marking.oldestUnmarkedExamDays} day(s)`,
+          },
+          {
+            label: `Attendance (${view.windowDays}d)`,
+            value: activity.attendanceRateInWindow === null ? "—" : `${activity.attendanceRateInWindow.value}%`,
+            hint:
+              activity.attendanceRateInWindow === null
+                ? "No register filled in during this window."
+                : `of ${activity.attendanceRateInWindow.of} student-sessions in ${activity.attendanceSessionsInWindow} register(s)`,
+          },
+        ]}
+      />
+
+      {scoredClassBars.length >= 2 && (
+        <HorizontalBarChart
+          title="Class average comparison (lowest first)"
+          subtitle="Real counted averages across scored classes — click any class to open its academic detail."
+          items={scoredClassBars}
+          theme="org"
         />
-        <StatCard
-          label="Students"
-          value={institution.students}
-          icon={<Users className="h-5 w-5" />}
-          hint={`across ${institution.classes} class${institution.classes === 1 ? "" : "es"}`}
-        />
-        <StatCard
-          label="Scripts awaiting marking"
-          value={marking.scriptsAwaitingMarking}
-          icon={<PenLine className="h-5 w-5" />}
-          hint={
-            marking.oldestUnmarkedExamDays === null
-              ? "Nothing is waiting."
-              : `oldest examination waiting ${marking.oldestUnmarkedExamDays} day(s)`
-          }
-        />
-        <StatCard
-          label={`Attendance (${view.windowDays}d)`}
-          value={activity.attendanceRateInWindow === null ? "—" : `${activity.attendanceRateInWindow.value}%`}
-          icon={<CalendarCheck className="h-5 w-5" />}
-          hint={
-            activity.attendanceRateInWindow === null
-              ? "No register filled in during this window."
-              : `of ${activity.attendanceRateInWindow.of} student-sessions in ${activity.attendanceSessionsInWindow} register(s)`
-          }
-        />
-      </div>
+      )}
 
       {risks.length > 0 && (
         <Card className="p-4">

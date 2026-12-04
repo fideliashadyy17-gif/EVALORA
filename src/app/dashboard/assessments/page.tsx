@@ -4,7 +4,8 @@ import { authorizeAssessmentActor, loadAssessmentWorkspace } from "@/lib/assessm
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { AssessmentWorkspaceClient } from "@/components/assessments/AssessmentWorkspaceClient";
-import { PageTitle } from "@/components/ui";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, ButtonLink } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -70,11 +71,22 @@ export default async function AssessmentsWorkspacePage() {
   }
 
   return (
-    <div>
-      <PageTitle
-        eyebrow="Academic Assessment Layer"
+    <div className="space-y-6">
+      <DashboardPageHeader
+        eyebrow="Academic · Assessment Layer"
         title="Assessment Contributions & Grade Consolidation"
-        subtitle="Record homework, class tests, quizzes, projects and other classroom assessments, then consolidate them into examination results with a configurable, fully audited method. Examination papers, questions, attempts, answers and original marks are never modified."
+        description="Record homework, class tests, quizzes, and projects, then consolidate them into examination results with full audit traceability."
+        badge={<Badge tone="green">{students.length} students in scope</Badge>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <ButtonLink href="/dashboard/gradebook" variant="outline">
+              Gradebook
+            </ButtonLink>
+            <ButtonLink href="/dashboard/homework" variant="outline">
+              Homework board
+            </ButtonLink>
+          </div>
+        }
       />
       <AssessmentWorkspaceClient workspace={workspace} students={students} />
     </div>
