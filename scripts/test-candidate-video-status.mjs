@@ -54,10 +54,13 @@ const original=Module._load;Module._load=function(req,parent){if(parent?.filenam
  if(req==='lucide-react')return {ChevronDown:()=>null,Flag:()=>null,ShieldAlert:()=>null,ShieldCheck:()=>null,Sigma:()=>null,Wrench:()=>null,X:()=>null};
 }return original.apply(this,arguments);};
 const {TakeExamClient}=compile('src/app/take-exam/[attemptId]/TakeExamClient.tsx',dest);Module._load=original;
-const store=new Map();globalThis.sessionStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};globalThis.localStorage={getItem:()=>JSON.stringify({token:'attempt-token'})};globalThis.window={addEventListener:()=>{},removeEventListener:()=>{},confirm:()=>true};
+const store=new Map();globalThis.sessionStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};globalThis.localStorage={getItem:()=>JSON.stringify({token:'attempt-token'})};globalThis.window={addEventListener:()=>{},removeEventListener:()=>{},confirm:()=>true,isSecureContext:true,location:{protocol:'https:'}};Object.defineProperty(globalThis,'navigator',{configurable:true,value:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[]})}}});
 const state={server_now:new Date().toISOString(),exam:{id:'exam',title:'Proctored Test',description:null,instructions:null,proctoring:true,require_screen_share:true,pass_mark_percent:50},candidate:{name:'Candidate',ref:null},attempt:{id:'attempt',status:'in_progress',deadline:new Date(Date.now()+600000).toISOString(),flagged:[],score:null,max_score:null,results_published:false},questions:[{question_id:'q',quiz_question_id:'qq',type:'short_answer',prompt:'Q',options:[],points:1,media_url:null,media_type:null,saved_answer:null,result:null}]};
 let tokenCalls=0;globalThis.fetch=async url=>{if(url.startsWith('/api/exam/state'))return {ok:true,json:async()=>structuredClone(state)};if(url==='/api/livekit/token'){tokenCalls++;return tokenCalls===1?{ok:false,json:async()=>({error:'unavailable'})}:{ok:true,json:async()=>({token:'room-token',serverUrl:'wss://example.invalid'})};}throw Error('unexpected '+url);};
 let tree;await act(async()=>{tree=TestRenderer.create(React.createElement(TakeExamClient,{attemptId:'attempt'}));});
+// The capture gate must run first: on an https origin with mediaDevices
+// present it must NOT short-circuit, and the token request must be made.
+assert.equal(tokenCalls,1);
 function text(){return JSON.stringify(tree.toJSON());}function button(label){return tree.root.findAllByType('button').find(b=>b.props.children===label);}
 assert.match(text(),/Could not connect to video supervision/);assert.match(text(),/unavailable/);assert.doesNotMatch(text(),/Live supervision active|Video room connected/);
 await act(async()=>tree.root.findByProps({'data-draft':true}).props.onChange({target:{value:'unsaved draft'}}));
