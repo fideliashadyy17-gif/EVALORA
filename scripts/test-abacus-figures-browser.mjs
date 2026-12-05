@@ -404,5 +404,84 @@ console.log("\n4. A narrow viewport (a phone) still shows the whole diagram");
   await ctx.close();
 }
 
+// ── 6. The model and the renderer can carry several images per question ───
+// The approved ABACUS corpus is one figure per question, so this section cannot
+// be about that corpus. It answers a different question the brief asks: if a
+// question does carry several visual assets, do they all survive to the paper?
+// `prompt_doc` is a JSON document whose content is an ordered list, so nothing
+// in the schema limits a question to one image — this proves the renderer and
+// the candidate shell honour that, so the answer is a fact rather than a claim.
+console.log("\n6. A question with several figures renders all of them, in order");
+{
+  const multi = "00000000-0000-4000-8000-0000000000c1";
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage();
+  const multiState = stateBody();
+  multiState.attempt.id = multi;
+  multiState.questions = [
+    {
+      question_id: "00000000-0000-4000-8000-0000000001c1",
+      quiz_question_id: "00000000-0000-4000-8000-0000000002c1",
+      type: "single_choice",
+      prompt: "Compare the two abacuses, then the chart.",
+      prompt_doc: {
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "Look at the first abacus." }] },
+          { type: "image", attrs: { alt: "Figure", src: "/abacus-figures/Grade_2_elim_q01.png", title: "First" } },
+          { type: "paragraph", content: [{ type: "text", text: "Now the second abacus." }] },
+          { type: "image", attrs: { alt: "Figure", src: "/abacus-figures/Grade_3_elim_q01.png", title: "Second" } },
+          { type: "paragraph", content: [{ type: "text", text: "Finally the bar chart." }] },
+          { type: "image", attrs: { alt: "Figure", src: "/abacus-figures/Grade_2_qf_q03.png", title: "Third" } },
+        ],
+      },
+      points: 1,
+      calculator: false,
+      options: [
+        { id: "m-a", label: "A", content_doc: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "$1$" }] }] } },
+        { id: "m-b", label: "B", content_doc: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "$2$" }] }] } },
+      ],
+      saved_answer: null,
+      result: null,
+      media_url: null,
+      media_type: null,
+    },
+  ];
+  await page.route("**/api/exam/**", async (route) => {
+    const url = route.request().url();
+    if (url.includes("/api/exam/state")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(multiState) });
+    if (url.includes("/api/exam/messages")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ messages: [], unread_from_teacher: 0 }) });
+    if (url.includes("/api/exam/presence")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ roster: [], refresh_ms: 60_000 }) });
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+  });
+  await page.addInitScript(
+    ([id, token]) => {
+      localStorage.setItem(`evalora-attempt-${id}`, JSON.stringify({ token, exam_id: "e", entry_href: "/exam-access", status: "in_progress" }));
+    },
+    [multi, "00000000-0000-4000-8000-0000000000c2"],
+  );
+  await page.goto(`${BASE}/take-exam/${multi}`, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(
+    () => document.querySelectorAll(".rich-content img").length >= 3 &&
+          Array.from(document.querySelectorAll(".rich-content img")).every((i) => i.complete && i.naturalWidth > 0),
+    null,
+    { timeout: 40_000 },
+  );
+  const imgs = await figuresOnPage(page);
+  if (imgs.length !== 3) fail(`expected three figures, the paper rendered ${imgs.length}`);
+  const order = imgs.map((i) => i.src);
+  const expected = [
+    "/abacus-figures/Grade_2_elim_q01.png",
+    "/abacus-figures/Grade_3_elim_q01.png",
+    "/abacus-figures/Grade_2_qf_q03.png",
+  ];
+  if (JSON.stringify(order) !== JSON.stringify(expected)) fail(`figures out of order: ${JSON.stringify(order)}`);
+  ok("three figures on one question, rendered in document order");
+  if (imgs.some((i) => !i.visible)) fail("a figure in a multi-image question laid out at zero size");
+  if (imgs.some((i) => i.caption === null)) fail("a multi-image question lost a caption");
+  ok("all three decoded, visible and captioned (First / Second / Third)");
+  await ctx.close();
+}
+
 await browser.close();
 console.log(`\n${checks} checks passed.`);
