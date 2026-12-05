@@ -51,7 +51,7 @@ def grade7_elimination() -> list[Question]:
             answer="C",
             solution="Starting at $-7$ and moving $12$ to the right passes through $0$ after $7$ steps, leaving "
                      "$5$ more: the result is $5$. Equivalently $12 - 7 = 5$, and the positive number is larger.",
-            figure=F.NumberLine(-10, 15, step=1, label_every=5, points=[(-7, "\u22127", S.GOLD_700), (12, "12", S.EVERGREEN_700)], jumps=[(-7, 12, "+12")], caption="A move to the right"),
+            figure=F.NumberLine(-10, 15, step=1, label_every=5, points=[(-7, "\u22127", S.GOLD_700), (5, "5", S.EVERGREEN_700)], jumps=[(-7, 5, "+12")], caption="A move to the right"),
             difficulty="Accessible", seconds=35,
             rationale="A adds the magnitudes and keeps the negative sign; B subtracts in the wrong order; D ignores the sign.",
             check=lambda q: value(q) == -7 + 12,
@@ -65,7 +65,7 @@ def grade7_elimination() -> list[Question]:
                      "Une droite n'est limit\u00e9e par aucun point, une demi-droite par un seul.",
             difficulty="Accessible", seconds=30,
             rationale="C et B ne sont pas limit\u00e9es des deux c\u00f4t\u00e9s ; D est une ouverture, pas une portion de droite.",
-            figure=F.LineFigure([("A", 0.0), ("B", 0.62)], stop_left=True, stop_right=True,
+            figure=F.LineFigure([("A", 0.0), ("B", 1.0)], stop_left=True, stop_right=True,
                                 caption="Le segment [AB]", width=250),
             check=lambda q: q.options["ABCD".index(q.answer)] == "un segment"
         ),
@@ -204,7 +204,7 @@ def grade7_elimination() -> list[Question]:
                      "C'est donc la demi-droite d'origine $A$ passant par $B$.",
             difficulty="Intermediate", seconds=45,
             rationale="A oublie les bornes ; C d\u00e9crit $[AB]$ ; D inverse l'origine.",
-            figure=F.LineFigure([("A", 0.15), ("B", 0.7)], arrow_right=True,
+            figure=F.LineFigure([("A", 0.0), ("B", 0.62)], arrow_right=True,
                                 caption="La demi-droite [AB)", width=250),
             check=lambda q: "origine $A$" in q.options["ABCD".index(q.answer)]
         ),
@@ -489,7 +489,7 @@ def grade7_semifinal() -> list[Question]:
             stem="An event has probability $0$. What kind of event is it?",
             options=["impossible", "certain", "likely but not certain", "equally likely"],
             answer="A",
-            solution="B probability of $0$ means the event cannot happen \u2014 it is impossible. "
+            solution="A probability of $0$ means the event cannot happen \u2014 it is impossible. "
                      "B probability of $1$ would mean it is certain.",
             figure=F.IntervalFigure([(0, 0, "closed")], lo=-0.1, hi=1.1, step=0.25, labels=["P = 0"], caption="The whole range from 0 to 1"),
             difficulty="Accessible", seconds=15,

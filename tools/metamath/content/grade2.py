@@ -43,6 +43,12 @@ EN = "EN"
 FR = "FR"
 
 
+def _ordering(text):
+    """The integers of a number-ordering option, thousands separators removed."""
+    import re
+    return tuple(int(n) for n in re.findall(r"\d+", text.replace("\\,", "").replace("{,}", "")))
+
+
 def _q(**kw) -> Question:
     return Question(**kw)
 
@@ -124,7 +130,9 @@ def grade2_elimination() -> list[Question]:
                              caption="Le chemin avance de 2 en 2"),
         rationale="B d\u00e9cale la suite d'un pas ; A oublie la r\u00e8gle pour la deuxi\u00e8me case ; "
                   "D recule au lieu d'avancer.",
-        check=lambda q: value(q) == 16.0,
+        # A and C both open with 16; only C completes the step of two.
+        check=lambda q: _ordering(q.answer_text) == (16, 20) and
+                        _ordering(q.options[0]) == (16, 19),
     ))
 
     qs.append(Question(
@@ -191,7 +199,7 @@ def grade2_elimination() -> list[Question]:
         figure=F.ValueBars([208, 182, 280, 218],
                            caption="Les quatre nombres mesur\u00e9s \u00e0 partir du m\u00eame z\u00e9ro"),
         rationale="B place $218$ apr\u00e8s $280$ ; C commence par $208$ ; A range du plus grand au plus petit.",
-        check=lambda q: value(q) == 182.0,
+        check=lambda q: _ordering(q.answer_text) == (182, 208, 218, 280),
     ))
 
     qs.append(Question(
@@ -305,7 +313,7 @@ def grade2_elimination() -> list[Question]:
                            caption="Les quatre nombres mesur\u00e9s \u00e0 partir du m\u00eame z\u00e9ro"),
         rationale="B compare $91$ \u00e0 $109$ sur le nombre de chiffres seulement ; C et D donnent "
                   "l'ordre croissant.",
-        check=lambda q: value(q) == 119.0,
+        check=lambda q: _ordering(q.answer_text) == (119, 109, 91, 90),
     ))
 
     qs.extend(_g2_extension("elim"))
@@ -439,7 +447,7 @@ def grade2_quarterfinal() -> list[Question]:
         figure=F.ValueBars([156, 99, 516, 165],
                            caption="Les quatre nombres mesur\u00e9s \u00e0 partir du m\u00eame z\u00e9ro"),
         rationale="A place $99$ trop loin ; C donne l'ordre d\u00e9croissant ; D inverse $156$ et $165$.",
-        check=lambda q: value(q) == 99.0,
+        check=lambda q: _ordering(q.answer_text) == (99, 156, 165, 516),
     ))
 
     qs.append(Question(
@@ -529,7 +537,7 @@ def grade2_quarterfinal() -> list[Question]:
                            caption="Each bar measures its number from the same zero"),
         rationale="B mixes the tens and hundreds rule for the last pair; C starts with the larger of "
                   "the two-hundred numbers; D gives descending order.",
-        check=lambda q: value(q) == 238.0,
+        check=lambda q: _ordering(q.answer_text) == (238, 283, 328, 382),
     ))
 
     qs.append(Question(
@@ -634,7 +642,7 @@ def grade2_semifinal() -> list[Question]:
         stem="How many of the numbers marked on the number line are odd?",
         options=["$5$", "$2$", "$4$", "$3$"],
         answer="D",
-        solution="The marked numbers are $41$, $58$, $63$, $70$ and $95$. D number is odd when its "
+        solution="The marked numbers are $41$, $58$, $63$, $70$ and $95$. A number is odd when its "
                  "units digit is $1$, $3$, $5$, $7$ or $9$. That makes $41$, $63$ and $95$ odd — "
                  "three numbers. $58$ and $70$ end in $8$ and $0$, so they are even.",
         difficulty="Intermediate", seconds=35,
@@ -727,7 +735,7 @@ def grade2_semifinal() -> list[Question]:
         options=["$510$", "$499$", "$400$", "$490$"],
         answer="D",
         solution="Moving one square up on a hundred chart subtracts $10$. So ten less than $500$ is "
-                 "$500 - 10 = 490$. D common slip is to write $499$, which is one less, not ten less.",
+                 "$500 - 10 = 490$. A common slip is to write $499$, which is one less, not ten less.",
         difficulty="Accessible", seconds=25,
         figure=F.NumberLine(480, 520, step=1, label_every=5,
                             points=[(500, "500", S.EVERGREEN_700), (490, "490", S.GOLD_700)],
@@ -1054,7 +1062,8 @@ def grade2_final() -> list[Question]:
         ], caption="One more taken away, one fewer left"),
         rationale="A reverses the effect; C changes the whole, which did not change; D assumes "
                   "both differences are the same.",
-        check=lambda q: value(q) == 100 - 46,
+        # B and C both open with 54; only B gives the reason, so read the reason.
+        check=lambda q: value(q) == 100 - 46 and "one fewer" in q.answer_text,
     ))
 
     qs.append(Question(

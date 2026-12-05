@@ -166,7 +166,11 @@ def grade10_elimination() -> list[Question]:
             rationale="A et B oublient une solution ; C contredit le fait que 5 est solution.",
             figure=F.NumberLine(-6, 6, 1, points=[(-5, "-5", S.GOLD_600), (5, "5", S.GOLD_600)],
                                 label_every=1, caption="Deux nombres \u00e0 la distance 5 de z\u00e9ro"),
-            check=lambda q: value(q) == 5 and "-5" in q.options["ABCD".index(q.answer)],
+            # `value(q)` cannot read "aucune solution", so it is never called.
+            # "seulement -5" also contains "-5", so the test is on the exact
+            # shape of the option: both numbers, joined, and nothing exclusive.
+            check=lambda q: q.options["ABCD".index(q.answer)].replace(" ", "")
+                            == "$5$et$-5$",
         ),
         Question(
             n=11, stage="elim", disc=EN, topic="Probability systems", subtopic="Complementary events",

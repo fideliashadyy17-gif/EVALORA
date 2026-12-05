@@ -138,15 +138,27 @@ class NumberLine(Figure):
         p.close()
         c.drawPath(p, fill=1, stroke=0)
 
+        # How many ticks actually fit. A 0–180 axis at 280 pt cannot carry 19
+        # numbers: at a point size of 8.6 they overlap into an unreadable smear.
+        # The author's `label_every` is kept as the *minimum* spacing, and the
+        # engine widens it as far as legibility requires, so the printed axis is
+        # always readable no matter how long the range is.
+        n_labels = max(2, int((self.hi - self.lo) / self.step) // max(1, self.label_every) + 1)
+        label_px = (w - 2 * pad) / max(n_labels - 1, 1)
+        min_label_px = 20.0
+        stride = max(1, int(math.ceil(min_label_px / max(label_px, 0.1)))) * max(1, self.label_every)
+
         v = self.lo
+        i = 0
         while v <= self.hi + 1e-9:
-            tall = (v - self.lo) % (self.step * self.label_every) == 0
+            tall = (i % stride) == 0
             c.setLineWidth(0.9)
             c.line(px(v), axis_y - (4.0 if tall else 2.3), px(v), axis_y + (4.0 if tall else 2.3))
             if tall:
                 _centered_label(c, str(int(v)) if abs(v - round(v)) < 1e-9 else f"{v:g}",
                                 px(v), axis_y - 13, 8.6, S.INK_SOFT)
             v += self.step
+            i += 1
 
         # jumps, drawn from the first value to the second. The arc springs from
         # above the tick labels, so the two never share the same band of paper.
@@ -2358,7 +2370,14 @@ class IntervalFigure(Figure):
         self.natural = (width, row_h * max(1, len(self.intervals)) + 16)
 
     def draw(self, c: Canvas, x: float, y_top: float, w: float, h: float):
-        pad = 18.0
+        from .inline import measure
+
+        # An interval label ("[2 ; 7[") is drawn at the left of its row and
+        # used to sit on top of the axis and its first tick labels. It gets its
+        # own margin: the axis starts after the widest label, so nothing is
+        # ever printed over anything else.
+        label_w = max([measure(t, 8.4, italic=True) for t in self.labels] or [0.0])
+        pad = 18.0 + (label_w + 10.0 if self.labels else 0.0)
         span = max(self.hi - self.lo, 1e-9)
         tick = self.step if self.step > 0.0001 else 1
 
@@ -2373,7 +2392,7 @@ class IntervalFigure(Figure):
             # the axis
             c.setStrokeColor(S.INK_FAINT)
             c.setLineWidth(0.8)
-            c.line(x + pad - 6, axis_y, x + w - pad + 8, axis_y)
+            c.line(x + pad - 8, axis_y, x + w - pad + 8, axis_y)
             c.setFillColor(S.INK_FAINT)
             head = c.beginPath()
             head.moveTo(x + w - pad + 14, axis_y)
@@ -2381,14 +2400,29 @@ class IntervalFigure(Figure):
             head.lineTo(x + w - pad + 8, axis_y - 2.4)
             head.close()
             c.drawPath(head, fill=1, stroke=0)
-            # ticks
-            v = self.lo
-            while v <= self.hi + 1e-9:
-                if abs(v - round(v)) < 1e-9:
-                    c.setLineWidth(0.8)
-                    c.line(px(v), axis_y - 3.2, px(v), axis_y + 3.2)
-                    _centered_label(c, str(int(round(v))), px(v), axis_y - 12, 8.0, S.INK_SOFT)
-                v += tick
+            # Ticks at the whole numbers the axis actually contains.
+            #
+            # These used to be produced by stepping from `lo`, which is very
+            # rarely a whole number (0.02 on a probability axis, 0.7 on an
+            # interval axis). With a fractional step the walk never landed on
+            # an integer, so the axis printed no numbers at all and a reader
+            # could not tell where 0, 0.5 and 1 were — the numbers are the
+            # whole point of the drawing. Walking the integers instead makes
+            # the labels independent of where the axis happens to begin.
+            for whole in range(math.ceil(self.lo - 1e-9), math.floor(self.hi + 1e-9) + 1):
+                c.setLineWidth(0.8)
+                c.line(px(whole), axis_y - 3.2, px(whole), axis_y + 3.2)
+                _centered_label(c, str(whole), px(whole), axis_y - 12, 8.0, S.INK_SOFT)
+            # Minor ticks between the whole numbers, so a value such as 0.5 or
+            # 0.75 can be read off the axis that carries it.
+            if 0 < tick < 1:
+                v = self.lo
+                while v <= self.hi + 1e-9:
+                    if abs(v - round(v)) > 1e-6:
+                        c.setLineWidth(0.5)
+                        c.setStrokeColor(S.INK_FAINT)
+                        c.line(px(v), axis_y - 1.8, px(v), axis_y + 1.8)
+                    v += tick
             # the interval itself: a thick bar with the right endpoint markers
             c.setStrokeColor(S.GOLD_600)
             c.setLineWidth(3.4)
@@ -2403,7 +2437,7 @@ class IntervalFigure(Figure):
                     c.setStrokeColor(S.GOLD_700)
                     c.circle(px(value), axis_y, 3.4, fill=1, stroke=1)
             if i < len(self.labels):
-                _label(c, self.labels[i], x + pad - 12, axis_y - 3, 8.4, S.INK_SOFT, italic=True)
+                _label(c, self.labels[i], x + 8.0, axis_y - 3, 8.4, S.INK_SOFT, italic=True)
 
 
 class FrequencyGrid(Figure):

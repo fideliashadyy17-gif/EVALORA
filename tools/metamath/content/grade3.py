@@ -24,12 +24,25 @@ wheel. A question is never a bare calculation with a decoration beside it.
 """
 from __future__ import annotations
 
+import re
+
 from .common import Question, num, round_half_up, value
 from engine import figures as F
 from engine import style as S
 
 EN = "EN"
 FR = "FR"
+
+
+def _ordering(text):
+    """The integers of a number-ordering option, thousands separators removed.
+
+    `$6\\,450 > 6\\,405$` must read as (6450, 6405). Matching digits in the raw
+    string splits every thousands group in two and silently tests the wrong
+    thing, which is exactly how a wrong key survives a passing check.
+    """
+    import re
+    return tuple(int(n) for n in re.findall(r"\d+", text.replace("\\,", "").replace("{,}", "")))
 
 
 def _bars(vals, caption=None, **kw):
@@ -55,7 +68,7 @@ def grade3_elimination() -> list[Question]:
         difficulty="Accessible", seconds=40,
         figure=F.AbacusFigure([4, 0, 7, 2], caption="The abacus shows 4 072"),
         rationale="A gives the digit itself; C reads the rod as hundreds; D confuses tens with thousands.",
-        check=lambda q: 70 in [num(o) for o in q.options],
+        check=lambda q: 70 in [num(o) for o in q.options] and num(q.answer_text) == 7 * 10,
     ))
 
     qs.append(Question(
@@ -161,7 +174,7 @@ def grade3_elimination() -> list[Question]:
         stem="How many of the four numbers on the chart are odd?",
         options=["$1$", "$2$", "$3$", "$4$"],
         answer="B",
-        solution="B number is odd when its ones digit is $1$, $3$, $5$, $7$ or $9$. "
+        solution="A number is odd when its ones digit is $1$, $3$, $5$, $7$ or $9$. "
                  "$382$ ends in $2$ (even), $475$ ends in $5$ (odd), $590$ ends in $0$ (even) and "
                  "$617$ ends in $7$ (odd). That makes two odd numbers.",
         difficulty="Accessible", seconds=40,
@@ -200,15 +213,16 @@ def grade3_elimination() -> list[Question]:
         difficulty="Intermediate", seconds=60,
         figure=_bars([6450, 6405, 6054, 6045], caption="Four numbers on one scale"),
         rationale="A puts $6\\,450$ after $6\\,405$; C gives ascending order; D swaps the two smallest.",
-        check=lambda q: value(q) == 6450,
+        # The option is a chain of inequalities; test its shape, not its key.
+        check=lambda q: _ordering(q.answer_text) == (6450, 6405, 6054, 6045),
     ))
 
     qs.append(Question(
         n=11, stage="elim", disc=FR, topic="Soustraction de 0 \u00e0 1000", subtopic="Soustraction avec deux retenues",
         stem="Un r\u00e9servoir contient $604$ litres. On en retire $278$ litres. "
              "Combien de litres reste-t-il ?",
-        options=["$326$", "$336$", "$436$", "$226$"],
-        answer="A",
+        options=["$226$", "$336$", "$436$", "$326$"],
+        answer="D",
         solution="On calcule $604 - 278$. Unit\u00e9s : $4 - 8$ impossible, on emprunte une dizaine, "
                  "mais il n'y a pas de dizaine : on prend une centaine, qui donne $10$ dizaines. "
                  "$14 - 8 = 6$. Dizaines : il reste $9$, $9 - 7 = 2$. Centaines : $5 - 2 = 3$. "
@@ -216,7 +230,7 @@ def grade3_elimination() -> list[Question]:
         difficulty="Advanced", seconds=70,
         figure=F.SegmentFigure([("604", 604), ("278", 278)], unit_total=604,
                                caption="Le contenu de d\u00e9part et la quantit\u00e9 retir\u00e9e"),
-        rationale="B oublie de retirer la centaine emprunt\u00e9e ; C ajoute cent ; D retire une centaine de trop.",
+        rationale="B oublie de retirer la centaine emprunt\u00e9e ; C ajoute cent ; A retire une centaine de trop.",
         check=lambda q: value(q) == 604 - 278,
     ))
 
@@ -253,7 +267,7 @@ def grade3_elimination() -> list[Question]:
                      caption="Les quatre nombres mesur\u00e9s depuis le m\u00eame z\u00e9ro"),
         rationale="B c\u00f4toie $46$ des nombres \u00e0 trois chiffres ; C inverse $406$ et $460$ ; "
                   "D donne l'ordre d\u00e9croissant.",
-        check=lambda q: value(q) == 46,
+        check=lambda q: _ordering(q.answer_text) == (46, 406, 460, 640),
     ))
 
     qs.append(Question(
@@ -534,7 +548,7 @@ def grade3_quarterfinal() -> list[Question]:
              "What estimate does he get, and is it above or below the true total?",
         options=["$700$, below the true total", "$700$, above the true total",
                  "$600$, below the true total", "$800$, above the true total"],
-        answer="A",
+        answer="B",
         solution="$398$ rounds to $400$ and $297$ rounds to $300$, so the estimate is $700$. Both "
                  "numbers were rounded up, so the true total is slightly less than $700$: in fact "
                  "$398 + 297 = 695$. The estimate is therefore above the true total.",
@@ -544,7 +558,10 @@ def grade3_quarterfinal() -> list[Question]:
                             caption="Both numbers sit just below a round hundred"),
         rationale="B compares the rounding directions wrongly; C rounds down to $300 + 300$; "
                   "D rounds to the nearest thousand.",
-        check=lambda q: value(q) == 700,
+        # A and B both begin "$700$"; the direction is the whole question.
+        check=lambda q: value(q) == 700 and "above" in q.answer_text
+                        and round_half_up(398, -2) + round_half_up(297, -2) == 700
+                        and 398 + 297 < 700,
     ))
 
     qs.extend(_g3_extension("qf"))
@@ -1173,7 +1190,7 @@ def _g3_extension(stage: str) -> list[Question]:
                 subtopic="Nearest hundred",
                 stem="What is $648$ rounded to the nearest hundred?",
                 options=["$600$", "$640$", "$650$", "$700$"],
-                answer="D",
+                answer="A",
                 solution="The hundreds either side are $600$ and $700$. The tens digit is $4$, "
                          "which is less than $5$, so the number rounds down to $600$.",
                 difficulty="Intermediate", seconds=45,
@@ -1181,7 +1198,7 @@ def _g3_extension(stage: str) -> list[Question]:
                                     points=[(648, "648", S.GOLD_700)],
                                     caption="648 is nearer 600 than 700"),
                 rationale="A rounds down (correct); B and C round to tens, not hundreds.",
-                check=lambda q: round(648 / 100) * 100 == 600,
+                check=lambda q: value(q) == 600 and round_half_up(648, -2) == 600,
             ),
             Question(
                 n=19, stage="elim", disc=FR,
