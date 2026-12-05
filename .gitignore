@@ -71,3 +71,7 @@ openrouter-build-proof.json
 gemini-model-resolution.json
 scripts/.aoc-org-build/
 scripts/.aoc-route-build/
+
+# MetaMath paper build artefacts
+__pycache__/
+*.pyc

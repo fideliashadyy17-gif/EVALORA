@@ -1,0 +1,511 @@
+{
+  "source": {
+    "system": "EVALORA",
+    "supabase_project_ref": "nqxqisjtbfsratgztmch",
+    "supabase_project_name": "EVALORA",
+    "organization": "Oak International School (slug ois)",
+    "round_id": "072b75ec-6c6a-4545-8d6f-be18a23a1ff2",
+    "round_key": "abacus-mental-maths-2026-2027",
+    "round_title": "Abacus Mental Maths Competition",
+    "academic_year": "2026–2027",
+    "round_status": "open",
+    "queried_at_utc": "2026-12-05",
+    "tables": [
+      "public.competition_submission_rounds",
+      "public.competition_submission_invites",
+      "public.competition_submissions",
+      "public.competition_submission_topics"
+    ]
+  },
+  "grades": [
+    {
+      "grade": "KG",
+      "class_label": "KG",
+      "invited": true,
+      "english": {
+        "status": "none",
+        "submission_id": null,
+        "teacher": null,
+        "topics": []
+      },
+      "french": {
+        "status": "approved",
+        "submission_id": "626b2115-87bc-4bc8-9ae3-8c427ef3b26d",
+        "teacher": "HOUNGBEDJI ROSALINE",
+        "approved_at": "2026-12-03T10:35:24Z",
+        "revision": 3,
+        "topics": [
+          {
+            "position": 1,
+            "title": "Le chiffre qui vient immédiatement avant, entre, après. Comparaison, suite numérique, dénombrement des quantités, les formes géométriques, compté à rebours, les solides, j'ordonne les nombres par ordre croissant, identification des nombres parmi d'autres, addition, soustraction.",
+            "description": null
+          }
+        ]
+      },
+      "eligible": false,
+      "reason": "English Mathematics AOC not submitted (0 of 1). French AOC approved."
+    },
+    {
+      "grade": "Grade 1",
+      "class_label": "CI",
+      "invited": true,
+      "english": {
+        "status": "none",
+        "submission_id": null,
+        "teacher": null,
+        "topics": []
+      },
+      "french": {
+        "status": "approved",
+        "submission_id": "baacf696-883d-4042-b8f7-91f557ae778b",
+        "teacher": "AKODOGBO Thimoté",
+        "approved_at": "2026-12-03T07:53:24Z",
+        "revision": 3,
+        "topics": [
+          {
+            "position": 1,
+            "title": "Les nombres de 0 à 10 écriture en chiffres et en lettres, la comparaison des nombres de 0 à 10, les nombres de la famille, le nombre qui se trouve immédiatement avant ou après, Addition des nombres de 0 à 10",
+            "description": "Addition des nombres de 0 à 10, les nombres de la famille, la comparaison des nombres de 0 à 10."
+          }
+        ]
+      },
+      "eligible": false,
+      "reason": "English Mathematics AOC not submitted (0 of 1). French AOC approved."
+    },
+    {
+      "grade": "Grade 2",
+      "class_label": "CP",
+      "invited": true,
+      "english": {
+        "status": "approved",
+        "submission_id": "c220c48b-d92e-4d05-aea3-2c2ee2733015",
+        "teacher": "Arhewoh Amanda",
+        "approved_at": "2026-12-03T10:34:43Z",
+        "revision": 3,
+        "teacher_note": "Noted. The Topic 4 are yet to be treated in class. The limitation questions should start with Topic 1 continue from 2 etc. Thanks.",
+        "topics": [
+          {
+            "position": 1,
+            "title": "Number up to 200",
+            "description": "1. Number names\n2. Place value\n3. Comparing numbers\n4. Even and odd numbers"
+          },
+          {
+            "position": 2,
+            "title": "Addition",
+            "description": "1. Adding three 2-digit numbers\n2. Addition with regrouping to ten and more than ten"
+          },
+          {
+            "position": 3,
+            "title": "Subtraction",
+            "description": "1. Count back to subtract (numbers up to 50)\n2. Subtraction using a number line\n3. Subtracting a 2-digit number from a 2-digit number\n4. Subtraction with 0 and 1 in the ones place"
+          },
+          {
+            "position": 4,
+            "title": "Numbers up to 1000",
+            "description": "1. Numbers in hundreds\n2. Number names up to 1000\n3. 10 more than or less than, 100 more than and 100 less than\n4. Building Numbers (hundreds, tens and ones)\n5. Comparing numbers\n6. Order of numbers\n7. 3-digit numbers Addition without Regrouping"
+          }
+        ]
+      },
+      "french": {
+        "status": "approved",
+        "submission_id": "ccbd2e8e-f9d5-4855-a4cf-97c5c9b323ff",
+        "teacher": "Jérémia Azandegbe",
+        "approved_at": "2026-12-05T09:03:04Z",
+        "revision": 3,
+        "topics": [
+          {
+            "position": 1,
+            "title": "Addition sans retenue, des nombres de 0 à 300.",
+            "description": null
+          },
+          {
+            "position": 2,
+            "title": "Addition avec retenue, des nombres de 0 à 300.",
+            "description": null
+          },
+          {
+            "position": 3,
+            "title": "Soustraction sans retenue, des nombres de 0 à 300.",
+            "description": null
+          },
+          {
+            "position": 4,
+            "title": "Soustraction avec retenue, des nombres de 0 à 300.",
+            "description": null
+          },
+          {
+            "position": 5,
+            "title": "Ranger les nombres dans l'ordre croissant et décroissant.",
+            "description": null
+          },
+          {
+            "position": 6,
+            "title": "Comptage et decompter des nombres.",
+            "description": null
+          }
+        ]
+      },
+      "eligible": true,
+      "reason": "Both disciplines approved."
+    },
+    {
+      "grade": "Grade 3",
+      "class_label": "CE1",
+      "invited": true,
+      "english": {
+        "status": "approved",
+        "submission_id": "58529a30-4889-4897-adce-f81103723886",
+        "teacher": "Ifeanyi Chidinma Joy",
+        "approved_at": "2026-12-05T09:03:25Z",
+        "revision": 3,
+        "teacher_note": "The ideas asking teachers for their topic or chapter is a very good one, keep it up.",
+        "topics": [
+          {
+            "position": 1,
+            "title": "chapter 1,2,3,8 and about to do chapter 4",
+            "description": "place value, numbers in words, expanded form, standard form, comparing numbers, ordering, building numbers, Rounding numbers, odd and even number and ordinals. in fact every thing in each chapter given"
+          }
+        ]
+      },
+      "french": {
+        "status": "approved",
+        "submission_id": "7e768648-375f-440d-9d7e-87a9977e07e4",
+        "teacher": "Mr Elias",
+        "approved_at": "2026-12-05T09:03:54Z",
+        "revision": 6,
+        "topics": [
+          {
+            "position": 1,
+            "title": "Addition et soustraction des nombres de 0 à 1000",
+            "description": null
+          },
+          {
+            "position": 2,
+            "title": "Décomposition et recomposition des nombres de 0 à 1000",
+            "description": null
+          },
+          {
+            "position": 3,
+            "title": "La valeur de position d'un chiffre dans un nombre",
+            "description": null
+          },
+          {
+            "position": 4,
+            "title": "Rangement des nombres dans l'ordre croissant et décroissant",
+            "description": null
+          },
+          {
+            "position": 5,
+            "title": "Comparaison",
+            "description": null
+          },
+          {
+            "position": 6,
+            "title": "Les sous-multiples du mètre : mesure de longueur",
+            "description": null
+          }
+        ]
+      },
+      "eligible": true,
+      "reason": "Both disciplines approved."
+    },
+    {
+      "grade": "Grade 4",
+      "class_label": "CE2",
+      "invited": true,
+      "english": {
+        "status": "none",
+        "submission_id": null,
+        "teacher": null,
+        "topics": []
+      },
+      "french": {
+        "status": "none",
+        "submission_id": null,
+        "teacher": null,
+        "topics": []
+      },
+      "eligible": false,
+      "reason": "Neither discipline submitted (0 of 2)."
+    },
+    {
+      "grade": "Grade 5",
+      "class_label": "CM1",
+      "invited": true,
+      "english": {
+        "status": "approved",
+        "submission_id": "962bd971-80fc-4e00-ac52-a538c7df09d1",
+        "teacher": "NWACHUKWU GLADYS",
+        "approved_at": "2026-12-03T07:53:16Z",
+        "revision": 3,
+        "topics": [
+          {
+            "position": 1,
+            "title": "Number systems, factors and multiples, addition and subtraction of numbers, decimals, word problems on multiplication and division, fractions, percentages",
+            "description": null
+          }
+        ]
+      },
+      "french": {
+        "status": "none",
+        "submission_id": null,
+        "teacher": null,
+        "topics": []
+      },
+      "eligible": false,
+      "reason": "French Mathematics AOC not submitted (0 of 1). English AOC approved."
+    },
+    {
+      "grade": "Grade 6",
+      "class_label": "CM2 / MYP 1",
+      "invited": true,
+      "english": {
+        "status": "none",
+        "submission_id": null,
+        "teacher": null,
+        "topics": []
+      },
+      "french": {
+        "status": "none",
+        "submission_id": null,
+        "teacher": null,
+        "topics": []
+      },
+      "eligible": false,
+      "reason": "Neither discipline submitted (0 of 2)."
+    },
+    {
+      "grade": "Grade 7",
+      "class_label": "Grade 7 — MYP 2",
+      "invited": true,
+      "english": {
+        "status": "approved",
+        "submission_id": "a0dd7a84-a139-4472-bb63-ac250338df2c",
+        "teacher": "Mr SADIKOU",
+        "approved_at": "2026-12-03T06:25:25Z",
+        "revision": 3,
+        "teacher_note": "Good luck",
+        "topics": [
+          {
+            "position": 1,
+            "title": "Ratios, Rates and Proportions",
+            "description": null
+          },
+          {
+            "position": 2,
+            "title": "SET theory, Venn diagram and simple probability",
+            "description": null
+          },
+          {
+            "position": 3,
+            "title": "Integers",
+            "description": null
+          }
+        ]
+      },
+      "french": {
+        "status": "approved",
+        "submission_id": "cdbb3ef4-5bbb-48f0-a549-f9b849e7937a",
+        "teacher": "GAMBA ABDEL AFIS",
+        "approved_at": "2026-12-04T09:15:42Z",
+        "revision": 3,
+        "topics": [
+          {
+            "position": 1,
+            "title": "Cube et pavé droit",
+            "description": null
+          },
+          {
+            "position": 2,
+            "title": "Cône",
+            "description": null
+          },
+          {
+            "position": 3,
+            "title": "Droites, demi-droite, segment",
+            "description": null
+          },
+          {
+            "position": 4,
+            "title": "Angles",
+            "description": null
+          }
+        ]
+      },
+      "eligible": true,
+      "reason": "Both disciplines approved."
+    },
+    {
+      "grade": "Grade 8",
+      "class_label": "Grade 8 — MYP 3",
+      "invited": true,
+      "english": {
+        "status": "none",
+        "submission_id": null,
+        "teacher": null,
+        "topics": []
+      },
+      "french": {
+        "status": "none",
+        "submission_id": null,
+        "teacher": null,
+        "topics": []
+      },
+      "eligible": false,
+      "reason": "Neither discipline submitted (0 of 2)."
+    },
+    {
+      "grade": "Grade 9",
+      "class_label": "Grade 9 — MYP 4",
+      "invited": true,
+      "english": {
+        "status": "approved",
+        "submission_id": "939e8924-eeba-4dff-ae43-5b154436fafe",
+        "teacher": "Mr SADIKOU",
+        "approved_at": "2026-12-03T06:41:32Z",
+        "revision": 3,
+        "topics": [
+          {
+            "position": 1,
+            "title": "Types of data and representing a data set",
+            "description": null
+          },
+          {
+            "position": 2,
+            "title": "Central tendency, spread and standard deviation",
+            "description": null
+          },
+          {
+            "position": 3,
+            "title": "Interpreting distributions and judging validity",
+            "description": null
+          },
+          {
+            "position": 4,
+            "title": "Rational and irrational numbers • Fractional exponents • Absolute value",
+            "description": null
+          },
+          {
+            "position": 5,
+            "title": "Direct and indirect proportion • Currency and unit conversion • Using patterns to work backwards • Quadratic functions and equivalent forms",
+            "description": null
+          },
+          {
+            "position": 6,
+            "title": "Right-angled triangles and trigonometric ratios",
+            "description": null
+          }
+        ]
+      },
+      "french": {
+        "status": "none",
+        "submission_id": null,
+        "teacher": null,
+        "topics": []
+      },
+      "eligible": false,
+      "reason": "French Mathematics AOC not submitted (0 of 1). English AOC approved."
+    },
+    {
+      "grade": "Grade 10",
+      "class_label": "Grade 10 — MYP 5",
+      "invited": true,
+      "english": {
+        "status": "approved",
+        "submission_id": "5551f336-27c1-4139-8887-6800ccf0f1ca",
+        "teacher": "Mr SADIKOU",
+        "approved_at": "2026-12-03T06:41:24Z",
+        "revision": 3,
+        "topics": [
+          {
+            "position": 1,
+            "title": "Finding patterns in sequences; making generalisations; arithmetic & geometric sequences",
+            "description": null
+          },
+          {
+            "position": 2,
+            "title": "Comparing arithmetic vs geometric change; evaluating/graphing exponential expressions;",
+            "description": null
+          },
+          {
+            "position": 3,
+            "title": "Simple probability; probability systems; conditional probability.",
+            "description": null
+          }
+        ]
+      },
+      "french": {
+        "status": "approved",
+        "submission_id": "2d9eb3e3-6003-45b4-a67f-aeb4fbebd58b",
+        "teacher": "GAMBA ABDEL AFIS",
+        "approved_at": "2026-12-04T09:15:27Z",
+        "revision": 3,
+        "topics": [
+          {
+            "position": 1,
+            "title": "Nombres réels",
+            "description": "Notion de la racine carrée d'un nombre"
+          },
+          {
+            "position": 2,
+            "title": "La Valeur absolue",
+            "description": null
+          },
+          {
+            "position": 3,
+            "title": "Intervalles",
+            "description": null
+          },
+          {
+            "position": 4,
+            "title": "Thalès",
+            "description": "Propriété, conséquence et réciproque"
+          }
+        ]
+      },
+      "eligible": true,
+      "reason": "Both disciplines approved."
+    },
+    {
+      "grade": "Grade 11",
+      "class_label": "Grade 11",
+      "invited": true,
+      "english": {
+        "status": "none",
+        "submission_id": null,
+        "teacher": null,
+        "topics": []
+      },
+      "french": {
+        "status": "none",
+        "submission_id": null,
+        "teacher": null,
+        "topics": []
+      },
+      "eligible": false,
+      "reason": "Neither discipline submitted (0 of 2)."
+    },
+    {
+      "grade": "Grade 12",
+      "class_label": "Grade 12",
+      "invited": true,
+      "english": {
+        "status": "none",
+        "submission_id": null,
+        "teacher": null,
+        "topics": []
+      },
+      "french": {
+        "status": "none",
+        "submission_id": null,
+        "teacher": null,
+        "topics": []
+      },
+      "eligible": false,
+      "reason": "Neither discipline submitted (0 of 2)."
+    }
+  ],
+  "invites_total": 26,
+  "submissions_total": 12,
+  "topics_total": 40
+}
