@@ -1,8 +1,8 @@
-"""A tiny read-only file browser for the MetaMath deliverables.
+"""A tiny read-only file browser for the ABACUS deliverable.
 
-Serves METAMATH_COMPETITION/ over HTTP so the PDFs can be opened or downloaded
-from a browser. Read-only by design: there is no upload, no delete and no path
-outside the deliverable folder.
+Serves ABACUS_MENTAL_MATH_COMPETITION/ over HTTP so the PDFs can be opened or
+downloaded from a browser. Read-only by design: there is no upload, there is no
+delete, and no path outside the deliverable folder can be reached.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ ROOT = os.path.abspath(ROOT)
 PAGE = """<!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MetaMath \u2014 {title}</title>
+<title>ABACUS \u2014 {title}</title>
 <style>
   :root {{ --ink:#12211c; --soft:#5c6b66; --faint:#8a9793; --ever:#0f3d33;
            --ever2:#14594a; --gold:#b8862b; --rule:#e2e8e5; --bg:#f6f8f7; }}
@@ -53,9 +53,9 @@ PAGE = """<!doctype html>
   footer {{ text-align:center; font-size:12px; color:var(--faint); padding:0 0 34px; }}
 </style></head><body>
 <header>
-  <div class="brand">EVALORA &nbsp;\u00b7&nbsp; MetaMath</div>
-  <h1>MetaMath Competition \u2014 Papers 2026\u201327</h1>
-  <div class="sub">4 grades \u00b7 260 questions \u00b7 21 PDFs</div>
+  <div class="brand">EVALORA &nbsp;\u00b7&nbsp; Oak International School</div>
+  <h1>ABACUS MENTAL MATH COMPETITION \u2014 2026\u201327</h1>
+  <div class="sub">4 grades \u00b7 20 questions per stage \u00b7 320 questions \u00b7 20 PDFs</div>
 </header>
 <main>{body}</main>
 <footer>Read-only view \u00b7 nothing here is published to the competition platform</footer>
@@ -79,15 +79,21 @@ def render(path: str) -> str:
 
     body = []
     if not path:
-        groups = [
-            ("Rapport AOC (Step 1)", "AOC_AUDIT_REPORT",
-             "Couverture, \u00e9ligibilit\u00e9 et tra\u00e7abilit\u00e9 des 13 classes"),
-            ("Grade 2 \u2014 CP", "GRADE_2", "4 \u00e9preuves + corrig\u00e9 confidentiel"),
-            ("Grade 3 \u2014 CE1", "GRADE_3", "4 \u00e9preuves + corrig\u00e9 confidentiel"),
-            ("Grade 7 \u2014 MYP 2", "GRADE_7", "4 \u00e9preuves + corrig\u00e9 confidentiel"),
-            ("Grade 10 \u2014 MYP 5", "GRADE_10", "4 \u00e9preuves + corrig\u00e9 confidentiel"),
+        # The home page is built from what is actually on disk, so it cannot
+        # drift from the delivery the way a hard-coded list did.
+        sections = [
+            ("REVISED_QUESTION_PAPERS", "\u00c9preuves",
+             "16 sujets \u00b7 4 niveaux \u00d7 4 tours \u00b7 20 questions par tour"),
+            ("CONFIDENTIAL_ANSWER_KEYS", "Corrig\u00e9s confidentiels",
+             "4 corrig\u00e9s \u00b7 80 questions chacun"),
+            ("PREVIOUS_APPROVED", "Version pr\u00e9c\u00e9demment approuv\u00e9e",
+             "Les 20 PDF remplac\u00e9s, conserv\u00e9s intacts"),
+            ("ORIGINAL_BACKUP", "Premi\u00e8re livraison",
+             "Les 21 PDF d'origine, conserv\u00e9s intacts"),
         ]
-        for title, folder, sub in groups:
+        for folder, title, sub in sections:
+            if not os.path.isdir(os.path.join(ROOT, folder)):
+                continue
             body.append("<h2>%s</h2>" % html.escape(title))
             body.append(
                 '<a class="row" href="/browse?p=%s"><span class="ico md">\u25b8</span>'
@@ -100,7 +106,7 @@ def render(path: str) -> str:
             body.append(
                 '<a class="row" href="/file?p=DELIVERY_REPORT.md"><span class="ico md">MD</span>'
                 '<span class="nm"><b>DELIVERY_REPORT.md</b>'
-                '<span>R\u00e9sum\u00e9 complet de la livraison</span></span>'
+                '<span>Comptes, contr\u00f4les qualit\u00e9 et corrections</span></span>'
                 '<span class="go">Lire</span></a>'
             )
     else:
@@ -143,7 +149,7 @@ def render(path: str) -> str:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "MetaMathFiles/1.0"
+    server_version = "AbacusFiles/1.0"
 
     def _safe(self, rel: str) -> str | None:
         rel = rel.lstrip("/")
