@@ -1,4 +1,4 @@
-"""Full-corpus quality gate for the MetaMath papers.
+"""Full-corpus quality gate for the Abacus Mental Math papers.
 
 Run:  python qa_audit.py [--json out.json]
 

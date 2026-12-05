@@ -100,7 +100,10 @@ def plan(grades) -> list[dict]:
                 # choose the emptiest letter as the destination, but never let
                 # one letter fall below a fifth of the stage
                 floor = max(1, int(len(qs) * 0.20))
-                cands = [L for L in "ABCD" if L != hot and counts[L] <= counts[hot] - 1]
+                # the destination is simply the emptiest other letter: when a
+                # whole stage keyed one letter the stage must be spread evenly,
+                # and the old "<= counts[hot] - 1" filter made that impossible
+                cands = [L for L in "ABCD" if L != hot]
                 if not cands:
                     break
                 cold = min(cands, key=lambda L: (counts[L] >= floor, counts[L]))
@@ -134,7 +137,7 @@ def _safe(q) -> bool:
     prose = q.solution + " " + (q.rationale or "")
     if re.search(r"[A-D][\u00e9\u00e0\u00e8]", prose):
         return False
-    return not mentions_option(q.solution) or True
+    return not mentions_option(prose)
 
 
 OPTION_LETTER = re.compile(r"(?<![\w$\\])([A-D])(?![\w$])")
@@ -181,7 +184,19 @@ def mentions_option(prose: str) -> bool:
     question whose text names options is never moved.
     """
     outside = re.sub(r"\$[^$]*\$", " ", prose)
-    return bool(OPTION_LETTER.search(outside))
+    # "A" and "I" are English words before they are option letters, so only
+    # count an A-D that is used the way a key reference is used: after a verb
+    # of naming, inside brackets, or followed by a comma or full stop.
+    for m in OPTION_LETTER.finditer(outside):
+        before = outside[max(0, m.start() - 14):m.start()]
+        after = outside[m.end():m.end() + 1]
+        if re.search(r"(?:option|answer|letter|choice|r\u00e9ponse)\s*$", before, re.I):
+            return True
+        if before.rstrip().endswith(("(", "[")):
+            return True
+        if m.group(1) in "BCD" and after in ",.;:":
+            return True
+    return False
 
 
 def apply_moves(path: str, moves: list[dict]) -> int:

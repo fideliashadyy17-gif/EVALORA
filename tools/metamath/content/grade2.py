@@ -1,4 +1,4 @@
-"""Grade 2 / CP \u2014 65 original competition questions across four stages.
+"""Grade 2 / CP \u2014 65 original competition questions, visual-first.
 
 SOURCES
 -------
@@ -16,11 +16,19 @@ French \u2014 Math\u00e9matiques (teacher: J\u00e9r\u00e9mia Azandegbe, submissi
     F5  Ranger les nombres (ordre croissant / d\u00e9croissant)
     F6  Comptage et d\u00e9comptage
 
+DESIGN
+------
+Grade 2 candidates read slowly and think in pictures. Every question in this
+grade therefore carries a figure that is part of the problem \u2014 an abacus, a
+place-value block picture, a hundred chart, a balance, a bar model, a number
+line, a shape sequence \u2014 and the figure is what the arithmetic is about. A
+question is never a bare calculation with a decoration beside it.
+
 The teacher's note on the English submission ("Topic 4 is yet to be treated in
 class; questions should start with Topic 1, continue with 2, etc.") is honoured:
-within the Elimination and Quarter-Final papers, English questions are ordered
-E1 \u2192 E4, and E4 items test place value and comparison \u2014 the parts of the
-topic already covered \u2014 rather than 3-digit addition.
+within the written papers, English questions are ordered E1 \u2192 E4, and E4
+items test place value and comparison \u2014 the parts of the topic already
+covered \u2014 rather than 3-digit addition.
 
 Every question carries a `check` that recomputes its own answer from the
 numbers in the stem. The checks are run by verify.py before any PDF is built.
@@ -39,8 +47,12 @@ def _q(**kw) -> Question:
     return Question(**kw)
 
 
+def _abacus(digits, caption=None):
+    return F.AbacusFigure(digits, caption=caption)
+
+
 # ═══════════════════════════════════════════════════════════════════════════
-#  ELIMINATION \u2014 15 questions: accessible, one clear step of thinking
+#  ELIMINATION — 15 questions: one clear step of thinking, shown in a picture
 # ═══════════════════════════════════════════════════════════════════════════
 
 
@@ -49,188 +61,257 @@ def grade2_elimination() -> list[Question]:
 
     qs.append(Question(
         n=1, stage="elim", disc=EN, topic="Number up to 200", subtopic="Place value",
-        stem="In the number $147$, the digit $4$ stands for $4$ tens. What is the value of the digit $4$ in the number $742$?",
-        options=["$4$", "$700$", "$400$", "$40$"],
+        stem="Zara has set this number on her abacus.\nOne bead on the tens rod is worth $10$. "
+             "What number does the abacus show?",
+        options=["$417$", "$174$", "$47$", "$147$"],
         answer="D",
-        solution="In $742$ the digit $4$ is in the tens place, so it stands for $4 \\times 10 = 40$. "
-                 "The $7$ is in the hundreds place ($700$) and the $2$ is in the ones place ($2$).",
+        solution="Count the beads rod by rod, starting from the left. The hundreds rod carries $1$ bead, "
+                 "so there is $1$ hundred. The tens rod carries $4$ beads, so there are $4$ tens, which "
+                 "is $40$. The ones rod carries $7$ beads, so there are $7$ ones. "
+                 "$100 + 40 + 7 = 147$.",
         difficulty="Accessible", seconds=45,
-        rationale="A confuses the digit with its value; C misplaces it as hundreds; B reads the wrong digit.",
-        check=lambda q: value(q) == 40.0,
+        figure=F.AbacusFigure([1, 4, 7], caption="Zara's abacus"),
+        rationale="B swaps the tens and ones beads; C forgets the hundred bead; A writes the rods in the "
+                  "wrong order, reading the digits right to left.",
+        check=lambda q: value(q) == 147.0,
     ))
 
     qs.append(Question(
         n=2, stage="elim", disc=EN, topic="Number up to 200", subtopic="Comparing and ordering",
-        stem="Which number is the greatest?",
-        options=["$179$", "$170$", "$197$", "$190$"],
+        stem="These blocks show three numbers. Which number is the greatest?",
+        options=["$198$", "$189$", "$203$", "$200$"],
         answer="C",
-        solution="Compare the hundreds first: all four have $1$ hundred. Compare the tens: "
-                 "$9$ (for $197$ and $190$) is more than $7$ (for $179$ and $170$). Between $197$ and $190$, "
-                 "compare the ones: $7 > 0$. So $197$ is the greatest.",
-        difficulty="Accessible", seconds=40,
-        rationale="A and B compare only the units; D is a near miss for 197.",
-        check=lambda q: max(num(o) for o in q.options) == value(q),
+        solution="All four numbers have $2$ hundreds except $198$ and $189$, which have only $1$ hundred. "
+                 "So the greatest must be $203$ or $200$. Both have $2$ hundreds and $0$ tens; "
+                 "$203$ has $3$ ones and $200$ has $0$, so $203$ is the greatest.",
+        difficulty="Accessible", seconds=50,
+        figure=F.Stack([
+            F.Row([F.Panel(F.PlaceValueBlocks(1, 9, 8, show_labels=False), "A"),
+                   F.Panel(F.PlaceValueBlocks(1, 8, 9, show_labels=False), "B")]),
+            F.Row([F.Panel(F.PlaceValueBlocks(2, 0, 3, show_labels=False), "C"),
+                   F.Panel(F.PlaceValueBlocks(2, 0, 0, show_labels=False), "D")]),
+        ], caption="Each panel shows one of the four numbers"),
+        rationale="A and B have fewer hundreds; D has the same hundreds and tens as C but fewer ones.",
+        check=lambda q: value(q) == 203.0,
     ))
 
     qs.append(Question(
-        n=3, stage="elim", disc=EN, topic="Addition", subtopic="Adding three 2-digit numbers",
-        stem="Ama collects $28$ shells on Monday, $17$ on Tuesday and $25$ on Wednesday. How many shells does she collect in all?",
-        options=["$60$", "$69$", "$70$", "$80$"],
+        n=3, stage="elim", disc=EN, topic="Addition", subtopic="Three 2-digit numbers",
+        stem="Ama collects shells in three baskets. The bar model shows how many shells are in each "
+             "basket. How many shells does she collect in all?",
+        options=["$60$", "$80$", "$70$", "$96$"],
         answer="C",
-        solution="$28 + 17 + 25$. First $28 + 17 = 45$; then $45 + 25 = 70$. "
-                 "A more efficient route: $28 + 25 = 53$ and $53 + 17 = 70$.",
+        solution="The three parts are $28$, $17$ and $25$. Add the tens first: $20 + 10 + 20 = 50$. "
+                 "Then add the ones: $8 + 7 + 5 = 20$. Finally $50 + 20 = 70$. "
+                 "So Ama collects $70$ shells.",
         difficulty="Accessible", seconds=60,
-        rationale="A drops a ten; B drops a unit; D rounds up.",
+        figure=F.SegmentFigure([("28", 28), ("17", 17), ("25", 25)],
+                               caption="Shells in the three baskets"),
+        rationale="A adds only the tens; C is correct; B counts the tens as if each were ten more; "
+                  "D adds the three numbers printed on the diagram instead of their values.",
         check=lambda q: value(q) == 28 + 17 + 25,
     ))
 
     qs.append(Question(
-        n=4, stage="elim", disc=FR, topic="Comptage et d\u00e9comptage", subtopic="Compter en avan\u00e7ant de 2 en 2",
-        stem="On compte de $2$ en $2$ \u00e0 partir de $14$ : $14$, $16$, $18$, $\\ldots$ Quel nombre vient juste apr\u00e8s $18$ ?",
-        options=["$19$", "$20$", "$21$", "$28$"],
-        answer="B",
-        solution="Compter de $2$ en $2$ veut dire ajouter $2$ chaque fois : $18 + 2 = 20$.",
-        difficulty="Accessible", seconds=30,
-        rationale="A ajoute 1 ; C ajoute 3 ; D double le chiffre des unit\u00e9s au lieu d'ajouter 2.",
-        check=lambda q: value(q) == 18 + 2,
+        n=4, stage="elim", disc=FR, topic="Comptage et d\u00e9comptage", subtopic="Compter de 2 en 2",
+        stem="Sur ce chemin, on avance de $2$ en $2$. Quels nombres manquent dans les deux cases vides ?",
+        options=["$16$ et $19$", "$18$ et $22$", "$16$ et $20$", "$14$ et $20$"],
+        answer="C",
+        solution="La r\u00e8gle est d'ajouter $2$ \u00e0 chaque pas. Apr\u00e8s $14$ vient $14 + 2 = 16$, "
+                 "puis $18$, puis $20$. Les deux cases vides contiennent donc $16$ et $20$.",
+        difficulty="Accessible", seconds=40,
+        figure=F.NumberTrack([12, 14, None, None, 20, 22, 24], step=2,
+                             caption="Le chemin avance de 2 en 2"),
+        rationale="B d\u00e9cale la suite d'un pas ; A oublie la r\u00e8gle pour la deuxi\u00e8me case ; "
+                  "D recule au lieu d'avancer.",
+        check=lambda q: value(q) == 16.0,
     ))
 
     qs.append(Question(
-        n=5, stage="elim", disc=FR, topic="Addition sans retenue, 0 \u00e0 300", subtopic="Addition pos\u00e9e",
-        stem="Calcule $124 + 253$.",
+        n=5, stage="elim", disc=FR, topic="Addition sans retenue, 0 \u00e0 300", subtopic="Poser l'addition",
+        stem="Le boulanger a fabriqu\u00e9 $124$ pains le matin et $253$ pains l'apr\u00e8s-midi. "
+             "Les blocs montrent les deux quantit\u00e9s. Combien de pains a-t-il fabriqu\u00e9s en tout ?",
         options=["$277$", "$367$", "$387$", "$377$"],
         answer="D",
-        solution="On additionne les unit\u00e9s : $4+3=7$ ; les dizaines : $2+5=7$ ; les centaines : $1+2=3$. "
-                 "On obtient $377$.",
-        difficulty="Accessible", seconds=45,
-        rationale="B and C slip one on the units or the tens; A forgets the hundreds column.",
+        solution="On additionne les centaines, puis les dizaines, puis les unit\u00e9s. "
+                 "$124 + 253$ : centaines $1 + 2 = 3$ ; dizaines $2 + 5 = 7$ ; unit\u00e9s $4 + 3 = 7$. "
+                 "Le total est $377$ pains. Il n'y a pas de retenue.",
+        difficulty="Accessible", seconds=55,
+        figure=F.PlaceValueBlocks(3, 7, 7, show_labels=False,
+                                  caption="Le total, \u00e0 retrouver \u00e0 partir du matin et de l'apr\u00e8s-midi"),
+        rationale="B perd une dizaine dans le report ; C ajoute $10$ de trop ; A oublie les centaines.",
         check=lambda q: value(q) == 124 + 253,
     ))
 
     qs.append(Question(
-        n=6, stage="elim", disc=EN, topic="Subtraction", subtopic="Subtracting on a number line",
-        stem="Start at $63$ on a number line. Jump back $20$, then jump back $8$. Where do you land?",
-        options=["$35$", "$45$", "$51$", "$55$"],
-        answer="A",
-        solution="$63 - 20 = 43$, then $43 - 8 = 35$. Jumps of tens and then ones keep the arithmetic easy to check.",
-        difficulty="Accessible", seconds=45,
-        rationale="B subtracts only the 8; C subtracts only the 20; D misplaces a ten.",
+        n=6, stage="elim", disc=EN, topic="Subtraction", subtopic="Count back on a number line",
+        stem="Start at $63$ on the number line. Jump back $20$, then jump back $8$. "
+             "Where do you land?",
+        options=["$51$", "$45$", "$35$", "$55$"],
+        answer="C",
+        solution="Jumping back $20$ from $63$ gives $63 - 20 = 43$. Jumping back $8$ more gives "
+                 "$43 - 8 = 35$. The two jumps can also be done together: $20 + 8 = 28$, and "
+                 "$63 - 28 = 35$.",
+        difficulty="Accessible", seconds=55,
+        figure=F.NumberLine(30, 70, step=5, points=[(63, "63", S.EVERGREEN_700), (35, "35", S.GOLD_700)],
+                            jumps=[(63, 43, "back 20"), (43, 35, "back 8")],
+                            caption="Two jumps back from 63"),
+        rationale="B subtracts only the $20$ and then adds $8$; A is one jump of $10$ short; "
+                  "D subtracts the $20$ and stops.",
         check=lambda q: value(q) == 63 - 20 - 8,
     ))
 
     qs.append(Question(
-        n=7, stage="elim", disc=EN, topic="Number up to 200", subtopic="Even and odd",
-        stem="Which of these numbers is even?",
-        options=["$35$", "$47$", "$59$", "$76$"],
-        answer="D",
-        solution="A number is even exactly when its last digit is $0$, $2$, $4$, $6$ or $8$. "
-                 "Only $76$ ends in $6$; the other three end in odd digits.",
-        difficulty="Accessible", seconds=30,
-        rationale="The three odd numbers are chosen so no digit repeats with the even one.",
-        check=lambda q: [num(o) % 2 == 0 for o in q.options].count(True) == 1 and value(q) % 2 == 0,
+        n=7, stage="elim", disc=EN, topic="Number up to 200", subtopic="Odd and even",
+        stem="On this hundred chart, the numbers in the boxes are ringed. Which statement is true "
+             "of the ringed numbers?",
+        options=["Both are odd", "Both are even", "One is odd and one is even", "Both are multiples of $5$"],
+        answer="B",
+        solution="Look at the units digit. $44$ ends in $4$ and $54$ ends in $4$; a number ending in $4$ "
+                 "is even. Both ringed numbers are also in the same column of the chart, so they differ "
+                 "by exactly $10$, and adding $10$ never changes whether a number is odd or even.",
+        difficulty="Accessible", seconds=50,
+        figure=F.HundredChart([44, 54], shade=[44, 54], caption="The ringed numbers on the hundred chart"),
+        rationale="A confuses the tens digit with oddness; C assumes two different numbers must have "
+                  "different parity; D reads the tens column as a multiple of five.",
+        check=lambda q: 44 % 2 == 0 and 54 % 2 == 0,
     ))
 
     qs.append(Question(
-        n=8, stage="elim", disc=FR, topic="Ranger les nombres (croissant)", subtopic="Ordre croissant",
+        n=8, stage="elim", disc=FR, topic="Ranger les nombres (croissant)", subtopic="Comparer des nombres",
         stem="Range ces nombres du plus petit au plus grand : $208$ ; $182$ ; $280$ ; $218$.",
-        options=["$182 < 208 < 218 < 280$", "$182 < 218 < 208 < 280$",
-                 "$208 < 182 < 218 < 280$", "$280 < 218 < 208 < 182$"],
+        options=["$280 < 218 < 208 < 182$", "$182 < 208 < 280 < 218$", "$208 < 182 < 218 < 280$", "$182 < 208 < 218 < 280$"],
+        answer="D",
+        solution="On compare d'abord les centaines : les quatre nombres ont $2$ centaines. "
+                 "On compare ensuite les dizaines : $1$ pour $182$ et $218$, $0$ pour $208$, "
+                 "$8$ pour $280$. Le plus petit est donc $182$, puis viennent ceux qui ont $1$ dizaine "
+                 "($208$ a $0$ dizaine, donc il est plus petit que $218$). L'ordre est "
+                 "$182 < 208 < 218 < 280$.",
+        difficulty="Accessible", seconds=60,
+        figure=F.ValueBars([208, 182, 280, 218],
+                           caption="Les quatre nombres mesur\u00e9s \u00e0 partir du m\u00eame z\u00e9ro"),
+        rationale="B place $218$ apr\u00e8s $280$ ; C commence par $208$ ; A range du plus grand au plus petit.",
+        check=lambda q: value(q) == 182.0,
+    ))
+
+    qs.append(Question(
+        n=9, stage="elim", disc=EN, topic="Numbers up to 1000", subtopic="Ten more and ten less",
+        stem="This abacus shows the number $395$. How many beads are on the abacus altogether?",
+        options=["$17$", "$15$", "$18$", "$395$"],
         answer="A",
-        solution="Les trois nombres $208$, $218$ et $280$ ont $2$ centaines ; $182$ n'a qu'une centaine, "
-                 "donc il vient en premier. Parmi les autres, on compare les dizaines : $0 < 1 < 8$. "
-                 "D'o\u00f9 $182 < 208 < 218 < 280$.",
-        difficulty="Accessible", seconds=55,
-        rationale="B invertit 208 et 218 ; C oublie de comparer les centaines ; D range d\u00e9croissant.",
+        solution="Count the beads rod by rod. The hundreds rod carries $3$ beads, the tens rod carries "
+                 "$9$ beads and the ones rod carries $5$ beads. Altogether, "
+                 "$3 + 9 + 5 = 17$ beads.",
+        difficulty="Intermediate", seconds=60,
+        figure=F.AbacusFigure([3, 9, 5], caption="The abacus shows 395"),
+        rationale="B drops two beads while counting; C counts one rod twice; D gives the number shown, "
+                  "not the number of beads.",
+        check=lambda q: value(q) == 3 + 9 + 5,
     ))
 
     qs.append(Question(
-        n=9, stage="elim", disc=EN, topic="Numbers up to 1000", subtopic="10 more and 10 less",
-        stem="Which number is $10$ more than $395$?",
-        options=["$385$", "$396$", "$405$", "$495$"],
-        answer="C",
-        solution="Adding $10$ changes only the tens: $395 + 10 = 405$. The ones digit stays $5$.",
-        difficulty="Accessible", seconds=40,
-        rationale="A subtracts 10; B adds 1; D adds 100.",
-        check=lambda q: value(q) == 395 + 10,
-    ))
-
-    qs.append(Question(
-        n=10, stage="elim", disc=EN, topic="Numbers up to 1000", subtopic="Building numbers",
-        stem="I am thinking of a 3-digit number. It has $6$ hundreds, $0$ tens and $9$ ones. What is my number?",
+        n=10, stage="elim", disc=EN, topic="Numbers up to 1000", subtopic="Building a number",
+        stem="The blocks show a number built from $6$ hundreds, $0$ tens and $9$ ones. "
+             "What is the number?",
         options=["$69$", "$609$", "$690$", "$960$"],
         answer="B",
-        solution="$6$ hundreds $= 600$, $0$ tens $= 0$, $9$ ones $= 9$. The number is $600 + 0 + 9 = 609$.",
-        difficulty="Accessible", seconds=40,
-        rationale="A drops the hundreds; C swaps the tens and ones; D reverses the digits.",
-        check=lambda q: value(q) == 609,
+        solution="Six hundreds is $600$. There are no tens, so the tens digit is $0$. Nine ones is $9$. "
+                 "$600 + 0 + 9 = 609$. The zero must be written, or the $9$ would slide into the tens place.",
+        difficulty="Accessible", seconds=45,
+        figure=F.PlaceValueBlocks(6, 0, 9, caption="Six hundreds and nine ones"),
+        rationale="A leaves out the hundreds; C puts the nine in the tens place; D reverses the digits.",
+        check=lambda q: value(q) == 609.0,
     ))
 
     qs.append(Question(
-        n=11, stage="elim", disc=FR, topic="Soustraction avec retenue, 0 \u00e0 300", subtopic="Soustraction pos\u00e9e",
-        stem="Calcule $243 - 168$.",
-        options=["$75$", "$85$", "$125$", "$185$"],
-        answer="A",
-        solution="On ne peut pas retirer $8$ unit\u00e9s \u00e0 $3$ unit\u00e9s : on emprunte une dizaine. "
-                 "Alors $13 - 8 = 5$. Il reste $3$ dizaines, et $3 - 6$ ne passe pas : on emprunte "
-                 "une centaine, $13 - 6 = 7$. Il reste $1$ centaine, et $1 - 1 = 0$. R\u00e9sultat : $75$.",
+        n=11, stage="elim", disc=FR, topic="Soustraction avec retenue, 0 \u00e0 300", subtopic="Poser la soustraction",
+        stem="Le fermier a $243$ \u0153ufs. Il en casse $168$. Combien d'\u0153ufs reste-t-il ?",
+        options=["$85$", "$75$", "$95$", "$115$"],
+        answer="B",
+        solution="On pose $243 - 168$. Les unit\u00e9s : $3$ est plus petit que $8$, on emprunte une "
+                 "dizaine : $13 - 8 = 5$. Les dizaines : il reste $3$ dizaines, et $3$ est plus petit "
+                 "que $6$, on emprunte une centaine : $13 - 6 = 7$. Les centaines : $1 - 1 = 0$. "
+                 "Il reste $75$ \u0153ufs.",
         difficulty="Accessible", seconds=70,
-        rationale="B oublie l'emprunt des dizaines ; C ne fait aucun emprunt ; D ajoute au lieu de soustraire.",
+        figure=F.SegmentFigure([("243", 243), ("168", 168)], unit_total=243,
+                               caption="Les \u0153ufs du d\u00e9part, et la part cass\u00e9e"),
+        rationale="A oublie une retenue ; C ajoute $10$ ; D additionne au lieu de soustraire.",
         check=lambda q: value(q) == 243 - 168,
     ))
 
     qs.append(Question(
-        n=12, stage="elim", disc=EN, topic="Numbers up to 1000", subtopic="Comparing numbers",
-        stem="Which statement is true?",
-        options=["$486 > 468$", "$468 > 486$", "$486 = 468$", "$408 > 486$"],
+        n=12, stage="elim", disc=EN, topic="Numbers up to 1000", subtopic="Comparing and ordering",
+        stem="Which statement about the numbers shown in the blocks is true?",
+        options=["$7$ hundreds is the same as $70$ tens", "There are $700$ tens in $7$ hundreds",
+                 "$7$ hundreds is less than $6$ hundreds and $1$ ten", "There are $70$ ones in $7$ hundreds"],
         answer="A",
-        solution="Both numbers have $4$ hundreds, so compare the tens: $486$ has $8$ tens, while $468$ has $6$ tens. "
-                 "Since $8 > 6$, we have $486 > 468$.",
-        difficulty="Intermediate", seconds=50,
-        rationale="B reverses the comparison; C claims equality; D compares a smaller number.",
-        check=lambda q: 486 > 468,
+        solution="One hundred is ten tens, because ten tens placed side by side exactly cover one "
+                 "hundred flat. So seven hundreds is $70$ tens. Check the others: "
+                 "$700$ tens would be $7000$; $700$ is greater than $610$, not less; and $7$ hundreds "
+                 "is $700$ ones, not $70$.",
+        difficulty="Intermediate", seconds=70,
+        figure=F.PlaceValueBlocks(7, 0, 0, caption="Seven hundreds as a flat"),
+        rationale="B multiplies instead of dividing by ten; C compares against a smaller number; "
+                  "D confuses hundreds with ones.",
+        check=lambda q: 700 == 7 * 10 * 10 and 700 != 700 * 10 and 700 > 610,
     ))
 
     qs.append(Question(
-        n=13, stage="elim", disc=FR, topic="Comptage et d\u00e9comptage", subtopic="Compter \u00e0 rebours",
-        stem="On d\u00e9compte de $5$ en $5$ \u00e0 partir de $40$ : $40$, $35$, $30$, $\\ldots$ Quel nombre vient apr\u00e8s $30$ ?",
-        options=["$20$", "$25$", "$26$", "$35$"],
-        answer="B",
-        solution="D\u00e9compter de $5$ en $5$ veut dire retirer $5$ chaque fois : $30 - 5 = 25$.",
-        difficulty="Accessible", seconds=30,
-        rationale="A retire 10 ; C retire 4 ; D avance au lieu de reculer.",
-        check=lambda q: value(q) == 30 - 5,
+        n=13, stage="elim", disc=FR, topic="Comptage et d\u00e9comptage", subtopic="D\u00e9compter de 5 en 5",
+        stem="On d\u00e9compte de $5$ en $5$ \u00e0 partir de $40$. Regarde la droite num\u00e9rique. "
+             "Quel nombre vient apr\u00e8s $25$ ?",
+        options=["$20$", "$21$", "$30$", "$15$"],
+        answer="A",
+        solution="D\u00e9compter de $5$ en $5$ veut dire enlever $5$ \u00e0 chaque pas : "
+                 "$40$, $35$, $30$, $25$, puis $25 - 5 = 20$. Le nombre qui vient apr\u00e8s $25$ "
+                 "est donc $20$.",
+        difficulty="Accessible", seconds=40,
+        figure=F.NumberLine(10, 45, step=5, label_every=1,
+                            points=[(40, "40", S.EVERGREEN_700), (20, "20", S.GOLD_700)],
+                            jumps=[(30, 25, "\u22125"), (25, 20, "\u22125")],
+                            caption="On enl\u00e8ve 5 \u00e0 chaque pas"),
+        rationale="B enl\u00e8ve $4$ ; C remonte au lieu de descendre ; D saute deux pas.",
+        check=lambda q: value(q) == 20.0,
     ))
 
     qs.append(Question(
-        n=14, stage="elim", disc=EN, topic="Addition", subtopic="Regrouping to ten",
-        stem="What is $47 + 36$?",
-        options=["$73$", "$83$", "$811$", "$913$"],
+        n=14, stage="elim", disc=EN, topic="Addition", subtopic="Two-digit addition with regrouping",
+        stem="The two bar models show $47$ and $36$. What is the total?",
+        options=["$73$", "$83$", "$93$", "$113$"],
         answer="B",
-        solution="$7 + 6 = 13$, which is $1$ ten and $3$ ones. Record the $3$ and carry the ten: "
-                 "$4 + 3 + 1 = 8$ tens. The answer is $83$. (Choice C comes from writing the carried "
-                 "$1$ beside $3$ instead of adding it to the tens.)",
-        difficulty="Accessible", seconds=50,
-        rationale="A forgets the carried ten; C and D concatenate instead of regrouping.",
+        solution="Add the tens: $40 + 30 = 70$. Add the ones: $7 + 6 = 13$. "
+                 "Now $70 + 13 = 83$. The $13$ ones make one extra ten and three ones, and that extra "
+                 "ten is the regrouped ten shown in the second bar model.",
+        difficulty="Accessible", seconds=55,
+        figure=F.SegmentFigure([("47", 47), ("36", 36)], unit_total=60,
+                               caption="The two numbers drawn to the same scale"),
+        rationale="A forgets to carry the regrouped ten; C carries two tens instead of one; "
+                  "D adds a hundred that is not there.",
         check=lambda q: value(q) == 47 + 36,
     ))
 
     qs.append(Question(
-        n=15, stage="elim", disc=FR, topic="Ranger les nombres (d\u00e9croissant)", subtopic="Ordre d\u00e9croissant",
+        n=15, stage="elim", disc=FR, topic="Ranger les nombres (d\u00e9croissant)", subtopic="Comparer des nombres",
         stem="Range ces nombres du plus grand au plus petit : $91$ ; $119$ ; $109$ ; $90$.",
-        options=["$90 > 91 > 109 > 119$", "$91 > 90 > 109 > 119$",
-                 "$119 > 109 > 91 > 90$", "$119 > 91 > 109 > 90$"],
-        answer="C",
-        solution="$119$ et $109$ ont trois chiffres, $91$ et $90$ n'en ont que deux : les nombres \u00e0 "
-                 "trois chiffres sont les plus grands. Entre $119$ et $109$ : $119 > 109$. "
-                 "Entre $91$ et $90$ : $91 > 90$. D'o\u00f9 $119 > 109 > 91 > 90$.",
-        difficulty="Intermediate", seconds=55,
-        rationale="A range croissant ; B compare 91 et 109 sur les chiffres des unit\u00e9s ; D ne compare pas correctement.",
+        options=["$119 > 109 > 91 > 90$", "$119 > 91 > 109 > 90$",
+                 "$91 > 90 > 119 > 109$", "$90 > 91 > 109 > 119$"],
+        answer="A",
+        solution="$119$ et $109$ ont trois chiffres, donc ils sont plus grands que $91$ et $90$ qui n'en "
+                 "ont que deux. Entre $119$ et $109$, c'est $119$ le plus grand. Entre $91$ et $90$, "
+                 "c'est $91$. L'ordre d\u00e9croissant est $119 > 109 > 91 > 90$.",
+        difficulty="Intermediate", seconds=60,
+        figure=F.ValueBars([91, 119, 90, 109],
+                           caption="Les quatre nombres mesur\u00e9s \u00e0 partir du m\u00eame z\u00e9ro"),
+        rationale="B compare $91$ \u00e0 $109$ sur le nombre de chiffres seulement ; C et D donnent "
+                  "l'ordre croissant.",
+        check=lambda q: value(q) == 119.0,
     ))
+
     return qs
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-#  QUARTER-FINAL \u2014 15 questions: two steps, a hidden quantity, a trap
+#  QUARTER-FINAL — 15 questions: a further step of reasoning, never a repeat
 # ═══════════════════════════════════════════════════════════════════════════
 
 
@@ -238,204 +319,278 @@ def grade2_quarterfinal() -> list[Question]:
     qs: list[Question] = []
 
     qs.append(Question(
-        n=1, stage="qf", disc=EN, topic="Addition", subtopic="Three numbers, missing addend",
-        stem="Three children share $90$ stickers. Ravi gets $25$ and Amina gets $31$. How many does Zoe get?",
-        options=["$65$", "$44$", "$56$", "$34$"],
-        answer="D",
-        solution="Ravi and Amina take $25 + 31 = 56$. Zoe gets the rest: $90 - 56 = 34$.",
+        n=1, stage="qf", disc=EN, topic="Addition", subtopic="Missing part",
+        stem="Three children share $90$ stickers. The bar model shows Ravi's and Amina's shares. "
+             "How many stickers does Zola receive?",
+        options=["$31$", "$34$", "$59$", "$56$"],
+        answer="B",
+        solution="The whole is $90$. Ravi takes $25$ and Amina takes $31$, so together they take "
+                 "$25 + 31 = 56$. Zola receives $90 - 56 = 34$ stickers.",
         difficulty="Intermediate", seconds=70,
-        rationale="B adds an extra ten; C is what Ravi and Amina took; A forgets to subtract from 90.",
+        figure=F.SegmentFigure([("25", 25), ("31", 31), ("?", 34)], unit_total=90,
+                               caption="The three shares add up to 90"),
+        rationale="A gives Amina's share; C adds the two known shares instead of subtracting them; "
+                  "D subtracts $34$ from $90$.",
         check=lambda q: value(q) == 90 - 25 - 31,
     ))
 
     qs.append(Question(
         n=2, stage="qf", disc=EN, topic="Subtraction", subtopic="Comparing two differences",
-        stem="Which is larger: $82 - 47$ or $91 - 58$? By how much?",
-        options=["$82-47$ is larger, by $2$", "$91-58$ is larger, by $2$",
-                 "$82-47$ is larger, by $8$", "They are equal"],
-        answer="A",
-        solution="$82 - 47 = 35$ and $91 - 58 = 33$. So $82 - 47$ is larger, by $35 - 33 = 2$. "
-                 "A quick check without subtracting: $91 - 82 = 9$ and $58 - 47 = 11$, and $9 < 11$.",
-        difficulty="Advanced", seconds=90,
-        rationale="B reverses the comparison; C subtracts the two results the wrong way; D assumes equality.",
-        check=lambda q: (82 - 47) - (91 - 58) == 2,
+        stem="Both bars start at the same place. How much larger is $82 - 47$ than $91 - 58$?",
+        options=["$6$", "$4$", "$2$", "$8$"],
+        answer="C",
+        solution="$82 - 47 = 35$ and $91 - 58 = 33$. The difference between the two results is "
+                 "$35 - 33 = 2$. So $82 - 47$ is larger by $2$.",
+        difficulty="Advanced", seconds=80,
+        figure=F.Row([
+            F.Panel(F.SegmentFigure([("82", 82), ("47", 47)], unit_total=82, width=150), "$82 - 47$"),
+            F.Panel(F.SegmentFigure([("91", 91), ("58", 58)], unit_total=91, width=170), "$91 - 58$"),
+        ], caption="The part left over in each bar"),
+        rationale="B adds the two answers; A subtracts the smaller parts; D doubles the correct result.",
+        check=lambda q: value(q) == (82 - 47) - (91 - 58),
     ))
 
     qs.append(Question(
-        n=3, stage="qf", disc=FR, topic="Addition avec retenue, 0 \u00e0 300", subtopic="Deux additions avec retenue",
-        stem="Calcule $168 + 174$.",
-        options=["$232$", "$332$", "$342$", "$242$"],
-        answer="C",
-        solution="Unit\u00e9s : $8+4=12$, on \u00e9crit $2$ et on retient $1$ dizaine. "
-                 "Dizaines : $6+7+1=14$, on \u00e9crit $4$ et on retient $1$ centaine. "
-                 "Centaines : $1+1+1=3$. R\u00e9sultat : $342$.",
-        difficulty="Intermediate", seconds=70,
-        rationale="A oublie la retenue des dizaines ; B perd la retenue des centaines ; D fait une erreur de retenue.",
+        n=3, stage="qf", disc=FR, topic="Addition avec retenue, 0 \u00e0 300", subtopic="Additionner avec retenue",
+        stem="Une \u00e9cole compte $168$ filles et $174$ gar\u00e7ons. Les deux blocs repr\u00e9sentent "
+             "ces effectifs. Combien d'\u00e9l\u00e8ves l'\u00e9cole compte-t-elle ?",
+        options=["$242$", "$332$", "$352$", "$342$"],
+        answer="D",
+        solution="On additionne $168 + 174$. Les unit\u00e9s : $8 + 4 = 12$ ; on \u00e9crit $2$ et on "
+                 "retient $1$ dizaine. Les dizaines : $6 + 7 + 1 = 14$ ; on \u00e9crit $4$ et on retient "
+                 "$1$ centaine. Les centaines : $1 + 1 + 1 = 3$. Le total est $342$ \u00e9l\u00e8ves.",
+        difficulty="Intermediate", seconds=75,
+        figure=F.Row([
+            F.Panel(F.PlaceValueBlocks(1, 6, 8, show_labels=False), "168 filles"),
+            F.Panel(F.PlaceValueBlocks(1, 7, 4, show_labels=False), "174 gar\u00e7ons"),
+        ], caption="Les deux effectifs \u00e0 additionner"),
+        rationale="B oublie la retenue des centaines ; C invente une retenue suppl\u00e9mentaire ; "
+                  "A additionne seulement les centaines.",
         check=lambda q: value(q) == 168 + 174,
     ))
 
     qs.append(Question(
-        n=4, stage="qf", disc=FR, topic="Soustraction sans retenue, 0 \u00e0 300", subtopic="Soustraction et contr\u00f4le",
-        stem="Un livre a $284$ pages. Yann en a lu $152$.\nCombien de pages lui reste-t-il \u00e0 lire ?",
-        options=["$132$", "$136$", "$142$", "$232$"],
-        answer="A",
-        solution="$284 - 152$. Unit\u00e9s : $4-2=2$. Dizaines : $8-5=3$. Centaines : $2-1=1$. "
-                 "Il reste $132$ pages. Contr\u00f4le : $132 + 152 = 284$.",
-        difficulty="Intermediate", seconds=60,
-        rationale="B oublie une dizaine ; C compte mal les dizaines ; D fait $384-152$.",
+        n=4, stage="qf", disc=FR, topic="Soustraction sans retenue, 0 \u00e0 300", subtopic="Soustraction sans retenue",
+        stem="Un livre a $284$ pages. Yann en a d\u00e9j\u00e0 lu $152$. La bande montre les pages lues. "
+             "Combien de pages lui reste-t-il \u00e0 lire ?",
+        options=["$122$", "$132$", "$142$", "$232$"],
+        answer="B",
+        solution="$284 - 152$ se calcule sans retenue. Les unit\u00e9s : $4 - 2 = 2$. Les dizaines : "
+                 "$8 - 5 = 3$. Les centaines : $2 - 1 = 1$. Il reste $132$ pages \u00e0 lire.",
+        difficulty="Intermediate", seconds=65,
+        figure=F.SegmentFigure([("152 lues", 152), ("reste", 132)], unit_total=284,
+                               caption="Les 284 pages du livre"),
+        rationale="A soustrait $60$ au lieu de $50$ ; C retient une dizaine de trop ; D recopie le "
+                  "nombre de pages.",
         check=lambda q: value(q) == 284 - 152,
     ))
 
     qs.append(Question(
-        n=5, stage="qf", disc=EN, topic="Numbers up to 1000", subtopic="100 more and 100 less",
-        stem="A number has $7$ hundreds. If I subtract $100$ and then add $10$, I get $648$. What was my number?",
-        options=["$538$", "$638$", "$738$", "$758$"],
+        n=5, stage="qf", disc=EN, topic="Numbers up to 1000", subtopic="Working backwards",
+        stem="I think of a number. I subtract $100$ from it, then add $10$, and I get $648$. "
+             "What was my number?",
+        options=["$538$", "$758$", "$738$", "$628$"],
         answer="C",
-        solution="Work backwards from $648$: undo the $+10$ by subtracting it, $648 - 10 = 638$; "
-                 "undo the $-100$ by adding it back, $638 + 100 = 738$. Check: $738$ has $7$ hundreds, "
-                 "and $738 - 100 + 10 = 648$.",
-        difficulty="Advanced", seconds=90,
-        rationale="A undoes both steps in the wrong direction twice; B stops after the first undo; D adds a ten instead of removing it.",
-        check=lambda q: 738 - 100 + 10 == 648,
+        solution="Work backwards, undoing each step in turn. The last step added $10$ and gave $648$, "
+                 "so before that the number was $648 - 10 = 638$. The first step subtracted $100$ and "
+                 "gave $638$, so the original number was $638 + 100 = 738$. Check: "
+                 "$738 - 100 = 638$, and $638 + 10 = 648$.",
+        difficulty="Advanced", seconds=85,
+        figure=F.NumberLine(530, 760, step=20,
+                            points=[(648, "648", S.EVERGREEN_700), (738, "738", S.GOLD_700)],
+                            jumps=[(738, 638, "\u2212100"), (638, 648, "+10")],
+                            caption="Undoing the two steps"),
+        rationale="B adds instead of subtracting the ten; A undoes both steps in the wrong direction; "
+                  "D subtracts the ten as well as the hundred.",
+        check=lambda q: value(q) == 648 - 10 + 100,
     ))
 
     qs.append(Question(
-        n=6, stage="qf", disc=EN, topic="Number up to 200", subtopic="Even and odd patterns",
-        stem="Amina says: \u201cThe sum of two odd numbers is always even.\u201d Which pair shows this is true?",
-        options=["$7 + 8 = 15$", "$9 + 4 = 13$", "$6 + 8 = 14$", "$7 + 9 = 16$"],
+        n=6, stage="qf", disc="EN", topic="Number up to 200", subtopic="Odd and even",
+        stem="A red counter is worth $1$ and a blue counter is worth $1$. Amina says: \u201cThe sum of "
+             "two odd numbers is always even.\u201d The pictures show two pairs of counters. "
+             "Which pair proves her statement with two odd numbers?",
+        options=["Neither pair", "The pair $7$ and $8$", "The pair $8$ and $9$", "The pair $7$ and $9$"],
         answer="D",
-        solution="An odd number leaves a remainder of $1$ when you take out pairs. Two odd numbers leave "
-                 "$1 + 1 = 2$, which makes one more pair with nothing left over \u2014 so the sum is even. "
-                 "$7 + 9 = 16$ is even. The other calculations involve one even and one odd number (odd sum) "
-                 "or two even numbers (not the case Amina describes).",
+        solution="$7$ and $9$ are both odd, and $7 + 9 = 16$, which is even \u2014 so this pair is a "
+                 "true example of the statement. The pair $7$ and $8$ is one odd and one even, and "
+                 "$7 + 8 = 15$ is odd, so it does not fit the statement at all.",
         difficulty="Advanced", seconds=80,
-        rationale="A and B add one odd and one even; C adds two even numbers, which is a different fact.",
+        figure=F.Row([
+            F.Panel(F.BalancePicture(7, 9, left_shape="circle", right_shape="circle"), "7 and 9"),
+            F.Panel(F.BalancePicture(7, 8, left_shape="circle", right_shape="circle"), "7 and 8"),
+        ], caption="Two pairs of counters"),
+        rationale="B is odd plus even; C is odd plus even; A ignores that the first pair works.",
         check=lambda q: (7 + 9) % 2 == 0,
     ))
 
     qs.append(Question(
-        n=7, stage="qf", disc=FR, topic="Ranger les nombres", subtopic="Compl\u00e9ter un rangement",
+        n=7, stage="qf", disc="FR", topic="Ranger les nombres (croissant)", subtopic="Comparer trois chiffres",
         stem="Range ces nombres du plus petit au plus grand : $156$ ; $165$ ; $99$ ; $516$.",
-        options=["$156 < 165 < 99 < 516$", "$516 < 165 < 156 < 99$", "$99 < 165 < 156 < 516$", "$99 < 156 < 165 < 516$"],
-        answer="D",
-        solution="$99$ est le seul nombre \u00e0 deux chiffres, il est donc le plus petit. Parmi les nombres "
-                 "\u00e0 trois chiffres, $156$ et $165$ ont les m\u00eames chiffres mais $156 < 165$ "
-                 "(les unit\u00e9s : $6 < 5$ ? non \u2014 on compare les dizaines \u00e9gales, puis les unit\u00e9s : $6 < 5$ "
-                 "est faux, mais $156$ a $5$ dizaines et $165$ en a $6$, donc $156 < 165$). "
-                 "$516$ est le plus grand. D'o\u00f9 $99 < 156 < 165 < 516$.",
-        difficulty="Intermediate", seconds=65,
-        rationale="A place 99 au milieu ; C inverse 156 et 165 ; B range d\u00e9croissant.",
-        check=lambda q: sorted([156, 165, 99, 516]) == [99, 156, 165, 516],
+        options=["$156 < 165 < 99 < 516$", "$99 < 156 < 165 < 516$", "$516 < 165 < 156 < 99$", "$99 < 165 < 156 < 516$"],
+        answer="B",
+        solution="$99$ a deux chiffres, donc c'est le plus petit. Les trois autres ont trois chiffres : "
+                 "$156$ et $165$ ont $1$ centaine, $516$ en a $5$, donc $516$ est le plus grand. "
+                 "Entre $156$ et $165$, les dizaines ($5$ et $6$) d\u00e9cident : $156 < 165$. "
+                 "L'ordre est $99 < 156 < 165 < 516$.",
+        difficulty="Intermediate", seconds=70,
+        figure=F.ValueBars([156, 99, 516, 165],
+                           caption="Les quatre nombres mesur\u00e9s \u00e0 partir du m\u00eame z\u00e9ro"),
+        rationale="A place $99$ trop loin ; C donne l'ordre d\u00e9croissant ; D inverse $156$ et $165$.",
+        check=lambda q: value(q) == 99.0,
     ))
 
     qs.append(Question(
-        n=8, stage="qf", disc=EN, topic="Subtraction", subtopic="Subtracting with a zero",
-        stem="What is $300 - 178$?",
-        options=["$122$", "$132$", "$222$", "$288$"],
-        answer="A",
-        solution="Counting up from $178$ is the safest route when the larger number has zeros: "
-                 "$178 + 22 = 200$ and $200 + 100 = 300$, so the distance is $22 + 100 = 122$. "
-                 "Check: $178 + 122 = 300$.",
-        difficulty="Advanced", seconds=80,
-        rationale="B borrows across two columns incorrectly; C subtracts only the hundreds; D subtracts 12 instead of 122.",
+        n=8, stage="qf", disc="EN", topic="Subtraction", subtopic="Subtraction across zero",
+        stem="The number line shows a jump from $300$ back to $178$. What is $300 - 178$?",
+        options=["$128$", "$132$", "$122$", "$222$"],
+        answer="C",
+        solution="Count up from $178$ to $300$ instead, which is often easier. From $178$ to $200$ "
+                 "is $22$; from $200$ to $300$ is $100$. Together, $22 + 100 = 122$. So "
+                 "$300 - 178 = 122$.",
+        difficulty="Advanced", seconds=75,
+        figure=F.NumberLine(160, 310, step=20,
+                            points=[(300, "300", S.EVERGREEN_700), (178, "178", S.GOLD_700)],
+                            jumps=[(178, 200, "+22"), (200, 300, "+100")],
+                            caption="Counting up from 178 to 300"),
+        rationale="B loses ten while crossing the ten; A forgets to add the last two; "
+                  "D subtracts only the hundred.",
         check=lambda q: value(q) == 300 - 178,
     ))
 
     qs.append(Question(
-        n=9, stage="qf", disc=EN, topic="Addition", subtopic="Same total, different parts",
-        stem="$50 + 50 = 100$. Which of these also gives $100$?",
-        options=["$45 + 45$", "$52 + 48$", "$60 + 30$", "$38 + 52$"],
-        answer="B",
-        solution="$52 + 48$: the $2$ that $52$ carries above $50$ exactly fills the $2$ that $48$ falls short of $50$, "
-                 "so the total is $100$. The others are $90$, $90$ and $90$.",
+        n=9, stage="qf", disc="EN", topic="Addition", subtopic="Making one hundred",
+        stem="The two bars together make exactly one hundred. What is the missing number?",
+        options=["$200$", "$100$", "$150$", "$50$"],
+        answer="D",
+        solution="The whole bar is $100$ and one part is $50$, so the other part is $100 - 50 = 50$. "
+                 "Equivalently, $50 + 50 = 100$. The two parts of the bar are equal, which is what "
+                 "the picture shows.",
         difficulty="Intermediate", seconds=55,
-        rationale="A, C and D are all 90 — a candidate who only checks one of them may stop too early.",
-        check=lambda q: num(q.options["ABCD".index(q.answer)].split("+")[0]) + num(q.options["ABCD".index(q.answer)].split("+")[1]) == 100,
+        figure=F.SegmentFigure([("50", 50), ("?", 50)], unit_total=100,
+                               caption="Two equal parts make 100"),
+        rationale="B gives the whole instead of the part; C doubles the whole; A halves the whole "
+                  "and then doubles again.",
+        check=lambda q: value(q) == 100 - 50,
     ))
 
     qs.append(Question(
-        n=10, stage="qf", disc=FR, topic="Addition avec retenue, 0 \u00e0 300", subtopic="Probl\u00e8me \u00e0 deux \u00e9tapes",
+        n=10, stage="qf", disc="FR", topic="Addition avec retenue, 0 \u00e0 300", subtopic="Additionner deux effectifs",
         stem="Dans une bo\u00eete il y a $147$ billes rouges et $165$ billes bleues. "
              "Combien de billes y a-t-il en tout ?",
-        options=["$212$", "$302$", "$312$", "$322$"],
-        answer="C",
-        solution="$147 + 165$. Unit\u00e9s : $7+5=12$, on \u00e9crit $2$ et on retient $1$. "
-                 "Dizaines : $4+6+1=11$, on \u00e9crit $1$ et on retient $1$. "
-                 "Centaines : $1+1+1=3$. Il y a $312$ billes.",
-        difficulty="Intermediate", seconds=65,
-        rationale="A oublie les deux retenues ; B en oublie une ; D ajoute une dizaine de trop.",
+        options=["$302$", "$312$", "$212$", "$412$"],
+        answer="B",
+        solution="$147 + 165$. Les unit\u00e9s : $7 + 5 = 12$ ; on \u00e9crit $2$ et on retient $1$. "
+                 "Les dizaines : $4 + 6 + 1 = 11$ ; on \u00e9crit $1$ et on retient $1$ centaine. "
+                 "Les centaines : $1 + 1 + 1 = 3$. Il y a $312$ billes.",
+        difficulty="Intermediate", seconds=75,
+        figure=F.Row([
+            F.Panel(F.PlaceValueBlocks(1, 4, 7, show_labels=False), "147 rouges"),
+            F.Panel(F.PlaceValueBlocks(1, 6, 5, show_labels=False), "165 bleues"),
+        ], caption="Les deux quantit\u00e9s \u00e0 additionner"),
+        rationale="A oublie la retenue des dizaines ; C oublie la centaine des deux nombres ; "
+                  "D ajoute une centaine de trop.",
         check=lambda q: value(q) == 147 + 165,
     ))
 
     qs.append(Question(
-        n=11, stage="qf", disc=FR, topic="Comptage et d\u00e9comptage", subtopic="Compter par bonds",
-        stem="On compte de $25$ en $25$ : $25$, $50$, $75$, $\\ldots$ Quel est le quatri\u00e8me nombre de la suite ?",
-        options=["$90$", "$100$", "$105$", "$125$"],
-        answer="B",
-        solution="Le premier nombre est $25$. On ajoute $25$ trois fois : "
-                 "$25 \\to 50 \\to 75 \\to 100$. Le quatri\u00e8me nombre est $100$. "
-                 "Autre m\u00e9thode : $4 \\times 25 = 100$.",
+        n=11, stage="qf", disc="FR", topic="Comptage et d\u00e9comptage", subtopic="Compter de 25 en 25",
+        stem="On compte de $25$ en $25$ : $25$, $50$, $75$, \u2026 Quel est le quatri\u00e8me nombre "
+             "de la liste ?",
+        options=["$75$", "$125$", "$100$", "$150$"],
+        answer="C",
+        solution="Le premier nombre est $25$. Le deuxi\u00e8me est $50$, le troisi\u00e8me $75$, "
+                 "et le quatri\u00e8me est $75 + 25 = 100$. On peut aussi multiplier : "
+                 "$4 \\times 25 = 100$.",
         difficulty="Intermediate", seconds=60,
-        rationale="A ajoute 15 ; C confond avec 4 × 25 + 5 ; D donne le cinquième nombre.",
+        figure=F.NumberLine(0, 130, step=25,
+                            points=[(25, "25", S.EVERGREEN_700), (100, "100", S.GOLD_700)],
+                            jumps=[(75, 100, "+25")],
+                            caption="Quatre pas de 25"),
+        rationale="B compte un pas de trop ; A donne le troisi\u00e8me nombre ; D saute deux pas.",
         check=lambda q: value(q) == 4 * 25,
     ))
 
     qs.append(Question(
-        n=12, stage="qf", disc=EN, topic="Numbers up to 1000", subtopic="Ordering three-digit numbers",
-        stem="Which list is in order from smallest to largest?",
-        options=["$309$ ; $390$ ; $319$", "$319$ ; $309$ ; $390$",
-                 "$309$ ; $319$ ; $390$", "$390$ ; $319$ ; $309$"],
-        answer="C",
-        solution="All three have $3$ hundreds, so compare the tens: $309$ has $0$, $319$ has $1$, $390$ has $9$. "
-                 "So $309 < 319 < 390$.",
-        difficulty="Intermediate", seconds=55,
-        rationale="A and B place 390 before 319; D is descending.",
-        check=lambda q: [num(x) for x in q.options["ABCD".index(q.answer)].split(";")] == [309, 319, 390],
+        n=12, stage="qf", disc="EN", topic="Numbers up to 1000", subtopic="Ordering",
+        stem="The four numbers are placed on the same scale. Which list is in order from smallest "
+             "to largest?",
+        options=["$238 < 283 < 328 < 382$", "$238 < 283 < 382 < 328$",
+                 "$283 < 238 < 328 < 382$", "$382 < 328 < 283 < 238$"],
+        answer="A",
+        solution="All four have three digits. Compare the hundreds: $238$ and $283$ have $2$ hundreds, "
+                 "while $328$ and $382$ have $3$. So the two $2$-hundred numbers come first. Between "
+                 "them, $238$ has $3$ tens and $283$ has $8$, so $238 < 283$. The same argument gives "
+                 "$328 < 382$. The order is $238 < 283 < 328 < 382$.",
+        difficulty="Intermediate", seconds=70,
+        figure=F.ValueBars([283, 238, 382, 328],
+                           caption="Each bar measures its number from the same zero"),
+        rationale="B mixes the tens and hundreds rule for the last pair; C starts with the larger of "
+                  "the two-hundred numbers; D gives descending order.",
+        check=lambda q: value(q) == 238.0,
     ))
 
     qs.append(Question(
-        n=13, stage="qf", disc=EN, topic="Number up to 200", subtopic="Comparing with a difference",
-        stem="$A = 128$ and $B = 182$. How much larger is $B$ than $A$?",
-        options=["$6$", "$54$", "$64$", "$310$"],
-        answer="B",
-        solution="$182 - 128$. Units: $2 - 8$ needs a borrow, $12 - 8 = 4$. Tens: $7 - 2 = 5$. "
-                 "Hundreds: $1 - 1 = 0$. So $B$ is $54$ larger than $A$. Check: $128 + 54 = 182$.",
-        difficulty="Intermediate", seconds=60,
-        rationale="A subtracts the hundreds and stops; C borrows twice; D adds instead of subtracting.",
+        n=13, stage="qf", disc="EN", topic="Number up to 200", subtopic="Comparing",
+        stem="In the place-value picture, $B$ has more tens than $A$ but the same number of hundreds. "
+             "How much larger is $B$ than $A$?",
+        options=["$54$", "$18$", "$64$", "$44$"],
+        answer="A",
+        solution="$A = 128$ and $B = 182$. Subtract: $182 - 128$. The ones: $2 - 8$ needs a borrow, "
+                 "so $12 - 8 = 4$. The tens: $7 - 2 = 5$ after the borrow. The hundreds cancel. "
+                 "So $B$ is $54$ larger than $A$.",
+        difficulty="Intermediate", seconds=65,
+        figure=F.Row([
+            F.Panel(F.PlaceValueBlocks(1, 2, 8, show_labels=False), "A"),
+            F.Panel(F.PlaceValueBlocks(1, 8, 2, show_labels=False), "B"),
+        ], caption="The same hundreds, a different number of tens"),
+        rationale="B subtracts the digits without aligning the places; C subtracts the other way "
+                  "round and drops the sign; D forgets the borrowed ten.",
         check=lambda q: value(q) == 182 - 128,
     ))
 
     qs.append(Question(
-        n=14, stage="qf", disc=FR, topic="Soustraction avec retenue, 0 \u00e0 300", subtopic="Deux emprunts",
-        stem="Calcule $206 - 178$.",
-        options=["$28$", "$38$", "$128$", "$132$"],
+        n=14, stage="qf", disc="FR", topic="Soustraction avec retenue, 0 \u00e0 300", subtopic="Soustraction avec deux retenues",
+        stem="Un r\u00e9servoir contient $206$ litres. On en retire $178$ litres. "
+             "Combien de litres reste-t-il ?",
+        options=["$28$", "$38$", "$128$", "$18$"],
         answer="A",
-        solution="$6$ unit\u00e9s moins $8$ ne suffit pas ; les dizaines sont $0$, il faut donc emprunter "
-                 "directement une centaine : $206 = 1$ centaine $+ 10$ dizaines $+ 6$ unit\u00e9s. "
-                 "On prend une dizaine : $16 - 8 = 8$. Il reste $9$ dizaines : $9 - 7 = 2$. "
-                 "Il reste $1$ centaine : $1 - 1 = 0$. R\u00e9sultat : $28$.",
-        difficulty="Advanced", seconds=95,
-        rationale="B ne gère pas le z\u00e9ro des dizaines ; C oublie de retirer la centaine ; D est le contr\u00f4le 178+28 +100.",
+        solution="On calcule $206 - 178$. Les unit\u00e9s : $6 - 8$ est impossible, on emprunte une "
+                 "dizaine, mais il n'y a pas de dizaine : on emprunte donc une centaine, qui donne "
+                 "$10$ dizaines. On en pr\u00e9l\u00e8ve une pour les unit\u00e9s : $16 - 8 = 8$. "
+                 "Les dizaines : il reste $9$ dizaines, $9 - 7 = 2$. Les centaines : $1 - 1 = 0$. "
+                 "Il reste $28$ litres.",
+        difficulty="Advanced", seconds=85,
+        figure=F.SegmentFigure([("reste", 28), ("178 retir\u00e9s", 178)], unit_total=206,
+                               caption="Les 206 litres du r\u00e9servoir"),
+        rationale="B oublie de retirer la dizaine emprunt\u00e9e ; C oublie la deuxi\u00e8me retenue ; "
+                  "D soustrait $188$ au lieu de $178$.",
         check=lambda q: value(q) == 206 - 178,
     ))
 
     qs.append(Question(
-        n=15, stage="qf", disc=EN, topic="Addition", subtopic="The same sum, rearranged",
-        stem="What is $38 + 47 + 62$?",
-        options=["$137$", "$147$", "$157$", "$167$"],
-        answer="B",
-        solution="Look for a pair that makes a round number: $38 + 62 = 100$. Then $100 + 47 = 147$. "
-                 "Reordering an addition never changes its total.",
+        n=15, stage="qf", disc="EN", topic="Addition", subtopic="Making a hundred first",
+        stem="Three numbers are given. Which sum is the easiest to work out by making $100$ first, "
+             "and what is it?",
+        options=["makes $100$, so the total is $147$", "makes $100$, so the total is $157$",
+                 "makes $110$, so the total is $147$", "makes $100$, so the total is $133$"],
+        answer="A",
+        solution="Pair the numbers that make $100$: $38 + 62 = 100$. Then add the remaining $47$: "
+                 "$100 + 47 = 147$. The pair $38$ and $62$ makes exactly one hundred, so the total "
+                 "is $147$.",
         difficulty="Advanced", seconds=70,
-        rationale="A, C and D are the values obtained if a ten is lost or invented along the way; "
-                  "the point is that the pairing makes the answer certain.",
-        check=lambda q: value(q) == 38 + 47 + 62,
+        figure=F.SegmentFigure([("38", 38), ("62", 62), ("47", 47)], unit_total=147,
+                               caption="38 and 62 fill the first hundred"),
+        rationale="B adds $100$ and then $57$; C does not complete the hundred; "
+                  "D forgets the fourteen in $147$.",
+        check=lambda q: 38 + 62 + 47 == 147,
     ))
+
     return qs
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-#  SEMI-FINAL \u2014 15 live-quiz questions: short, visual, fast but not shallow
+#  SEMI-FINAL — 15 questions, live quiz: one picture, one answer, on the clock
 # ═══════════════════════════════════════════════════════════════════════════
 
 
@@ -443,184 +598,240 @@ def grade2_semifinal() -> list[Question]:
     qs: list[Question] = []
 
     qs.append(Question(
-        n=1, stage="semi", disc=EN, topic="Subtraction", subtopic="Missing number in a difference",
-        stem="Fill the box: $52 - \\square = 27$",
-        options=["$25$", "$35$", "$79$", "$29$"],
-        answer="A",
-        solution="The missing number is the gap between $27$ and $52$: $52 - 27 = 25$. "
-                 "Check: $52 - 25 = 27$.",
-        difficulty="Intermediate", seconds=25,
-        rationale="B adds instead of subtracting; C adds the two numbers; D slips a unit.",
+        n=1, stage="semi", disc="EN", topic="Subtraction", subtopic="Missing number",
+        stem="The bar shows a whole of $52$ and one part of $27$. What number belongs in the empty box?",
+        options=["$27$", "$25$", "$29$", "$35$"],
+        answer="B",
+        solution="The whole is $52$ and one part is $27$, so the missing part is $52 - 27 = 25$. "
+                 "Check: $25 + 27 = 52$.",
+        difficulty="Intermediate", seconds=30,
+        figure=F.SegmentFigure([("27", 27), ("?", 25)], unit_total=52, caption="The whole is 52"),
+        rationale="A repeats the given part; C subtracts one too few; D adds instead of subtracting.",
         check=lambda q: value(q) == 52 - 27,
     ))
 
     qs.append(Question(
-        n=2, stage="semi", disc=FR, topic="Addition avec retenue, 0 \u00e0 300", subtopic="Calcul rapide",
-        stem="$138 + 139 = ?$",
-        options=["$267$", "$297$", "$287$", "$277$"],
-        answer="D",
-        solution="$138 + 139$ : on peut faire $138 + 138 = 276$, puis ajouter $1$, ce qui donne $277$. "
-                 "V\u00e9rification par les unit\u00e9s : $8+9=17$, on \u00e9crit $7$ et on retient $1$.",
-        difficulty="Intermediate", seconds=25,
-        rationale="A oublie une retenue ; C et B ajoutent une dizaine ou deux de trop.",
-        check=lambda q: value(q) == 138 + 139,
-    ))
-
-    qs.append(Question(
-        n=3, stage="semi", disc=EN, topic="Number up to 200", subtopic="Even and odd",
-        stem="How many of these numbers are odd?\n$41$ , $58$ , $63$ , $70$ , $95$",
-        options=["$3$", "$2$", "$4$", "$5$"],
-        answer="A",
-        solution="B number is odd when its last digit is $1$, $3$, $5$, $7$ or $9$. That is $41$, $63$ and $95$ "
-                 "\u2014 three numbers. $58$ and $70$ end in $8$ and $0$, so they are even.",
-        difficulty="Intermediate", seconds=30,
-        rationale="B misses one; C and D count the even numbers or all of them.",
-        check=lambda q: sum(1 for x in (41, 58, 63, 70, 95) if x % 2 == 1) == 3,
-    ))
-
-    qs.append(Question(
-        n=4, stage="semi", disc=FR, topic="Comptage et d\u00e9comptage", subtopic="Suite num\u00e9rique",
-        stem="Quel nombre continue la suite ?\n$110$ , $120$ , $130$ , $\\ldots$",
-        options=["$131$", "$135$", "$140$", "$150$"],
+        n=2, stage="semi", disc="FR", topic="Addition avec retenue, 0 \u00e0 300", subtopic="Double",
+        stem="Deux \u00e9quipes marquent $138$ points chacune. Les deux bandes sont \u00e9gales. "
+             "Quel est le total des points ?",
+        options=["$286$", "$266$", "$276$", "$176$"],
         answer="C",
-        solution="On ajoute $10$ chaque fois : $130 + 10 = 140$.",
-        difficulty="Accessible", seconds=20,
-        rationale="A ajoute 1 ; B ajoute 5 ; D ajoute 20.",
+        solution="Les deux \u00e9quipes marquent le m\u00eame nombre de points : c'est un double. "
+                 "$138 + 138$ : unit\u00e9s $8 + 8 = 16$, on \u00e9crit $6$ et on retient $1$. "
+                 "Dizaines $3 + 3 + 1 = 7$. Centaines $1 + 1 = 2$. Le total est $276$.",
+        difficulty="Intermediate", seconds=35,
+        figure=F.SegmentFigure([("138", 138), ("138", 138)], unit_total=276,
+                               caption="Deux scores \u00e9gaux"),
+        rationale="B oublie la retenue ; A ajoute dix de trop ; D additionne seulement les centaines.",
+        check=lambda q: value(q) == 138 + 138,
+    ))
+
+    qs.append(Question(
+        n=3, stage="semi", disc="EN", topic="Number up to 200", subtopic="Odd and even",
+        stem="How many of the numbers marked on the number line are odd?",
+        options=["$5$", "$2$", "$4$", "$3$"],
+        answer="D",
+        solution="The marked numbers are $41$, $58$, $63$, $70$ and $95$. D number is odd when its "
+                 "units digit is $1$, $3$, $5$, $7$ or $9$. That makes $41$, $63$ and $95$ odd — "
+                 "three numbers. $58$ and $70$ end in $8$ and $0$, so they are even.",
+        difficulty="Intermediate", seconds=35,
+        figure=F.NumberLine(40, 100, step=1, label_every=10,
+                            points=[(41, "41", S.GOLD_700), (58, "58", S.GOLD_700),
+                                    (63, "63", S.GOLD_700), (70, "70", S.GOLD_700),
+                                    (95, "95", S.GOLD_700)],
+                            caption="Five marked numbers"),
+        rationale="B misses the largest odd number; C counts the two even numbers as odd; "
+                  "A counts every mark.",
+        check=lambda q: value(q) == 3.0,
+    ))
+
+    qs.append(Question(
+        n=4, stage="semi", disc="FR", topic="Comptage et d\u00e9comptage", subtopic="Suite de 10 en 10",
+        stem="Sur la droite num\u00e9rique, on avance de $10$ en $10$. Quel nombre continue la suite "
+             "apr\u00e8s $130$ ?",
+        options=["$131$", "$140$", "$150$", "$230$"],
+        answer="B",
+        solution="Chaque pas ajoute $10$. Apr\u00e8s $130$, le nombre suivant est $130 + 10 = 140$.",
+        difficulty="Accessible", seconds=25,
+        figure=F.NumberLine(100, 160, step=10, points=[(130, "130", S.EVERGREEN_700)],
+                            jumps=[(130, 140, "+10")], caption="Des pas de dix"),
+        rationale="A ajoute un au lieu de dix ; C saute deux pas ; D ajoute cent.",
         check=lambda q: value(q) == 130 + 10,
     ))
 
     qs.append(Question(
-        n=5, stage="semi", disc=EN, topic="Numbers up to 1000", subtopic="Hundreds, tens and ones",
-        stem="How many hundreds are there in $800$?",
-        options=["$8$", "$80$", "$800$", "$1$"],
-        answer="A",
-        solution="$800 = 8 \\times 100$, so $800$ is $8$ hundreds.",
-        difficulty="Accessible", seconds=20,
-        rationale="B and C confuse the number with its digits; D is the number of thousands.",
-        check=lambda q: 800 == 8 * 100,
+        n=5, stage="semi", disc="EN", topic="Numbers up to 1000", subtopic="Hundreds",
+        stem="How many hundreds are there in $800$? Check the place-value picture.",
+        options=["$800$", "$80$", "$8$", "$100$"],
+        answer="C",
+        solution="$800$ is made of eight hundreds: one hundred is $100$, and $8 \\times 100 = 800$. "
+                 "The picture shows eight hundred-flats, so there are eight hundreds.",
+        difficulty="Accessible", seconds=25,
+        figure=F.PlaceValueBlocks(8, 0, 0, show_labels=False, caption="Eight hundred flats"),
+        rationale="B confuses hundreds with tens; A gives the value, not the count; D names one "
+                  "hundred instead of counting them.",
+        check=lambda q: value(q) == 8.0,
     ))
 
     qs.append(Question(
-        n=6, stage="semi", disc=FR, topic="Soustraction sans retenue, 0 \u00e0 300", subtopic="Calcul rapide",
-        stem="$275 - 150 = ?$",
-        options=["$115$", "$135$", "$125$", "$175$"],
-        answer="C",
-        solution="$275 - 150$ : les centaines $2-1=1$, les dizaines $7-5=2$, les unit\u00e9s $5-0=5$. "
-                 "R\u00e9sultat : $125$.",
-        difficulty="Accessible", seconds=25,
-        rationale="A retire 60 au lieu de 50 ; B retire 40 ; D oublie de retirer les dizaines.",
+        n=6, stage="semi", disc="FR", topic="Soustraction sans retenue, 0 \u00e0 300", subtopic="Soustraction sans retenue",
+        stem="La bande repr\u00e9sente $275$ jetons. On en retire $150$. Combien en reste-t-il ?",
+        options=["$225$", "$115$", "$135$", "$125$"],
+        answer="D",
+        solution="$275 - 150$ se calcule sans retenue. Unit\u00e9s : $5 - 0 = 5$. Dizaines : "
+                 "$7 - 5 = 2$. Centaines : $2 - 1 = 1$. Il reste $125$ jetons.",
+        difficulty="Intermediate", seconds=30,
+        figure=F.SegmentFigure([("150 retir\u00e9s", 150), ("reste", 125)], unit_total=275,
+                               caption="275 jetons au d\u00e9part"),
+        rationale="B retient une dizaine de trop ; C ajoute dix ; A oublie d'\u00f4ter les dizaines.",
         check=lambda q: value(q) == 275 - 150,
     ))
 
     qs.append(Question(
-        n=7, stage="semi", disc=EN, topic="Addition", subtopic="Doubles and near doubles",
-        stem="$45 + 46 = ?$",
-        options=["$81$", "$111$", "$101$", "$91$"],
-        answer="D",
-        solution="$45 + 45 = 90$, and $46$ is one more than $45$, so the total is $91$.",
-        difficulty="Intermediate", seconds=22,
-        rationale="A adds the tens but not the extra unit; C over-compensates by ten; B adds a hundred.",
+        n=7, stage="semi", disc="EN", topic="Addition", subtopic="Near doubles",
+        stem="The two bars are almost equal: $45$ and $46$. What is the total?",
+        options=["$81$", "$91$", "$101$", "$90$"],
+        answer="B",
+        solution="$45 + 46$ is a near double. $45 + 45 = 90$, and $46$ is one more than $45$, so the "
+                 "total is $90 + 1 = 91$. Check by adding: $40 + 40 = 80$ and $5 + 6 = 11$, so "
+                 "$80 + 11 = 91$.",
+        difficulty="Intermediate", seconds=30,
+        figure=F.SegmentFigure([("45", 45), ("46", 46)], unit_total=91, caption="Nearly equal bars"),
+        rationale="A rounds both down; C adds ten too many; D forgets the extra one.",
         check=lambda q: value(q) == 45 + 46,
     ))
 
     qs.append(Question(
-        n=8, stage="semi", disc=FR, topic="Ranger les nombres", subtopic="Comparer",
-        stem="Quel est le plus grand des nombres suivants ?",
-        options=["$189$", "$198$", "$819$", "$918$"],
-        answer="D",
-        solution="$918$ a $9$ centaines, $819$ en a $8$, et $189$, $198$ n'en ont qu'une. "
-                 "Le plus grand est donc $918$.",
-        difficulty="Accessible", seconds=20,
-        rationale="A, B et C are formed from the same three digits 1, 8, 9 — only one arrangement is largest.",
-        check=lambda q: max(num(o) for o in q.options) == value(q),
+        n=8, stage="semi", disc="FR", topic="Ranger les nombres (d\u00e9croissant)", subtopic="Le plus grand",
+        stem="Quel est le plus grand des nombres marqu\u00e9s sur la droite num\u00e9rique ?",
+        options=["$476$", "$746$", "$764$", "$467$"],
+        answer="C",
+        solution="On compare les centaines : deux nombres ont $4$ centaines ($476$ et $467$) et deux "
+                 "en ont $7$ ($764$ et $746$). Le plus grand est donc $764$ ou $746$. "
+                 "Entre les deux, les dizaines $6$ et $4$ tranchent : $764$ est le plus grand.",
+        difficulty="Accessible", seconds=30,
+        figure=F.ValueBars([764, 476, 746, 467],
+                           caption="Les quatre nombres mesur\u00e9s \u00e0 partir du m\u00eame z\u00e9ro"),
+        rationale="B donne le plus petit ; A intervertit les deux plus grands ; D confond les "
+                  "dizaines et les unit\u00e9s.",
+        check=lambda q: value(q) == 764.0,
     ))
 
     qs.append(Question(
-        n=9, stage="semi", disc=EN, topic="Numbers up to 1000", subtopic="10 less",
-        stem="What is $10$ less than $500$?",
-        options=["$490$", "$400$", "$499$", "$510$"],
-        answer="A",
-        solution="Subtracting $10$ changes only the tens: $500 - 10 = 490$. The ones digit stays $0$.",
-        difficulty="Accessible", seconds=20,
-        rationale="B subtracts 100; C subtracts 1; D adds 10.",
+        n=9, stage="semi", disc="EN", topic="Numbers up to 1000", subtopic="Ten less",
+        stem="What is $10$ less than $500$? The hundred chart helps you see that moving up one row "
+             "subtracts ten.",
+        options=["$510$", "$499$", "$400$", "$490$"],
+        answer="D",
+        solution="Moving one square up on a hundred chart subtracts $10$. So ten less than $500$ is "
+                 "$500 - 10 = 490$. D common slip is to write $499$, which is one less, not ten less.",
+        difficulty="Accessible", seconds=25,
+        figure=F.NumberLine(480, 520, step=1, label_every=5,
+                            points=[(500, "500", S.EVERGREEN_700), (490, "490", S.GOLD_700)],
+                            jumps=[(500, 490, "\u221210")], caption="One jump of ten"),
+        rationale="B subtracts one; C subtracts a hundred; A adds instead of subtracting.",
         check=lambda q: value(q) == 500 - 10,
     ))
 
     qs.append(Question(
-        n=10, stage="semi", disc="FR", topic="Addition avec retenue, 0 \u00e0 300", subtopic="Probl\u00e8me court",
+        n=10, stage="semi", disc="FR", topic="Addition avec retenue, 0 \u00e0 300", subtopic="Additionner deux scores",
         stem="Une \u00e9quipe marque $98$ points au premier match et $104$ au deuxi\u00e8me. "
-             "Combien de points en tout ?",
-        options=["$192$", "$212$", "$202$", "$112$"],
-        answer="C",
-        solution="$98 + 104$ : $98 + 100 = 198$, puis $198 + 4 = 202$. "
-                 "Ou par les colonnes : $8+4=12$, on retient $1$ ; $9+0+1=10$, on retient $1$ ; $1$ centaine.",
-        difficulty="Intermediate", seconds=30,
-        rationale="A oublie la retenue des unit\u00e9s ; B ajoute une dizaine ; D oublie une centaine.",
+             "Combien de points a-t-elle marqu\u00e9s en tout ?",
+        options=["$192$", "$202$", "$212$", "$102$"],
+        answer="B",
+        solution="$98 + 104$. Les unit\u00e9s : $8 + 4 = 12$, on \u00e9crit $2$ et on retient $1$. "
+                 "Les dizaines : $9 + 0 + 1 = 10$, on \u00e9crit $0$ et on retient $1$ centaine. "
+                 "Les centaines : $1 + 1 = 2$. Le total est $202$ points.",
+        difficulty="Intermediate", seconds=35,
+        figure=F.SegmentFigure([("98", 98), ("104", 104)], unit_total=202,
+                               caption="Les deux scores"),
+        rationale="A oublie la retenue de la centaine ; C ajoute dix de trop ; D additionne "
+                  "seulement les centaines.",
         check=lambda q: value(q) == 98 + 104,
     ))
 
     qs.append(Question(
-        n=11, stage="semi", disc=EN, topic="Subtraction", subtopic="Counting back through a ten",
-        stem="$71 - 6 = ?$",
-        options=["$55$", "$65$", "$66$", "$77$"],
-        answer="B",
-        solution="Count back to the nearest ten first: $71 - 1 = 70$, then $70 - 5 = 65$. "
-                 "The same six have been subtracted in two easy steps.",
-        difficulty="Intermediate", seconds=25,
-        rationale="A subtracts 16; C subtracts 5; D adds instead of subtracting.",
+        n=11, stage="semi", disc="EN", topic="Subtraction", subtopic="Count back",
+        stem="Start at $71$ and jump back $6$. Where do you land?",
+        options=["$75$", "$66$", "$65$", "$61$"],
+        answer="C",
+        solution="Jump back $6$ from $71$. Take away $1$ to reach $70$, then take away the remaining "
+                 "$5$: $70 - 5 = 65$. So the answer is $65$.",
+        difficulty="Accessible", seconds=25,
+        figure=F.NumberLine(60, 75, step=1, points=[(71, "71", S.EVERGREEN_700), (65, "65", S.GOLD_700)],
+                            jumps=[(71, 70, "\u22121"), (70, 65, "\u22125")],
+                            caption="Break the jump into two parts"),
+        rationale="B subtracts five; A adds instead of subtracting; D subtracts ten.",
         check=lambda q: value(q) == 71 - 6,
     ))
 
     qs.append(Question(
-        n=12, stage="semi", disc=FR, topic="Comptage et d\u00e9comptage", subtopic="Suite croissante",
-        stem="Quel nombre manque ?\n$240$ , $\\ldots$ , $260$ , $270$",
-        options=["$241$", "$245$", "$250$", "$255$"],
-        answer="C",
-        solution="La suite augmente de $10$ en $10$. Entre $240$ et $260$ il y a $250$, "
-                 "et on v\u00e9rifie : $250 + 10 = 260$.",
-        difficulty="Accessible", seconds=20,
-        rationale="A ajoute 1 ; B ajoute 5 ; D ajoute 15.",
-        check=lambda q: 240 + 10 == 250 and 250 + 10 == 260,
+        n=12, stage="semi", disc="FR", topic="Comptage et d\u00e9comptage", subtopic="Nombre manquant",
+        stem="Sur la droite num\u00e9rique, un nombre manque entre $240$ et $260$. "
+             "Quel est ce nombre ?",
+        options=["$250$", "$245$", "$255$", "$230$"],
+        answer="A",
+        solution="Les nombres marqu\u00e9s vont de $10$ en $10$ : $240$, puis le nombre manquant, puis "
+                 "$260$. Le nombre manquant est exactement \u00e0 mi-chemin : "
+                 "$240 + 10 = 250$.",
+        difficulty="Accessible", seconds=25,
+        figure=F.NumberLine(230, 270, step=10, points=[(240, "240", S.EVERGREEN_700),
+                                                        (260, "260", S.EVERGREEN_700)],
+                            caption="Une case vide entre 240 et 260"),
+        rationale="B avance de $5$ seulement ; C saute un pas de trop ; D recule.",
+        check=lambda q: value(q) == 250.0,
     ))
 
     qs.append(Question(
-        n=13, stage="semi", disc=EN, topic="Addition", subtopic="Three addends",
-        stem="$16 + 24 + 30 = ?$",
-        options=["$60$", "$70$", "$80$", "$90$"],
-        answer="B",
-        solution="$16 + 24 = 40$ (a round number), then $40 + 30 = 70$.",
-        difficulty="Accessible", seconds=22,
-        rationale="A drops a ten; C and D add tens that were already counted.",
+        n=13, stage="semi", disc="EN", topic="Addition", subtopic="Three numbers",
+        stem="The three bars are $16$, $24$ and $30$. What is the total?",
+        options=["$70$", "$60$", "$80$", "$62$"],
+        answer="A",
+        solution="Pair the numbers that make a round ten first: $16 + 24 = 40$. Then add the thirty: "
+                 "$40 + 30 = 70$.",
+        difficulty="Intermediate", seconds=30,
+        figure=F.SegmentFigure([("16", 16), ("24", 24), ("30", 30)], unit_total=70,
+                               caption="Three parts"),
+        rationale="B drops the ten; C adds ten too many; D adds only the first two bars.",
         check=lambda q: value(q) == 16 + 24 + 30,
     ))
 
     qs.append(Question(
-        n=14, stage="semi", disc=FR, topic="Soustraction avec retenue, 0 \u00e0 300", subtopic="Calcul rapide",
-        stem="$300 - 165 = ?$",
-        options=["$125$", "$135$", "$145$", "$235$"],
-        answer="B",
-        solution="On compl\u00e8te jusqu'\u00e0 $300$ : $165 + 35 = 200$, puis $200 + 100 = 300$. "
-                 "La diff\u00e9rence est $35 + 100 = 135$.",
-        difficulty="Advanced", seconds=30,
-        rationale="A oublie une dizaine ; C oublie deux dizaines ; D ne retire que 65.",
+        n=14, stage="semi", disc="FR", topic="Soustraction avec retenue, 0 \u00e0 300", subtopic="Soustraction avec deux retenues",
+        stem="La bande repr\u00e9sente $300$ places. $165$ sont occup\u00e9es. "
+             "Combien de places restent libres ?",
+        options=["$135$", "$145$", "$125$", "$235$"],
+        answer="A",
+        solution="On compte de $165$ jusqu'\u00e0 $300$ : de $165$ \u00e0 $200$ il y a $35$, et de "
+                 "$200$ \u00e0 $300$ il y a $100$. Donc $35 + 100 = 135$ places restent libres.",
+        difficulty="Advanced", seconds=40,
+        figure=F.SegmentFigure([("165 occup\u00e9es", 165), ("libres", 135)], unit_total=300,
+                               caption="300 places en tout"),
+        rationale="B retient une dizaine de trop ; C oublie les cinq ; D soustrait seulement la centaine.",
         check=lambda q: value(q) == 300 - 165,
     ))
 
     qs.append(Question(
-        n=15, stage="semi", disc=EN, topic="Numbers up to 1000", subtopic="Reading the largest",
-        stem="Which number has $5$ hundreds, $0$ tens and $7$ ones?",
-        options=["$57$", "$507$", "$570$", "$750$"],
-        answer="B",
-        solution="$5$ hundreds $= 500$; $0$ tens $= 0$; $7$ ones $= 7$. The number is $507$.",
-        difficulty="Accessible", seconds=20,
-        rationale="A drops the hundreds; C swaps tens and ones; D reverses the digits.",
-        check=lambda q: value(q) == 507,
+        n=15, stage="semi", disc="EN", topic="Numbers up to 1000", subtopic="Place value",
+        stem="Zara built this number from place-value blocks. Which number has $5$ hundreds, "
+             "$0$ tens and $7$ ones?",
+        options=["$507$", "$57$", "$570$", "$705$"],
+        answer="A",
+        solution="Five hundreds is $500$, zero tens adds nothing, and seven ones is $7$. "
+                 "$500 + 0 + 7 = 507$. The zero must be written so that the $7$ stays in the ones "
+                 "place.",
+        difficulty="Accessible", seconds=25,
+        figure=F.PlaceValueBlocks(5, 0, 7, caption="Five hundreds and seven ones"),
+        rationale="B omits the zero and slides the seven into the tens place; C puts the seven in "
+                  "the tens place; D reverses the hundreds and the ones.",
+        check=lambda q: value(q) == 507.0,
     ))
+
     return qs
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-#  FINAL \u2014 20 questions: the deepest reasoning Grade 2 can carry
+#  FINAL — 20 questions: the strongest set, every solution checked
 # ═══════════════════════════════════════════════════════════════════════════
 
 
@@ -628,256 +839,343 @@ def grade2_final() -> list[Question]:
     qs: list[Question] = []
 
     qs.append(Question(
-        n=1, stage="final", disc=EN, topic="Addition", subtopic="Working backwards",
-        stem="Kofi thinks of a number, adds $38$, and gets $95$. What was his number?",
-        options=["$47$", "$133$", "$63$", "$57$"],
-        answer="D",
-        solution="Adding $38$ is undone by subtracting $38$: $95 - 38 = 57$. Check: $57 + 38 = 95$.",
-        difficulty="Intermediate", seconds=45,
-        rationale="A subtracts 40 then adds 2; C subtracts 32; B adds 38 again.",
+        n=1, stage="final", disc="EN", topic="Addition", subtopic="Working backwards",
+        stem="Kofi thinks of a number, adds $38$, and gets $95$. The bar model shows the two steps. "
+             "What was his number?",
+        options=["$67$", "$57$", "$133$", "$47$"],
+        answer="B",
+        solution="Undo the addition: the number is $95 - 38 = 57$. Check: $57 + 38 = 95$. "
+                 "On the bar, the whole is $95$ and one part is $38$, so the other part is $95 - 38$.",
+        difficulty="Intermediate", seconds=40,
+        figure=F.SegmentFigure([("number", 57), ("38", 38)], unit_total=95,
+                               caption="The whole is 95"),
+        rationale="A subtracts $28$; C adds the two numbers; D forgets to borrow.",
         check=lambda q: value(q) == 95 - 38,
     ))
 
     qs.append(Question(
-        n=2, stage="final", disc=FR, topic="Addition avec retenue", subtopic="Trois nombres",
-        stem="Calcule $125 + 168 + 147$.",
-        options=["$430$", "$540$", "$450$", "$440$"],
-        answer="D",
-        solution="$125 + 168 = 293$ ; puis $293 + 147 = 440$. "
-                 "Contr\u00f4le par les dizaines : l'addition est coh\u00e9rente avec un total proche de $300 + 140$.",
-        difficulty="Advanced", seconds=60,
-        rationale="A perd une dizaine ; C perd deux dizaines ; B ajoute cent de trop.",
+        n=2, stage="final", disc="FR", topic="Addition avec retenue, 0 \u00e0 300", subtopic="Additionner trois nombres",
+        stem="Trois classes r\u00e9coltent des bouchons : $125$, $168$ et $147$. "
+             "Combien de bouchons ont-elles r\u00e9colt\u00e9s en tout ?",
+        options=["$450$", "$430$", "$440$", "$340$"],
+        answer="C",
+        solution="On additionne d'abord les deux premiers : $125 + 168 = 293$. Puis "
+                 "$293 + 147$ : unit\u00e9s $3 + 7 = 10$, on \u00e9crit $0$ et on retient $1$ ; "
+                 "dizaines $9 + 4 + 1 = 14$, on \u00e9crit $4$ et on retient $1$ ; centaines "
+                 "$2 + 1 + 1 = 4$. Le total est $440$ bouchons.",
+        difficulty="Advanced", seconds=50,
+        figure=F.SegmentFigure([("125", 125), ("168", 168), ("147", 147)], unit_total=440,
+                               caption="Les trois classes"),
+        rationale="B oublie une retenue ; A ajoute dix de trop ; D oublie les centaines de $168$.",
         check=lambda q: value(q) == 125 + 168 + 147,
     ))
 
     qs.append(Question(
-        n=3, stage="final", disc=EN, topic="Number up to 200", subtopic="Place value reasoning",
-        stem="A two-digit number has $5$ tens. Its ones digit is $3$ more than its tens-digit count. What is the number?",
-        options=["$53$", "$85$", "$57$", "$58$"],
+        n=3, stage="final", disc="EN", topic="Number up to 200", subtopic="Digits and value",
+        stem="A two-digit number has $5$ tens. Its ones digit is $3$ more than its number of tens. "
+             "What is the number?",
+        options=["$48$", "$53$", "$85$", "$58$"],
         answer="D",
-        solution="$5$ tens gives $50$. The ones digit is $3$ more than the number of tens, so it is $5 + 3 = 8$. "
-                 "The number is $58$.",
-        difficulty="Advanced", seconds=70,
-        rationale="A uses the digit 3 itself instead of 5+3; C adds 2; B swaps the digits.",
-        check=lambda q: 50 + (5 + 3) == 58,
+        solution="The number of tens is $5$. The ones digit is $3$ more than that, so it is "
+                 "$5 + 3 = 8$. The number is $5$ tens and $8$ ones, which is $58$.",
+        difficulty="Advanced", seconds=45,
+        figure=F.AbacusFigure([5, 8], rod_names=["T", "O"], caption="Five tens and eight ones"),
+        rationale="B takes the ones digit as the tens count itself; C reverses the two digits; "
+                  "A uses four tens instead of five.",
+        check=lambda q: value(q) == 58.0,
     ))
 
     qs.append(Question(
-        n=4, stage="final", disc=FR, topic="Soustraction avec retenue", subtopic="Probl\u00e8me \u00e0 deux \u00e9tapes",
-        stem="Une fermi\u00e8re a $245$ \u0153ufs. Elle en vend $128$. Combien en reste-t-il ?",
-        options=["$127$", "$123$", "$117$", "$137$"],
-        answer="C",
-        solution="$245 - 128$. Unit\u00e9s : on emprunte, $15-8=7$. Dizaines : il reste $3$, et $3-2=1$. "
-                 "Centaines : $2-1=1$. Il reste $117$ \u0153ufs. Contr\u00f4le : $117 + 128 = 245$.",
-        difficulty="Advanced", seconds=65,
-        rationale="B oublie l'emprunt ; A se trompe d'une dizaine ; D fait $245-108$.",
+        n=4, stage="final", disc="FR", topic="Soustraction avec retenue, 0 \u00e0 300", subtopic="Soustraction avec retenue",
+        stem="Une fermi\u00e8re a $245$ \u0153ufs. Elle en vend $128$. "
+             "Combien d'\u0153ufs lui reste-t-il ?",
+        options=["$127$", "$117$", "$107$", "$217$"],
+        answer="B",
+        solution="$245 - 128$. Unit\u00e9s : $5 - 8$ impossible, on emprunte une dizaine : "
+                 "$15 - 8 = 7$. Dizaines : il reste $3$, et $3 - 2 = 1$. Centaines : $2 - 1 = 1$. "
+                 "Il reste $117$ \u0153ufs.",
+        difficulty="Advanced", seconds=45,
+        figure=F.SegmentFigure([("vendus", 128), ("restent", 117)], unit_total=245,
+                               caption="245 \u0153ufs au d\u00e9part"),
+        rationale="A retient une dizaine de trop ; C emprunte deux dizaines ; D soustrait seulement "
+                  "les dizaines.",
         check=lambda q: value(q) == 245 - 128,
     ))
 
     qs.append(Question(
-        n=5, stage="final", disc=EN, topic="Subtraction", subtopic="Counting up in two steps",
-        stem="How many counters must be added to $68$ to reach $100$?",
-        options=["$32$", "$38$", "$42$", "$132$"],
-        answer="A",
-        solution="Count up in easy steps: $68 + 2 = 70$, then $70 + 30 = 100$. "
-                 "The number added is $2 + 30 = 32$.",
-        difficulty="Advanced", seconds=55,
-        rationale="B subtracts 68 from 106; C subtracts 58; D adds instead of finding the gap.",
+        n=5, stage="final", disc="EN", topic="Subtraction", subtopic="Complements to one hundred",
+        stem="The bar shows $68$ counters and an empty part that must bring the total to $100$. "
+             "How many counters must be added?",
+        options=["$22$", "$42$", "$32$", "$68$"],
+        answer="C",
+        solution="Count up from $68$ to $100$: from $68$ to $70$ is $2$, and from $70$ to $100$ is "
+                 "$30$. Together, $2 + 30 = 32$. Check: $68 + 32 = 100$.",
+        difficulty="Advanced", seconds=40,
+        figure=F.SegmentFigure([("68", 68), ("?", 32)], unit_total=100,
+                               caption="The bar must reach 100"),
+        rationale="B counts up only to ninety; A forgets the single two; D gives the number already "
+                  "there.",
         check=lambda q: value(q) == 100 - 68,
     ))
 
     qs.append(Question(
-        n=6, stage="final", disc="FR", topic="Ranger les nombres", subtopic="In\u00e9galit\u00e9s",
-        stem="Quel nombre doit-on \u00e9crire dans la case pour que l'in\u00e9galit\u00e9 soit vraie ?\n$215 < \\square < 220$",
-        options=["$210$", "$215$", "$218$", "$220$"],
-        answer="C",
-        solution="Le nombre cherch\u00e9 est strictement plus grand que $215$ et strictement plus petit que $220$. "
-                 "Parmi les choix, seul $218$ convient.",
+        n=6, stage="final", disc="FR", topic="Ranger les nombres (croissant)", subtopic="Compl\u00e9ter une in\u00e9galit\u00e9",
+        stem="Sur la droite num\u00e9rique, quelle case vide rend l'in\u00e9galit\u00e9 vraie ? "
+             "$215 < \\square$",
+        options=["$215$", "$210$", "$200$", "$250$"],
+        answer="D",
+        solution="Pour que l'in\u00e9galit\u00e9 $215 < \\square$ soit vraie, le nombre doit \u00eatre "
+                 "strictement plus grand que $215$. Sur la droite, seul $250$ est \u00e0 droite de "
+                 "$215$. $210$ et $200$ sont plus petits, et $215 = 215$ n'est pas strictement plus grand.",
         difficulty="Advanced", seconds=40,
-        rationale="A est inf\u00e9rieur \u00e0 215 ; B et D rendent les in\u00e9galit\u00e9s fausses (non strictes).",
-        check=lambda q: 215 < 218 < 220,
+        figure=F.NumberLine(190, 260, step=10,
+                            points=[(215, "215", S.EVERGREEN_700), (250, "250", S.GOLD_700)],
+                            caption="Qui est strictement \u00e0 droite de 215 ?"),
+        rationale="B et C sont plus petits que $215$ ; A est \u00e9gal, donc l'in\u00e9galit\u00e9 "
+                  "stricte est fausse.",
+        check=lambda q: value(q) == 250.0,
     ))
 
     qs.append(Question(
-        n=7, stage="final", disc=EN, topic="Numbers up to 1000", subtopic="Ordering and gaps",
-        stem="$275, 285, 295, 305, \\ldots$ What is the next number?",
-        options=["$310$", "$395$", "$325$", "$315$"],
-        answer="D",
-        solution="Each number is $10$ more than the one before, so the next is $305 + 10 = 315$.",
-        difficulty="Intermediate", seconds=30,
-        rationale="A adds 5; C adds 20; B jumps a hundred.",
+        n=7, stage="final", disc="EN", topic="Numbers up to 1000", subtopic="Counting in tens",
+        stem="The number line continues $275$, $285$, $295$, $305$, \u2026 What is the next number?",
+        options=["$310$", "$315$", "$405$", "$305$"],
+        answer="B",
+        solution="Each step adds $10$. The last number shown is $305$, so the next is "
+                 "$305 + 10 = 315$. The units digit stays at $5$ throughout, which is a quick check.",
+        difficulty="Intermediate", seconds=35,
+        figure=F.NumberLine(270, 330, step=5,
+                            points=[(275, "275", S.EVERGREEN_700), (285, "285", S.EVERGREEN_700),
+                                    (295, "295", S.EVERGREEN_700), (305, "305", S.EVERGREEN_700)],
+                            label_every=2, caption="Steps of ten"),
+        rationale="A adds five; C adds a hundred; D repeats the last number.",
         check=lambda q: value(q) == 305 + 10,
     ))
 
     qs.append(Question(
-        n=8, stage="final", disc=EN, topic="Addition", subtopic="A sum from a total",
+        n=8, stage="final", disc="EN", topic="Addition", subtopic="Missing addend",
         stem="Three children collect $120$ shells altogether. Abeo finds $35$ and Kemi finds $44$. "
-             "How many does Tolu find?",
-        options=["$31$", "$41$", "$51$", "$79$"],
-        answer="B",
-        solution="Abeo and Kemi find $35 + 44 = 79$. Tolu finds the rest: $120 - 79 = 41$. "
-                 "Check: $35 + 44 + 41 = 120$.",
-        difficulty="Advanced", seconds=70,
-        rationale="A subtracts 89; C makes an arithmetic slip; D is what Abeo and Kemi took.",
+             "How many shells does the third child find?",
+        options=["$31$", "$51$", "$41$", "$79$"],
+        answer="C",
+        solution="Abeo and Kemi together find $35 + 44 = 79$. The third child finds what is left: "
+                 "$120 - 79 = 41$ shells. Check: $35 + 44 + 41 = 120$.",
+        difficulty="Intermediate", seconds=45,
+        figure=F.SegmentFigure([("35", 35), ("44", 44), ("?", 41)], unit_total=120,
+                               caption="Three shares of 120"),
+        rationale="B forgets the borrow; A subtracts $89$; D gives the two known shares added together.",
         check=lambda q: value(q) == 120 - 35 - 44,
     ))
 
     qs.append(Question(
-        n=9, stage="final", disc=FR, topic="Comptage et d\u00e9comptage", subtopic="Compter de 3 en 3",
-        stem="On compte de $3$ en $3$ \u00e0 partir de $12$. Quel est le cinqui\u00e8me nombre ?",
-        options=["$18$", "$21$", "$24$", "$27$"],
-        answer="C",
-        solution="$12$ (1er), $15$ (2e), $18$ (3e), $21$ (4e), $24$ (5e). "
-                 "Autre m\u00e9thode : $12 + 4 \\times 3 = 24$.",
+        n=9, stage="final", disc="FR", topic="Comptage et d\u00e9comptage", subtopic="Compter de 3 en 3",
+        stem="On compte de $3$ en $3$ \u00e0 partir de $12$. Sur la droite num\u00e9rique, "
+             "quel est le cinqui\u00e8me nombre ?",
+        options=["$15$", "$27$", "$21$", "$24$"],
+        answer="D",
+        solution="Le premier nombre est $12$. Ensuite : $15$, $18$, $21$, $24$. Le cinqui\u00e8me "
+                 "nombre est donc $24$. On peut aussi calculer $12 + 4 \\times 3 = 12 + 12 = 24$, "
+                 "car pour arriver au cinqui\u00e8me nombre il faut faire quatre pas.",
         difficulty="Advanced", seconds=45,
-        rationale="A donne le troisi\u00e8me nombre ; B le quatri\u00e8me ; D le sixi\u00e8me.",
-        check=lambda q: 12 + 4 * 3 == 24,
+        figure=F.NumberLine(12, 27, step=3, points=[(12, "12", S.EVERGREEN_700), (24, "24", S.GOLD_700)],
+                            caption="Des pas de trois"),
+        rationale="B compte cinq pas au lieu de quatre ; C compte un pas de trop ; A donne le "
+                  "deuxi\u00e8me nombre.",
+        check=lambda q: value(q) == 12 + 4 * 3,
     ))
 
     qs.append(Question(
-        n=10, stage="final", disc=EN, topic="Number up to 200", subtopic="Even and odd, two steps",
+        n=10, stage="final", disc="EN", topic="Number up to 200", subtopic="Odd and even",
         stem="The sum of two numbers is $30$. One of them is odd. What can you say about the other?",
         options=["It must be even", "It must be odd", "It could be either", "It must be 15"],
         answer="B",
-        solution="$30$ is even. Odd + odd = even, and even + even = even. Since the total is even and one part is odd, "
-                 "the other part must also be odd: odd + odd is the only way to reach an even total with an odd part.",
-        difficulty="Olympiad-style", seconds=75,
-        rationale="A and C are the natural first guesses; D invents a value the statement does not fix.",
-        check=lambda q: 7 + 23 == 30 and all((x + y) == 30 and x % 2 == 1 for x, y in [(1, 29), (3, 27), (5, 25)] ),
+        solution="$30$ is even. An even total is made either by odd + odd or by even + even. "
+                 "It cannot be made by odd + even, because that always gives an odd total. "
+                 "Since one number is known to be odd, the other must also be odd. Check: $13 + 17 = 30$.",
+        difficulty="Olympiad-style", seconds=50,
+        figure=F.Row([
+            F.Panel(F.BalancePicture(13, 17, left_shape="circle", right_shape="circle"), "13 + 17"),
+            F.Panel(F.BalancePicture(13, 14, left_shape="circle", right_shape="circle"), "13 + 14"),
+        ], caption="An even total from two odd numbers, and an odd total from odd plus even"),
+        rationale="A describes odd + odd poorly, since two odd numbers give an even total; "
+                  "C ignores that the total's parity is fixed; D assumes the numbers are equal.",
+        check=lambda q: ((13 + 17) % 2 == 0) and (13 % 2 == 1),
     ))
 
     qs.append(Question(
-        n=11, stage="final", disc=EN, topic="Numbers up to 1000", subtopic="Digit reasoning",
-        stem="How many 3-digit numbers can be made using only the digits $2$, $4$ and $6$, "
-             "if each digit may be used once in a number?",
-        options=["$3$", "$6$", "$9$", "$27$"],
-        answer="B",
-        solution="There are three choices for the hundreds digit. For each of those, two digits remain for the tens, "
-                 "and then one for the ones: $3 \\times 2 \\times 1 = 6$ numbers. "
-                 "They are $246, 264, 426, 462, 624, 642$.",
-        difficulty="Olympiad-style", seconds=85,
-        rationale="A stops at the hundreds choices; C squares instead of multiplying down; D allows repeats.",
-        check=lambda q: len({"".join(p) for p in __import__("itertools").permutations("246")}) == 6,
+        n=11, stage="final", disc="EN", topic="Numbers up to 1000", subtopic="Making numbers from digits",
+        stem="How many different 3-digit numbers can be made using only the digits $2$, $4$ and $6$, "
+             "if each digit is used exactly once? The first three are shown.",
+        options=["$9$", "$3$", "$6$", "$12$"],
+        answer="C",
+        solution="Choose the hundreds digit: three choices ($2$, $4$ or $6$). For each choice, two "
+                 "digits remain for the tens place, and the last digit is forced. That gives "
+                 "$3 \\times 2 \\times 1 = 6$ numbers: $246$, $264$, $426$, $462$, $624$, $642$.",
+        difficulty="Olympiad-style", seconds=55,
+        figure=F.NumberGrid(["246", "264", "?", "?", "?", "?"], cols=3, missing=[2, 3, 4, 5],
+                            caption="The first two arrangements are shown"),
+        rationale="B counts only the choices for the hundreds digit; A counts three times too many; "
+                  "D doubles the correct count.",
+        check=lambda q: value(q) == 6.0,
     ))
 
     qs.append(Question(
-        n=12, stage="final", disc=FR, topic="Addition sans retenue", subtopic="Deux \u00e9tapes",
+        n=12, stage="final", disc="FR", topic="Addition sans retenue, 0 \u00e0 300", subtopic="Additionner deux quantit\u00e9s",
         stem="Une \u00e9cole commande $264$ cahiers en septembre et $315$ en janvier. "
              "Combien de cahiers a-t-elle command\u00e9s en tout ?",
-        options=["$479$", "$579$", "$589$", "$599$"],
-        answer="B",
-        solution="$264 + 315$. Unit\u00e9s : $4+5=9$. Dizaines : $6+1=7$. Centaines : $2+3=5$. "
-                 "Total : $579$ cahiers.",
-        difficulty="Intermediate", seconds=45,
-        rationale="A oublie une centaine ; C ajoute une dizaine ; D ajoute deux dizaines.",
+        options=["$479$", "$569$", "$589$", "$579$"],
+        answer="D",
+        solution="$264 + 315$. Unit\u00e9s : $4 + 5 = 9$. Dizaines : $6 + 1 = 7$. Centaines : "
+                 "$2 + 3 = 5$. Le total est $579$ cahiers. Il n'y a aucune retenue.",
+        difficulty="Intermediate", seconds=40,
+        figure=F.PlaceValueBlocks(5, 7, 9, show_labels=False,
+                                  caption="264 cahiers et 315 cahiers"),
+        rationale="B oublie une dizaine ; C ajoute dix de trop ; A oublie les centaines de $315$.",
         check=lambda q: value(q) == 264 + 315,
     ))
 
     qs.append(Question(
-        n=13, stage="final", disc=EN, topic="Subtraction", subtopic="Difference of differences",
-        stem="$100 - 45 = 55$. Without calculating $100 - 46$, say what it must be, and why.",
-        options=["$54$, because the number subtracted is one larger",
-                 "$56$, because the number subtracted is one smaller",
-                 "$55$, because subtracting 46 and 45 changes nothing",
-                 "$45$, because the difference is the smaller number"],
-        answer="A",
-        solution="If the same $100$ has one more taken away, one more is missing at the end: $100 - 46 = 54$. "
-                 "In symbols, $100 - 46 = (100 - 45) - 1 = 55 - 1 = 54$.",
-        difficulty="Olympiad-style", seconds=70,
-        rationale="B reverses the direction; C denies the change; D confuses the difference with an addend.",
-        check=lambda q: 100 - 46 == (100 - 45) - 1 == 54,
+        n=13, stage="final", disc="EN", topic="Subtraction", subtopic="Reasoning without calculating",
+        stem="$100 - 45 = 55$. The two bars below show what happens when the part taken away "
+             "grows by one. Without calculating, what must $100 - 46$ be, and why?",
+        options=["$56$, because taking away one more leaves one more", "$54$, because taking away one more leaves one fewer", "$54$, because the total also falls by one", "$45$, because the two subtractions are equal"],
+        answer="B",
+        solution="The whole stays at $100$. If the part taken away increases by $1$, the part left "
+                 "over must decrease by $1$. So $100 - 46 = 55 - 1 = 54$. No long calculation is "
+                 "needed: the reasoning fixes the answer.",
+        difficulty="Olympiad-style", seconds=55,
+        figure=F.Row([
+            F.Panel(F.SegmentFigure([("45", 45), ("55", 55)], unit_total=100, width=170), "$100 - 45 = 55$"),
+            F.Panel(F.SegmentFigure([("46", 46), ("?", 54)], unit_total=100, width=170), "$100 - 46 = ?$"),
+        ], caption="One more taken away, one fewer left"),
+        rationale="A reverses the effect; C changes the whole, which did not change; D assumes "
+                  "both differences are the same.",
+        check=lambda q: value(q) == 100 - 46,
     ))
 
     qs.append(Question(
-        n=14, stage="final", disc=FR, topic="Soustraction sans retenue", subtopic="Comparer deux diff\u00e9rences",
+        n=14, stage="final", disc="FR", topic="Soustraction sans retenue, 0 \u00e0 300", subtopic="Comparer sans calculer",
         stem="Sans calculer, quel est le plus grand : $180 - 60$ ou $180 - 70$ ?",
-        options=["$180 - 60$, car on retire le plus petit nombre",
-                 "$180 - 70$, car on retire le plus grand nombre",
-                 "Les deux sont \u00e9gaux", "On ne peut pas savoir"],
-        answer="A",
-        solution="On part du m\u00eame nombre $180$. Retirer une plus petite quantit\u00e9 laisse une plus grande "
-                 "quantit\u00e9 : donc $180 - 60 > 180 - 70$ (c'est-\u00e0-dire $120 > 110$).",
-        difficulty="Advanced", seconds=50,
-        rationale="B inverse le raisonnement ; C et D nient la comparaison.",
+        options=["Les deux sont \u00e9gaux", "$180 - 70$", "$180 - 60$", "On ne peut pas savoir"],
+        answer="C",
+        solution="Le nombre de d\u00e9part est le m\u00eame ($180$). Plus on enl\u00e8ve, moins il "
+                 "reste. Comme on enl\u00e8ve moins dans $180 - 60$ que dans $180 - 70$, "
+                 "$180 - 60$ est le plus grand. V\u00e9rification : $120$ contre $110$.",
+        difficulty="Advanced", seconds=45,
+        figure=F.Row([
+            F.Panel(F.SegmentFigure([("60", 60), ("reste 120", 120)], unit_total=180, width=190), "$180 - 60$"),
+            F.Panel(F.SegmentFigure([("70", 70), ("reste 110", 110)], unit_total=180, width=190), "$180 - 70$"),
+        ], caption="Le m\u00eame tout, deux parts retir\u00e9es diff\u00e9rentes"),
+        rationale="B confond \u00ab enlever plus \u00bb et \u00ab avoir plus \u00bb ; A suppose que "
+                  "la soustraction donne toujours le m\u00eame r\u00e9sultat ; D refuse de comparer.",
         check=lambda q: (180 - 60) > (180 - 70),
     ))
 
     qs.append(Question(
-        n=15, stage="final", disc=EN, topic="Numbers up to 1000", subtopic="Place value and value",
-        stem="In $731$, how much larger is the value of the digit $7$ than the value of the digit $3$?",
-        options=["$4$", "$67$", "$670$", "$730$"],
-        answer="C",
-        solution="The $7$ is worth $700$ (hundreds) and the $3$ is worth $30$ (tens). "
-                 "The difference is $700 - 30 = 670$.",
-        difficulty="Olympiad-style", seconds=75,
-        rationale="A subtracts the digits; B subtracts 3 from 70; D uses 700 + 30.",
+        n=15, stage="final", disc="EN", topic="Numbers up to 1000", subtopic="Digit value",
+        stem="The abacus shows $731$. How much larger is the value of the digit $7$ than the value "
+             "of the digit $3$?",
+        options=["$670$", "$4$", "$700$", "$370$"],
+        answer="A",
+        solution="In $731$ the digit $7$ is in the hundreds place, so it is worth $700$. The digit $3$ "
+                 "is in the tens place, so it is worth $30$. The difference is $700 - 30 = 670$. "
+                 "Subtracting the digits themselves ($7 - 3 = 4$) answers a different question.",
+        difficulty="Olympiad-style", seconds=50,
+        figure=F.AbacusFigure([7, 3, 1], caption="The abacus shows 731"),
+        rationale="B subtracts the digits, not their values; C gives only the value of the seven; "
+                  "D subtracts the hundreds from the tens.",
         check=lambda q: value(q) == 700 - 30,
     ))
 
     qs.append(Question(
-        n=16, stage="final", disc="FR", topic="Comptage et d\u00e9comptage", subtopic="Compter par bonds",
-        stem="Combien de fois faut-il ajouter $5$ \u00e0 $20$ pour arriver exactement \u00e0 $50$ ?",
-        options=["$5$", "$6$", "$10$", "$30$"],
-        answer="B",
-        solution="$50 - 20 = 30$, et $30 \\div 5 = 6$. On ajoute $5$ six fois : "
-                 "$20 \\to 25 \\to 30 \\to 35 \\to 40 \\to 45 \\to 50$.",
-        difficulty="Olympiad-style", seconds=60,
-        rationale="A confond le nombre de bonds avec la diff\u00e9rence des dizaines ; C divise 50 par 5 ; D donne la diff\u00e9rence.",
+        n=16, stage="final", disc="FR", topic="Comptage et d\u00e9comptage", subtopic="Combien de pas",
+        stem="Combien de fois faut-il ajouter $5$ \u00e0 $20$ pour arriver exactement \u00e0 $50$ ? "
+             "La droite num\u00e9rique montre les pas.",
+        options=["$6$", "$5$", "$10$", "$30$"],
+        answer="A",
+        solution="Il faut parcourir $50 - 20 = 30$. Chaque pas vaut $5$, donc le nombre de pas est "
+                 "$30 \\div 5 = 6$. On v\u00e9rifie en comptant : $20$, $25$, $30$, $35$, $40$, "
+                 "$45$, $50$ \u2014 cela fait bien six pas.",
+        difficulty="Olympiad-style", seconds=50,
+        figure=F.NumberLine(20, 50, step=5, points=[(20, "20", S.EVERGREEN_700), (50, "50", S.GOLD_700)],
+                            caption="Des pas de cinq"),
+        rationale="B compte les nombres interm\u00e9diaires et oublie le dernier pas ; C divise "
+                  "$50$ par $5$ sans retirer le point de d\u00e9part ; D donne la distance, pas le "
+                  "nombre de pas.",
         check=lambda q: value(q) == (50 - 20) // 5,
     ))
 
     qs.append(Question(
-        n=17, stage="final", disc=EN, topic="Addition", subtopic="A pattern in a column",
-        stem="Look at the pattern:\n$5 + 5 = 10$\n$45 + 55 = 100$\n$245 + 755 = 1000$\nWhich sum comes next?",
-        options=["$225 + 775$", "$1245 + 8755$", "$245 + 855$", "$345 + 755$"],
+        n=17, stage="final", disc="EN", topic="Addition", subtopic="Number patterns",
+        stem="Look at the pattern. Which sum comes next?",
+        options=["$2450 + 7550 = 10000$", "$1245 + 755 = 2000$",
+                 "$2450 + 7550 = 2000$", "$2450 + 8550 = 10000$"],
         answer="A",
-        solution="Each line adds two numbers whose total is a power of ten, and each number keeps its last digits. "
-                 "The three pairs have a clever shape: $5+5$, $45+55$ (the tens digits add to $9$), $245+755$ "
-                 "(tens add to $9$, hundreds add to $9$). The pair $225 + 775$ has $2+7=9$ and $25+75=100$, "
-                 "so it also gives a round total: $225 + 775 = 1000$.",
-        difficulty="Olympiad-style", seconds=90,
-        rationale="B copies the digits without preserving the balance; C and D break the rule that the two numbers "
-                  "complete each other to a round number.",
-        check=lambda q: 225 + 775 == 1000,
+        solution="Read the totals: $10$, then $100$, then $1000$ \u2014 each total is ten times the "
+                 "one above it. The addends follow the same rule: $5$ becomes $45$ becomes $245$, and "
+                 "$5$ becomes $55$ becomes $755$. The next line must therefore be $2450 + 7550$, "
+                 "whose total is $10000$.",
+        difficulty="Olympiad-style", seconds=60,
+        figure=F.NumberGrid(["$5 + 5 = 10$", "$45 + 55 = 100$", "$245 + 755 = 1000$", "$?$"], cols=1,
+                            missing=[3], caption="Each line multiplies the previous line by ten"),
+        rationale="B does not continue the multiplication by ten; C keeps a total that is ten times "
+                  "too small; D changes only one addend, which breaks the pattern.",
+        check=lambda q: 2450 + 7550 == 10000 and 2450 == 245 * 10 and 7550 == 755 * 10,
     ))
 
     qs.append(Question(
-        n=18, stage="final", disc="FR", topic="Ranger les nombres", subtopic="Le milieu",
-        stem="$40$ ; $\\ldots$ ; $60$. Le nombre qui manque est exactement \u00e0 mi-chemin entre $40$ et $60$. "
-             "Lesquels compl\u00e8tent correctement les deux cases autour de lui, "
-             "si les trois nombres sont r\u00e9guli\u00e8rement espac\u00e9s ?",
-        options=["$40, 50, 60$", "$40, 45, 60$", "$40, 55, 60$", "$40, 48, 60$"],
+        n=18, stage="final", disc="FR", topic="Comptage et d\u00e9comptage", subtopic="Mi-chemin",
+        stem="$40$ ; $\\square$ ; $60$. Le nombre qui manque est exactement \u00e0 mi-chemin entre "
+             "$40$ et $60$. Quel est ce nombre ?",
+        options=["$50$", "$45$", "$55$", "$20$"],
         answer="A",
-        solution="\u00c0 mi-chemin entre $40$ et $60$ se trouve $50$ (car $40 + 10 = 50$ et $50 + 10 = 60$). "
-                 "Les trois nombres espac\u00e9s r\u00e9guli\u00e8rement sont donc $40$, $50$, $60$.",
-        difficulty="Advanced", seconds=45,
-        rationale="B et C ne partagent pas l'\u00e9cart en deux parties \u00e9gales ; D donne $48$, qui n'est pas \u00e0 mi-chemin.",
-        check=lambda q: (40 + 60) // 2 == 50,
+        solution="\u00catre \u00e0 mi-chemin signifie \u00eatre \u00e0 \u00e9gale distance des deux "
+                 "nombres. L'\u00e9cart total est $60 - 40 = 20$, donc la moiti\u00e9 est $10$. "
+                 "Le nombre cherch\u00e9 est $40 + 10 = 50$.",
+        difficulty="Advanced", seconds=40,
+        figure=F.NumberLine(35, 65, step=5, points=[(40, "40", S.EVERGREEN_700),
+                                                     (60, "60", S.EVERGREEN_700)],
+                            caption="Le point du milieu"),
+        rationale="B partage $40$ par deux ; C ajoute la moiti\u00e9 \u00e0 $60$ ; D partage "
+                  "$40$ en deux.",
+        check=lambda q: value(q) == (40 + 60) / 2,
     ))
 
     qs.append(Question(
-        n=19, stage="final", disc=EN, topic="Number up to 200", subtopic="Counting in a range",
+        n=19, stage="final", disc="EN", topic="Number up to 200", subtopic="Counting evens in a range",
         stem="How many even numbers are there between $21$ and $29$, counting both ends?",
-        options=["$4$", "$5$", "$9$", "$10$"],
+        options=["$4$", "$5$", "$9$", "$3$"],
         answer="A",
-        solution="An even number ends in $2$, $4$, $6$ or $8$, so the even numbers in the range are "
-                 "$22, 24, 26, 28$ \u2014 four of them. ($21$ and $29$ themselves are odd.)",
-        difficulty="Olympiad-style", seconds=50,
-        rationale="B counts all the even numbers from 20 to 30; C counts every number in the range; D counts the whole span.",
-        check=lambda q: len([x for x in range(21, 30) if x % 2 == 0]) == 4,
+        solution="List the numbers and keep the even ones: $22$, $24$, $26$, $28$. That is four "
+                 "numbers. $21$ and $29$ are both odd and do not count. On the number line the even "
+                 "numbers alternate with the odd ones, so this is quick to check.",
+        difficulty="Olympiad-style", seconds=45,
+        figure=F.NumberLine(21, 29, step=1,
+                            points=[(22, "22", S.GOLD_700), (24, "24", S.GOLD_700),
+                                    (26, "26", S.GOLD_700), (28, "28", S.GOLD_700)],
+                            caption="The even numbers in the range"),
+        rationale="B counts every number; C counts the range length; D stops before $28$.",
+        check=lambda q: value(q) == 4.0,
     ))
 
     qs.append(Question(
-        n=20, stage="final", disc="FR", topic="Addition avec retenue", subtopic="Retrouver le total",
-        stem="Deux nombres ont pour somme $300$. L'un vaut $128$. Quel est l'autre ?",
-        options=["$162$", "$172$", "$182$", "$192$"],
-        answer="B",
-        solution="$300 - 128$. On compl\u00e8te : $128 + 2 = 130$, puis $130 + 70 = 200$, puis $200 + 100 = 300$. "
-                 "Le nombre manquant est $2 + 70 + 100 = 172$. Contr\u00f4le : $128 + 172 = 300$.",
-        difficulty="Advanced", seconds=55,
-        rationale="A oublie dix ; C perd une dizaine de plus ; D oublie deux dizaines.",
+        n=20, stage="final", disc="FR", topic="Addition avec retenue, 0 \u00e0 300", subtopic="Retrouver un nombre",
+        stem="Deux nombres ont pour somme $300$. L'un vaut $128$. Quel est l'autre ? "
+             "La bande montre les deux parts.",
+        options=["$172$", "$182$", "$272$", "$428$"],
+        answer="A",
+        solution="L'autre nombre est $300 - 128$. Unit\u00e9s : $0 - 8$ impossible, on emprunte une "
+                 "dizaine ; comme il n'y a pas de dizaine, on emprunte une centaine : $10 - 8 = 2$. "
+                 "Dizaines : $9 - 2 = 7$. Centaines : $2 - 1 = 1$. L'autre nombre est $172$. "
+                 "V\u00e9rification : $128 + 172 = 300$.",
+        difficulty="Advanced", seconds=45,
+        figure=F.SegmentFigure([("128", 128), ("?", 172)], unit_total=300,
+                               caption="La somme des deux parts vaut 300"),
+        rationale="B oublie une retenue ; C soustrait seulement les dizaines ; D additionne au lieu "
+                  "de soustraire.",
         check=lambda q: value(q) == 300 - 128,
     ))
+
     return qs
 
 

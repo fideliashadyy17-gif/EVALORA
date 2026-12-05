@@ -38,6 +38,7 @@ def grade7_elimination() -> list[Question]:
             answer="B",
             solution="Divide both parts by their highest common factor, which is $6$: $18 \\div 6 = 3$ and "
                      "$24 \\div 6 = 4$. The simplest form is $3 : 4$.",
+            figure=F.Row([F.Panel(F.GroupCounting([3,3,3], unit=9), "18 red"), F.Panel(F.GroupCounting([4,4,4], unit=9), "24 blue")], caption="The two colours in the bag"),
             difficulty="Accessible", seconds=45,
             rationale="A is not simplified; C reverses the order; D divides by 3 but not by the highest factor.",
             check=lambda q: (18 // 6, 24 // 6) == (3, 4),
@@ -49,6 +50,7 @@ def grade7_elimination() -> list[Question]:
             answer="C",
             solution="Starting at $-7$ and moving $12$ to the right passes through $0$ after $7$ steps, leaving "
                      "$5$ more: the result is $5$. Equivalently $12 - 7 = 5$, and the positive number is larger.",
+            figure=F.NumberLine(-10, 15, step=1, label_every=5, points=[(-7, "\u22127", S.GOLD_700), (12, "12", S.EVERGREEN_700)], jumps=[(-7, 12, "+12")], caption="A move to the right"),
             difficulty="Accessible", seconds=35,
             rationale="A adds the magnitudes and keeps the negative sign; B subtracts in the wrong order; D ignores the sign.",
             check=lambda q: value(q) == -7 + 12,
@@ -62,7 +64,9 @@ def grade7_elimination() -> list[Question]:
                      "Une droite n'est limit\u00e9e par aucun point, une demi-droite par un seul.",
             difficulty="Accessible", seconds=30,
             rationale="C et B ne sont pas limit\u00e9es des deux c\u00f4t\u00e9s ; D est une ouverture, pas une portion de droite.",
-            figure=F.LineFigure([("A", 0.0), ("B", 0.62)], caption="Le segment [AB]", width=250),
+            figure=F.LineFigure([("A", 0.0), ("B", 0.62)], stop_left=True, stop_right=True,
+                                caption="Le segment [AB]", width=250),
+            check=lambda q: q.options["ABCD".index(q.answer)] == "un segment"
         ),
         Question(
             n=4, stage="elim", disc=EN, topic="Set theory, Venn diagrams and simple probability", subtopic="Set notation",
@@ -71,8 +75,10 @@ def grade7_elimination() -> list[Question]:
             answer="A",
             solution="$A \\cap B$ is the intersection: the elements that belong to both sets. "
                      "$4$ and $8$ appear in each; $2$ and $6$ are only in $A$, and $12$ only in $B$.",
+            figure=F.Row([F.Panel(F.OrdinalTrack([2,4,6,8], marked=0), "A"), F.Panel(F.OrdinalTrack([4,8,12], marked=0), "B")], caption="The two sets as lists"),
             difficulty="Accessible", seconds=40,
             rationale="B is the union; C is $A$ minus $B$; D is $B$ minus $A$.",
+            check=lambda q: q.options["ABCD".index(q.answer)] == "$\\{4, 8\\}$" and {2,4,6,8} & {4,8,12} == {4,8}
         ),
         Question(
             n=5, stage="elim", disc=FR, topic="Angles", subtopic="Angles compl\u00e9mentaires",
@@ -93,6 +99,7 @@ def grade7_elimination() -> list[Question]:
             answer="C",
             solution="One pencil costs $\\$1.25 \\div 5 = \\$0.25$. "
                      "Eight pencils cost $8 \\times \\$0.25 = \\$2.00$.",
+            figure=F.NumberGrid(["$5$ pencils", "$\\$1{,}25$", "$8$ pencils", "$?$"], cols=2, caption="Cost in proportion"),
             difficulty="Accessible", seconds=50,
             rationale="A adds 35 cents; B adds 55 cents; D doubles $1.20$.",
             check=lambda q: abs((1.25 / 5) * 8 - 2.00) < 1e-9,
@@ -105,6 +112,7 @@ def grade7_elimination() -> list[Question]:
             answer="A",
             solution="On a number line, $-5$ is furthest left, then $-2$, then $0$, then $3$. "
                      "So the increasing order is $-5, -2, 0, 3$.",
+            figure=F.NumberLine(-6, 4, step=1, label_every=1, points=[(-5, "$-5$", S.GOLD_700), (-2, "$-2$", S.GOLD_700), (0, "0", S.EVERGREEN_700), (3, "3", S.EVERGREEN_700)], caption="The four integers on a number line"),
             difficulty="Accessible", seconds=35,
             rationale="B compares the negatives by their digits; C starts at zero; D is decreasing.",
             check=lambda q: [num(x) for x in q.options["ABCD".index(q.answer)].split(",")] == [-5, -2, 0, 3],
@@ -118,7 +126,7 @@ def grade7_elimination() -> list[Question]:
             solution="Le volume d'un pav\u00e9 droit est $L \\times l \\times h$ : $4 \\times 3 \\times 2 = 24$ cm$^3$.",
             difficulty="Accessible", seconds=40,
             rationale="A additionne les dimensions ; B oublie la hauteur ; D double le r\u00e9sultat.",
-            figure=F.Quadrilateral(4, 3, labels=("4 cm", "3 cm"), caption="Base 4 cm \u00d7 3 cm, hauteur 2 cm"),
+            figure=F.BlockTower([2, 2, 2, 2], depth=3, unit=20, caption="4 cm long, 3 cm wide, 2 cm high: 4 x 3 x 2 = 24 cubes"),
             check=lambda q: value(q) == 4 * 3 * 2,
         ),
         Question(
@@ -128,6 +136,7 @@ def grade7_elimination() -> list[Question]:
             answer="D",
             solution="There are six equally likely outcomes, of which five are not $3$. "
                      "The probability is $\\frac{5}{6}$. Equivalently $1 - \\frac{1}{6} = \\frac{5}{6}$.",
+            figure=F.FrequencyGrid(1, 6, caption="Five of the six faces are not a 3", marked=[0,1,3,4,5]),
             difficulty="Accessible", seconds=35,
             rationale="A is the probability of rolling a 3; B and C mis-count the favourable outcomes.",
             check=lambda q: abs(value(q) - 5 / 6) < 1e-9,
@@ -139,6 +148,7 @@ def grade7_elimination() -> list[Question]:
             answer="A",
             solution="Deux angles suppl\u00e9mentaires ont une somme de $180\\degree$. "
                      "L'autre mesure $180\\degree - 118\\degree = 62\\degree$.",
+            figure=F.LinearPairFigure(118, left_label="$118\\degree$", right_label="$?\\degree$", caption="Supplementary angles: the two wedges make a straight line"),
             difficulty="Accessible", seconds=35,
             rationale="B calcule $180 - 128$ ; C se trompe de dizaine ; D calcule $360 - 118$.",
             check=lambda q: 180 - 118 == 62,
@@ -150,6 +160,7 @@ def grade7_elimination() -> list[Question]:
             answer="C",
             solution="The ratio has $2 + 3 = 5$ equal parts. One part is $\\$60 \\div 5 = \\$12$. "
                      "The larger share has $3$ parts: $3 \\times \\$12 = \\$36$.",
+            figure=F.SegmentFigure([("2 parts", 24), ("3 parts", 36)], unit_total=60, caption="The whole of $\\$60$ split 2 : 3"),
             difficulty="Intermediate", seconds=55,
             rationale="A is the smaller share; B splits the money in half; D uses 2 parts out of 3.",
             check=lambda q: abs((60 / 5) * 3 - 36) < 1e-9,
@@ -174,6 +185,7 @@ def grade7_elimination() -> list[Question]:
             options=["$-24$", "$-10$", "$10$", "$24$"],
             answer="D",
             solution="The product of two negative numbers is positive: $(-4) \\times (-6) = 24$.",
+            figure=F.NumberLine(-8, 30, step=2, label_every=5, points=[(-4, "\u22124", S.GOLD_700), (24, "24", S.EVERGREEN_700)], caption="A negative times a negative"),
             difficulty="Accessible", seconds=30,
             rationale="A keeps the negative sign; B and C add the numbers instead of multiplying.",
             check=lambda q: value(q) == (-4) * (-6),
@@ -191,7 +203,9 @@ def grade7_elimination() -> list[Question]:
                      "C'est donc la demi-droite d'origine $A$ passant par $B$.",
             difficulty="Intermediate", seconds=45,
             rationale="A oublie les bornes ; C d\u00e9crit $[AB]$ ; D inverse l'origine.",
-            figure=F.LineFigure([("A", 0.15), ("B", 0.7)], caption="La demi-droite [AB)", width=250),
+            figure=F.LineFigure([("A", 0.15), ("B", 0.7)], arrow_right=True,
+                                caption="La demi-droite [AB)", width=250),
+            check=lambda q: "origine $A$" in q.options["ABCD".index(q.answer)]
         ),
         Question(
             n=15, stage="elim", disc=EN, topic="Set theory, Venn diagrams and simple probability", subtopic="Counting from a Venn diagram",
@@ -203,8 +217,8 @@ def grade7_elimination() -> list[Question]:
                      "$18 + 14 - 6 = 26$. Of the $30$ pupils, $30 - 26 = 4$ study neither.",
             difficulty="Intermediate", seconds=60,
             rationale="A subtracts 6 twice; C is the 'both' figure; D forgets to subtract the overlap at all.",
-            figure=F.VennDiagram(only_a="12", both="6", only_b="8", outside="4",
-                                 caption="French, Spanish and neither"),
+            figure=F.VennDiagram("Français", "Espagnol", only_a="12", both="6", only_b="8", outside="4",
+                                 caption="18 study French, 14 Spanish"),
             check=lambda q: 30 - (18 + 14 - 6) == 4,
         ),
     ]
@@ -219,6 +233,7 @@ def grade7_quarterfinal() -> list[Question]:
             answer="B",
             solution="One centimetre represents $12 \\div 3 = 4$ km. "
                      "Seven centimetres represent $7 \\times 4 = 28$ km.",
+            figure=F.NumberGrid(["$3$ cm", "$12$ km", "$7$ cm", "$?$"], cols=2, caption="Map distance and real distance"),
             difficulty="Intermediate", seconds=55,
             rationale="A multiplies 3 by 7; C adds 4 to 28 wrongly; D multiplies 12 by 7.",
             check=lambda q: value(q) == (12 / 3) * 7,
@@ -229,6 +244,7 @@ def grade7_quarterfinal() -> list[Question]:
             options=["$-4$", "$-2$", "$2$", "$4$"],
             answer="A",
             solution="Add the negatives first: $(-8) + (-11) = -19$. Then $-19 + 15 = -4$.",
+            figure=F.NumberLine(-25, 10, step=1, label_every=5, points=[(-8, "\u22128", S.GOLD_700), (15, "15", S.GOLD_700), (-11, "\u221211", S.GOLD_700)], caption="Three signed moves"),
             difficulty="Intermediate", seconds=45,
             rationale="B drops the 8; C and D lose a sign.",
             check=lambda q: value(q) == -8 + 15 - 11,
@@ -257,6 +273,7 @@ def grade7_quarterfinal() -> list[Question]:
             answer="B",
             solution="MATHEMATICS has $11$ letters, and $A$ appears twice (M-A-T-H-E-M-A-T-I-C-S). "
                      "The probability is $\\frac{2}{11}$.",
+            figure=F.FrequencyGrid(1, 11, cell=24, cells=[c for c in "MATHEMATICS"], marked=[1, 6], caption="Two of the eleven letters are A"),
             difficulty="Intermediate", seconds=50,
             rationale="A counts one A; C counts the letter M instead; D counts only the distinct letters.",
             check=lambda q: "MATHEMATICS".count("A") == 2 and len("MATHEMATICS") == 11,
@@ -267,6 +284,7 @@ def grade7_quarterfinal() -> list[Question]:
             options=["$15$ cm$^3$", "$25$ cm$^3$", "$100$ cm$^3$", "$125$ cm$^3$"],
             answer="D",
             solution="Le volume d'un cube d'ar\u00eate $a$ est $a^{3}$ : $5^{3} = 5 \\times 5 \\times 5 = 125$ cm$^3$.",
+            figure=F.BlockTower([5, 5, 5], caption="Five cubes along each edge"),
             difficulty="Accessible", seconds=35,
             rationale="A multiplie par 3 ; B calcule l'aire d'une face ; C calcule $4 \\times 25$.",
             check=lambda q: value(q) == 5 ** 3,
@@ -278,6 +296,7 @@ def grade7_quarterfinal() -> list[Question]:
             answer="C",
             solution="The scale factor from $5$ to $40$ is $8$. Apply the same factor to the numerator: "
                      "$3 \\times 8 = 24$.",
+            figure=F.NumberGrid(["$\\frac{3}{5} = \\frac{x}{40}$", "$3 \\times 8 = 24$"], cols=1, caption="Scale 5 up to 40 means times 8"),
             difficulty="Intermediate", seconds=45,
             rationale="A adds 12; B doubles; D multiplies by 10.",
             check=lambda q: value(q) / 40 == 3 / 5,
@@ -318,8 +337,10 @@ def grade7_quarterfinal() -> list[Question]:
             answer="D",
             solution="Deux angles oppos\u00e9s par le sommet sont \u00e9gaux. "
                      "L'angle oppos\u00e9 mesure donc $124\\degree$.",
+            figure=F.NumberLine(0, 180, step=10, label_every=1, points=[(124, "124", S.GOLD_700)], caption="One of the four angles at O"),
             difficulty="Intermediate", seconds=40,
             rationale="A calcule le suppl\u00e9ment ; B se trompe de dizaine ; C calcule $360 - 124$.",
+            check=lambda q: 180 - 124 == 56 and q.options["ABCD".index(q.answer)] == "$124\\degree$"
         ),
         Question(
             n=10, stage="qf", disc=EN, topic="Set theory, Venn diagrams and simple probability", subtopic="Reading an intersection",
@@ -328,6 +349,7 @@ def grade7_quarterfinal() -> list[Question]:
             answer="B",
             solution="$P \\cup Q = \\{1, 2, 3, 4, 5, 6\\}$, which has $6$ elements. "
                      "Counting: $|P| + |Q| - |P \\cap Q| = 5 + 3 - 2 = 6$.",
+            figure=F.Row([F.Panel(F.OrdinalTrack([1,2,3,4,5], marked=0), "P"), F.Panel(F.OrdinalTrack([4,5,6], marked=2), "Q")], caption="The two sets"),
             difficulty="Intermediate", seconds=50,
             rationale="A counts the intersection; C adds 5 and 3 without removing the overlap; D adds them and more.",
             check=lambda q: len(set(range(1, 6)) | {4, 5, 6}) == 6,
@@ -355,6 +377,7 @@ def grade7_quarterfinal() -> list[Question]:
             answer="D",
             solution="Pack A costs $4.20 \\div 6 = \\$0.70$ per bar. Pack B costs $5.60 \\div 8 = \\$0.70$ per bar. "
                      "The rates are equal, so neither is cheaper per bar.",
+            figure=F.NumberGrid(["Pack A $6$", "$\\$4{,}20$", "Pack B $8$", "$\\$5{,}60$"], cols=2, caption="Two packs, two prices"),
             difficulty="Advanced", seconds=70,
             rationale="A and B assume a difference that is not there; C compares one bar with the whole pack total.",
             check=lambda q: abs(4.20 / 6 - 5.60 / 8) < 1e-9,
@@ -379,6 +402,7 @@ def grade7_quarterfinal() -> list[Question]:
             answer="C",
             solution="$(-3)^{2} = 9$ (a square is never negative). $(-2)^{3} = -8$. "
                      "So $9 - (-8) = 9 + 8 = 17$.",
+            figure=F.NumberGrid(["$(-3)^{2}$", "$9$", "$(-2)^{3}$", "$−8$"], cols=2, caption="Each power worked out first"),
             difficulty="Advanced", seconds=60,
             rationale="A subtracts 8 from 9 without changing the sign; B uses $-8$ as $+8$ in a different place; "
                       "D makes the square negative.",
@@ -392,6 +416,7 @@ def grade7_quarterfinal() -> list[Question]:
             answer="A",
             solution="Une bissectrice partage un angle en deux angles \u00e9gaux. "
                      "Chacun mesure $86\\degree \\div 2 = 43\\degree$.",
+            figure=F.NumberLine(0, 90, step=5, label_every=1, points=[(86, "86", S.GOLD_700), (43, "43", S.EVERGREEN_700)], caption="The bisector halves the angle"),
             difficulty="Intermediate", seconds=30,
             rationale="B additionne mal ; C ne partage pas ; D double.",
             check=lambda q: 86 // 2 == 43,
@@ -407,6 +432,7 @@ def grade7_semifinal() -> list[Question]:
             options=["$-13$", "$-3$", "$3$", "$13$"],
             answer="A",
             solution="Adding two negatives moves further left: $(-5) + (-8) = -13$.",
+            figure=F.NumberLine(-15, 0, step=1, label_every=5, points=[(-5, "\u22125", S.GOLD_700), (-8, "\u22128", S.GOLD_700)], caption="Both moves are to the left"),
             difficulty="Accessible", seconds=15,
             rationale="B subtracts the magnitudes; C and D drop the sign.",
             check=lambda q: value(q) == -5 - 8,
@@ -418,8 +444,10 @@ def grade7_semifinal() -> list[Question]:
             answer="B",
             solution="Un angle de $90\\degree$ est un angle droit. Un angle aigu mesure moins de $90\\degree$, "
                      "un angle obtus entre $90\\degree$ et $180\\degree$, un angle plat $180\\degree$.",
+            figure=F.NumberGrid(["$90\\degree$", "right angle"], cols=1, caption="A quarter turn"),
             difficulty="Accessible", seconds=15,
             rationale="A, C et D sont les autres cat\u00e9gories du programme.",
+            check=lambda q: q.options["ABCD".index(q.answer)] == "droit" and 90 == 90
         ),
         Question(
             n=3, stage="semi", disc="EN", topic="Ratios, rates and proportions", subtopic="Simplest form",
@@ -428,6 +456,7 @@ def grade7_semifinal() -> list[Question]:
             answer="A",
             solution="The highest common factor of $24$ and $36$ is $12$: "
                      "$24 \\div 12 = 2$ and $36 \\div 12 = 3$. So the ratio is $2 : 3$.",
+            figure=F.NumberGrid(["$24 : 36$", "$2 : 3$"], cols=1, caption="Divide both by the same number"),
             difficulty="Accessible", seconds=20,
             rationale="B reverses the ratio; C and D divide by 6 rather than by the highest factor.",
             check=lambda q: (24 // 12, 36 // 12) == (2, 3),
@@ -440,6 +469,8 @@ def grade7_semifinal() -> list[Question]:
             answer="D",
             solution="Le milieu partage le segment en deux parties \u00e9gales : "
                      "$AM = AB \\div 2 = 14 \\div 2 = 7$ cm.",
+            figure=F.LineFigure([("A", 0.0), ("M", 0.5), ("B", 1.0)], stop_left=True, stop_right=True,
+                                caption="M is the midpoint of [AB]"),
             difficulty="Accessible", seconds=20,
             rationale="A se trompe de moiti\u00e9 ; C donne la longueur totale ; B double au lieu de diviser.",
             check=lambda q: 14 // 2 == 7,
@@ -451,8 +482,10 @@ def grade7_semifinal() -> list[Question]:
             answer="A",
             solution="B probability of $0$ means the event cannot happen \u2014 it is impossible. "
                      "B probability of $1$ would mean it is certain.",
+            figure=F.IntervalFigure([(0, 0, "closed")], lo=-0.1, hi=1.1, step=0.25, labels=["P = 0"], caption="The whole range from 0 to 1"),
             difficulty="Accessible", seconds=15,
             rationale="B corresponds to probability 1; C to a value near 1; D to 0.5.",
+            check=lambda q: q.options["ABCD".index(q.answer)] == "impossible"
         ),
         Question(
             n=6, stage="semi", disc="FR", topic="Cube et pav\u00e9 droit", subtopic="Volume, conversion",
@@ -461,6 +494,7 @@ def grade7_semifinal() -> list[Question]:
             answer="B",
             solution="$1$ dm$^3 = 1\\,000$ cm$^3$ (un cube de $10$ cm d'ar\u00eate). "
                      "Donc $1\\,200$ cm$^3 = 1\\,200 \\div 1\\,000 = 1{,}2$ dm$^3$.",
+            figure=F.NumberGrid(["$1\\,200\\text{ cm}^{3}$", "$1{,}2\\text{ dm}^{3}$"], cols=1, caption="A thousand cubic centimetres make one litre"),
             difficulty="Intermediate", seconds=30,
             rationale="A divise par 10 000 ; C divise par 100 ; D multiplie au lieu de diviser.",
             check=lambda q: abs(1200 / 1000 - 1.2) < 1e-9,
@@ -471,6 +505,7 @@ def grade7_semifinal() -> list[Question]:
             options=["$-18$", "$-1$", "$0$", "$18$"],
             answer="C",
             solution="$-9$ and $9$ are opposites; their sum is $0$.",
+            figure=F.NumberLine(-10, 10, step=1, label_every=5, points=[(-9, "\u22129", S.GOLD_700), (9, "9", S.EVERGREEN_700)], caption="Opposites add to zero"),
             difficulty="Accessible", seconds=15,
             rationale="A adds the magnitudes; B divides instead of adding; D drops both signs.",
             check=lambda q: value(q) == 0,
@@ -483,6 +518,7 @@ def grade7_semifinal() -> list[Question]:
             answer="C",
             solution="Un angle plat mesure $180\\degree$. Les deux angles \u00e9tant adjacents, "
                      "l'autre mesure $180\\degree - 73\\degree = 107\\degree$.",
+            figure=F.NumberLine(0, 180, step=10, label_every=1, points=[(73, "73", S.GOLD_700), (107, "107", S.EVERGREEN_700)], caption="Two adjacent angles on a straight line"),
             difficulty="Intermediate", seconds=25,
             rationale="A calcule $90 - 73$ ; B suppose les angles \u00e9gaux ; D calcule $360 - 73$.",
             check=lambda q: 180 - 73 == 107,
@@ -494,6 +530,7 @@ def grade7_semifinal() -> list[Question]:
             answer="A",
             solution="The numerator has been multiplied by $3$ ($4 \\to 12$). "
                      "Multiply the denominator by the same factor: $7 \\times 3 = 21$.",
+            figure=F.NumberGrid(["$\\frac{4}{7} = \\frac{12}{y}$", "$4 \\times 3 = 12$"], cols=1, caption="Scale 4 up to 12"),
             difficulty="Intermediate", seconds=25,
             rationale="B quadruples; C adds 14; D multiplies 7 by 12.",
             check=lambda q: value(q) == 21 and 4 / 7 == 12 / 21,
@@ -504,8 +541,10 @@ def grade7_semifinal() -> list[Question]:
             options=["le centre", "la g\u00e9n\u00e9ratrice", "l'ar\u00eate", "le sommet"],
             answer="D",
             solution="Le point situ\u00e9 \u00e0 l'oppos\u00e9 de la base s'appelle le sommet du c\u00f4ne.",
+            figure=F.ConeFigure(radius_label="", height_label="", caption="A cone and its apex"),
             difficulty="Accessible", seconds=15,
             rationale="A est au centre de la base ; C appartient aux poly\u00e8dres ; B d\u00e9signe une droite de la surface.",
+            check=lambda q: q.options["ABCD".index(q.answer)] == "le sommet"
         ),
         Question(
             n=11, stage="semi", disc="EN", topic="Set theory, Venn diagrams and simple probability", subtopic="Elements of a set",
@@ -513,6 +552,7 @@ def grade7_semifinal() -> list[Question]:
             options=["$4$", "$5$", "$10$", "$26$"],
             answer="B",
             solution="The set lists five distinct letters: $a$, $e$, $i$, $o$, $u$.",
+            figure=F.OrdinalTrack(["a","e","i","o","u"], marked=1, caption="Five vowels"),
             difficulty="Accessible", seconds=15,
             rationale="A counts the vowels excluding one; C and D are not related to the set.",
             check=lambda q: len({"a", "e", "i", "o", "u"}) == 5,
@@ -526,6 +566,7 @@ def grade7_semifinal() -> list[Question]:
             difficulty="Accessible", seconds=15,
             rationale="A se coupent en un point ; B se coupent \u00e0 angle droit ; D sont la m\u00eame droite.",
             figure=F.LineFigure([], caption="Deux droites dont on sait qu'elles ne se rencontrent pas"),
+            check=lambda q: "parall" in q.options["ABCD".index(q.answer)]
         ),
         Question(
             n=13, stage="semi", disc="EN", topic="Integers", subtopic="Order of operations with signs",
@@ -533,6 +574,7 @@ def grade7_semifinal() -> list[Question]:
             options=["$-7$", "$-1$", "$1$", "$7$"],
             answer="D",
             solution="Subtracting a negative is the same as adding: $3 - (-4) = 3 + 4 = 7$.",
+            figure=F.NumberLine(-6, 8, step=1, label_every=2, points=[(3, "3", S.EVERGREEN_700), (7, "7", S.GOLD_700)], jumps=[(3, 7, "+4")], caption="Subtracting a negative moves right"),
             difficulty="Intermediate", seconds=20,
             rationale="A adds the magnitudes with a minus; B subtracts; C adds correctly but keeps a minus.",
             check=lambda q: value(q) == 3 - (-4),
@@ -544,6 +586,7 @@ def grade7_semifinal() -> list[Question]:
             answer="C",
             solution="$135\\degree$ est plus grand que $90\\degree$ et plus petit que $180\\degree$ : "
                      "c'est un angle obtus.",
+            figure=F.NumberLine(0, 180, step=15, label_every=1, points=[(135, "135", S.GOLD_700)], caption="Between a right angle and a straight angle"),
             difficulty="Accessible", seconds=20,
             rationale="A est inf\u00e9rieur \u00e0 90\u00b0 ; B vaut 90\u00b0 ; D vaut 180\u00b0.",
             check=lambda q: 90 < 135 < 180,
@@ -555,6 +598,7 @@ def grade7_semifinal() -> list[Question]:
             answer="B",
             solution="There are $4 + 5 = 9$ equal parts, so one part is $\\$45 \\div 9 = \\$5$. "
                      "The smaller share is $4$ parts: $4 \\times \\$5 = \\$20$.",
+            figure=F.SegmentFigure([("4 parts", 20), ("5 parts", 25)], unit_total=45, caption="$\\$45$ split 4 : 5"),
             difficulty="Intermediate", seconds=30,
             rationale="A is one part only; C is the larger share; D is $4 \\times \\$10$.",
             check=lambda q: abs((45 / 9) * 4 - 20) < 1e-9,
@@ -572,6 +616,7 @@ def grade7_final() -> list[Question]:
             solution="Per biscuit the recipe uses $180 \\div 12 = 15$ g. "
                      "For $30$ biscuits: $30 \\times 15 = 450$ g. "
                      "Equivalently, scale by $\\frac{30}{12} = 2{,}5$: $180 \\times 2{,}5 = 450$.",
+            figure=F.NumberGrid(["12 biscuits", "180 g", "30 biscuits", "? g"], cols=2, caption="Flour in proportion"),
             difficulty="Advanced", seconds=80,
             rationale="A doubles instead of using the factor 2.5; B uses 14 g per biscuit; D triples $180$.",
             check=lambda q: value(q) == (180 / 12) * 30,
@@ -583,6 +628,7 @@ def grade7_final() -> list[Question]:
             answer="C",
             solution="$(-2)^{4} = 16$ (an even power is positive). $(-2)^{3} = -8$ (an odd power keeps the sign). "
                      "So $16 - (-8) = 16 + 8 = 24$.",
+            figure=F.NumberGrid(["$(-2)^{4}$", "$16$", "$(-2)^{3}$", "$−8$"], cols=2, caption="Work out each power first"),
             difficulty="Advanced", seconds=60,
             rationale="A makes the even power negative; B treats both powers as positive and subtracts; "
                       "D adds the magnitudes with a different sign handling.",
@@ -617,8 +663,8 @@ def grade7_final() -> list[Question]:
             difficulty="Olympiad-style", seconds=95,
             rationale="B counts everyone playing at least one sport; C counts the whole group; "
                       "D adds the totals without removing the overlap.",
-            figure=F.VennDiagram(only_a="17", both="15", only_b="12", outside="6",
-                                 caption="Football, basketball and neither"),
+            figure=F.VennDiagram("Football", "Basketball", only_a="17", both="15", only_b="12", outside="6",
+                                 caption="32 play football, 27 basketball"),
             check=lambda q: (32 - 15) + (27 - 15) == 29,
         ),
         Question(
@@ -628,6 +674,7 @@ def grade7_final() -> list[Question]:
             answer="A",
             solution="Le volume est $10^{3} = 1\\,000$ cm$^3$. Or $1\\,000$ cm$^3 = 1$ dm$^3 = 1$ L. "
                      "Le cube contient $1$ litre d'eau.",
+            figure=F.BlockTower([1], caption="A 10 cm cube holds one litre"),
             difficulty="Advanced", seconds=65,
             rationale="B divise par 10 000 en confondant L et m$^3$ ; C et D se trompent de facteur 10.",
             check=lambda q: 10 ** 3 == 1000 and value(q) == 1,
@@ -640,6 +687,7 @@ def grade7_final() -> list[Question]:
             answer="B",
             solution="Her speed is $45 \\div 3 = 15$ km per hour. "
                      "In $5$ hours she covers $5 \\times 15 = 75$ km.",
+            figure=F.NumberGrid(["3 hours", "45 km", "5 hours", "? km"], cols=2, caption="Distance in proportion"),
             difficulty="Advanced", seconds=60,
             rationale="A uses 12 km/h; C doubles 45; D multiplies 45 by 3.",
             check=lambda q: value(q) == (45 / 3) * 5,
@@ -667,6 +715,7 @@ def grade7_final() -> list[Question]:
             answer="B",
             solution="The pairs adding to $7$ are $(1,6)$, $(2,5)$, $(3,4)$, $(4,3)$, $(5,2)$, $(6,1)$ \u2014 six of them. "
                      "So the probability is $\\frac{6}{36} = \\frac{1}{6}$.",
+            figure=F.FrequencyGrid(6, 6, cell=21, cells=[str(a + b) for a in range(1, 7) for b in range(1, 7)], marked=[i for i in range(36) if (i // 6 + 1) + (i % 6 + 1) == 7], caption="The 36 sums; six of them total 7"),
             difficulty="Olympiad-style", seconds=80,
             rationale="A stops at (3,4) and forgets the reversed pairs; C counts the total itself; "
                       "D counts one pair twice.",
@@ -686,6 +735,7 @@ def grade7_final() -> list[Question]:
             rationale="B d\u00e9crit les angles corespondants suppl\u00e9mentaires d'une autre configuration, "
                       "C d\u00e9crit des angles compl\u00e9mentaires qui n'ont pas de lien ici, D nie le th\u00e9or\u00e8me.",
             figure=F.ParallelLinesFigure(67, caption="Deux parall\u00e8les et une s\u00e9cante"),
+            check=lambda q: q.options["ABCD".index(q.answer)].startswith("Oui, ils sont")
         ),
         Question(
             n=10, stage="final", disc="EN", topic="Integers", subtopic="Integer reasoning",
@@ -695,6 +745,7 @@ def grade7_final() -> list[Question]:
             solution="Both are negative, and the product of two negative numbers is positive, so $ab > 0$ always. "
                      "$a + b$ is negative (sum of two negatives); $ab < 0$ is false for the same reason as D is "
                      "true; $a - b$ is negative because $a < b$.",
+            figure=F.NumberLine(-12, 0, step=1, label_every=5, points=[(-9, "a", S.GOLD_700), (-4, "b", S.EVERGREEN_700)], caption="Two negative integers, a < b < 0"),
             difficulty="Olympiad-style", seconds=95,
             rationale="A misreads the sign of a sum of negatives; B ignores the sign rule for products; "
                       "C reverses the subtraction.",
@@ -708,6 +759,7 @@ def grade7_final() -> list[Question]:
             answer="B",
             solution="$V = \\frac{1}{3}\\pi r^{2} h$. Si $h$ double et $r$ ne change pas, "
                      "le volume double : le facteur est $2$. (L'aire de la base reste la m\u00eame.)",
+            figure=F.Row([F.Panel(F.ConeFigure(height_label="h", width=110, height=120), "before"), F.Panel(F.ConeFigure(height_label="2h", width=110, height=140), "after")], caption="Double the height, keep the radius"),
             difficulty="Olympiad-style", seconds=75,
             rationale="A nie l'effet de la hauteur ; C double deux dimensions au lieu d'une ; "
                       "D double trois dimensions.",
@@ -722,6 +774,7 @@ def grade7_final() -> list[Question]:
             solution="The difference in the ratio is $7 - 5 = 2$ parts, and those $2$ parts represent $8$ pupils. "
                      "So one part is $4$ pupils. The whole class is $5 + 7 = 12$ parts: "
                      "$12 \\times 4 = 48$ pupils.",
+            figure=F.SegmentFigure([("boys", 5), ("girls", 7)], unit_total=12, caption="Boys to girls, 5 parts to 7 parts"),
             difficulty="Olympiad-style", seconds=95,
             rationale="A is one part times six; C is the number of girls; D doubles the class.",
             check=lambda q: 8 / (7 - 5) * (5 + 7) == 48,
@@ -735,6 +788,7 @@ def grade7_final() -> list[Question]:
             solution="Deux faces mesurent $5 \\times 6 = 30$ cm$^2$ chacune, "
                      "deux autres mesurent $4 \\times 6 = 24$ cm$^2$ chacune. "
                      "L'aire lat\u00e9rale est $2 \\times 30 + 2 \\times 24 = 60 + 48 = 108$ cm$^2$.",
+            figure=F.Row([F.Panel(F.BlockTower([5, 4], caption=None), "5 and 4"), F.Panel(F.BlockTower([6], caption=None), "height 6")], caption="The box and its height"),
             difficulty="Olympiad-style", seconds=90,
             rationale="A ne compte qu'une face de chaque ; C oublie les faces avant et arri\u00e8re ; "
                       "D ajoute les deux bases.",
@@ -749,6 +803,7 @@ def grade7_final() -> list[Question]:
             answer="D",
             solution="Every outcome of a fair die is a whole number from $1$ to $6$, so all $6$ outcomes are "
                      "favourable: $P(E) = \\frac{6}{6} = 1$. An event of probability $1$ is certain.",
+            figure=F.NumberLine(0, 6, step=1, label_every=1, points=[(1,"1",S.GOLD_700),(2,"2",S.GOLD_700),(3,"3",S.GOLD_700),(4,"4",S.GOLD_700),(5,"5",S.GOLD_700),(6,"6",S.GOLD_700)], caption="Every outcome 1 to 6 is a whole number"),
             difficulty="Intermediate", seconds=50,
             rationale="A confuses certainty with impossibility; B counts one outcome instead of six; "
                       "C assumes a coin-like split.",
@@ -780,6 +835,7 @@ def grade7_final() -> list[Question]:
             solution="One machine makes $240 \\div 4 = 60$ parts in $3$ hours, that is $20$ parts per hour. "
                      "Six machines make $6 \\times 20 = 120$ parts per hour. "
                      "In $5$ hours: $120 \\times 5 = 600$ parts.",
+            figure=F.NumberGrid(["4 machines", "240 parts", "6 machines", "? parts"], cols=2, caption="Parts in proportion"),
             difficulty="Olympiad-style", seconds=110,
             rationale="A uses 4 machines for 5 hours; B scales only the hours; C scales only the machines "
                       "without dividing by the hours.",
@@ -807,6 +863,7 @@ def grade7_final() -> list[Question]:
             answer="C",
             solution="$0^{2} = 0$, which is not positive (it is neither positive nor negative). "
                      "Every other integer, positive or negative, has a positive square: $(-1)^{2} = 1$.",
+            figure=F.NumberGrid(["$0^{2} = 0$", "$1^{2} = 1$", "$(-1)^{2} = 1$"], cols=1, caption="Check the smallest cases first"),
             difficulty="Olympiad-style", seconds=70,
             rationale="A and B give squares equal to 1; D gives 4. Only 0 has a square that is not positive.",
             check=lambda q: 0 ** 2 == 0,
@@ -820,6 +877,7 @@ def grade7_final() -> list[Question]:
             solution="$V = \\frac{1}{3}\\pi r^{2} h$. Le rayon intervient au carr\u00e9. "
                      "Si $r$ est multipli\u00e9 par $3$, alors $r^{2}$ est multipli\u00e9 par $3^{2} = 9$, "
                      "donc le volume est multipli\u00e9 par $9$.",
+            figure=F.Row([F.Panel(F.ConeFigure(radius_label="r", width=110, height=120), "before"), F.Panel(F.ConeFigure(radius_label="3r", width=130, height=140), "after")], caption="Triple the radius, keep the height"),
             difficulty="Olympiad-style", seconds=85,
             rationale="A oublie le carr\u00e9 ; B confond avec une somme ; D cube le facteur comme pour un cube.",
             check=lambda q: abs((3.14 * 9 * 9 * 10) / 3 / ((3.14 * 9 * 10) / 3) - 9) < 1e-6,
@@ -835,7 +893,7 @@ def grade7_final() -> list[Question]:
                      "$100 = 70 + 40 - |M \\cap P|$ and $|M \\cap P| = 10\\%$.",
             difficulty="Olympiad-style", seconds=95,
             rationale="B, C and D come from adding the percentages and subtracting a guessed amount.",
-            figure=F.VennDiagram(only_a="60%", both="10%", only_b="30%", outside="0%",
+            figure=F.VennDiagram("Maths", "Physics", only_a="60%", both="10%", only_b="30%", outside="0%",
                                  caption="Every pupil likes at least one subject"),
             check=lambda q: 100 - (70 + 40) == -10 and 10 == 70 + 40 - 100,
         ),

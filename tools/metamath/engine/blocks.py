@@ -83,12 +83,35 @@ class Paragraph:
         units = tokenise(self.text, self.size, self.bold, self.italic)
         self._width = width
         self._lines = break_lines(units, width)
-        height = len(self._lines) * self.leading
-        return width, height
+        return width, self._ink_height()
+
+    def _ink_height(self) -> float:
+        """Height the lines actually occupy, not merely `leading` per line.
+
+        A stacked fraction climbs well above the baseline and drops well below
+        it: at 10.2 pt the fraction box is 22.8 pt tall while `leading` is
+        15.6. Returning the nominal leading under-measured every paragraph
+        containing a fraction, so the block reserved too little paper and the
+        next option printed over it.
+        """
+        lines = self._lines or []
+        if not lines:
+            return 0.0
+        nominal = len(lines) * self.leading
+        tallest = 0.0
+        for line in lines:
+            if not line.units:
+                continue
+            asc = max(u.box.ascent for u in line.units)
+            desc = min(u.box.descent for u in line.units)
+            # The first baseline sits at size * 0.86; a line extends this far
+            # above and below its own baseline.
+            tallest = max(tallest, (asc - self.size * 0.86) + (self.size * 0.86 - desc))
+        return max(nominal, tallest)
 
     @property
     def height(self) -> float:
-        return len(self._lines or []) * self.leading
+        return self._ink_height()
 
     def draw(self, canvas: Canvas, x: float, y_top: float) -> float:
         """Draw with the first baseline `y_top - ascent`; returns the new y_top."""

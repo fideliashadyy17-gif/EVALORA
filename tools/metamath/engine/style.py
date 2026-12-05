@@ -1,4 +1,4 @@
-"""Design tokens for the MetaMath competition papers.
+"""Design tokens for the Abacus Mental Math Competition papers.
 
 One source of truth for colour, type and spacing, so every stage of every grade
 reads as the same publication. Colours are taken from the EVALORA product
@@ -174,3 +174,33 @@ def mix(a: Color, b: Color, t: float) -> Color:
         a.green + (b.green - a.green) * t,
         a.blue + (b.blue - a.blue) * t,
     )
+
+
+# ── Primary-grade illustration palette ──────────────────────────────────────
+# Warm, clearly distinguishable fills for Grade 2 and Grade 3. They are chosen
+# to stay legible in greyscale printing (different lightness, not just hue).
+PRIMARY = {
+    "red":    Color(0.839, 0.298, 0.278),
+    "amber":  Color(0.949, 0.686, 0.259),
+    "green":  Color(0.290, 0.616, 0.400),
+    "blue":   Color(0.231, 0.514, 0.729),
+    "violet": Color(0.541, 0.435, 0.749),
+    "teal":   Color(0.184, 0.639, 0.639),
+    "rose":   Color(0.898, 0.478, 0.573),
+    "slate":  Color(0.427, 0.478, 0.522),
+}
+PRIMARY_KEYS = ("red", "amber", "green", "blue", "violet", "teal", "rose", "slate")
+
+
+def primary(name_or_index):
+    """A named fill, or the nth fill in a stable, well-separated order."""
+    if isinstance(name_or_index, int):
+        return PRIMARY[PRIMARY_KEYS[name_or_index % len(PRIMARY_KEYS)]]
+    return PRIMARY[name_or_index]
+
+
+def lighter(col, f: float = 0.45):
+    """Mix a colour toward paper, for fills that must stay quiet."""
+    return Color(col.red + (1 - col.red) * f,
+                 col.green + (1 - col.green) * f,
+                 col.blue + (1 - col.blue) * f)

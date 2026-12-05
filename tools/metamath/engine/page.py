@@ -27,7 +27,9 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")
 OAK_LOGO = os.path.join(REPO, "public", "brand", "oak-international-school-logo.png")
 
 BRAND_LINE = "EVALORA"
-COMPETITION = "MetaMath \u00b7 Mathematics Competition"
+COMPETITION = "Abacus Mental Math Competition"
+COMPETITION_FULL = "ABACUS MENTAL MATH COMPETITION"
+PLATFORM = "EVALORA"
 INSTITUTION = "Oak International School"
 YEAR = "2026\u201327"
 
@@ -55,14 +57,14 @@ class Document:
         self.meta = meta
         self.c = Canvas(path, pagesize=S.A4)
         self.c.setTitle(
-            f"{meta.grade} \u00b7 {meta.stage} \u00b7 {COMPETITION}"
+            f"{COMPETITION_FULL} \u00b7 {meta.grade} \u00b7 {meta.stage}"
         )
         self.c.setAuthor("EVALORA \u00b7 Oak International School")
         self.c.setSubject(
-            "MetaMath Mathematics Competition \u2014 "
+            "Abacus Mental Math Competition \u2014 "
             + ("Confidential answer key" if meta.confidential else "question paper")
         )
-        self.c.setCreator("EVALORA MetaMath typesetting engine")
+        self.c.setCreator("EVALORA \u00b7 Oak International School")
         self.page = 0
         # A fresh Canvas already has one sheet open: that sheet is the cover.
         self._open_page = True
@@ -98,7 +100,7 @@ class Document:
         if section:
             left += f"  \u00b7  {section}"
         draw_text(c, left, 7.4, S.MARGIN_OUTER, top, S.INK_FAINT, bold=False)
-        right = "CONFIDENTIAL \u2014 ANSWER KEY" if m.confidential else f"EVALORA \u00b7 MetaMath {YEAR}"
+        right = "CONFIDENTIAL \u2014 ANSWER KEY" if m.confidential else f"ABACUS MENTAL MATH \u00b7 {YEAR}"
         rw = measure(right, 7.4)
         draw_text(c, right, 7.4, S.PAGE_W - S.MARGIN_OUTER - rw, top, S.DANGER if m.confidential else S.INK_FAINT)
         c.setStrokeColor(S.RULE_FAINT)
@@ -115,7 +117,7 @@ class Document:
         c.rect(0, top - 8, S.PAGE_W, 22, fill=1, stroke=0)
         left = f"{m.grade}  \u00b7  {m.stage}" + (f"  \u00b7  {section}" if section else "")
         draw_text(c, left, 7.4, S.MARGIN_OUTER, top, S.INK_FAINT)
-        right = "CONFIDENTIAL \u2014 ANSWER KEY" if m.confidential else f"EVALORA \u00b7 MetaMath {YEAR}"
+        right = "CONFIDENTIAL \u2014 ANSWER KEY" if m.confidential else f"ABACUS MENTAL MATH \u00b7 {YEAR}"
         rw = measure(right, 7.4)
         draw_text(c, right, 7.4, S.PAGE_W - S.MARGIN_OUTER - rw, top,
                   S.DANGER if m.confidential else S.INK_FAINT)
@@ -134,7 +136,7 @@ class Document:
         c.line(S.MARGIN_OUTER, y + 13, S.PAGE_W - S.MARGIN_OUTER, y + 13)
         left = f"{m.paper_code}  \u00b7  {m.grade}  \u00b7  {m.stage}"
         draw_text(c, left, 7.0, S.MARGIN_OUTER, y, S.INK_FAINT)
-        mid = "Confidential \u2014 not for distribution" if m.confidential else "MetaMath  \u00b7  EVALORA"
+        mid = "Confidential \u2014 not for distribution" if m.confidential else "Oak International School  \u00b7  EVALORA"
         mw = measure(mid, 7.0, italic=True)
         draw_text(c, mid, 7.0, (S.PAGE_W - mw) / 2, y, S.INK_FAINT, italic=True)
         num = f"{self.page}"
@@ -175,14 +177,14 @@ class Document:
         c.setFillColor(S.GOLD_500)
         c.rect(0, S.PAGE_H - band_h - 3.2, S.PAGE_W, 3.2, fill=1, stroke=0)
 
-        # brand lockup
-        draw_text(c, "EVALORA", 11.0, S.MARGIN_OUTER, S.PAGE_H - 46, S.GOLD_300, bold=True)
-        draw_text(c, "\u00b7  MetaMath", 11.0, S.MARGIN_OUTER + measure("EVALORA", 11.0, bold=True) + 9,
-                  S.PAGE_H - 46, S.EVERGREEN_200)
-
-        # institution
-        draw_text(c, INSTITUTION.upper(), 8.6, S.MARGIN_OUTER, S.PAGE_H - 68, S.EVERGREEN_300, bold=False)
-        draw_text(c, "Mathematics Competition  \u00b7  Academic Year " + YEAR, 8.6, S.MARGIN_OUTER, S.PAGE_H - 82, S.EVERGREEN_300)
+        # brand lockup: the competition owns the page, the school hosts it,
+        # the platform is a quiet credit at the end of the line.
+        draw_text(c, COMPETITION_FULL, 10.6, S.MARGIN_OUTER, S.PAGE_H - 46, S.PAPER, bold=True)
+        tw = measure(COMPETITION_FULL, 10.6, bold=True)
+        draw_text(c, "  \u00b7  " + INSTITUTION.upper(), 8.4, S.MARGIN_OUTER + tw + 2,
+                  S.PAGE_H - 46, S.GOLD_300, bold=False)
+        draw_text(c, "Academic Year " + YEAR + "  \u00b7  administered on " + PLATFORM,
+                  8.4, S.MARGIN_OUTER, S.PAGE_H - 64, S.EVERGREEN_300)
 
         # stage plate
         plate_y = S.PAGE_H - 208
@@ -207,12 +209,19 @@ class Document:
         c.setFillColor(S.GOLD_500)
         c.rect(S.MARGIN_OUTER, y - 128, 3.2, 128, fill=1, stroke=0)
 
+        # A written paper states its total duration. A live quiz has none: each
+        # question carries its own recommended response time instead, so the
+        # cover says so rather than inventing a paper duration.
+        if m.is_live:
+            timing = ("TIMING", "Live \u00b7 per-question response time")
+        else:
+            timing = ("DURATION", "%d Minutes" % m.minutes)
         rows = [
             ("CLASS / GRADE", m.grade_label),
             ("STAGE", m.stage_label),
-            ("PAPER", f"{m.count} questions" + ("  \u00b7  live quiz" if m.is_live else "  \u00b7  written paper")),
+            ("PAPER", "%d questions" % m.count),
             ("LANGUAGE", m.language),
-            ("TIME ALLOWED", f"{m.minutes} minutes"),
+            timing,
         ]
         ry = y - 24
         for label, value in rows:
@@ -250,9 +259,9 @@ class Document:
         if OAK_LOGO and os.path.exists(OAK_LOGO):
             lw, lh = 96, 46
             c.drawImage(OAK_LOGO, S.MARGIN_OUTER, base + 34, width=lw, height=lh, mask="auto")
-        draw_text(c, "Issued by the MetaMath Organising Committee", 8.0, S.MARGIN_OUTER + 108, base + 58, S.INK_FAINT, italic=True)
+        draw_text(c, "Issued by the Abacus Mental Math Organising Committee", 8.0, S.MARGIN_OUTER + 108, base + 58, S.INK_FAINT, italic=True)
         draw_text(c, f"{m.paper_code}  \u00b7  {m.grade}  \u00b7  {m.stage}", 8.0, S.MARGIN_OUTER + 108, base + 44, S.EVERGREEN_800, bold=True)
-        r2 = "EVALORA  \u00b7  MetaMath  \u00b7  " + YEAR
+        r2 = YEAR + "  \u00b7  powered by " + PLATFORM
         draw_text(c, r2, 8.0, S.PAGE_W - S.MARGIN_OUTER - measure(r2, 8.0), base + 58, S.INK_FAINT)
         draw_text(c, "evalora-edu.online", 8.0, S.PAGE_W - S.MARGIN_OUTER - measure("evalora-edu.online", 8.0), base + 44, S.INK_FAINT, italic=True)
         self._open_page = True
@@ -276,7 +285,7 @@ def m_rules(m: PaperMeta) -> List[str]:
             "No calculators, no notes, and no communication between competitors.",
         ]
     return [
-        "Answer every question. Each question has exactly one correct answer.",
+        "Duration: 45 minutes. Answer every question. Each question has exactly one correct answer.",
         "Four options (A, B, C, D) are offered for each question; only one is correct.",
         "Marks are awarded for the answer selected; there is no penalty for a wrong answer.",
         "You may write in English or in French. The text of each question is given in the "

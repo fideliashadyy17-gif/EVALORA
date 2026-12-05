@@ -32,7 +32,7 @@ from .inline import draw_text, measure
 from .page import Document, PaperMeta
 
 STAGE_ORDER = ("elim", "qf", "semi", "final")
-STAGE_MINUTES = {"elim": 60, "qf": 60, "semi": 30, "final": 45}
+from content.common import STAGE_MINUTES, WRITTEN_STAGES  # single source of truth
 STAGE_CODE = {"elim": "ELM", "qf": "QTF", "semi": "SMF", "final": "FIN"}
 
 
@@ -68,7 +68,10 @@ class KeyComposer:
         c.rect(f.x, y - 34, 3.4, 40, fill=1, stroke=0)
         draw_text(c, title.upper(), 13.0, f.x + 14, y - 10, S.PAPER, bold=True)
         draw_text(c, subtitle, 8.8, f.x + 14, y - 25, S.EVERGREEN_200, italic=True)
-        meta = f"{count} questions  \u00b7  {minutes} minutes  \u00b7  confidential"
+        if minutes:
+            meta = f"{count} questions  \u00b7  {minutes} minutes  \u00b7  confidential"
+        else:
+            meta = f"{count} questions  \u00b7  live  \u00b7  confidential"
         draw_text(c, meta, 8.4, f.x + f.width - measure(meta, 8.4) - 14, y - 10, S.GOLD_200)
         f.y = y - 50
 
@@ -164,7 +167,7 @@ def build_key(grade: str, grade_label: str, stages: dict, out_dir: str) -> str:
         stage_label_fr="Corrig\u00e9 confidentiel \u00b7 les quatre tours",
         language="English & Fran\u00e7ais",
         count=sum(len(v) for v in stages.values()),
-        minutes=sum(STAGE_MINUTES[s] for s in stages),
+        minutes=sum(STAGE_MINUTES[s] for s in stages),  # live rounds contribute 0
         paper_code=code,
         is_live=False,
         confidential=True,
@@ -186,10 +189,10 @@ def build_key(grade: str, grade_label: str, stages: dict, out_dir: str) -> str:
     draw_text(c, "Contents", 12.6, f.x, y, S.EVERGREEN_900, bold=True)
     y -= 22
     rows = [
-        ("Elimination", "15 multiple-choice", "60 min"),
-        ("Quarter-Final", "15 multiple-choice", "60 min"),
-        ("Semi-Final", "15 live-quiz questions", "30 min"),
-        ("Final", "20 live-quiz questions", "45 min"),
+        ("Elimination", "15 multiple-choice", "45 min  \u00b7  written"),
+        ("Quarter-Final", "15 multiple-choice", "45 min  \u00b7  written"),
+        ("Semi-Final", "15 live-quiz questions", "live  \u00b7  per-question time"),
+        ("Final", "20 live-quiz questions", "live  \u00b7  per-question time"),
     ]
     for name, count, mins in rows:
         draw_text(c, name, 9.6, f.x, y, S.INK)

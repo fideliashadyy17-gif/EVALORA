@@ -40,6 +40,7 @@ def grade10_elimination() -> list[Question]:
             answer="B",
             solution="The common difference is $7 - 3 = 4$. Every term is $4$ more than the one before, "
                      "so the next term is $15 + 4 = 19$. The general term is $u_{n} = 4n - 1$.",
+            figure=F.SequencePlot([3, 7, 11, 15], join=True, caption="The terms so far"),
             difficulty="Accessible", seconds=40,
             rationale="A adds 3; C uses a difference of 5; D doubles the previous difference.",
             check=lambda q: value(q) == 15 + (7 - 3),
@@ -51,6 +52,7 @@ def grade10_elimination() -> list[Question]:
             answer="D",
             solution="$\\abs{-7} = 7$ et $\\abs{4} = 4$, car la valeur absolue d'un nombre est sa distance "
                      "à zéro, toujours positive ou nulle. Donc $7 + 4 = 11$.",
+            figure=F.NumberLine(-8, 8, step=1, label_every=1, points=[(-7, "\u22127", S.GOLD_700), (4, "4", S.EVERGREEN_700)], caption="The two numbers on the number line"),
             difficulty="Accessible", seconds=30,
             rationale="A garde le signe négatif ; B et C soustraient au lieu d'additionner.",
             check=lambda q: value(q) == abs(-7) + abs(4),
@@ -63,6 +65,7 @@ def grade10_elimination() -> list[Question]:
             answer="D",
             solution="The numbers greater than $4$ are $5$ and $6$: two favourable outcomes out of six. "
                      "The probability is $\\frac{2}{6} = \\frac{1}{3}$.",
+            figure=F.FrequencyGrid(1, 6, caption="The six equally likely outcomes", marked=[4, 5]),
             difficulty="Accessible", seconds=35,
             rationale="A counts one outcome; C counts three (including 4); B counts the wrong side of the die.",
             check=lambda q: Fraction(2, 6) == Fraction(1, 3),
@@ -78,8 +81,10 @@ def grade10_elimination() -> list[Question]:
             solution="Le crochet fermé du côté de $2$ signifie que $2$ appartient à l'intervalle ; "
                      "le crochet ouvert du côté de $7$ signifie que $7$ n'y appartient pas. "
                      "Ce sont donc les nombres $x$ tels que $2 \\le x < 7$.",
+            figure=F.IntervalFigure([(2, 7, "lc")], labels=["[2 ; 7["], caption="From 2 included to 7 excluded"),
             difficulty="Accessible", seconds=40,
             rationale="A oublie que 7 est exclu ; C inverse les crochets ; D exclut les deux bornes.",
+            check=lambda q: q.options["ABCD".index(q.answer)] == "tous les nombres entre $2$ et $7$, $2$ compris et $7$ exclu",
         ),
         Question(
             n=5, stage="elim", disc=EN, topic="Arithmetic and geometric sequences", subtopic="Identifying a geometric sequence",
@@ -88,6 +93,7 @@ def grade10_elimination() -> list[Question]:
             answer="D",
             solution="In a geometric sequence each term is the previous one multiplied by a fixed number. "
                      "Here $6 = 2 \\times 3$, $18 = 6 \\times 3$ and $54 = 18 \\times 3$, so the common ratio is $3$.",
+            figure=F.NumberGrid(["$3, 7, 11, 15, \\ldots$", "$2, 6, 18, 54, \\ldots$", "$1, 4, 9, 16, \\ldots$", "$5, 10, 20, 40, \\ldots$"], cols=2, caption="Four sequences"),
             difficulty="Accessible", seconds=45,
             rationale="A is arithmetic with difference 3; C is the squares; B is the triangular numbers, "
                       "whose differences grow.",
@@ -100,6 +106,7 @@ def grade10_elimination() -> list[Question]:
             answer="A",
             solution="$12 \\times 12 = 144$, donc $\\sqrt{144} = 12$. La racine carrée d'un nombre positif "
                      "est le nombre positif dont le carré est ce nombre.",
+            figure=F.NumberGrid(["$\\sqrt{144}$", "$12$", "$144$", "$72$"], cols=2, caption="Square root of 144"),
             difficulty="Accessible", seconds=25,
             rationale="B est $11^{2} = 121$ ; C est $14^{2} = 196$ ; D est la moiti\u00e9 de 144.",
             check=lambda q: value(q) ** 2 == 144,
@@ -111,6 +118,7 @@ def grade10_elimination() -> list[Question]:
             answer="C",
             solution="$3^{-2} = \\frac{1}{3^{2}} = \\frac{1}{9}$. A negative exponent means the reciprocal "
                      "of the corresponding positive power; it does not make the value negative.",
+            figure=F.NumberGrid(["$3^{-2}$", "$\\frac{1}{3^{2}}$", "$\\frac{1}{9}$"], cols=1, caption="A negative exponent is a reciprocal"),
             difficulty="Intermediate", seconds=45,
             rationale="A squares and keeps a minus; B multiplies by -2; D confuses the base with 6.",
             check=lambda q: abs(value(q) - 1 / 9) < 1e-12,
@@ -130,6 +138,7 @@ def grade10_elimination() -> list[Question]:
             difficulty="Accessible", seconds=45,
             rationale="B, C et D ajoutent des conditions que la configuration n'impose pas.",
             figure=F.ThalesFigure((3, 5), caption="La configuration de Thal\u00e8s : $(MN) \\parallel (BC)$"),
+            check=lambda q: q.options["ABCD".index(q.answer)].startswith("Les rapports"),
         ),
         Question(
             n=9, stage="elim", disc=EN, topic="Comparing arithmetic and geometric change", subtopic="Growth comparison",
@@ -140,6 +149,7 @@ def grade10_elimination() -> list[Question]:
             solution="Sequence $A$: $100, 110, 120, 130, 140$ \u2014 the fifth term is $140$. "
                      "Sequence $B$: $10, 20, 40, 80, 160$ \u2014 the fifth term is $160$. "
                      "So $B$ is larger, even though it started far smaller.",
+            figure=F.Row([F.Panel(F.SequencePlot([100,110,120,130], join=True, width=150, height=110), "A"), F.Panel(F.SequencePlot([10,20,40,80], join=True, width=150, height=110), "B")], caption="Sequence A adds; sequence B doubles"),
             difficulty="Intermediate", seconds=70,
             rationale="A compares only the first terms; C and D ignore the two rules.",
             check=lambda q: (100 + 4 * 10) < (10 * 2 ** 4),
@@ -164,6 +174,7 @@ def grade10_elimination() -> list[Question]:
             answer="C",
             solution="An event and its complement have probabilities that add to $1$. "
                      "So $P(\\text{no rain}) = 1 - 0.35 = 0.65$.",
+            figure=F.IntervalFigure([(0, 0.65, "closed")], lo=-0.1, hi=1.1, step=0.25, labels=["rain"], caption="The whole range of probability runs from 0 to 1"),
             difficulty="Accessible", seconds=30,
             rationale="A repeats the given value; B subtracts 0.45; D subtracts 0.25.",
             check=lambda q: abs((1 - 0.35) - 0.65) < 1e-12,
@@ -174,6 +185,7 @@ def grade10_elimination() -> list[Question]:
             options=["$5\\sqrt{2}$", "$2\\sqrt{5}$", "$25\\sqrt{2}$", "$10\\sqrt{5}$"],
             answer="A",
             solution="$50 = 25 \\times 2$, donc $\\sqrt{50} = \\sqrt{25} \\times \\sqrt{2} = 5\\sqrt{2}$.",
+            figure=F.NumberGrid(["$\\sqrt{50}$", "$\\sqrt{25 \\times 2}$", "$5\\sqrt{2}$"], cols=1, caption="Take out the square factor"),
             difficulty="Intermediate", seconds=50,
             rationale="B inverses the factors ; C oublie d'extraire la racine de 25 ; D invente un facteur 2.",
             check=lambda q: abs(50 ** 0.5 - 5 * 2 ** 0.5) < 1e-12,
@@ -185,6 +197,7 @@ def grade10_elimination() -> list[Question]:
             answer="C",
             solution="From $u_{1}$ to $u_{4}$ there are three steps: $u_{4} = u_{1} + 3d$. "
                      "So $21 = 9 + 3d$, giving $3d = 12$ and $d = 4$.",
+            figure=F.SequencePlot([9, 13, 17, 21], join=True, caption="u1 = 9 up to u4 = 21"),
             difficulty="Intermediate", seconds=55,
             rationale="A divides 12 by 4 steps; B is the total increase; D does not divide at all.",
             check=lambda q: value(q) == (21 - 9) / 3,
@@ -198,6 +211,7 @@ def grade10_elimination() -> list[Question]:
             solution="L'intervalle $]-5 ; 2]$ contient les nombres strictement plus grands que $-5$ et "
                      "inf\u00e9rieurs ou \u00e9gaux \u00e0 $2$. Or $-5 < -3 \\le 2$, donc $-3$ appartient "
                      "\u00e0 l'intervalle.",
+            figure=F.IntervalFigure([(-5, 2, "rc")], labels=["]-5 ; 2]"], caption="Is -3 inside?"),
             difficulty="Intermediate", seconds=40,
             rationale="B confond signe et appartenance ; C compare mal les n\u00e9gatifs ; D n'applique pas la d\u00e9finition.",
             check=lambda q: -5 < -3 <= 2,
@@ -209,6 +223,7 @@ def grade10_elimination() -> list[Question]:
             answer="B",
             solution="The outcomes are HH, HT, TH, TT. Exactly one head occurs in HT and TH \u2014 two outcomes. "
                      "So the probability is $\\frac{2}{4} = \\frac{1}{2}$.",
+            figure=F.FrequencyGrid(2, 2, row_labels=["H", "T"], col_labels=["H", "T"], marked=[1, 2], caption="Four equally likely outcomes"),
             difficulty="Intermediate", seconds=45,
             rationale="A forgets that order matters; C counts three outcomes; D counts every outcome.",
             check=lambda q: len([o for o in ["HH", "HT", "TH", "TT"] if o.count("H") == 1]) == 2,
@@ -241,6 +256,7 @@ def grade10_quarterfinal() -> list[Question]:
             answer="A",
             solution="The condition restricts us to the $18$ Spanish students, and $12$ of them study French. "
                      "So $P(\\text{French} \\mid \\text{Spanish}) = \\frac{12}{18} = \\frac{2}{3}$.",
+            figure=F.FrequencyGrid(3, 10, marked2=list(range(0, 18)), marked=list(range(0, 12)), caption="The 18 Spanish students: 12 also take French (yellow), 6 do not (green)"),
             difficulty="Intermediate", seconds=70,
             rationale="B divides by the whole class; C is $P(\\text{Spanish})$; D would need every Spanish "
                       "student to study French.",
@@ -284,6 +300,7 @@ def grade10_quarterfinal() -> list[Question]:
             solution="On \u00e9l\u00e8ve au carr\u00e9 : $20$, $26$, $25$ et $24$. Le plus grand carr\u00e9 est $26$, "
                      "donc $\\sqrt{26}$ est le plus grand nombre. Comparer des racines revient \u00e0 "
                      "comparer leurs carr\u00e9s.",
+            figure=F.NumberGrid(["$\\sqrt{2}$", "$\\frac{3}{2}$", "$\\sqrt{3}$", "$1{,}4$"], cols=2, caption="Four real numbers"),
             difficulty="Intermediate", seconds=60,
             rationale="C croit que $5$ d\u00e9passe toute racine inf\u00e9rieure \u00e0 $\u221a25$ ; en fait "
                       "$\\sqrt{26} > \\sqrt{25} = 5$.",
@@ -296,6 +313,7 @@ def grade10_quarterfinal() -> list[Question]:
             answer="C",
             solution="In a geometric sequence $u_{n} = u_{1} \\times r^{\\,n-1}$. So "
                      "$u_{6} = 5 \\times 2^{5} = 5 \\times 32 = 160$.",
+            figure=F.SequencePlot([5, 10, 20, 40, 80, 160], join=True, caption="u1 = 5, doubling"),
             difficulty="Intermediate", seconds=65,
             rationale="A uses $5 \\times 12$; B uses one power of 2 too many; D uses six powers instead of five.",
             check=lambda q: 5 * 2 ** 5 == 160,
@@ -308,6 +326,7 @@ def grade10_quarterfinal() -> list[Question]:
             solution="Un nombre appartient aux deux intervalles s'il v\u00e9rifie \u00e0 la fois "
                      "$-3 \\le x \\le 4$ et $1 \\le x \\le 8$. Les deux conditions tiennent exactement pour "
                      "$1 \\le x \\le 4$, soit $[1 ; 4]$.",
+            figure=F.IntervalFigure([(-3, 4, "closed")], lo=-4, hi=9, step=1, labels=["[-3 ; 4]"], caption="The first interval"),
             difficulty="Intermediate", seconds=55,
             rationale="A prend la r\u00e9union ; C et B prennent des morceaux ext\u00e9rieurs.",
             check=lambda q: max(-3, 1) == 1 and min(4, 8) == 4,
@@ -320,6 +339,7 @@ def grade10_quarterfinal() -> list[Question]:
             solution="The two events are independent, so multiply: $\\frac{1}{2} \\times \\frac{1}{6} = "
                      "\\frac{1}{12}$. There are $12$ equally likely combined outcomes and only one is "
                      "head-and-6.",
+            figure=F.FrequencyGrid(2, 6, row_labels=["H", "T"], col_labels=["1", "2", "3", "4", "5", "6"], cell=24, marked=[5], caption="Twelve combined outcomes; one is head-and-6"),
             difficulty="Intermediate", seconds=55,
             rationale="A halves twice; C copies the die; D copies the coin.",
             check=lambda q: Fraction(1, 2) * Fraction(1, 6) == Fraction(1, 12),
@@ -336,6 +356,8 @@ def grade10_quarterfinal() -> list[Question]:
                      "des droites $(MN)$ et $(BC)$.",
             difficulty="Advanced", seconds=70,
             rationale="B confond proportion et \u00e9galit\u00e9 ; C et D ignorent l'hypoth\u00e8se.",
+            figure=F.ThalesFigure((2, 3), caption="L'\u00e9galit\u00e9 des rapports"),
+            check=lambda q: q.options["ABCD".index(q.answer)].startswith("que $(MN)"),
         ),
         Question(
             n=10, stage="qf", disc=EN, topic="Comparing arithmetic and geometric change", subtopic="Doubling time",
@@ -346,6 +368,7 @@ def grade10_quarterfinal() -> list[Question]:
             solution="After each hour the population is multiplied by $2$. After $t$ hours it has been "
                      "multiplied $t$ times, giving $50 \\times 2^{t}$. Check: at $t = 0$ this gives $50$, "
                      "at $t = 1$ it gives $100$.",
+            figure=F.SequencePlot([50, 100, 200, 400], join=True, caption="Doubling each hour"),
             difficulty="Intermediate", seconds=65,
             rationale="A adds instead of multiplying; B multiplies by $2t$ rather than by $2$, $t$ times; "
                       "D raises the wrong quantity to the power.",
@@ -358,6 +381,7 @@ def grade10_quarterfinal() -> list[Question]:
             answer="C",
             solution="$3 - 8 = -5$, et $\\abs{-5} = 5$. La valeur absolue d'une diff\u00e9rence mesure la "
                      "distance entre les deux nombres, donc elle ne peut pas \u00eatre n\u00e9gative.",
+            figure=F.NumberLine(-3, 8, step=1, label_every=1, points=[(3, "3", S.EVERGREEN_700), (8, "8", S.GOLD_700)], jumps=[(3, 8, "5")], caption="The distance from 3 to 8"),
             difficulty="Accessible", seconds=35,
             rationale="A oublie la valeur absolue ; B additionne ; D cumule les deux erreurs.",
             check=lambda q: abs(3 - 8) == 5,
@@ -372,6 +396,7 @@ def grade10_quarterfinal() -> list[Question]:
             solution="The first counter is red with probability $\\frac{4}{10}$. Given that, $3$ red "
                      "counters remain out of $9$, so the second is red with probability $\\frac{3}{9}$. "
                      "Multiply: $\\frac{4}{10} \\times \\frac{3}{9} = \\frac{12}{90} = \\frac{2}{15}$.",
+            figure=F.FrequencyGrid(10, 10, cell=13, marked=[i * 10 + k for i in range(4) for k in range(4)], caption="100 ordered pairs; red both times in 4 x 4 of them"),
             difficulty="Advanced", seconds=85,
             rationale="A forgets that the bag shrinks; C adds probabilities of dependent draws; D uses the "
                       "blue count for the second draw.",
@@ -383,6 +408,7 @@ def grade10_quarterfinal() -> list[Question]:
             options=["entre $7$ et $8$", "entre $8$ et $9$", "entre $9$ et $10$", "entre $35$ et $36$"],
             answer="B",
             solution="$8^{2} = 64$ et $9^{2} = 81$. Comme $64 < 70 < 81$, on a $8 < \\sqrt{70} < 9$.",
+            figure=F.NumberLine(8, 9, step=0.1, label_every=5, points=[(8.37, "$\\sqrt{70}$", S.GOLD_700)], caption="The square root of 70 sits between two whole numbers"),
             difficulty="Intermediate", seconds=45,
             rationale="A s'arr\u00eate \u00e0 $7^{2} = 49$ ; C d\u00e9passe $9^{2}$ ; D divise par 2 au lieu "
                       "de prendre la racine.",
@@ -396,6 +422,7 @@ def grade10_quarterfinal() -> list[Question]:
             solution="The differences are $4, 6, 8, 10$, increasing by $2$ each time, so the next difference "
                      "is $12$ and the next term is $30 + 12 = 42$. Equivalently the terms are "
                      "$n(n+1)$: $1 \\cdot 2, 2 \\cdot 3, 3 \\cdot 4, \\ldots$ and $6 \\cdot 7 = 42$.",
+            figure=F.SequencePlot([2, 6, 12, 20, 30], join=False, caption="The differences grow: 4, 6, 8, 10"),
             difficulty="Advanced", seconds=85,
             rationale="A keeps the difference at 10; C adds 14; D doubles the term.",
             check=lambda q: 30 + 12 == 42 and 6 * 7 == 42,
@@ -409,6 +436,7 @@ def grade10_quarterfinal() -> list[Question]:
             solution="Les deux intervalles ne se touchent pas : les nombres entre $2$ et $3$ (exclus) "
                      "n'appartiennent \u00e0 aucun des deux. La r\u00e9union laisse donc un trou et s'\u00e9crit "
                      "$]-\\infty ; 2] \\cup [3 ; +\\infty[$.",
+            figure=F.IntervalFigure([(-6, 2, "closed"), (3, 8, "closed")], lo=-7, hi=9, step=1, labels=["A","B"], caption="Two separate intervals"),
             difficulty="Advanced", seconds=70,
             rationale="A prend l'intervalle interm\u00e9diaire, qui est justement exclu ; B suppose que "
                       "les intervalles se recouvrent ; D contredit le fait que 2 appartient \u00e0 la r\u00e9union.",
@@ -427,6 +455,7 @@ def grade10_semifinal() -> list[Question]:
             solution="The tenth term is $4 + 9 \\times 3 = 31$. The sum of an arithmetic sequence is the "
                      "average of the first and last terms times the number of terms: "
                      "$\\frac{4 + 31}{2} \\times 10 = 17.5 \\times 10 = 175$.",
+            figure=F.SequencePlot([4, 7, 10, 13], join=True, caption="The first four terms"),
             difficulty="Advanced", seconds=90,
             rationale="A averages wrongly; B uses 32 as the last term; D adds a further 3 to the last term.",
             check=lambda q: sum(4 + 3 * k for k in range(10)) == 175,
@@ -438,6 +467,7 @@ def grade10_semifinal() -> list[Question]:
             answer="A",
             solution="$\\sqrt{8} \\times \\sqrt{2} = \\sqrt{8 \\times 2} = \\sqrt{16} = 4$. "
                      "Le produit de deux racines carr\u00e9es est la racine du produit.",
+            figure=F.NumberGrid(["$\\sqrt{8} \\times \\sqrt{2}$", "$\\sqrt{16}$", "$4$"], cols=1, caption="Multiply under one root"),
             difficulty="Intermediate", seconds=45,
             rationale="B ne simplifie qu'une racine ; C additionne les radicandes ; D oublie la racine finale.",
             check=lambda q: abs(8 ** 0.5 * 2 ** 0.5 - 4) < 1e-12,
@@ -450,6 +480,7 @@ def grade10_semifinal() -> list[Question]:
             solution="$P(B \\mid A) = \\frac{P(A \\cap B)}{P(A)} = \\frac{0.2}{0.5} = 0.4$. "
                      "The condition shrinks the sample space to $A$, and we ask which share of $A$ also "
                      "lies in $B$.",
+            figure=F.IntervalFigure([(0, 0.5, "closed")], lo=-0.1, hi=1.1, step=0.25, labels=["A"], caption="P(A) = 0.5, and the overlap is 0.2"),
             difficulty="Advanced", seconds=70,
             rationale="A multiplies; C adds; B divides by the wrong quantity.",
             check=lambda q: abs(0.2 / 0.5 - 0.4) < 1e-12,
@@ -461,6 +492,7 @@ def grade10_semifinal() -> list[Question]:
             answer="C",
             solution="$\\abs{1 - x} = \\abs{-(x - 1)} = \\abs{x - 1}$, car $\\abs{-a} = \\abs{a}$. La somme "
                      "vaut donc $2\\abs{x - 1}$. Par exemple pour $x = 4$ : $3 + 3 = 6 = 2 \\times 3$.",
+            figure=F.NumberLine(-2, 3, step=1, label_every=1, points=[(1, "1", S.EVERGREEN_700), (2, "2", S.GOLD_700)], caption="Distances from 1"),
             difficulty="Advanced", seconds=80,
             rationale="A n'est vraie que pour $x = 1$ ; B oublie la valeur absolue ; D n'est vraie que pour "
                       "$x = 2$ ou $x = 0$.",
@@ -474,6 +506,7 @@ def grade10_semifinal() -> list[Question]:
             answer="B",
             solution="$f$: $3, 6, 12, 24$; $g$: $3, 9, 15, 21$. At $n = 2$, $f = 12 < 15 = g$. "
                      "At $n = 3$, $f = 24 > 21 = g$. So the first step where $f$ is larger is $n = 3$.",
+            figure=F.Row([F.Panel(F.SequencePlot([3,6,12,24], join=True, width=150, height=110), "f: doubles"), F.Panel(F.SequencePlot([3,9,15,21], join=True, width=150, height=110), "g: adds 6")], caption="Two functions, two shapes"),
             difficulty="Advanced", seconds=90,
             rationale="A checks the wrong row; C is the next step, not the first; D ignores that doubling "
                       "overtakes a fixed addition.",
@@ -487,6 +520,7 @@ def grade10_semifinal() -> list[Question]:
             answer="A",
             solution="$\\abs{x + 4} < 2$ s'\u00e9crit $-2 < x + 4 < 2$. En retranchant $4$ : "
                      "$-6 < x < -2$, soit $]-6 ; -2[$.",
+            figure=F.IntervalFigure([(-6, -2, "open")], lo=-8, hi=0, step=1, labels=["]-6 ; -2["], caption="The values within 2 of \u22124"),
             difficulty="Advanced", seconds=80,
             rationale="B oublie le signe de $+4$ ; C et D centrent l'intervalle au mauvais endroit.",
             check=lambda q: all((abs(x + 4) < 2) == (-6 < x < -2) for x in (-7, -6, -5, -2, -1)),
@@ -499,6 +533,7 @@ def grade10_semifinal() -> list[Question]:
             solution="It is easier to count the complement: neither die shows $6$ with probability "
                      "$\\frac{5}{6} \\times \\frac{5}{6} = \\frac{25}{36}$. So at least one six has "
                      "probability $1 - \\frac{25}{36} = \\frac{11}{36}$.",
+            figure=F.FrequencyGrid(6, 6, cell=21, marked=[i for i in range(36) if (i // 6) == 5 or (i % 6) == 5], caption="Eleven of the 36 outcomes show at least one 6"),
             difficulty="Advanced", seconds=85,
             rationale="A counts one die only; C doubles the single-die probability and ignores the overlap; "
                       "B is far too large.",
@@ -524,6 +559,7 @@ def grade10_semifinal() -> list[Question]:
             options=["$2$", "$4$", "$8$", "$16$"],
             answer="B",
             solution="$u_{5} = 64 \\times \\left(\\frac{1}{2}\\right)^{4} = \\frac{64}{16} = 4$.",
+            figure=F.SequencePlot([64, 32, 16, 8], join=True, caption="u1 = 64, halving each step"),
             difficulty="Intermediate", seconds=60,
             rationale="A divides once too often; C divides only 8; D divides only 4.",
             check=lambda q: 64 * (1 / 2) ** 4 == 4,
@@ -536,6 +572,7 @@ def grade10_semifinal() -> list[Question]:
             solution="On compare les carr\u00e9s : $(\\sqrt{5})^{2} = 5$ et $2^{2} = 4$. Comme $5 > 4$ et que "
                      "les deux nombres sont positifs, $\\sqrt{5} > 2$, donc $\\sqrt{5} - 2 > 0$ : le nombre "
                      "est positif. (Num\u00e9riquement, $\\sqrt{5} \\approx 2{,}236$.)",
+            figure=F.NumberLine(-1, 1, step=0.1, label_every=5, points=[(0.236, "$\\sqrt{5}-2$", S.GOLD_700)], caption="Between 0 and 1"),
             difficulty="Advanced", seconds=80,
             rationale="L'erreur courante est de croire que $\\sqrt{5} < 2$ ; les trois autres propositions "
                       "contredisent la comparaison des carr\u00e9s.",
@@ -549,6 +586,7 @@ def grade10_semifinal() -> list[Question]:
             answer="C",
             solution="The first letter has $4$ choices; the second must differ, so it has $3$. "
                      "By the multiplication principle there are $4 \\times 3 = 12$ codes.",
+            figure=F.FrequencyGrid(4, 4, row_labels=list("ABCD"), col_labels=list("ABCD"), cell=30, marked=[r * 4 + k for r in range(4) for k in range(4) if r != k], caption="16 ordered pairs; the 12 with two different letters are marked"),
             difficulty="Intermediate", seconds=60,
             rationale="A divides by 2 as if order were irrelevant; B uses 2 of 4; D allows repeats.",
             check=lambda q: len([(a, b) for a in "ABCD" for b in "ABCD" if a != b]) == 12,
@@ -561,6 +599,7 @@ def grade10_semifinal() -> list[Question]:
             solution="Le centre de $[3 ; 11]$ est $\\frac{3 + 11}{2} = 7$ et le rayon est "
                      "$\\frac{11 - 3}{2} = 4$. L'intervalle est donc l'ensemble des $x$ \u00e0 distance "
                      "au plus $4$ de $7$, soit $\\abs{x - 7} \\le 4$.",
+            figure=F.IntervalFigure([(3, 11, "closed")], lo=0, hi=14, step=1, labels=["[3 ; 11]"], caption="The interval, centred at 7"),
             difficulty="Advanced", seconds=80,
             rationale="B prend une borne comme centre ; C prend le diam\u00e8tre comme rayon ; "
                       "A centre en 11.",
@@ -573,6 +612,7 @@ def grade10_semifinal() -> list[Question]:
             answer="A",
             solution="$2^{6} \\times 2^{3} = 2^{6+3} = 2^{9}$. When multiplying powers of the same base, "
                      "add the exponents.",
+            figure=F.NumberGrid(["$2^{6} \\times 2^{3}$", "$2^{9}$", "$512$"], cols=1, caption="Add the exponents"),
             difficulty="Intermediate", seconds=45,
             rationale="B multiplies the exponents; C and D also change the base.",
             check=lambda q: 2 ** 6 * 2 ** 3 == 2 ** 9,
@@ -584,6 +624,7 @@ def grade10_semifinal() -> list[Question]:
             answer="C",
             solution="$x + 3 = 7$ donne $x = 4$ ; $x + 3 = -7$ donne $x = -10$. Il y a donc deux solutions, "
                      "$-10$ et $4$.",
+            figure=F.NumberLine(-12, 6, step=1, label_every=2, points=[(-10, "\u221210", S.GOLD_700), (4, "4", S.GOLD_700)], caption="Two points at distance 7 from \u22123"),
             difficulty="Intermediate", seconds=55,
             rationale="Les distracteurs supposent qu'une valeur absolue n'a qu'une solution ou pas de "
                       "solution du tout.",
@@ -597,6 +638,7 @@ def grade10_semifinal() -> list[Question]:
             solution="After one year the value is $20000 \\times 0.9 = 18000$. After the second year it is "
                      "$18000 \\times 0.9 = 16200$. The $10\\%$ in the second year is taken from the reduced "
                      "value, not from the original one.",
+            figure=F.SequencePlot([20000, 18000, 16200], join=True, caption="Losing 10% each year"),
             difficulty="Advanced", seconds=85,
             rationale="A subtracts $2 \\times 2000$ from the original; C stops after one year; D applies "
                       "$9\\%$ twice.",
@@ -631,6 +673,7 @@ def grade10_final() -> list[Question]:
             solution="Each box is chosen with probability $\\frac{1}{2}$. Then "
                      "$P(\\text{gold}) = \\frac{1}{2} \\times \\frac{3}{5} + \\frac{1}{2} \\times \\frac{1}{5} "
                      "= \\frac{3}{10} + \\frac{1}{10} = \\frac{4}{10} = \\frac{2}{5}$.",
+            figure=F.FrequencyGrid(2, 5, row_labels=["A","B"], cell=24, marked=[0,1,2,5], caption="Three gold in A, one gold in B"),
             difficulty="Advanced", seconds=110,
             rationale="B averages the two boxes without weighting them; C uses box A alone; D takes "
                       "gold from box A only and forgets the second branch of the tree.",
@@ -643,6 +686,7 @@ def grade10_final() -> list[Question]:
             answer="A",
             solution="C'est une identit\u00e9 remarquable $(a + b)(a - b) = a^{2} - b^{2}$ avec "
                      "$a = \\sqrt{7}$ et $b = 1$. Donc $(\\sqrt{7})^{2} - 1^{2} = 7 - 1 = 6$.",
+            figure=F.NumberGrid(["$(\\sqrt{7} + 1)(\\sqrt{7} - 1)$", "$7 - 1$", "$6$"], cols=1, caption="A difference of squares"),
             difficulty="Advanced", seconds=70,
             rationale="B ajoute au lieu de soustraire ; C oublie le second facteur ; D oublie de "
                       "retrancher $1$.",
@@ -656,6 +700,7 @@ def grade10_final() -> list[Question]:
             solution="$u_{n+1} - u_{n} = 3(n+1) + 2 - (3n + 2) = 3$, a constant, so the sequence is "
                      "arithmetic with common difference $3$. Its ratio $u_{n+1}/u_{n}$ is not constant, "
                      "so it is not geometric.",
+            figure=F.SequencePlot([5, 8, 11, 14], join=True, caption="u1 = 5, u2 = 8, u3 = 11, u4 = 14"),
             difficulty="Advanced", seconds=75,
             rationale="A confuses the multiplier in the formula with a ratio; C reads the wrong constant; "
                       "B denies a property we have just proved.",
@@ -669,6 +714,7 @@ def grade10_final() -> list[Question]:
             solution="$\\abs{2x - 6} > 4$ donne $2x - 6 > 4$ ou $2x - 6 < -4$. La premi\u00e8re in\u00e9galit\u00e9 "
                      "donne $x > 5$ ; la seconde $x < 1$. La r\u00e9union est "
                      "$]-\\infty ; 1[ \\cup ]5 ; +\\infty[$.",
+            figure=F.NumberLine(-3, 8, step=1, label_every=1, points=[(-1, "\u22121", S.GOLD_700), (5, "5", S.GOLD_700)], caption="Outside the band from \u22121 to 5"),
             difficulty="Advanced", seconds=100,
             rationale="A r\u00e9sout l'in\u00e9galit\u00e9 inverse ; C garde une seule branche ; B garde "
                       "l'autre branche seulement.",
@@ -695,6 +741,7 @@ def grade10_final() -> list[Question]:
             options=["$[-2 ; 3]$", "$[-2 ; 3[$", "$]-2 ; 3[$", "$]-2 ; 3]$"],
             answer="D",
             solution="$x > -2$ exclut $-2$ ; $x \\le 3$ inclut $3$. L'ensemble est donc $]-2 ; 3]$.",
+            figure=F.IntervalFigure([(-2, 3, "rc")], lo=-4, hi=5, step=1, labels=["]-2 ; 3]"], caption="Both conditions at once"),
             difficulty="Intermediate", seconds=45,
             rationale="Chaque distracteur se trompe sur l'un des deux crochets.",
             check=lambda q: (-2 < 2 <= 3) and (-2 < 3 <= 3) and not (-2 < -2),
@@ -707,12 +754,14 @@ def grade10_final() -> list[Question]:
             answer="C",
             solution="Two sectors out of five are even ($2$ and $4$), so the probability is $\\frac{2}{5}$. "
                      "In $200$ spins we expect $200 \\times \\frac{2}{5} = 80$ even results.",
+            figure=F.FrequencyGrid(1, 5, cells=["1", "2", "3", "4", "5"], marked=[1, 3], caption="Two of the five sectors are even"),
             difficulty="Intermediate", seconds=60,
             rationale="A uses one sector in five; B uses three sectors; D assumes half the sectors are even.",
             check=lambda q: 200 * Fraction(2, 5) == 80,
         ),
         Question(
-            n=9, stage="final", disc=FR, topic="Thal\u00e8s", subtopic="R\u00e9ciproque et non-parall\u00e9lisme",
+            n=9, stage="final",
+            figure=F.ThalesFigure(ratio=(2, 5), ratio2=(3, 8), show_lengths={"AM": "$2$ cm", "AB": "$5$ cm", "AN": "$3$ cm", "AC": "$8$ cm"}, caption="M on $[AB]$, N on $[AC]$", width=250, height=180), disc=FR, topic="Thal\u00e8s", subtopic="R\u00e9ciproque et non-parall\u00e9lisme",
             stem="On a $AM = 2$ cm, $AB = 5$ cm, $AN = 3$ cm et $AC = 8$ cm, les points \u00e9tant align\u00e9s "
                  "dans le m\u00eame ordre. Que peut-on dire des droites $(MN)$ et $(BC)$ ?",
             options=["elles sont parall\u00e8les", "elles ne sont pas parall\u00e8les",
@@ -747,6 +796,7 @@ def grade10_final() -> list[Question]:
             answer="A",
             solution="On multiplie num\u00e9rateur et d\u00e9nominateur par $\\sqrt{3}$ : "
                      "$\\frac{6\\sqrt{3}}{3} = 2\\sqrt{3}$.",
+            figure=F.NumberGrid(["$\\frac{6}{\\sqrt{3}}$", "$\\frac{6\\sqrt{3}}{3}$", "$2\\sqrt{3}$"], cols=1, caption="Multiply above and below by the root"),
             difficulty="Advanced", seconds=75,
             rationale="B \u00e9change les radicandes ; C oublie de diviser par 3 ; D inverse la fraction.",
             check=lambda q: abs(6 / 3 ** 0.5 - 2 * 3 ** 0.5) < 1e-12,
@@ -760,6 +810,7 @@ def grade10_final() -> list[Question]:
             solution="In $P$ each term is three times the previous one: $2 \\to 6 \\to 18 \\to 54$, so it is "
                      "geometric with ratio $3$. In $Q$ each term is $8$ more than the previous one: "
                      "$2 \\to 10 \\to 18 \\to 26$, so it is arithmetic with difference $8$.",
+            figure=F.Row([F.Panel(F.SequencePlot([2,6,18,54], join=True, width=150, height=110), "P: times 3"), F.Panel(F.SequencePlot([2,10,18,26], join=True, width=150, height=110), "Q: plus 8")], caption="Two sequences, two rules"),
             difficulty="Intermediate", seconds=70,
             rationale="B swaps the two labels; C and D deny the property that one of the sequences does have.",
             check=lambda q: all(b == 3 * a for a, b in zip([2, 6, 18], [6, 18, 54]))
@@ -787,6 +838,7 @@ def grade10_final() -> list[Question]:
             options=["$0.1$", "$0.2$", "$0.45$", "$0.9$"],
             answer="B",
             solution="For independent events $P(A \\cap B) = P(A) \\times P(B) = 0.4 \\times 0.5 = 0.2$.",
+            figure=F.IntervalFigure([(0, 0.4, "closed")], lo=-0.1, hi=1.1, step=0.25, labels=["A"], caption="P(A) = 0.4; independence multiplies"),
             difficulty="Advanced", seconds=60,
             rationale="A subtracts; C adds the probabilities; D adds them.",
             check=lambda q: abs(0.4 * 0.5 - 0.2) < 1e-12,
@@ -799,6 +851,7 @@ def grade10_final() -> list[Question]:
             solution="$\\abs{x} \\le 2$ d\u00e9crit $[-2 ; 2]$. L'intersection avec $[-3 ; 6]$ garde les "
                      "nombres communs : $[-2 ; 2]$, car cet intervalle est enti\u00e8rement contenu dans "
                      "$[-3 ; 6]$.",
+            figure=F.IntervalFigure([(-3, 6, "closed"), (-2, 2, "closed")], lo=-4, hi=7, step=1, labels=["[-3 ; 6]","|x| \u2264 2"], caption="The two sets, one above the other"),
             difficulty="Advanced", seconds=75,
             rationale="A prend un crochet de chaque ; C garde la borne haute de l'autre intervalle ; "
                       "D ignore la condition.",
@@ -812,6 +865,7 @@ def grade10_final() -> list[Question]:
             solution="Each year multiplies by $1.25$. After two years the factor is "
                      "$1.25 \\times 1.25 = 1.5625$, which is a $56.25\\%$ increase \u2014 not $50\\%$, "
                      "because the second increase applies to the already enlarged quantity.",
+            figure=F.SequencePlot([1, 1.25, 1.5625], join=True, caption="Multiply by 1.25 each year"),
             difficulty="Advanced", seconds=85,
             rationale="A stops after one year; B adds the two percentages; D doubles the growth.",
             check=lambda q: abs(1.25 ** 2 - 1.5625) < 1e-12,
@@ -840,6 +894,7 @@ def grade10_final() -> list[Question]:
             solution="Different colours means white-then-black or black-then-white: "
                      "$\\frac{5}{8} \\times \\frac{3}{7} + \\frac{3}{8} \\times \\frac{5}{7} = "
                      "\\frac{15}{56} + \\frac{15}{56} = \\frac{30}{56} = \\frac{15}{28}$.",
+            figure=F.FrequencyGrid(8, 8, cell=17, marked=[i * 8 + k for i in range(8) for k in range(8) if (i < 5) != (k < 5)], caption="64 ordered draws; the 30 with two different colours are marked"),
             difficulty="Advanced", seconds=105,
             rationale="A counts only one of the two orders; B uses the first draw alone and ignores the "
                       "shrinking box; C keeps the denominator 8 for both draws, as if the ball were replaced.",
@@ -853,6 +908,7 @@ def grade10_final() -> list[Question]:
             solution="$\\sqrt{9} = 3$ et $\\sqrt{16} = 4$, donc la somme vaut $7$. Attention : "
                      "$\\sqrt{a} + \\sqrt{b} \\ne \\sqrt{a + b}$ en g\u00e9n\u00e9ral, ici "
                      "$\\sqrt{9} + \\sqrt{16} = 7 \\ne 5 = \\sqrt{25}$.",
+            figure=F.NumberGrid(["$\\sqrt{9} + \\sqrt{16}$", "$3 + 4$", "$7$"], cols=1, caption="Take each root first"),
             difficulty="Intermediate", seconds=50,
             rationale="A applique la fausse r\u00e8gle $\\sqrt{a} + \\sqrt{b} = \\sqrt{a+b}$ ; C additionne "
                       "les radicandes et oublie la racine ; D moyenne les deux racines.",
@@ -866,6 +922,7 @@ def grade10_final() -> list[Question]:
             answer="B",
             solution="Given a heart, the sample space shrinks to the $13$ hearts, of which exactly one is "
                      "the ace of hearts. So the probability is $\\frac{1}{13}$.",
+            figure=F.FrequencyGrid(4, 13, cell=16, marked=list(range(13)), caption="The hearts among the 52 cards"),
             difficulty="Advanced", seconds=70,
             rationale="A ignores the condition; C is the probability of a heart; D counts the aces.",
             check=lambda q: abs((1 / 52) / (13 / 52) - 1 / 13) < 1e-12,

@@ -286,7 +286,7 @@ def _script_markup(src: str, size: float, bold: bool, italic: bool) -> Box:
                     continue
                 i = j
                 continue
-            if name in ("frac", "sqrt", "abs", "text", "overline", "textbf", "mathbf", "mathrm", "mathit"):
+            if name in ("frac", "dfrac", "sqrt", "abs", "text", "overline", "textbf", "mathbf", "mathrm", "mathit"):
                 pre = flush()
                 if pre is not None:
                     pre.extend(out)
@@ -364,7 +364,7 @@ def _script_markup(src: str, size: float, bold: bool, italic: bool) -> Box:
 def _structural(
     name: str, src: str, i: int, size: float, bold: bool, italic: bool
 ) -> Tuple[Box, int]:
-    if name == "frac":
+    if name in ("frac", "dfrac"):
         num_src, i = _read_arg(src, i)
         den_src, i = _read_arg(src, i)
         return _fraction(num_src, den_src, size, bold, italic), i
@@ -533,7 +533,7 @@ def _tokenise_math(src: str, size: float, bold: bool, italic: bool) -> List[Unit
                 # consume the whole construct, including its groups
                 buf = src[i:j]
                 k = j
-                for _ in range(2 if name == "frac" else 1):
+                for _ in range(2 if name in ("frac", "dfrac") else 1):
                     if k < len(src) and src[k] == "{":
                         _, k = _read_group(src, k)
                         buf = src[i:k]

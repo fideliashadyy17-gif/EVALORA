@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Build the MetaMath competition papers.
+"""Build the Abacus Mental Math competition papers.
 
     python3 build_papers.py            # every eligible grade, every stage
     python3 build_papers.py --grade 2  # one grade
 
-The build writes only into METAMATH_COMPETITION/. It never touches the
-application database, the question bank or any EVALORA record.
+The build writes only into ABACUS_MENTAL_MATH_COMPETITION/. The original
+documents stay untouched in ORIGINAL_BACKUP/ so the two trees can be compared
+side by side. The build never touches the application database, the question
+bank or any EVALORA record.
 """
 from __future__ import annotations
 
@@ -21,7 +23,11 @@ from engine.compose import PaperComposer  # noqa: E402
 from engine.page import Document, PaperMeta  # noqa: E402
 from content import registry  # noqa: E402
 
-OUT_ROOT = os.path.abspath(os.path.join(HERE, "..", "..", "METAMATH_COMPETITION"))
+OUT_ROOT = os.path.abspath(
+    os.path.join(HERE, "..", "..", "ABACUS_MENTAL_MATH_COMPETITION")
+)
+PAPERS_DIR = os.path.join(OUT_ROOT, "REVISED_QUESTION_PAPERS")
+KEYS_DIR = os.path.join(OUT_ROOT, "CONFIDENTIAL_ANSWER_KEYS")
 
 STAGE_FILE = {
     "elim": "Elimination_Competition",
@@ -122,18 +128,21 @@ def main() -> int:
 
     built = []
     for paper in grades:
-        out_dir = os.path.join(OUT_ROOT, paper.folder)
+        paper_dir = os.path.join(PAPERS_DIR, paper.folder)
+        key_dir = os.path.join(KEYS_DIR, paper.folder)
         for stage in ("elim", "qf", "semi", "final"):
             if args.stage and stage not in args.stage:
                 continue
             qs = paper.stages[stage]
-            path = build_student_paper(paper.grade, paper.grade_label, stage, qs, out_dir)
+            path = build_student_paper(paper.grade, paper.grade_label, stage, qs, paper_dir)
             built.append(path)
             print(f"  {os.path.relpath(path, OUT_ROOT)}  ({len(qs)} questions)")
-        key = build_answer_key(paper, out_dir)
+        key = build_answer_key(paper, key_dir)
         built.append(key)
         print(f"  {os.path.relpath(key, OUT_ROOT)}  ({sum(len(v) for v in paper.stages.values())} answers)")
-    print(f"\n{len(built)} papers built")
+    n_papers = sum(1 for b in built if "REVISED_QUESTION_PAPERS" in b)
+    n_keys = len(built) - n_papers
+    print(f"\n{n_papers} question papers + {n_keys} answer keys built ({len(built)} PDFs)")
     return 0
 
 

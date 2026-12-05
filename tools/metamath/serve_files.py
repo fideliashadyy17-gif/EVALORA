@@ -13,7 +13,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                    "..", "..", "METAMATH_COMPETITION")
+                    "..", "..", "ABACUS_MENTAL_MATH_COMPETITION")
 ROOT = os.path.abspath(ROOT)
 
 PAGE = """<!doctype html>

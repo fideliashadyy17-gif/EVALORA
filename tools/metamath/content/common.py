@@ -49,7 +49,12 @@ STAGE_SUBTITLE = {
     "final": ("Grand Final \u00b7 Live Quiz", "Grande finale \u00b7 Quiz en direct"),
 }
 
-STAGE_MINUTES = {"elim": 60, "qf": 60, "semi": 30, "final": 45}
+# Elimination and Quarter-final are individual written papers: 45 minutes each.
+# The Semi-final and Final are live quizzes with no paper duration - each question
+# carries its own recommended response time instead.
+STAGE_MINUTES = {"elim": 45, "qf": 45, "semi": 0, "final": 0}
+WRITTEN_STAGES = ("elim", "qf")
+LIVE_STAGES = ("semi", "final")
 
 STAGE_CODE = {"elim": "ELM", "qf": "QTF", "semi": "SMF", "final": "FIN"}
 
