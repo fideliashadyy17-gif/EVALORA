@@ -92,6 +92,86 @@ print(f"{total} questions inspected across {len(GRADES)} grades")
 print(f"per grade: " + ", ".join(
     f"{n}={sum(len(m.build()[s]) for s in STAGES)}" for n, m in GRADES))
 
+
+
+# ── the rendered pages ──────────────────────────────────────────────────────
+# The corpus can be perfect and the PDF still wrong: text can run off the page
+# and a key can silently omit entries. These checks read the built files.
+
+def check_pdfs():
+    import glob
+    import os
+    import re
+
+    import pymupdf
+
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "..", "..", "ABACUS_MENTAL_MATH_COMPETITION")
+    papers = sorted(glob.glob(os.path.join(root, "REVISED_QUESTION_PAPERS", "*", "*.pdf")))
+    keys = sorted(glob.glob(os.path.join(root, "CONFIDENTIAL_ANSWER_KEYS", "*", "*.pdf")))
+
+    check(len(papers) == 16, f"{len(papers)} student papers, expected 16")
+    check(len(keys) == 4, f"{len(keys)} answer keys, expected 4")
+
+    # every paper must contain all twenty numbered questions, and every key all
+    # eighty entries: a truncated or half-written PDF has to fail here
+    for path in papers:
+        name = os.path.basename(path)
+        doc = pymupdf.open(path)
+        text = "".join(p.get_text() for p in doc)
+        check(len(doc) > 0, f"{name}: empty")
+        check("\\u" not in text, f"{name}: escaped unicode in the page")
+        check("\\\\" not in text, f"{name}: doubled backslash in the page")
+        found = [int(m) for m in re.findall(r"(?m)^\s*(\d{1,2})\.\s", text)]
+        present = {n for n in found if 1 <= n <= 20}
+        check(len(present) == 20,
+              f"{name}: only {len(present)} of 20 questions present "
+              f"(found {sorted(present)})")
+
+    for path in keys:
+        name = os.path.basename(path)
+        doc = pymupdf.open(path)
+        text = "".join(p.get_text() for p in doc)
+        check(len(doc) > 0, f"{name}: empty")
+        check("\\u" not in text, f"{name}: escaped unicode in the page")
+        check("\\\\" not in text, f"{name}: doubled backslash in the page")
+
+        for page in doc:
+            height = page.rect.height
+            for block in page.get_text("blocks"):
+                body = block[4]
+                if "Oak International School" in body or "ABACUS MENTAL MATH" in body:
+                    continue
+                if block[3] > height - 30:
+                    fails.append(f"{name}: text past the footer margin "
+                                 f"(y={block[3]:.0f} of {height:.0f})")
+                    break
+
+    for path in papers:
+        name = os.path.basename(path)
+        text = "".join(p.get_text() for p in pymupdf.open(path))
+        sec = re.search(r"Questions 1\s*[\u2013-]\s*(\d+)", text)
+        check(sec and sec.group(1) == "20",
+              f"{name}: section heading is not 1-20")
+        written = any(k in name for k in ("Elimination", "Quarter-Final"))
+        if written:
+            check("Duration: 45 minutes" in text,
+                  f"{name}: 45-minute duration not printed")
+        else:
+            check("Duration:" not in text,
+                  f"{name}: live round must not print a paper duration")
+
+    for path in keys:
+        name = os.path.basename(path)
+        text = "".join(p.get_text() for p in pymupdf.open(path))
+        entries = len(re.findall(r"\b\d+ seconds\b", text))
+        check(entries == 80, f"{name}: {entries} entries, expected 80")
+        check("20 multiple-choice" in text,
+              f"{name}: contents table does not say 20 multiple-choice")
+
+
+check_pdfs()
+
 if fails:
     print(f"\n{len(fails)} PROBLEM(S):")
     for f in fails[:60]:
