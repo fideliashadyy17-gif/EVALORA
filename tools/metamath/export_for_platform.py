@@ -73,6 +73,13 @@ DIFFICULTY = {
 
 # The platform's stage keys are its own. `quarter_final` does not exist in the
 # original CHECK constraint, which is why the migration widens it explicitly.
+CLASS_IDS = {
+    "Grade 2": "0a400000-0000-4000-8000-000000000102",   # CP
+    "Grade 3": "0a400000-0000-4000-8000-000000000103",   # CE1
+    "Grade 7": "0a400000-0000-4000-8000-000000000107",   # GRADE 7 - MYP 2
+    "Grade 10": "0a400000-0000-4000-8000-000000000110",  # GRADE 10 - MYP 5
+}
+
 STAGE_KEY = {"elim": "elimination", "qf": "quarter_final", "semi": "semi_final", "final": "final"}
 
 # Live stages are timed per question on the large screen, so the second a
@@ -199,7 +206,11 @@ def main() -> int:
             {
                 "grade": grade,
                 "grade_label": registry.GRADE_LABELS[grade],
-                "class_id": None,  # filled in from the database by the builder
+                # The school's classes are named in French (CP, CE1, ...), so a
+                # teacher asking for "Grade 7" means the MYP 2 class. These ids
+                # are the seeded ones, verified against the live database; the
+                # manifest carries them so the importer never has to guess.
+                "class_id": CLASS_IDS[grade],
                 "aoc": aoc,
                 "stages": stages,
             }

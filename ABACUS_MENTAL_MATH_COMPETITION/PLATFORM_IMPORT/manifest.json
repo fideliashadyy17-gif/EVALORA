@@ -8,7 +8,7 @@
   {
    "grade": "Grade 2",
    "grade_label": "Grade 2 — CP",
-   "class_id": null,
+   "class_id": "0a400000-0000-4000-8000-000000000102",
    "aoc": {
     "EN": {
      "submission_id": "c220c48b-d92e-4d05-aea3-2c2ee2733015",
@@ -2603,7 +2603,7 @@
   {
    "grade": "Grade 3",
    "grade_label": "Grade 3 — CE1",
-   "class_id": null,
+   "class_id": "0a400000-0000-4000-8000-000000000103",
    "aoc": {
     "EN": {
      "submission_id": "58529a30-4889-4897-adce-f81103723886",
@@ -5183,7 +5183,7 @@
   {
    "grade": "Grade 7",
    "grade_label": "Grade 7 — MYP 2",
-   "class_id": null,
+   "class_id": "0a400000-0000-4000-8000-000000000107",
    "aoc": {
     "EN": {
      "submission_id": "a0dd7a84-a139-4472-bb63-ac250338df2c",
@@ -7763,7 +7763,7 @@
   {
    "grade": "Grade 10",
    "grade_label": "Grade 10 — MYP 5",
-   "class_id": null,
+   "class_id": "0a400000-0000-4000-8000-000000000110",
    "aoc": {
     "EN": {
      "submission_id": "5551f336-27c1-4139-8887-6800ccf0f1ca",
