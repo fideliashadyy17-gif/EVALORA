@@ -102,18 +102,24 @@ def fingerprint(q) -> str:
 
 
 def figure_png(q, target: Path) -> None:
-    """Render one figure, alone, on its own blank page, then rasterise it."""
+    """Render one figure, alone, on its own blank page, then rasterise it.
+
+    The caption is NOT drawn into the image. It travels separately as
+    `figure_caption` in the manifest and is typeset once by the interface, so
+    the candidate reads each caption exactly one time and a caption can never
+    go stale inside a bitmap. (Drawing it here as well printed it twice on
+    every question with a captioned figure.)
+    """
     fig = q.figure
     if fig is None:
         raise SystemExit(f"{q.grade if hasattr(q, 'grade') else ''} Q{q.n} has no figure")
     width, height = fig.natural
     pad = 10.0
-    caption_room = 16.0 if getattr(fig, "caption", None) else 0.0
     page_w = width + 2 * pad
-    page_h = height + 2 * pad + caption_room
+    page_h = height + 2 * pad
     tmp = target.with_suffix(".pdf")
     canvas = Canvas(str(tmp), pagesize=(page_w, page_h))
-    fig.render(canvas, pad, page_h - pad, width, height)
+    fig.render(canvas, pad, page_h - pad, width, height, caption=False)
     canvas.showPage()
     canvas.save()
     doc = pymupdf.open(tmp)

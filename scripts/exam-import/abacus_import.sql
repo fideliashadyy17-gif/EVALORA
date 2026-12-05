@@ -120,7 +120,13 @@ select md5('abacus|question|' || x.grade || '|' || x.stage || '|' || x.n)::uuid,
          jsonb_build_object('type', 'paragraph', 'content', jsonb_build_array(
            jsonb_build_object('type', 'text', 'text', x.q ->> 'stem'))),
          jsonb_build_object('type', 'image', 'attrs', jsonb_build_object(
-           'src', '/abacus-figures/' || (x.q ->> 'figure'),
+           -- The manifest names each figure relative to PLATFORM_IMPORT/
+           -- ("figures/Grade_2_elim_q01.png"); the app serves the same files
+           -- from public/abacus-figures/ at /abacus-figures/<file>. Prefixing
+           -- the "figures/" segment produced /abacus-figures/figures/<file>,
+           -- which no deployment serves: every figure was a 404 in the
+           -- candidate paper. Strip the directory, keep the file name.
+           'src', '/abacus-figures/' || regexp_replace(x.q ->> 'figure', '^.*/', ''),
            'alt', 'Figure',
            'title', coalesce(x.q ->> 'figure_caption', ''))))),
        x.q ->> 'solution' || E'\n\n' || coalesce(x.q ->> 'rationale', ''),
