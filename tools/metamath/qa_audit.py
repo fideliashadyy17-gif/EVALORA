@@ -3,7 +3,7 @@
 Run:  python qa_audit.py [--json out.json]
 
 Checks, across every eligible grade and all four stages:
-  1. counts ......... 15 / 15 / 15 / 20 and 65 per grade
+  1. counts ......... 20 / 20 / 20 / 20 and 80 per grade
   2. keys ........... answer letter names one of exactly four options
   3. uniqueness ..... no question repeated (normalised stem) inside a grade
   4. collisions ..... no two options in a question are the same value
@@ -33,7 +33,7 @@ from content.topic_map import TOPIC_MAP, audit_topics  # noqa: E402
 from engine.inline import SYMBOLS, SPACES  # noqa: E402
 
 STAGE_ORDER = ("elim", "qf", "semi", "final")
-STAGE_COUNT = {"elim": 15, "qf": 15, "semi": 15, "final": 20}
+STAGE_COUNT = {"elim": 20, "qf": 20, "semi": 20, "final": 20}
 
 KNOWN = set(SYMBOLS) | set(SPACES) | {
     "frac", "sqrt", "abs", "text", "overline", "textbf", "mathbf", "mathrm",
@@ -141,10 +141,10 @@ def main() -> int:
                 bad("%-5s has %d questions, expected %d" % (stage, n, STAGE_COUNT[stage]))
         per_grade = sum(len(g.stages.get(s, [])) for s in STAGE_ORDER)
         grand_total += per_grade
-        if per_grade == 65:
-            ok("65 questions in the grade")
+        if per_grade == 80:
+            ok("80 questions in the grade")
         else:
-            bad("%d questions in the grade, expected 65" % per_grade)
+            bad("%d questions in the grade, expected 80" % per_grade)
         summary[g.grade] = {"total": per_grade, "stages": {}, "topics": Counter()}
 
         # ---- stage-level checks ---------------------------------------------
@@ -260,8 +260,8 @@ def main() -> int:
     REPORT.append("=" * 70)
     REPORT.append("TOTAL QUESTIONS: %d across %d grades" % (grand_total, len(grades)))
     REPORT.append("=" * 70)
-    if grand_total != 65 * len(grades):
-        bad("corpus total %d, expected %d" % (grand_total, 65 * len(grades)))
+    if grand_total != 80 * len(grades):
+        bad("corpus total %d, expected %d" % (grand_total, 80 * len(grades)))
 
     text = "\n".join(REPORT)
     print(text)

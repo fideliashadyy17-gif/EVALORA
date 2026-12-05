@@ -481,7 +481,7 @@ class LinearPairFigure(Figure):
     """
 
     def __init__(self, degrees: float, left_label: str = "", right_label: str = "",
-                 caption=None, width=250, height=118, base_labels=("A", "B", "C"),
+                 caption=None, width=250, height=150, base_labels=("A", "B", "C"),
                  vertex_label: str = "O"):
         self.degrees = degrees
         self.left_label = left_label
@@ -493,8 +493,11 @@ class LinearPairFigure(Figure):
 
     def draw(self, c: Canvas, x: float, y_top: float, w: float, h: float):
         pad = 34
-        vx, vy = x + w * 0.42, y_top - h * 0.34
-        r = min(w * 0.50, h * 0.66)
+        # The vertex sits low enough that the upper arm never reaches the stem
+        # printed immediately above the figure. y_top is the top of the box;
+        # placing the vertex at 0.62 h leaves room for the arm plus its label.
+        vx, vy = x + w * 0.42, y_top - h * 0.74
+        r = min(w * 0.46, h * 0.40)
         # the straight line through O
         c.setStrokeColor(Stroke)
         c.setLineWidth(1.3)
@@ -516,7 +519,10 @@ class LinearPairFigure(Figure):
             _centered_label(c, self.left_label, vx + math.cos(mid) * 33,
                             vy + math.sin(mid) * 33 - 3.2, 9.6, S.GOLD_700, bold=True)
         if self.right_label:
-            mid = math.radians(self.degrees + (180 - self.degrees) / 2)
+            # The second wedge runs from `degrees` round to 180. Its bisector is
+            # (degrees + 180) / 2, not `degrees + half the remainder` — the old
+            # expression put the label back inside the first wedge.
+            mid = math.radians((self.degrees + 180) / 2)
             _centered_label(c, self.right_label, vx + math.cos(mid) * 33,
                             vy + math.sin(mid) * 33 - 3.2, 9.6, S.EVERGREEN_700, bold=True)
         for pt, lab in ((vx - r, self.base_labels[0]), (vx, self.vertex_label),
@@ -526,7 +532,79 @@ class LinearPairFigure(Figure):
             _centered_label(c, lab, pt, vy - 13, 9.6, Stroke, bold=True)
         c.setFillColor(S.EVERGREEN_600)
         c.circle(rx, ry, 2.4, fill=1, stroke=0)
-        _centered_label(c, self.base_labels[2], rx + 9, ry + 3, 9.6, Stroke, bold=True)
+        # The upper-arm label sits to the RIGHT of its tip: drawn above the tip
+        # it runs into the question stem printed directly over the figure.
+        _centered_label(c, self.base_labels[2], rx + 12, ry - 1, 9.6, Stroke,
+                        bold=True)
+
+
+class AngleBisectorFigure(Figure):
+    """An angle split into two equal halves by its bisector.
+
+    An angle is a turn, not a length: drawing it on a number line (as the
+    previous figure did) tells a pupil nothing about what "bisect" means.
+    Here both halves are drawn at half the stated angle, so the picture
+    itself shows the two equal parts.
+    """
+
+    def __init__(self, degrees: float, label: str | None = None,
+                 half_label: str | None = None, caption=None,
+                 width=230, height=132, vertex_label="O",
+                 arm_labels=("A", "B"), bisector_label="d"):
+        self.degrees = degrees
+        self.label = label
+        self.half_label = half_label
+        self.caption = caption
+        self.natural = (width, height)
+        self.vertex_label = vertex_label
+        self.arm_labels = arm_labels
+        self.bisector_label = bisector_label
+
+    def draw(self, c: Canvas, x: float, y_top: float, w: float, h: float):
+        vx, vy = x + 30, y_top - h * 0.80
+        r = min(w - 66, h * 0.70)
+        lo, hi = 0.0, self.degrees
+        mid = self.degrees / 2
+        c.setStrokeColor(Stroke)
+        c.setLineWidth(1.3)
+        for ang in (lo, hi):
+            a = math.radians(ang)
+            c.line(vx, vy, vx + r * math.cos(a), vy + r * math.sin(a))
+        # the bisector, dashed so it reads as a construction line
+        a = math.radians(mid)
+        bx, by = vx + r * 1.02 * math.cos(a), vy + r * 1.02 * math.sin(a)
+        c.setStrokeColor(S.GOLD_600)
+        c.setLineWidth(1.1)
+        c.setDash(3.2, 2.2)
+        c.line(vx, vy, bx, by)
+        c.setDash()
+        # an arc across each half, so "equal" is visible and not asserted
+        for ang, colour in ((lo, S.EVERGREEN_600), (mid, S.GOLD_600)):
+            c.setStrokeColor(colour)
+            c.setLineWidth(0.9)
+            c.arc(vx - 20, vy - 20, vx + 20, vy + 20, ang, mid)
+        if self.half_label:
+            for ang in (mid / 2, mid + mid / 2):
+                aa = math.radians(ang)
+                _centered_label(c, self.half_label, vx + 31 * math.cos(aa),
+                                vy + 31 * math.sin(aa) - 3.2, 9.2, S.GOLD_700, bold=True)
+        if self.label:
+            aa = math.radians(mid)
+            _centered_label(c, self.label, vx + r * 0.62 * math.cos(aa),
+                            vy + r * 0.62 * math.sin(aa) + 9, 9.2, S.EVERGREEN_700)
+        c.setFillColor(S.EVERGREEN_600)
+        # the upper arm's label goes to the right of its tip so it cannot
+        # collide with the stem printed immediately above the figure
+        for ang, lab, ox, oy in ((lo, self.arm_labels[0], 2, -13),
+                                 (hi, self.arm_labels[1], 11, 3)):
+            aa = math.radians(ang)
+            px, py = vx + r * math.cos(aa), vy + r * math.sin(aa)
+            c.circle(px, py, 2.4, fill=1, stroke=0)
+            _centered_label(c, lab, px + ox, py + oy, 9.4, Stroke, bold=True)
+        c.circle(vx, vy, 2.6, fill=1, stroke=0)
+        _centered_label(c, self.vertex_label, vx - 11, vy - 11, 9.4, Stroke, bold=True)
+        _centered_label(c, self.bisector_label, bx + 9, by - 1, 9.0, S.GOLD_700,
+                        bold=True)
 
 
 class CircleFigure(Figure):

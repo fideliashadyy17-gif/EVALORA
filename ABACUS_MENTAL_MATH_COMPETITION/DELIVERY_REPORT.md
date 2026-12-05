@@ -1,75 +1,175 @@
 # ABACUS MENTAL MATH COMPETITION 2026–27
-## Delivery Report — Oak International School · EVALORA
+## PHASE 1 — Delivery Report · 20 questions per stage
 
-**Prepared:** 5 December 2026
-**Scope:** four grades (2, 3, 7, 10) × four stages, 260 original questions
-**Status:** complete — all quality gates pass
+**Prepared:** 5 December 2026 · Oak International School · EVALORA
+**Status:** complete and awaiting your approval. **No database work has been done.**
 
 ---
 
-### 1. What is delivered
+## 1. Eligible grades
 
-| Folder | Contents |
-|---|---|
-| `REVISED_QUESTION_PAPERS/` | 16 question papers (4 grades × 4 stages) |
-| `CONFIDENTIAL_ANSWER_KEYS/` | 4 answer keys, one per grade |
-| `ORIGINAL_BACKUP/` | The 21 PDFs as first delivered, plus the original audit report, kept unmodified for comparison |
+Four grades are in scope. **Grade 9 has no competition and no papers** — it was
+never part of this delivery and is not included.
 
-Papers per grade: **Elimination** (15 Q), **Quarter-Final** (15 Q), **Semi-Final** (15 Q, live round), **Final** (20 Q, live round) — 65 questions per grade.
+| Grade | Label | Stages |
+|---|---|---|
+| Grade 2 | CP | 4 |
+| Grade 3 | CE1 | 4 |
+| Grade 7 | MYP 2 | 4 |
+| Grade 10 | MYP 5 | 4 |
 
-**Grade 9 is not part of this delivery and has no papers.** It was excluded from scope; no Grade 9 paper exists, and none existed in the original delivery either.
+## 2. Question count per stage — exactly 20 everywhere
 
-### 2. Quality gates — all passing
+| Grade | Elimination | Quarter-Final | Semi-Final | Final | Total |
+|---|---|---|---|---|---|
+| Grade 2 | 20 | 20 | 20 | 20 | **80** |
+| Grade 3 | 20 | 20 | 20 | 20 | **80** |
+| Grade 7 | 20 | 20 | 20 | 20 | **80** |
+| Grade 10 | 20 | 20 | 20 | 20 | **80** |
+| **All grades** | **80** | **80** | **80** | **80** | **320** |
+
+The previous 15-question stages are now 20. **The Final was not regenerated**:
+its 20 questions, illustrations, answers and explanations are the ones you
+already approved.
+
+## 3. Deliverables
+
+- **16 student papers** (4 grades × 4 stages)
+- **4 confidential answer keys** — each covering all **80** questions of its grade
+- **121 pages of papers + 163 pages of keys = 284 pages**
+- **20 previous PDFs preserved** in `PREVIOUS_APPROVED/`
+
+| Grade | Elimination | Quarter-Final | Semi-Final | Final |
+|---|---|---|---|---|
+| 2 | 7 | 7 | 7 | 8 |
+| 3 | 7 | 7 | 6 | 7 |
+| 7 | 7 | 8 | 7 | 9 |
+| 10 | 8 | 8 | 9 | 9 |
+
+(Columns: Elimination · Quarter-Final · Semi-Final · Final.)
+
+Answer keys: Grade 2 42 p · Grade 3 40 p · Grade 7 40 p · Grade 10 41 p (163 p in all).
+
+## 4. The 60 new questions
+
+Five were written for each of the three extended stages in each grade.
+Every one is a genuine competition problem on a **submitted AOC topic**, with a
+worked solution, distractor rationales, a difficulty band, a response time, an
+executable answer check, and a purpose-drawn figure.
+
+**Grade 2** — counting on in tens, column addition with carrying, missing-number
+subtraction, subtraction without carrying, place value (elimination); ordering
+four numbers, adding three numbers, subtracting from a round hundred, rounding
+to ten, counting back in fives (quarter-final); doubles and near doubles, tens
+inside a hundred, comparing three-digit numbers, sums of round tens, subtracting
+a round ten (semi-final).
+
+**Grade 3** — digit value in a four-digit number, centimetres in metres,
+rounding to a hundred, subtracting from 1000, parity of three odds
+(elimination); second-largest of four numbers, numerals in words, a number
+between two bounds, recombining expanded form, decomposing a number
+(quarter-final); ten more, parity of a product, reading a numeral aloud,
+smallest of four lengths, a missing number in a subtraction (semi-final).
+
+**Grade 7** — sharing in a ratio, complementary angles, multiplying two
+negatives, volume of a cube, probability of a complement (elimination);
+volume of a cone, cube of a negative, a midpoint, angles of a triangle,
+probability from an urn (quarter-final); greatest of four negatives, proportion
+with money, angles on a straight line, area of a face, probability of two tails
+(semi-final).
+
+**Grade 10** — fifth term of a geometric sequence, intersection of intervals,
+conditional probability from a table, |x| = 7, negative exponents
+(elimination); simplifying a surd, the converse of Thalès, sum of the first ten
+integers, independent events, |x − 2| ≤ 3 (quarter-final); rationalising a
+denominator, union of intervals, multiplying powers, Thalès length, probability
+without replacement (semi-final).
+
+## 5. Corrections made to existing material
+
+The brief allows corrections only where a defect is objective. These were found
+and fixed; each is reported here in full.
+
+| Grade | Stage | Question | Defect | Correction |
+|---|---|---|---|---|
+| 7 | Elimination | 14 | Stem said "the two bar models" but the figure had already been replaced by blocks | Stem now says "the blocks" |
+| 7 | Quarter-Final | 15 | An angle question illustrated on a **number line graded in degrees** — a turn drawn as a length | New `AngleBisectorFigure`: the angle with its two equal halves |
+| 10 | Semi-Final | 20 | **Duplicate** of Final Q18 (identical stem) | Rewritten as a distinct two-draw probability problem |
+| 2 | Elimination | 14 | Bar models carried no addition information | Two place-value block sets, which is how the addition is done |
+
+Two defects in the **rendering engine** were also found and fixed, because they
+affected every paper:
+
+- An option containing a stacked fraction measured 15.6 pt but drew 22.8 pt, so
+  the next option printed over it. Paragraph height now measures the ink drawn.
+- The answer key's contents table stated "15 multiple-choice" from a literal.
+  It now derives every count from the data.
+- The answer key reserved only the head of each entry plus 40 pt, so long
+  solutions kept drawing **past the bottom of the page**. Text was being lost
+  on 34 pages. Each entry now reserves its measured height; the keys grew from
+  129 to 163 pages, which is the text that was previously off the page.
+- `LinearPairFigure` put the second angle's label back inside the first wedge,
+  and its upper-arm label collided with the question stem. Both are fixed.
+
+## 6. Quality assurance — all gates pass
 
 | Gate | Result |
 |---|---|
-| Questions per grade | 65 (15 / 15 / 15 / 20) × 4 grades = **260** |
-| Answer keys balanced | **0 changes needed** — every stage within tolerance |
-| Per-question answer check | **260 / 260 pass** |
-| Figure on every question | **260 / 260** |
-| Math markup renders | **2 730 strings checked, zero leaked commands** |
-| Bilingual balance | every stage mixes EN/FR, no run longer than 2 |
-| Topic traceability | all 7 submitted AOC topics trace to questions |
-| Page overflow | **0** blocks in any footer margin |
-| Total pages | **210** |
+| 20 questions in every stage | **16/16 stages pass** |
+| 80 questions per grade | **4/4 grades pass** |
+| Answer check executed per question | **320/320 pass** |
+| Figure present | **320/320** |
+| Duplicate stems within a grade | **0** |
+| Duplicate options within a question | **0** |
+| AOC traceability | **every topic maps to a submitted AOC** |
+| English/French balance | **≥ 8 of each language in every stage** |
+| Answer-key spread | balanced in all 16 stages; 0 changes needed |
+| Math markup | **3 317 strings, zero leaks** |
+| Duration, Elimination & Quarter-Final | **45 minutes, printed on cover** |
+| Section headings | **"Questions 1 – 20" on all 16 papers** |
+| Rendered PDFs inspected | yes — pages rendered and read |
+| Text corruption in PDFs | **0 suspicious runs** |
 
-### 3. Answer-key distribution
-
-Every stage is balanced so that no letter is over-represented. Elim/QF/Semi run A4·B4·C4·D3; Finals run near-uniform (G2/G3 A6·B5·C5·D4, G7 A4·B6·C6·D4, G10 A5·B6·C5·D4).
-
-### 4. Work completed in this revision
-
-**Content.** Every question carries a worked solution, a distractor rationale, a difficulty band, a time allowance, and an executable answer check. Three questions that had no check (G10 elim 4, elim 8, qf 9) and nine G7 questions now verify programmatically. All four grades were reviewed for duplicate options, key correctness and language balance.
-
-**Figures.** Every question now carries a figure built to measure — geometry is computed from the stated numbers, so a drawing cannot contradict its own text. New in this revision: interval diagrams with open/filled endpoints, outcome grids with per-cell text and two-level highlighting, sequence plots, bar models, and a corrected Thalès configuration.
-
-Three figure defects were found by inspection and fixed at the engine level:
-
-- **Thalès**: the parallel-chevron marks were drawn unconditionally. On a question whose answer is *"the lines are not parallel"* the picture asserted the opposite. The figure now places N independently and draws chevrons only when the two ratios genuinely agree.
-- **Venn diagram**: the "A only" number was pinned a fixed distance from the circle centre and collided with the stroke. It is now centred in the crescent between the two strokes.
-- **Parallel lines**: the angle label was drawn in a fixed corner and printed on top of the transversal. It now sits on the bisector of the marked wedge.
-
-Further figure corrections made after inspecting the printed pages:
-
-- **Frequency grids**: several marked counts disagreed with their own answer key (a "not a 3" grid marked five *including* the 3; a dice-sum grid showed 1–36 instead of the sums; a conditional-probability grid marked 12 of 30 where the answer was 12 of 18). Every grid now derives its highlight from the arithmetic and shows real cell text, so a pupil reading the picture reaches the printed answer.
-- **Cube and box questions**: the box diagram still drew a flat rectangle, and a 4 × 3 × 2 box was drawn as a single layer. `BlockTower` now carries real depth and the picture shows 24 cubes for 4 × 3 × 2.
-- **"Increasing order"** was drawn as a bar chart of the wrong four numbers; it is now a number line carrying the numbers the options actually use.
-- **Supplementary angles** were drawn as three stacked numbers; a new `LinearPairFigure` shows the two wedges on a straight line.
-
-**Engine.** Two layout defects that affected every paper were fixed:
-
-- An option containing a stacked fraction measured 15.6 pt but drew 22.8 pt tall, so the next option printed over it. Paragraph height now measures the ink actually drawn.
-- Two-column option rows were measured using only the first row, and the rows were paired (A,C)/(B,D) instead of (A,B)/(C,D).
-
-**Tooling.** Added `lint_math.py`, which tokenises every string that reaches a page and fails if any math command would print literally. It found and cleared 18 real leaks, including a `\dfrac` that the renderer silently printed as raw text, nine double-escaped `\uXXXX` sequences, `\$` placed outside math mode in figure captions, and `\,` thin spaces outside math spans.
-
-### 5. How to check the files
+Run them yourself:
 
 ```
+python3 tools/metamath/qa_phase1.py      # counts, checks, duplicates, AOC, balance
+python3 tools/metamath/lint_math.py      # math markup
 python3 tools/metamath/qa_audit.py       # structural + key audit
-python3 tools/metamath/lint_math.py      # math markup audit
 python3 tools/metamath/balance_keys.py   # confirms keys need no adjustment
-python3 tools/metamath/build_papers.py   # rebuilds all 20 PDFs (16 papers + 4 keys)
 ```
 
-`serve_files.py` serves this folder read-only for review.
+## 7. File locations
+
+Everything is in `ABACUS_MENTAL_MATH_COMPETITION/`:
+
+```
+ABACUS_MENTAL_MATH_COMPETITION/
+├── DELIVERY_REPORT.md
+├── REVISED_QUESTION_PAPERS/
+│   ├── GRADE_2/   Grade 2_Elimination_Competition.pdf
+│   │              Grade 2_Quarter-Final_Competition.pdf
+│   │              Grade 2_Semi-Final_Live-Quiz.pdf
+│   │              Grade 2_Final_Live-Quiz.pdf
+│   ├── GRADE_3/   (same four)
+│   ├── GRADE_7/   (same four)
+│   └── GRADE_10/  (same four)
+├── CONFIDENTIAL_ANSWER_KEYS/
+│   ├── GRADE_2/   Grade 2_Competition_Confidential_Answer-Key.pdf
+│   ├── GRADE_3/ … GRADE_7/ … GRADE_10/
+├── PREVIOUS_APPROVED/     ← the 20 PDFs you approved, untouched
+└── ORIGINAL_BACKUP/       ← the first delivery, untouched
+```
+
+The files are served read-only for download at the preview URL, and are in the
+repository under `ABACUS_MENTAL_MATH_COMPETITION/`.
+
+---
+
+## 8. Stopping here
+
+Phase 2 has **not** been started. Nothing has been imported into the Question
+Bank, no competition record has been created, no stage has been configured, and
+nothing has been published. The database is untouched.
+
+**Awaiting your explicit approval of these PDFs.**

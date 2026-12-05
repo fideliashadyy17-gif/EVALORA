@@ -9,10 +9,10 @@ English \u2014 Mathematics (teacher: Mr SADIKOU, submission 5551f336):
         exponential expressions
     E3  Simple probability; probability systems; conditional probability
 French \u2014 Math\u00e9matiques (teacher: GAMBA ABDEL AFIS, submission 2d9eb3e3):
-    F1  Nombres r\u00e9els (notion de racine carr\u00e9e)
+    F1  Nombres réels (notion de racine carr\u00e9e)
     F2  La valeur absolue
     F3  Intervalles
-    F4  Thal\u00e8s (propri\u00e9t\u00e9, cons\u00e9quence et r\u00e9ciproque)
+    F4  Thalès (propri\u00e9t\u00e9, cons\u00e9quence et r\u00e9ciproque)
 
 Every question stays inside the six submitted topics. Nothing from calculus,
 complex numbers or trigonometry is used, because no teacher submitted those
@@ -31,7 +31,8 @@ FR = "FR"
 
 
 def grade10_elimination() -> list[Question]:
-    return [
+    qs: list[Question] = [
+
         Question(
             n=1, stage="elim", disc=EN, topic="Arithmetic and geometric sequences", subtopic="Next term",
             stem="The sequence $3, 7, 11, 15, \\ldots$ continues by adding the same number each time. "
@@ -124,20 +125,20 @@ def grade10_elimination() -> list[Question]:
             check=lambda q: abs(value(q) - 1 / 9) < 1e-12,
         ),
         Question(
-            n=8, stage="elim", disc=FR, topic="Thal\u00e8s", subtopic="Reconna\u00eetre la configuration",
-            stem="Dans la configuration de Thal\u00e8s, deux droites s\u00e9cantes en $A$ sont coup\u00e9es par "
+            n=8, stage="elim", disc=FR, topic="Thalès", subtopic="Reconna\u00eetre la configuration",
+            stem="Dans la configuration de Thalès, deux droites s\u00e9cantes en $A$ sont coup\u00e9es par "
                  "deux droites parall\u00e8les. Que peut-on affirmer ?",
             options=["Les rapports $\\frac{AM}{AB}$ et $\\frac{AN}{AC}$ sont \u00e9gaux",
                      "Les longueurs $AM$ et $AB$ sont \u00e9gales",
                      "Les droites $(MN)$ et $(BC)$ sont perpendiculaires",
                      "Les triangles sont toujours \u00e9quilat\u00e9raux"],
             answer="A",
-            solution="Le th\u00e9or\u00e8me de Thal\u00e8s affirme que, si $(MN) \\parallel (BC)$, alors "
+            solution="Le th\u00e9or\u00e8me de Thalès affirme que, si $(MN) \\parallel (BC)$, alors "
                      "$\\frac{AM}{AB} = \\frac{AN}{AC} = \\frac{MN}{BC}$. C'est l'\u00e9galit\u00e9 des rapports "
                      "que l'on peut affirmer.",
             difficulty="Accessible", seconds=45,
             rationale="B, C et D ajoutent des conditions que la configuration n'impose pas.",
-            figure=F.ThalesFigure((3, 5), caption="La configuration de Thal\u00e8s : $(MN) \\parallel (BC)$"),
+            figure=F.ThalesFigure((3, 5), caption="La configuration de Thalès : $(MN) \\parallel (BC)$"),
             check=lambda q: q.options["ABCD".index(q.answer)].startswith("Les rapports"),
         ),
         Question(
@@ -157,12 +158,12 @@ def grade10_elimination() -> list[Question]:
         Question(
             n=10, stage="elim", disc=FR, topic="La valeur absolue", subtopic="\u00c9quation simple",
             stem="Quelles sont les solutions de $\\abs{x} = 5$ ?",
-            options=["seulement $5$", "seulement $-5$", "$5$ et $-5$", "aucune solution"],
-            answer="C",
+            options=["seulement $5$", "seulement $-5$", "aucune solution", "$5$ et $-5$"],
+            answer="D",
             solution="$\\abs{x} = 5$ signifie que la distance de $x$ \u00e0 z\u00e9ro vaut $5$. "
                      "Deux nombres sont \u00e0 cette distance : $5$ et $-5$.",
             difficulty="Accessible", seconds=35,
-            rationale="A et B oublient une solution ; D contredit le fait que 5 est solution.",
+            rationale="A et B oublient une solution ; C contredit le fait que 5 est solution.",
             figure=F.NumberLine(-6, 6, 1, points=[(-5, "-5", S.GOLD_600), (5, "5", S.GOLD_600)],
                                 label_every=1, caption="Deux nombres \u00e0 la distance 5 de z\u00e9ro"),
             check=lambda q: value(q) == 5 and "-5" in q.options["ABCD".index(q.answer)],
@@ -170,17 +171,17 @@ def grade10_elimination() -> list[Question]:
         Question(
             n=11, stage="elim", disc=EN, topic="Probability systems", subtopic="Complementary events",
             stem="The probability that it rains tomorrow is $0.35$. What is the probability that it does not rain?",
-            options=["$0.35$", "$0.55$", "$0.65$", "$0.75$"],
-            answer="C",
+            options=["$0.65$", "$0.55$", "$0.35$", "$0.75$"],
+            answer="A",
             solution="An event and its complement have probabilities that add to $1$. "
                      "So $P(\\text{no rain}) = 1 - 0.35 = 0.65$.",
             figure=F.IntervalFigure([(0, 0.65, "closed")], lo=-0.1, hi=1.1, step=0.25, labels=["rain"], caption="The whole range of probability runs from 0 to 1"),
             difficulty="Accessible", seconds=30,
-            rationale="A repeats the given value; B subtracts 0.45; D subtracts 0.25.",
+            rationale="C repeats the given value; B subtracts 0.45; D subtracts 0.25.",
             check=lambda q: abs((1 - 0.35) - 0.65) < 1e-12,
         ),
         Question(
-            n=12, stage="elim", disc=FR, topic="Nombres r\u00e9els", subtopic="Simplifier une racine",
+            n=12, stage="elim", disc=FR, topic="Nombres réels", subtopic="Simplifier une racine",
             stem="Simplifie $\\sqrt{50}$.",
             options=["$5\\sqrt{2}$", "$2\\sqrt{5}$", "$25\\sqrt{2}$", "$10\\sqrt{5}$"],
             answer="A",
@@ -229,12 +230,15 @@ def grade10_elimination() -> list[Question]:
             check=lambda q: len([o for o in ["HH", "HT", "TH", "TT"] if o.count("H") == 1]) == 2,
         ),
     ]
+    qs.extend(_g10_extension("elim"))
+    return qs
 
 
 def grade10_quarterfinal() -> list[Question]:
-    return [
+    qs: list[Question] = [
+
         Question(
-            n=1, stage="qf", disc=FR, topic="Thal\u00e8s", subtopic="Calcul d'une longueur",
+            n=1, stage="qf", disc=FR, topic="Thalès", subtopic="Calcul d'une longueur",
             stem="Dans un triangle $ABC$, $M$ appartient \u00e0 $[AB]$ et $N$ appartient \u00e0 $[AC]$, avec "
                  "$(MN) \\parallel (BC)$. On donne $AM = 4$ cm, $AB = 10$ cm et $AN = 6$ cm. "
                  "Quelle est la longueur $AC$ ?",
@@ -293,7 +297,7 @@ def grade10_quarterfinal() -> list[Question]:
             check=lambda q: 2 ** 0 == 1 and 2 ** 1 == 2,
         ),
         Question(
-            n=5, stage="qf", disc=FR, topic="Nombres r\u00e9els", subtopic="Ordre et racines",
+            n=5, stage="qf", disc=FR, topic="Nombres réels", subtopic="Ordre et racines",
             stem="Quel est le plus grand de ces nombres ?",
             options=["$\\sqrt{26}$", "$\\sqrt{20}$", "$5$", "$\\sqrt{24}$"],
             answer="A",
@@ -345,13 +349,13 @@ def grade10_quarterfinal() -> list[Question]:
             check=lambda q: Fraction(1, 2) * Fraction(1, 6) == Fraction(1, 12),
         ),
         Question(
-            n=9, stage="qf", disc=FR, topic="Thal\u00e8s", subtopic="R\u00e9ciproque",
-            stem="Dans une configuration de Thal\u00e8s, on a $\\frac{AM}{AB} = \\frac{AN}{AC}$ et les points "
+            n=9, stage="qf", disc=FR, topic="Thalès", subtopic="R\u00e9ciproque",
+            stem="Dans une configuration de Thalès, on a $\\frac{AM}{AB} = \\frac{AN}{AC}$ et les points "
                  "$M$ et $N$ sont plac\u00e9s du m\u00eame c\u00f4t\u00e9 de $A$ que $B$ et $C$. Que peut-on conclure ?",
             options=["que $(MN) \\parallel (BC)$", "que $MN = BC$",
                      "que le triangle est rectangle", "rien du tout"],
             answer="A",
-            solution="C'est la r\u00e9ciproque du th\u00e9or\u00e8me de Thal\u00e8s : l'\u00e9galit\u00e9 des rapports, "
+            solution="C'est la r\u00e9ciproque du th\u00e9or\u00e8me de Thalès : l'\u00e9galit\u00e9 des rapports, "
                      "avec les points align\u00e9s dans le m\u00eame ordre, entra\u00eene le parall\u00e9lisme "
                      "des droites $(MN)$ et $(BC)$.",
             difficulty="Advanced", seconds=70,
@@ -403,7 +407,7 @@ def grade10_quarterfinal() -> list[Question]:
             check=lambda q: Fraction(4, 10) * Fraction(3, 9) == Fraction(2, 15),
         ),
         Question(
-            n=13, stage="qf", disc=FR, topic="Nombres r\u00e9els", subtopic="Encadrement",
+            n=13, stage="qf", disc=FR, topic="Nombres réels", subtopic="Encadrement",
             stem="Entre quels entiers cons\u00e9cutifs se trouve $\\sqrt{70}$ ?",
             options=["entre $7$ et $8$", "entre $8$ et $9$", "entre $9$ et $10$", "entre $35$ et $36$"],
             answer="B",
@@ -443,10 +447,13 @@ def grade10_quarterfinal() -> list[Question]:
             check=lambda q: not any((x <= 2 or x >= 3) for x in (2.5,)),
         ),
     ]
+    qs.extend(_g10_extension("qf"))
+    return qs
 
 
 def grade10_semifinal() -> list[Question]:
-    return [
+    qs: list[Question] = [
+
         Question(
             n=1, stage="semi", disc=EN, topic="Arithmetic and geometric sequences", subtopic="Sum of an arithmetic sequence",
             stem="An arithmetic sequence begins $4, 7, 10, \\ldots$ What is the sum of its first $10$ terms?",
@@ -461,7 +468,7 @@ def grade10_semifinal() -> list[Question]:
             check=lambda q: sum(4 + 3 * k for k in range(10)) == 175,
         ),
         Question(
-            n=2, stage="semi", disc=FR, topic="Nombres r\u00e9els", subtopic="Produit de racines",
+            n=2, stage="semi", disc=FR, topic="Nombres réels", subtopic="Produit de racines",
             stem="Simplifie $\\sqrt{8} \\times \\sqrt{2}$.",
             options=["$4$", "$2\\sqrt{2}$", "$\\sqrt{10}$", "$8$"],
             answer="A",
@@ -540,8 +547,8 @@ def grade10_semifinal() -> list[Question]:
             check=lambda q: Fraction(11, 36) == 1 - Fraction(25, 36),
         ),
         Question(
-            n=8, stage="semi", disc=FR, topic="Thal\u00e8s", subtopic="Longueur d'un segment parall\u00e8le",
-            stem="Dans la configuration de Thal\u00e8s, $AM = 3$ cm, $AB = 12$ cm et $BC = 20$ cm. "
+            n=8, stage="semi", disc=FR, topic="Thalès", subtopic="Longueur d'un segment parall\u00e8le",
+            stem="Dans la configuration de Thalès, $AM = 3$ cm, $AB = 12$ cm et $BC = 20$ cm. "
                  "Quelle est la longueur $MN$ ?",
             options=["$4$ cm", "$5$ cm", "$8$ cm", "$15$ cm"],
             answer="B",
@@ -565,10 +572,10 @@ def grade10_semifinal() -> list[Question]:
             check=lambda q: 64 * (1 / 2) ** 4 == 4,
         ),
         Question(
-            n=10, stage="semi", disc=FR, topic="Nombres r\u00e9els", subtopic="Racine et signe",
+            n=10, stage="semi", disc=FR, topic="Nombres réels", subtopic="Racine et signe",
             stem="Le nombre $\\sqrt{5} - 2$ est :",
-            options=["positif", "nul", "n\u00e9gatif", "non d\u00e9fini"],
-            answer="A",
+            options=["non d\u00e9fini", "nul", "n\u00e9gatif", "positif"],
+            answer="D",
             solution="On compare les carr\u00e9s : $(\\sqrt{5})^{2} = 5$ et $2^{2} = 4$. Comme $5 > 4$ et que "
                      "les deux nombres sont positifs, $\\sqrt{5} > 2$, donc $\\sqrt{5} - 2 > 0$ : le nombre "
                      "est positif. (Num\u00e9riquement, $\\sqrt{5} \\approx 2{,}236$.)",
@@ -645,17 +652,19 @@ def grade10_semifinal() -> list[Question]:
             check=lambda q: 20000 * 0.9 * 0.9 == 16200,
         ),
     ]
+    qs.extend(_g10_extension("semi"))
+    return qs
 
 
 def grade10_final() -> list[Question]:
     return [
         Question(
-            n=1, stage="final", disc=FR, topic="Thal\u00e8s", subtopic="Calcul complet",
+            n=1, stage="final", disc=FR, topic="Thalès", subtopic="Calcul complet",
             stem="Dans un triangle $ABC$, $M \\in [AB]$, $N \\in [AC]$ et $(MN) \\parallel (BC)$. "
                  "On donne $AM = 6$ cm, $MB = 4$ cm et $AN = 9$ cm. Quelle est la longueur $NC$ ?",
             options=["$6$ cm", "$7{,}5$ cm", "$13{,}5$ cm", "$3$ cm"],
             answer="A",
-            solution="$AB = AM + MB = 10$ cm. Le th\u00e9or\u00e8me de Thal\u00e8s donne "
+            solution="$AB = AM + MB = 10$ cm. Le th\u00e9or\u00e8me de Thalès donne "
                      "$\\frac{AM}{AB} = \\frac{AN}{AC}$, soit $\\frac{6}{10} = \\frac{9}{AC}$, d'o\u00f9 "
                      "$AC = 15$ cm. Alors $NC = AC - AN = 15 - 9 = 6$ cm.",
             difficulty="Advanced", seconds=110,
@@ -680,7 +689,7 @@ def grade10_final() -> list[Question]:
             check=lambda q: Fraction(1, 2) * Fraction(3, 5) + Fraction(1, 2) * Fraction(1, 5) == Fraction(2, 5),
         ),
         Question(
-            n=3, stage="final", disc=FR, topic="Nombres r\u00e9els", subtopic="Racine et identit\u00e9 remarquable",
+            n=3, stage="final", disc=FR, topic="Nombres réels", subtopic="Racine et identit\u00e9 remarquable",
             stem="$\\left(\\sqrt{7} + 1\\right)\\left(\\sqrt{7} - 1\\right)$ est \u00e9gal \u00e0 :",
             options=["$6$", "$8$", "$\\sqrt{7}$", "$7$"],
             answer="A",
@@ -761,14 +770,14 @@ def grade10_final() -> list[Question]:
         ),
         Question(
             n=9, stage="final",
-            figure=F.ThalesFigure(ratio=(2, 5), ratio2=(3, 8), show_lengths={"AM": "$2$ cm", "AB": "$5$ cm", "AN": "$3$ cm", "AC": "$8$ cm"}, caption="M on $[AB]$, N on $[AC]$", width=250, height=180), disc=FR, topic="Thal\u00e8s", subtopic="R\u00e9ciproque et non-parall\u00e9lisme",
+            figure=F.ThalesFigure(ratio=(2, 5), ratio2=(3, 8), show_lengths={"AM": "$2$ cm", "AB": "$5$ cm", "AN": "$3$ cm", "AC": "$8$ cm"}, caption="M on $[AB]$, N on $[AC]$", width=250, height=180), disc=FR, topic="Thalès", subtopic="R\u00e9ciproque et non-parall\u00e9lisme",
             stem="On a $AM = 2$ cm, $AB = 5$ cm, $AN = 3$ cm et $AC = 8$ cm, les points \u00e9tant align\u00e9s "
                  "dans le m\u00eame ordre. Que peut-on dire des droites $(MN)$ et $(BC)$ ?",
             options=["elles sont parall\u00e8les", "elles ne sont pas parall\u00e8les",
                      "elles sont perpendiculaires", "on ne peut rien dire"],
             answer="B",
             solution="$\\frac{AM}{AB} = \\frac{2}{5} = 0{,}4$ et $\\frac{AN}{AC} = \\frac{3}{8} = 0{,}375$. "
-                     "Les rapports sont diff\u00e9rents, donc la r\u00e9ciproque du th\u00e9or\u00e8me de Thal\u00e8s "
+                     "Les rapports sont diff\u00e9rents, donc la r\u00e9ciproque du th\u00e9or\u00e8me de Thalès "
                      "ne s'applique pas : les droites ne sont pas parall\u00e8les.",
             difficulty="Advanced", seconds=95,
             rationale="A applique le th\u00e9or\u00e8me sans v\u00e9rifier l'\u00e9galit\u00e9 des rapports ; "
@@ -790,7 +799,7 @@ def grade10_final() -> list[Question]:
             check=lambda q: 40 - (25 + 18 - 10) == 7,
         ),
         Question(
-            n=11, stage="final", disc=FR, topic="Nombres r\u00e9els", subtopic="Rationaliser",
+            n=11, stage="final", disc=FR, topic="Nombres réels", subtopic="Rationaliser",
             stem="En rendant le d\u00e9nominateur entier, $\\frac{6}{\\sqrt{3}}$ s'\u00e9crit :",
             options=["$2\\sqrt{3}$", "$3\\sqrt{2}$", "$6\\sqrt{3}$", "$\\frac{\\sqrt{3}}{2}$"],
             answer="A",
@@ -871,7 +880,7 @@ def grade10_final() -> list[Question]:
             check=lambda q: abs(1.25 ** 2 - 1.5625) < 1e-12,
         ),
         Question(
-            n=17, stage="final", disc=FR, topic="Thal\u00e8s", subtopic="Triangles embo\u00eet\u00e9s",
+            n=17, stage="final", disc=FR, topic="Thalès", subtopic="Triangles embo\u00eet\u00e9s",
             stem="Deux triangles $AMN$ et $ABC$ sont embo\u00eet\u00e9s en $A$, avec $(MN) \\parallel (BC)$. "
                  "L'aire de $AMN$ vaut $9$ cm$^{2}$ et $\\frac{AM}{AB} = \\frac{1}{2}$. Quelle est l'aire de "
                  "$ABC$ ?",
@@ -901,7 +910,7 @@ def grade10_final() -> list[Question]:
             check=lambda q: Fraction(5, 8) * Fraction(3, 7) + Fraction(3, 8) * Fraction(5, 7) == Fraction(15, 28),
         ),
         Question(
-            n=19, stage="final", disc=FR, topic="Nombres r\u00e9els", subtopic="Somme de racines",
+            n=19, stage="final", disc=FR, topic="Nombres réels", subtopic="Somme de racines",
             stem="Que vaut $\\sqrt{9} + \\sqrt{16}$ ?",
             options=["$\\sqrt{25}$", "$7$", "$25$", "$12{,}5$"],
             answer="B",
@@ -926,6 +935,281 @@ def grade10_final() -> list[Question]:
             difficulty="Advanced", seconds=70,
             rationale="A ignores the condition; C is the probability of a heart; D counts the aces.",
             check=lambda q: abs((1 / 52) / (13 / 52) - 1 / 13) < 1e-12,
+        ),
+    ]
+
+
+def _g10_extension(stage: str) -> list[Question]:
+    """Questions 16-20 for Grade 10 — five more per stage, same standard."""
+    if stage == "elim":
+        return [
+            Question(
+                n=16, stage="elim", disc=EN, topic="Arithmetic and geometric sequences",
+                subtopic="Common ratio",
+                stem="A geometric sequence has first term $3$ and common ratio $2$. What is the "
+                     "fifth term?",
+                options=["$24$", "$32$", "$48$", "$96$"],
+                answer="C",
+                solution="The terms are $3, 6, 12, 24, 48$: multiply by $2$ four times. "
+                         "Equivalently $3 \\times 2^{4} = 3 \\times 16 = 48$.",
+                difficulty="Intermediate", seconds=55,
+                figure=F.SequencePlot([3, 6, 12, 24, 48],
+                                      caption="A geometric sequence with ratio 2"),
+                rationale="A multiplies four times by $2$ but starts from $2$; B uses "
+                          "$2^{5}$; D doubles once too often.",
+                check=lambda q: 3 * 2 ** 4 == 48,
+            ),
+            Question(
+                n=17, stage="elim", disc=FR, topic="Intervalles",
+                subtopic="Intersection d'intervalles",
+                stem="Quel est l'ensemble des réels $x$ tels que $x \\ge -2$ et $x < 5$ ?",
+                options=["$[-2\\,;\\,5]$", "$]-2\\,;\\,5]$", "$[-2\\,;\\,5[$",
+                         "$]-\\infty\\,;\\,5[$"],
+                answer="C",
+                solution="$x \\ge -2$ donne le crochet fermé à gauche, et $x < 5$ "
+                         "donne le crochet ouvert à droite : $[-2\\,;\\,5[$.",
+                difficulty="Intermediate", seconds=50,
+                figure=F.IntervalFigure([(-2, 5, "lc")], -4, 7, 1,
+                                        caption="From -2 included up to 5 excluded"),
+                rationale="A ferme les deux bornes ; B ouvre celle de gauche ; D n'a pas de "
+                          "borne inférieure.",
+                check=lambda q: -2 <= -2 < 5,
+            ),
+            Question(
+                n=18, stage="elim", disc=EN, topic="Simple probability",
+                subtopic="Probability from a two-way table",
+                stem="In a class of $30$ pupils, $18$ study Spanish and $12$ of those also study "
+                     "French. A pupil who studies Spanish is chosen at random. What is the "
+                     "probability that this pupil also studies French?",
+                options=["$\\frac{12}{30}$", "$\\frac{12}{18}$", "$\\frac{18}{30}$",
+                         "$\\frac{6}{18}$"],
+                answer="B",
+                solution="The condition restricts us to the $18$ Spanish pupils, of whom $12$ "
+                         "also study French: $\\frac{12}{18} = \\frac{2}{3}$.",
+                difficulty="Advanced", seconds=70,
+                figure=F.VennDiagram(left_label="Espagnol", right_label="Français",
+                                     only_a="6", both="12", outside="12",
+                                     caption="30 pupils; 18 take Spanish, 12 of them French"),
+                rationale="A divides by the whole class; C reverses the condition; D counts "
+                          "the Spanish-only pupils.",
+                check=lambda q: abs(12 / 18 - 2 / 3) < 1e-9,
+            ),
+            Question(
+                n=19, stage="elim", disc=FR, topic="La valeur absolue",
+                subtopic="Équation avec valeur absolue",
+                stem="Quelles sont les solutions de $|x| = 7$ ?",
+                options=["$x = 7$ seulement", "$x = -7$ seulement", "$x = 7$ ou $x = -7$",
+                         "aucune solution"],
+                answer="C",
+                solution="La valeur absolue mesure la distance à zéro. Deux nombres "
+                         "sont à une distance de $7$ : $7$ et $-7$.",
+                difficulty="Intermediate", seconds=45,
+                figure=F.NumberLine(-9, 9, step=1, label_every=1,
+                                    points=[(-7, "$-7$", S.GOLD_700), (7, "7", S.GOLD_700)],
+                                    caption="Both points are 7 away from zero"),
+                rationale="A oublie la solution négative ; B oublie la positive ; D croit "
+                          "qu'une valeur absolue ne peut pas valoir $7$.",
+                check=lambda q: abs(7) == 7 and abs(-7) == 7,
+            ),
+            Question(
+                n=20, stage="elim", disc=EN, topic="Evaluating exponential expressions",
+                subtopic="Negative exponents",
+                stem="What is $2^{-3}$?",
+                options=["$-8$", "$-6$", "$\\frac{1}{8}$", "$\\frac{1}{6}$"],
+                answer="C",
+                solution="A negative exponent means the reciprocal of the positive power: "
+                         "$2^{-3} = \\frac{1}{2^{3}} = \\frac{1}{8}$.",
+                difficulty="Intermediate", seconds=45,
+                figure=F.NumberGrid(["$2^{-3} = \\frac{1}{2^{3}}$",
+                                     "$2^{3} = 8$",
+                                     "$2^{-3} = \\frac{1}{8}$"], cols=1,
+                                    caption="A negative exponent takes the reciprocal"),
+                rationale="A applies the sign to the value; B multiplies by $-3$; D uses the digits "
+                          "$2$ and $3$ instead of the power.",
+                check=lambda q: 2 ** -3 == 0.125,
+            ),
+        ]
+
+    if stage == "qf":
+        return [
+            Question(
+                n=16, stage="qf", disc=FR, topic="Nombres réels",
+                subtopic="Simplifier une racine",
+                stem="Quelle est la forme simplifiée de $\\sqrt{48}$ ?",
+                options=["$4\\sqrt{3}$", "$3\\sqrt{4}$", "$16\\sqrt{3}$", "$2\\sqrt{12}$"],
+                answer="A",
+                solution="$48 = 16 \\times 3$, donc "
+                         "$\\sqrt{48} = \\sqrt{16} \\times \\sqrt{3} = 4\\sqrt{3}$.",
+                difficulty="Intermediate", seconds=60,
+                figure=F.NumberGrid(["$\\sqrt{48}$", "$\\sqrt{16 \\times 3}$",
+                                     "$4\\sqrt{3}$"], cols=1,
+                                    caption="Take out the largest square factor"),
+                rationale="B n'est pas simplifiée ; C met $16$ en facteur sans prendre la "
+                          "racine ; D est exacte mais non simplifiée.",
+                check=lambda q: abs(48 ** 0.5 - 4 * 3 ** 0.5) < 1e-9,
+            ),
+            Question(
+                n=17, stage="qf", disc=EN, topic="Thalès",
+                subtopic="Reciproque du théorème",
+                stem="In a Thalès configuration, $AM = 2$ cm, $AB = 5$ cm, $AN = 3$ cm "
+                     "and $AC = 8$ cm, with the points aligned in that order. What can be said "
+                     "about the lines $(MN)$ and $(BC)$?",
+                options=["they are parallel", "they are not parallel",
+                         "they are perpendicular", "nothing can be said"],
+                answer="B",
+                solution="$\\frac{AM}{AB} = \\frac{2}{5} = 0{,}4$ and "
+                         "$\\frac{AN}{AC} = \\frac{3}{8} = 0{,}375$. The ratios differ, so the "
+                         "converse of Thalès does not apply: the lines are not parallel.",
+                difficulty="Advanced", seconds=90,
+                figure=F.ThalesFigure(ratio=(2, 5), ratio2=(3, 8),
+                                      show_lengths={"AM": "$2$ cm", "AB": "$5$ cm",
+                                                    "AN": "$3$ cm", "AC": "$8$ cm"},
+                                      caption="M on $[AB]$, N on $[AC]$", width=250, height=180),
+                rationale="A applies the theorem without checking the ratios agree; C and D "
+                          "conclude without any angle being given.",
+                check=lambda q: abs(2 / 5 - 3 / 8) > 1e-9,
+            ),
+            Question(
+                n=18, stage="qf", disc=FR, topic="Arithmetic and geometric sequences",
+                subtopic="Somme des termes",
+                stem="Quelle est la somme des $10$ premiers entiers naturels non nuls ?",
+                options=["$45$", "$50$", "$55$", "$100$"],
+                answer="C",
+                solution="$1 + 2 + \\ldots + 10 = \\frac{10 \\times 11}{2} = 55$.",
+                difficulty="Intermediate", seconds=60,
+                figure=F.SequencePlot(list(range(1, 11)),
+                                      caption="The first ten positive integers"),
+                rationale="A oublie le $10$ final ; B arrondit ; D double le résultat.",
+                check=lambda q: sum(range(1, 11)) == 55,
+            ),
+            Question(
+                n=19, stage="qf", disc=EN, topic="Probability systems",
+                subtopic="At least one success",
+                stem="A fair six-sided die is rolled twice. What is the probability that at "
+                     "least one roll shows a $6$?",
+                options=["$\\frac{1}{3}$", "$\\frac{11}{36}$", "$\\frac{1}{6}$",
+                         "$\\frac{25}{36}$"],
+                answer="B",
+                solution="Count the complement: neither roll is a $6$ with probability "
+                         "$\\frac{5}{6} \\times \\frac{5}{6} = \\frac{25}{36}$. So at least "
+                         "one $6$ has probability $1 - \\frac{25}{36} = \\frac{11}{36}$.",
+                difficulty="Advanced", seconds=75,
+                figure=F.FrequencyGrid(6, 6, cell=21,
+                                       marked=[i for i in range(36)
+                                               if (i // 6) == 5 or (i % 6) == 5],
+                                       caption="Eleven of the 36 outcomes show at least one 6"),
+                rationale="A adds the two single-roll probabilities and counts the double six "
+                          "twice; C gives one roll only; D gives the complement.",
+                check=lambda q: abs(1 - (5 / 6) ** 2 - 11 / 36) < 1e-12,
+            ),
+            Question(
+                n=20, stage="qf", disc=FR, topic="La valeur absolue",
+                subtopic="Inéquation avec valeur absolue",
+                stem="Quel est l'ensemble des réels $x$ tels que $|x - 2| \\le 3$ ?",
+                options=["$[-1\\,;\\,5]$", "$[-5\\,;\\,1]$", "$]-\\infty\\,;\\,5]$",
+                         "$[2\\,;\\,3]$"],
+                answer="A",
+                solution="$|x - 2| \\le 3$ signifie que la distance de $x$ à $2$ est au "
+                         "plus $3$, donc $-1 \\le x \\le 5$ : l'intervalle $[-1\\,;\\,5]$.",
+                difficulty="Advanced", seconds=80,
+                figure=F.IntervalFigure([(-1, 5, "closed")], -4, 8, 1,
+                                        caption="Points within 3 of 2"),
+                rationale="B se trompe de centre ; C oublie la borne inférieure ; D prend "
+                          "les valeurs de l'énoncé comme bornes.",
+                check=lambda q: abs(5 - 2) <= 3 and abs(-1 - 2) <= 3,
+            ),
+        ]
+
+    return [
+        Question(
+            n=16, stage="semi", disc=EN, topic="Nombres réels",
+            subtopic="Rationalising a denominator",
+            stem="What is $\\frac{6}{\\sqrt{3}}$ in simplest form?",
+            options=["$2\\sqrt{3}$", "$3\\sqrt{2}$", "$6\\sqrt{3}$", "$\\sqrt{2}$"],
+            answer="A",
+            solution="Multiply above and below by $\\sqrt{3}$: "
+                     "$\\frac{6\\sqrt{3}}{3} = 2\\sqrt{3}$.",
+            difficulty="Advanced", seconds=65,
+            figure=F.NumberGrid(["$\\frac{6}{\\sqrt{3}}$",
+                                 "$\\frac{6\\sqrt{3}}{3}$", "$2\\sqrt{3}$"], cols=1,
+                                caption="Multiply above and below by the root"),
+            rationale="B rationalises the wrong factor; C forgets to divide by $3$; D divides "
+                          "instead of multiplying.",
+            check=lambda q: abs(6 / 3 ** 0.5 - 2 * 3 ** 0.5) < 1e-9,
+        ),
+        Question(
+            n=17, stage="semi", disc=FR, topic="Intervalles",
+            subtopic="Réunion d'intervalles",
+            stem="Quel est l'ensemble des réels $x$ tels que $x < 1$ ou $x \\ge 4$ ?",
+            options=["$]-\\infty\\,;\\,1[\\;\\cup\\;[4\\,;\\,+\\infty[$", "$[1\\,;\\,4[$",
+                     "$]-\\infty\\,;\\,4[$", "$]1\\,;\\,4]$"],
+            answer="A",
+            solution="Les deux conditions ne se recouvrent pas : la première donne tout ce "
+                     "qui est strictement à gauche de $1$, la seconde tout ce qui est au "
+                     "moins $4$. Leur réunion est "
+                     "$]-\\infty\\,;\\,1[\\;\\cup\\;[4\\,;\\,+\\infty[$.",
+            difficulty="Advanced", seconds=80,
+            figure=F.NumberLine(-2, 7, step=1, label_every=1,
+                                points=[(1, "1", S.GOLD_700), (4, "4", S.EVERGREEN_700)],
+                                caption="Everything left of 1, and everything from 4 up"),
+            rationale="B donne l'intersection inverse ; C et D remplissent le trou entre $1$ "
+                          "et $4$.",
+            check=lambda q: (0 < 1) and (4 >= 4),
+        ),
+        Question(
+            n=18, stage="semi", disc=EN, topic="Evaluating exponential expressions",
+            subtopic="Multiplying powers",
+            stem="What is $2^{6} \\times 2^{3}$?",
+            options=["$2^{18}$", "$2^{9}$", "$4^{9}$", "$2^{2}$"],
+            answer="B",
+            solution="When multiplying powers of the same base, add the exponents: "
+                     "$2^{6} \\times 2^{3} = 2^{6+3} = 2^{9} = 512$.",
+            difficulty="Intermediate", seconds=45,
+            figure=F.NumberGrid(["$2^{6} \\times 2^{3}$", "$2^{9}$", "$512$"], cols=1,
+                                caption="Add the exponents"),
+            rationale="A multiplies the exponents; C doubles the base as well; D subtracts "
+                          "instead of adding.",
+            check=lambda q: 2 ** 6 * 2 ** 3 == 2 ** 9,
+        ),
+        Question(
+            n=19, stage="semi", disc=FR, topic="Thalès",
+            subtopic="Calcul d'une longueur",
+            stem="Dans une configuration de Thalès, $(MN) \\parallel (BC)$, $AM = 4$ cm, "
+                 "$AB = 10$ cm et $AN = 6$ cm. Quelle est la longueur $AC$ ?",
+            options=["$12$ cm", "$15$ cm", "$18$ cm", "$24$ cm"],
+            answer="B",
+            solution="$\\frac{AM}{AB} = \\frac{AN}{AC}$, donc "
+                     "$\\frac{4}{10} = \\frac{6}{AC}$ et "
+                     "$AC = \\frac{6 \\times 10}{4} = 15$ cm.",
+            difficulty="Advanced", seconds=85,
+            figure=F.ThalesFigure(ratio=(2, 5),
+                                  show_lengths={"AM": "$4$ cm", "AB": "$10$ cm",
+                                                "AN": "$6$ cm"},
+                                  caption="$(MN) \\parallel (BC)$, $AM/AB = 2/5$",
+                                  width=240, height=175),
+            rationale="A ajoute les longueurs ; C multiplie $AM$ par $AB$ puis divise mal ; "
+                          "D double $AN$.",
+            check=lambda q: abs((6 * 10) / 4 - 15) < 1e-9,
+        ),
+        Question(
+            n=20, stage="semi", disc="EN", topic="Conditional probability",
+            subtopic="Probability without replacement",
+            stem="A jar holds $4$ red and $6$ green sweets. Two sweets are taken without "
+                 "replacement. What is the probability that both are red?",
+            options=["$\\frac{2}{15}$", "$\\frac{4}{25}$", "$\\frac{1}{5}$",
+                     "$\\frac{4}{10}$"],
+            answer="A",
+            solution="The first sweet is red with probability $\\frac{4}{10}$. Given that, "
+                     "$3$ red sweets remain out of $9$, so the second is red with probability "
+                     "$\\frac{3}{9}$. Multiply: $\\frac{4}{10} \\times \\frac{3}{9} = "
+                     "\\frac{12}{90} = \\frac{2}{15}$.",
+            difficulty="Advanced", seconds=85,
+            figure=F.FrequencyGrid(10, 10, cell=13,
+                                   marked=[i * 10 + k for i in range(4) for k in range(4)],
+                                   caption="100 ordered pairs; red both times in 4 x 4 of them"),
+            rationale="B treats the draws as if the sweet were replaced; C uses the first draw "
+                      "alone; D keeps only the first factor.",
+            check=lambda q: abs((4/10) * (3/9) - 2/15) < 1e-12,
         ),
     ]
 

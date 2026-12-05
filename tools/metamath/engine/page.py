@@ -248,7 +248,7 @@ class Document:
         from .blocks import Frame, Paragraph
 
         f = Frame(c, S.MARGIN_OUTER, inst_top - 18, S.CONTENT_W, 96)
-        for line in m_rules(m):
+        for line in m_rules(m, m.minutes):
             f.add(Paragraph(line, size=8.9, leading=13.0, color=S.INK_SOFT, space_before=5.0))
 
         # closing identity block
@@ -267,7 +267,7 @@ class Document:
         self._open_page = True
 
 
-def m_rules(m: PaperMeta) -> List[str]:
+def m_rules(m: PaperMeta, minutes: int = 45) -> List[str]:
     """The rubric, written for the paper that is actually being issued."""
     if m.confidential:
         return [
@@ -285,7 +285,8 @@ def m_rules(m: PaperMeta) -> List[str]:
             "No calculators, no notes, and no communication between competitors.",
         ]
     return [
-        "Duration: 45 minutes. Answer every question. Each question has exactly one correct answer.",
+        "Duration: %d minutes. Answer every question. Each question has exactly one "
+        "correct answer." % minutes,
         "Four options (A, B, C, D) are offered for each question; only one is correct.",
         "Marks are awarded for the answer selected; there is no penalty for a wrong answer.",
         "You may write in English or in French. The text of each question is given in the "

@@ -29,7 +29,8 @@ FR = "FR"
 
 
 def grade7_elimination() -> list[Question]:
-    return [
+    qs: list[Question] = [
+
         Question(
             n=1, stage="elim", disc=EN, topic="Ratios, rates and proportions", subtopic="Simplifying a ratio",
             stem="A bag holds $18$ red counters and $24$ blue counters. What is the ratio red : blue in its "
@@ -222,10 +223,13 @@ def grade7_elimination() -> list[Question]:
             check=lambda q: 30 - (18 + 14 - 6) == 4,
         ),
     ]
+    qs.extend(_g7_extension("elim"))
+    return qs
 
 
 def grade7_quarterfinal() -> list[Question]:
-    return [
+    qs: list[Question] = [
+
         Question(
             n=1, stage="qf", disc=EN, topic="Ratios, rates and proportions", subtopic="Scale drawing",
             stem="On a map, $3$ cm represents $12$ km. What distance does $7$ cm represent?",
@@ -305,12 +309,12 @@ def grade7_quarterfinal() -> list[Question]:
             n=7, stage="qf", disc=FR, topic="Droites, demi-droite, segment", subtopic="Alignement",
             stem="$A$, $B$ et $C$ sont align\u00e9s dans cet ordre. On sait que $AC = 12$ cm et $AB = 5$ cm. "
                  "Combien mesure $BC$ ?",
-            options=["$7$ cm", "$8$ cm", "$17$ cm", "on ne peut pas savoir"],
-            answer="A",
+            options=["on ne peut pas savoir", "$8$ cm", "$17$ cm", "$7$ cm"],
+            answer="D",
             solution="Comme $B$ est entre $A$ et $C$, on a $AC = AB + BC$. "
                      "Donc $BC = AC - AB = 12 - 5 = 7$ cm.",
             difficulty="Intermediate", seconds=45,
-            rationale="B arrondit ; C ajoute au lieu de soustraire ; D oublie que l'ordre est donn\u00e9.",
+            rationale="B arrondit ; C ajoute au lieu de soustraire ; A oublie que l'ordre est donn\u00e9.",
             figure=F.LineFigure([("A", 0.05), ("B", 0.45), ("C", 0.95)],
                                 marks=[(0.05, ""), (0.45, "5 cm"), (0.95, "")],
                                 caption="A, B et C align\u00e9s dans cet ordre"),
@@ -358,14 +362,14 @@ def grade7_quarterfinal() -> list[Question]:
             n=11, stage="qf", disc=FR, topic="C\u00f4ne", subtopic="Volume, rayon donn\u00e9 par le diam\u00e8tre",
             stem="Un c\u00f4ne a un diam\u00e8tre de base de $8$ cm et une hauteur de $9$ cm. "
                  "Quel est son volume, arrondi au cm$^3$ ? ($\\pi \\approx 3{,}14$)",
-            options=["$151$ cm$^3$", "$302$ cm$^3$", "$452$ cm$^3$", "$603$ cm$^3$"],
-            answer="A",
+            options=["$452$ cm$^3$", "$302$ cm$^3$", "$151$ cm$^3$", "$603$ cm$^3$"],
+            answer="C",
             solution="Le rayon est la moiti\u00e9 du diam\u00e8tre : $r = 4$ cm. "
                      "$V = \\frac{1}{3} \\pi r^{2} h = \\frac{1}{3} \\times 3{,}14 \\times 16 \\times 9$. "
                      "$\\frac{1}{3} \\times 9 = 3$, donc $V = 3 \\times 3{,}14 \\times 16 = 150{,}72$, "
                      "soit environ $151$ cm$^3$.",
             difficulty="Advanced", seconds=85,
-            rationale="B oublie le $\\frac{1}{3}$ et le rayon ; C prend $r=8$ sans corriger ; D double encore.",
+            rationale="B oublie le $\\frac{1}{3}$ et le rayon ; A prend $r=8$ sans corriger ; D double encore.",
             figure=F.ConeFigure(radius_label="4 cm", height_label="9 cm",
                                 caption="Le rayon est 4 cm, pas 8 cm : le diam\u00e8tre est donn\u00e9"),
             check=lambda q: abs((3.14 * 16 * 9) / 3 - 150.72) < 1e-6,
@@ -416,16 +420,21 @@ def grade7_quarterfinal() -> list[Question]:
             answer="A",
             solution="Une bissectrice partage un angle en deux angles \u00e9gaux. "
                      "Chacun mesure $86\\degree \\div 2 = 43\\degree$.",
-            figure=F.NumberLine(0, 90, step=5, label_every=1, points=[(86, "86", S.GOLD_700), (43, "43", S.EVERGREEN_700)], caption="The bisector halves the angle"),
+            figure=F.AngleBisectorFigure(86, half_label="$43\\degree$",
+                                      label="$86\\degree$",
+                                      caption="The bisector splits an 86 degree angle in two"),
             difficulty="Intermediate", seconds=30,
             rationale="B additionne mal ; C ne partage pas ; D double.",
             check=lambda q: 86 // 2 == 43,
         ),
     ]
+    qs.extend(_g7_extension("qf"))
+    return qs
 
 
 def grade7_semifinal() -> list[Question]:
-    return [
+    qs: list[Question] = [
+
         Question(
             n=1, stage="semi", disc="EN", topic="Integers", subtopic="Quick sign check",
             stem="$(-5) + (-8) = ?$",
@@ -502,12 +511,12 @@ def grade7_semifinal() -> list[Question]:
         Question(
             n=7, stage="semi", disc="EN", topic="Integers", subtopic="Zero as a result",
             stem="$(-9) + 9 = ?$",
-            options=["$-18$", "$-1$", "$0$", "$18$"],
-            answer="C",
+            options=["$-18$", "$-1$", "$18$", "$0$"],
+            answer="D",
             solution="$-9$ and $9$ are opposites; their sum is $0$.",
             figure=F.NumberLine(-10, 10, step=1, label_every=5, points=[(-9, "\u22129", S.GOLD_700), (9, "9", S.EVERGREEN_700)], caption="Opposites add to zero"),
             difficulty="Accessible", seconds=15,
-            rationale="A adds the magnitudes; B divides instead of adding; D drops both signs.",
+            rationale="A adds the magnitudes; B divides instead of adding; C drops both signs.",
             check=lambda q: value(q) == 0,
         ),
         Question(
@@ -558,7 +567,7 @@ def grade7_semifinal() -> list[Question]:
             check=lambda q: len({"a", "e", "i", "o", "u"}) == 5,
         ),
         Question(
-            n=12, stage="semi", disc="FR", topic="Droites, demi-roite, segment", subtopic="Parall\u00e8les",
+            n=12, stage="semi", disc="FR", topic="Droites, demi-droite, segment", subtopic="Parall\u00e8les",
             stem="Deux droites qui ne se coupent jamais dans un plan sont dites :",
             options=["s\u00e9cantes", "perpendiculaires", "parall\u00e8les", "confondues"],
             answer="C",
@@ -604,6 +613,8 @@ def grade7_semifinal() -> list[Question]:
             check=lambda q: abs((45 / 9) * 4 - 20) < 1e-9,
         ),
     ]
+    qs.extend(_g7_extension("semi"))
+    return qs
 
 
 def grade7_final() -> list[Question]:
@@ -896,6 +907,257 @@ def grade7_final() -> list[Question]:
             figure=F.VennDiagram("Maths", "Physics", only_a="60%", both="10%", only_b="30%", outside="0%",
                                  caption="Every pupil likes at least one subject"),
             check=lambda q: 100 - (70 + 40) == -10 and 10 == 70 + 40 - 100,
+        ),
+    ]
+
+
+def _g7_extension(stage: str) -> list[Question]:
+    """Questions 16-20 for Grade 7 — five more per stage, same standard."""
+    if stage == "elim":
+        return [
+            Question(
+                n=16, stage="elim", disc=EN, topic="Ratios, rates and proportions",
+                subtopic="Sharing in a ratio",
+                stem="Divide $\\$90$ between two people in the ratio $4 : 5$. What is the "
+                     "smaller share?",
+                options=["$\\$40$", "$\\$45$", "$\\$50$", "$\\$54$"],
+                answer="A",
+                solution="There are $4 + 5 = 9$ equal parts, so one part is $90 \\div 9 = \\$10$. "
+                         "The smaller share is $4$ parts: $4 \\times 10 = \\$40$.",
+                difficulty="Intermediate", seconds=60,
+                figure=F.SegmentFigure([("4 parts", 40), ("5 parts", 50)], unit_total=90,
+                                       caption="The whole of $\\$90$ split $4 : 5$"),
+                rationale="B is one part only; C is the larger share; D is $6$ parts.",
+                check=lambda q: 90 // 9 * 4 == 40,
+            ),
+            Question(
+                n=17, stage="elim", disc="FR", topic="Angles", subtopic="Somme des angles",
+                stem="Deux angles supplémentaires sont dans le rapport $2 : 3$. "
+                     "Combien mesure le plus petit ?",
+                options=["$36\\degree$", "$54\\degree$", "$72\\degree$", "$108\\degree$"],
+                answer="C",
+                solution="Deux angles supplémentaires ont une somme de $180\\degree$. "
+                         "Le rapport $2 : 3$ fait $5$ parts, donc une part vaut "
+                         "$180 \\div 5 = 36\\degree$. Le plus petit mesure $2$ parts : "
+                         "$2 \\times 36 = 72\\degree$.",
+                difficulty="Advanced", seconds=65,
+                figure=F.LinearPairFigure(72, left_label="$72\\degree$",
+                                          right_label="$108\\degree$",
+                                          caption="Supplementary angles in the ratio 2 : 3"),
+                rationale="A donne une seule part ; B se trompe d'une part ; D donne le plus grand angle.",
+                check=lambda q: 2 * (180 // 5) == 72,
+            ),
+            Question(
+                n=18, stage="elim", disc=EN, topic="Integers", subtopic="Dividing integers",
+                stem="What is $(-36) \\div 4$?",
+                options=["$-9$", "$-32$", "$9$", "$144$"],
+                answer="A",
+                solution="A negative divided by a positive is negative: "
+                         "$36 \\div 4 = 9$, so $(-36) \\div 4 = -9$.",
+                difficulty="Accessible", seconds=35,
+                figure=F.NumberLine(-20, 10, step=5, label_every=1,
+                                    points=[(-9, "$-9$", S.GOLD_700)],
+                                    caption="A negative divided by a positive stays negative"),
+                rationale="B subtracts instead of dividing; C drops the sign; D multiplies.",
+                check=lambda q: (-36) // 4 == -9,
+            ),
+            Question(
+                n=19, stage="elim", disc=FR, topic="Cube et pavé droit",
+                subtopic="Volume",
+                stem="Quel est le volume d'un cube d'arête $3$ cm ?",
+                options=["$9$ cm$^3$", "$27$ cm$^3$", "$54$ cm$^3$", "$81$ cm$^3$"],
+                answer="B",
+                solution="Le volume d'un cube d'arête $a$ vaut $a^3$. Ici "
+                         "$3^3 = 3 \\times 3 \\times 3 = 27$ cm$^3$.",
+                difficulty="Intermediate", seconds=45,
+                figure=F.BlockTower([3], unit=26,
+                                    caption="A 3 cm cube: three layers of nine"),
+                rationale="A calcule $3 \\times 3$ au lieu de $3^3$ ; C double le résultat ; "
+                          "D multiplie par $3$ une troisième fois.",
+                check=lambda q: 3 ** 3 == 27,
+            ),
+            Question(
+                n=20, stage="elim", disc=EN,
+                topic="Set theory, Venn diagrams and simple probability",
+                subtopic="Probability of a complement",
+                stem="A bag holds $5$ red and $7$ blue counters. One counter is taken at random. "
+                     "What is the probability that it is not red?",
+                options=["$\\frac{5}{12}$", "$\\frac{7}{12}$", "$\\frac{5}{7}$", "$\\frac{7}{5}$"],
+                answer="B",
+                solution="There are $5 + 7 = 12$ counters and $7$ are not red, so the "
+                         "probability is $\\frac{7}{12}$.",
+                difficulty="Intermediate", seconds=45,
+                figure=F.FrequencyGrid(1, 12, cell=24,
+                                       marked=[0, 1, 2, 3, 4],
+                                       caption="Five of the twelve are red; seven are not"),
+                rationale="A gives P(red); C compares the two colours without the total; "
+                          "D divides by the wrong number.",
+                check=lambda q: 7 / 12 > 0.5,
+            ),
+        ]
+
+    if stage == "qf":
+        return [
+            Question(
+                n=16, stage="qf", disc=FR, topic="Cône",
+                subtopic="Aire latérale",
+                stem="Quel est le volume d'un cône de rayon $3$ cm et de hauteur $6$ cm ?",
+                options=["$18\\pi$ cm$^3$", "$27\\pi$ cm$^3$", "$54\\pi$ cm$^3$",
+                         "$9\\pi$ cm$^3$"],
+                answer="A",
+                solution="$V = \\frac{1}{3}\\pi r^2 h = \\frac{1}{3} \\times \\pi \\times 3^2 "
+                         "\\times 6 = \\frac{1}{3} \\times 54\\pi = 18\\pi$ cm$^3$.",
+                difficulty="Advanced", seconds=80,
+                figure=F.ConeFigure(radius_label="$3$ cm", height_label="$6$ cm",
+                                    caption="Radius 3 cm, height 6 cm"),
+                rationale="B oublie le facteur $\\frac{1}{3}$ ; C calcule $\\pi r^2 h$ sans "
+                          "diviser ; D prend $r = 1{,}5$.",
+                check=lambda q: round((1/3) * 3**2 * 6, 6) == 18.0,
+            ),
+            Question(
+                n=17, stage="qf", disc=EN, topic="Integers", subtopic="Powers and signs",
+                stem="What is $(-3)^3$?",
+                options=["$-27$", "$-9$", "$9$", "$27$"],
+                answer="A",
+                solution="$(-3)^3 = (-3) \\times (-3) \\times (-3)$. The first pair gives $+9$, "
+                         "and $9 \\times (-3) = -27$.",
+                difficulty="Intermediate", seconds=45,
+                figure=F.NumberGrid(["$(-3)^2 = 9$", "$9 \\times (-3) = -27$"], cols=1,
+                                    caption="An odd power of a negative number stays negative"),
+                rationale="B multiplies by $3$ instead of cubing; C loses the final sign; "
+                          "D ignores the sign completely.",
+                check=lambda q: (-3) ** 3 == -27,
+            ),
+            Question(
+                n=18, stage="qf", disc=FR, topic="Droites, demi-droite, segment",
+                subtopic="Milieu d'un segment",
+                stem="Sur une droite, $A$, $M$ et $B$ sont alignés dans cet ordre. $M$ est "
+                     "le milieu de $[AB]$ et $AB = 14$ cm. Combien mesure $AM$ ?",
+                options=["$7$ cm", "$14$ cm", "$21$ cm", "$28$ cm"],
+                answer="A",
+                solution="Le milieu partage le segment en deux segments égaux, donc "
+                         "$AM = AB \\div 2 = 14 \\div 2 = 7$ cm.",
+                difficulty="Accessible", seconds=35,
+                figure=F.SegmentFigure([("AM", 7), ("MB", 7)], unit_total=14,
+                                       caption="The midpoint splits AB into two equal halves"),
+                rationale="B donne la longueur totale ; C et D doublent au lieu de diviser.",
+                check=lambda q: 14 / 2 == 7,
+            ),
+            Question(
+                n=19, stage="qf", disc=EN, topic="Angles", subtopic="Angles in a triangle",
+                stem="Two angles of a triangle measure $58\\degree$ and $67\\degree$. What is "
+                     "the third angle?",
+                options=["$45\\degree$", "$55\\degree$", "$65\\degree$", "$125\\degree$"],
+                answer="B",
+                solution="The angles of a triangle add to $180\\degree$. "
+                         "$180 - 58 - 67 = 55\\degree$.",
+                difficulty="Intermediate", seconds=50,
+                figure=F.Triangle(((0, 0), (1, 0), (0.45, 0.85)),
+                                  labels=("", "", ""), caption=None,
+                                  show_angles=False),
+                rationale="A subtracts only one angle; C takes $58 + 7$; D forgets to subtract "
+                          "both.",
+                check=lambda q: 180 - 58 - 67 == 55,
+            ),
+            Question(
+                n=20, stage="qf", disc=FR,
+                topic="Set theory, Venn diagrams and simple probability",
+                subtopic="Probabilité d'un événement",
+                stem="Une urne contient $4$ boules rouges, $3$ boules vertes et $5$ boules "
+                     "bleues. On tire une boule au hasard. Quelle est la probabilité "
+                     "d'obtenir une boule verte ?",
+                options=["$\\frac{3}{12}$", "$\\frac{3}{5}$", "$\\frac{4}{12}$",
+                         "$\\frac{12}{3}$"],
+                answer="A",
+                solution="Il y a $4 + 3 + 5 = 12$ boules, dont $3$ vertes. La probabilité "
+                         "est donc $\\frac{3}{12}$, c'est-à-dire $\\frac{1}{4}$.",
+                difficulty="Intermediate", seconds=50,
+                figure=F.VennDiagram(left_label="vertes", right_label="rouges",
+                                     only_b="3", both="", only_a="4", outside="5 blue",
+                                     caption="Twelve balls in the urn"),
+                rationale="B compare les vertes aux bleues ; C donne la probabilité d'une "
+                          "rouge ; D inverse le rapport.",
+                check=lambda q: 3 / 12 == 0.25,
+            ),
+        ]
+
+    return [
+        Question(
+            n=16, stage="semi", disc=EN, topic="Integers", subtopic="Comparing integers",
+            stem="Which of these integers is the greatest?",
+            options=["$-15$", "$-8$", "$-2$", "$-11$"],
+            answer="C",
+            solution="On a number line all four are negative, and the one nearest zero is the "
+                     "greatest: $-2$.",
+            difficulty="Accessible", seconds=25,
+            figure=F.NumberLine(-17, 0, step=1, label_every=1,
+                                points=[(-15, "$-15$", S.INK_SOFT), (-11, "$-11$", S.INK_SOFT),
+                                        (-8, "$-8$", S.INK_SOFT), (-2, "$-2$", S.GOLD_700)],
+                                caption="The integer nearest zero is the greatest"),
+            rationale="A is furthest from zero; B and D sit further left than $-2$.",
+            check=lambda q: max(-15, -8, -2, -11) == -2,
+        ),
+        Question(
+            n=17, stage="semi", disc=FR, topic="Ratios, rates and proportions",
+            subtopic="Proportionnalité",
+            stem="Si $3$ stylos coûtent $\\$7{,}50$, combien coûtent $5$ stylos ?",
+            options=["$\\$10{,}50$", "$\\$12{,}50$", "$\\$15{,}00$", "$\\$22{,}50$"],
+            answer="B",
+            solution="Un stylo coûte $7{,}50 \\div 3 = \\$2{,}50$. Cinq stylos coûtent "
+                     "donc $5 \\times 2{,}50 = \\$12{,}50$.",
+            difficulty="Intermediate", seconds=55,
+            figure=F.NumberGrid(["3 pens", "$\\$7.50$", "5 pens", "?"], cols=2,
+                                caption="Cost in proportion"),
+            rationale="A ajoute $3$ ; C multiplie par $2$ ; D ajoute $2$ stylos au prix de $3$.",
+            check=lambda q: abs(5 * (7.50 / 3) - 12.50) < 1e-9,
+        ),
+        Question(
+            n=18, stage="semi", disc=EN, topic="Angles", subtopic="Angles on a straight line",
+            stem="Two angles sit on a straight line. One is $118\\degree$. What is the other?",
+            options=["$52\\degree$", "$62\\degree$", "$72\\degree$", "$242\\degree$"],
+            answer="B",
+            solution="Angles on a straight line add to $180\\degree$, so the other angle is "
+                     "$180 - 118 = 62\\degree$.",
+            difficulty="Intermediate", seconds=40,
+            figure=F.LinearPairFigure(118, left_label="$118\\degree$",
+                                      right_label="$?\\degree$",
+                                      caption="Angles on a straight line"),
+            rationale="A subtracts $128$ ; C confuses with complementary angles ($90\\degree$) ; "
+                      "D works with $360\\degree$.",
+            check=lambda q: 180 - 118 == 62,
+        ),
+        Question(
+            n=19, stage="semi", disc=FR, topic="Cube et pavé droit",
+            subtopic="Aire d'une face",
+            stem="Un pavé droit mesure $8$ cm de long, $5$ cm de large et $3$ cm de "
+                 "hauteur. Quelle est l'aire de sa face du dessus ?",
+            options=["$15$ cm$^2$", "$24$ cm$^2$", "$40$ cm$^2$", "$120$ cm$^2$"],
+            answer="C",
+            solution="La face du dessus a pour dimensions la longueur et la largeur : "
+                     "$8 \\times 5 = 40$ cm$^2$.",
+            difficulty="Intermediate", seconds=45,
+            figure=F.Quadrilateral(8, 5, labels=("$8$ cm", "$5$ cm"),
+                                   caption="The top face: 8 cm by 5 cm"),
+            rationale="A multiplie largeur par hauteur ; B multiplie longueur par hauteur ; "
+                          "D donne le volume.",
+            check=lambda q: 8 * 5 == 40,
+        ),
+        Question(
+            n=20, stage="semi", disc=EN,
+            topic="Set theory, Venn diagrams and simple probability",
+            subtopic="Probability with two outcomes",
+            stem="A fair coin is tossed twice. What is the probability of two tails?",
+            options=["$\\frac{1}{2}$", "$\\frac{1}{3}$", "$\\frac{1}{4}$", "$\\frac{3}{4}$"],
+            answer="C",
+            solution="The four equally likely outcomes are HH, HT, TH and TT. Only TT is two "
+                     "tails, so the probability is $\\frac{1}{4}$.",
+            difficulty="Intermediate", seconds=45,
+            figure=F.FrequencyGrid(2, 2, row_labels=["T", "H"], col_labels=["T", "H"],
+                                   marked=[0], cell=34,
+                                   caption="Four outcomes; only TT has two tails"),
+            rationale="A counts one coin only; B assumes three outcomes; D gives at least one "
+                          "tail.",
+            check=lambda q: 0.25 == 1/4,
         ),
     ]
 

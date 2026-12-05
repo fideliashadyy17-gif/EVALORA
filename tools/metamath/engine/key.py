@@ -102,11 +102,17 @@ class KeyComposer:
 
         total = (30 + stem_p.height + src_p.height + 34 + sol_p.height
                  + (design_p.height + 4 if design_p else 0) + fig_h + 26)
-        # keep the head, the stem and at least the answer band together
-        head_chunk = 30 + stem_p.height + src_p.height + 34
-        if not self.frame.fits(min(head_chunk + 40, total)):
+        # Reserve the whole entry when it fits on a fresh page; otherwise start
+        # it on a new page and let it run. The previous rule reserved only the
+        # head plus 40 pt, so a long solution kept drawing past the page edge.
+        frame_h = self.frame.y - self.frame.y_bottom
+        if not self.frame.fits(total):
+            # It does not fit here. Start a fresh page, whether or not the entry
+            # would fit a whole page: a split entry is what put text past the
+            # page edge before.
             self._new()
             c = self.doc.c
+        _ = frame_h  # kept for the comment above; the fresh page handles both cases
         f = self.frame
         y = f.y
 
@@ -188,11 +194,17 @@ def build_key(grade: str, grade_label: str, stages: dict, out_dir: str) -> str:
     y = f.y
     draw_text(c, "Contents", 12.6, f.x, y, S.EVERGREEN_900, bold=True)
     y -= 22
+    # Counts come from the data, never from a literal: a fixed "15" survived
+    # the extension to twenty questions and mis-described every key.
     rows = [
-        ("Elimination", "15 multiple-choice", "45 min  \u00b7  written"),
-        ("Quarter-Final", "15 multiple-choice", "45 min  \u00b7  written"),
-        ("Semi-Final", "15 live-quiz questions", "live  \u00b7  per-question time"),
-        ("Final", "20 live-quiz questions", "live  \u00b7  per-question time"),
+        ("Elimination", f"{len(stages['elim'])} multiple-choice",
+         f"{STAGE_MINUTES['elim']} min  \u00b7  written"),
+        ("Quarter-Final", f"{len(stages['qf'])} multiple-choice",
+         f"{STAGE_MINUTES['qf']} min  \u00b7  written"),
+        ("Semi-Final", f"{len(stages['semi'])} live-quiz questions",
+         "live  \u00b7  per-question time"),
+        ("Final", f"{len(stages['final'])} live-quiz questions",
+         "live  \u00b7  per-question time"),
     ]
     for name, count, mins in rows:
         draw_text(c, name, 9.6, f.x, y, S.INK)

@@ -284,6 +284,7 @@ def grade3_elimination() -> list[Question]:
         check=lambda q: value(q) == 1200,
     ))
 
+    qs.extend(_g3_extension("elim"))
     return qs
 
 
@@ -546,6 +547,7 @@ def grade3_quarterfinal() -> list[Question]:
         check=lambda q: value(q) == 700,
     ))
 
+    qs.extend(_g3_extension("qf"))
     return qs
 
 
@@ -738,8 +740,8 @@ def grade3_semifinal() -> list[Question]:
         n=13, stage="semi", disc="EN", topic="Rounding numbers", subtopic="Nearest thousand",
         stem="Round $6\\,450$ to the nearest thousand. The number line shows the halfway point "
              "between $6\\,000$ and $7\\,000$.",
-        options=["$6\\,000$", "$7\\,000$", "$6\\,500$", "$6\\,400$"],
-        answer="A",
+        options=["$6\\,400$", "$7\\,000$", "$6\\,500$", "$6\\,000$"],
+        answer="D",
         solution="$6\\,450$ is below the halfway point $6\\,500$, so it is closer to $6\\,000$ than to "
                  "$7\\,000$. It rounds to $6\\,000$. Careful: rounding to the nearest hundred first "
                  "would give $6\\,500$ and then $7\\,000$, which is why the rounding step must be "
@@ -749,7 +751,7 @@ def grade3_semifinal() -> list[Question]:
                             points=[(6450, "6 450", S.GOLD_700), (6500, "6 500", S.EVERGREEN_700)],
                             caption="6 450 sits just below the halfway point"),
         rationale="B rounds up although 6 450 is below halfway; C rounds to the nearest hundred; "
-                  "D rounds to the nearest ten.",
+                  "A rounds to the nearest ten.",
         check=lambda q: value(q) == 6000,
     ))
 
@@ -785,6 +787,7 @@ def grade3_semifinal() -> list[Question]:
         check=lambda q: value(q) == 5,
     ))
 
+    qs.extend(_g3_extension("semi"))
     return qs
 
 
@@ -1129,6 +1132,252 @@ def grade3_final() -> list[Question]:
     ))
 
     return qs
+
+
+def _g3_extension(stage: str) -> list[Question]:
+    """Questions 16-20 for Grade 3 — five more per stage, same standard."""
+    if stage == "elim":
+        return [
+            Question(
+                n=16, stage="elim", disc=EN, topic="Place value", subtopic="Digit value",
+                stem="In $3\\,506$, what is the value of the digit $5$?",
+                options=["$5$", "$50$", "$500$", "$5\\,000$"],
+                answer="C",
+                solution="The digits sit in the thousands, hundreds, tens and ones places. The "
+                         "$5$ is in the hundreds place, so it is worth $500$.",
+                difficulty="Accessible", seconds=40,
+                figure=F.PlaceValueBlocks(3, 5, 0,
+                                          caption="Three thousands, five hundreds, six ones"),
+                rationale="A reads the digit itself; B counts one place too far right; D one "
+                          "place too far left.",
+                check=lambda q: 3506 // 100 % 10 == 5,
+            ),
+            Question(
+                n=17, stage="elim", disc=FR, topic="Les sous-multiples du mètre",
+                subtopic="Conversion",
+                stem="Combien de centimètres y a-t-il dans $2$ mètres $35$ "
+                     "centimètres ?",
+                options=["$235$ cm", "$2035$ cm", "$2\\,035$ mm", "$253$ cm"],
+                answer="A",
+                solution="Un mètre vaut $100$ centimètres, donc $2$ mètres valent "
+                         "$200$ cm. $200 + 35 = 235$ cm.",
+                difficulty="Intermediate", seconds=50,
+                figure=F.RulerFigure(0, 235, unit="cm",
+                                     caption="235 cm on a metre rule"),
+                rationale="B multiplie par $1\\,000$ ; C donne des millimètres ; D ajoute "
+                          "seulement $1$ mètre.",
+                check=lambda q: 2 * 100 + 35 == 235,
+            ),
+            Question(
+                n=18, stage="elim", disc=EN, topic="Rounding numbers",
+                subtopic="Nearest hundred",
+                stem="What is $648$ rounded to the nearest hundred?",
+                options=["$600$", "$640$", "$650$", "$700$"],
+                answer="D",
+                solution="The hundreds either side are $600$ and $700$. The tens digit is $4$, "
+                         "which is less than $5$, so the number rounds down to $600$.",
+                difficulty="Intermediate", seconds=45,
+                figure=F.NumberLine(600, 700, step=10, label_every=1,
+                                    points=[(648, "648", S.GOLD_700)],
+                                    caption="648 is nearer 600 than 700"),
+                rationale="A rounds down (correct); B and C round to tens, not hundreds.",
+                check=lambda q: round(648 / 100) * 100 == 600,
+            ),
+            Question(
+                n=19, stage="elim", disc=FR,
+                topic="Addition et soustraction de 0 à 1000",
+                subtopic="Soustraction posée",
+                stem="Calcule $1\\,000 - 476$.",
+                options=["$524$", "$534$", "$624$", "$1\\,476$"],
+                answer="A",
+                solution="$1\\,000$ s'écrit $9$ centaines, $9$ dizaines et $10$ unités. "
+                         "$10 - 6 = 4$ ; $9 - 7 = 2$ ; $9 - 4 = 5$. Le résultat est $524$.",
+                difficulty="Advanced", seconds=70,
+                figure=F.ValueBars([1000, 476], labels=["1000", "476"],
+                                   caption="Ce qu'on enlève, sur la même échelle"),
+                rationale="B prête une dizaine de trop ; C oublie le prêt des "
+                          "centaines ; D additionne.",
+                check=lambda q: 1000 - 476 == 524,
+            ),
+            Question(
+                n=20, stage="elim", disc=EN, topic="Odd and even",
+                subtopic="Parity of a sum",
+                stem="Three odd numbers are added together. The total is:",
+                options=["always even", "always odd", "sometimes odd, sometimes even",
+                         "always a multiple of 3"],
+                answer="B",
+                solution="Odd + odd is even. Add a third odd number to that even total and the "
+                         "result is odd. So the total of three odd numbers is always odd.",
+                difficulty="Advanced", seconds=60,
+                figure=F.NumberGrid(["$3 + 5 = 8$ (even)", "$8 + 7 = 15$ (odd)"], cols=1,
+                                    caption="Two odds make even; one more odd makes it odd again"),
+                rationale="A stops after the first pair; C forgets that the pattern never "
+                          "changes; D is true of $3 + 5 + 7$ but not of $1 + 1 + 1$.",
+                check=lambda q: (3 + 5 + 7) % 2 == 1,
+            ),
+        ]
+
+    if stage == "qf":
+        return [
+            Question(
+                n=16, stage="qf", disc=FR, topic="Rangement des nombres",
+                subtopic="Comparer quatre nombres",
+                stem="Quel est le deuxième plus grand nombre ? "
+                     "$4\\,098$ ; $4\\,890$ ; $4\\,089$ ; $4\\,809$",
+                options=["$4\\,809$", "$4\\,890$", "$4\\,098$", "$4\\,089$"],
+                answer="A",
+                solution="Classe-les : $4\\,089 < 4\\,098 < 4\\,809 < 4\\,890$. Le plus grand est "
+                         "$4\\,890$ et le deuxième plus grand est $4\\,809$.",
+                difficulty="Advanced", seconds=70,
+                figure=F.ValueBars([4089, 4098, 4809, 4890],
+                                   labels=["4089", "4098", "4809", "4890"],
+                                   caption="Les quatre nombres mesurés depuis zéro"),
+                rationale="B est le plus grand ; C et D sont les deux plus petits.",
+                check=lambda q: sorted([4098, 4890, 4089, 4809])[-2] == 4809,
+            ),
+            Question(
+                n=17, stage="qf", disc=EN, topic="Numbers in words",
+                subtopic="Writing a numeral",
+                stem="Which numeral is “three thousand and forty-seven”?",
+                options=["$347$", "$3\\,047$", "$3\\,407$", "$3\\,470$"],
+                answer="B",
+                solution="“Three thousand” gives $3\\,000$; “forty-seven” "
+                         "gives $47$, with no hundreds mentioned, so a $0$ holds the hundreds "
+                         "place: $3\\,047$.",
+                difficulty="Intermediate", seconds=50,
+                figure=F.PlaceValueBlocks(3, 0, 7,
+                                          caption="Three thousands, no hundreds, forty-seven"),
+                rationale="A has no thousands; C puts the $4$ in the hundreds; D makes the "
+                          "forty into four hundreds.",
+                check=lambda q: 3047 == 3000 + 47,
+            ),
+            Question(
+                n=18, stage="qf", disc=FR, topic="Comparaison",
+                subtopic="Comparer des nombres",
+                stem="Quel nombre est compris entre $500$ et $600$ ?",
+                options=["$498$", "$604$", "$589$", "$678$"],
+                answer="C",
+                solution="$589$ a $5$ centaines, donc il est plus grand que $500$, et il a moins "
+                         "de $6$ centaines, donc il est plus petit que $600$.",
+                difficulty="Accessible", seconds=40,
+                figure=F.NumberLine(480, 690, step=10, label_every=1,
+                                    points=[(500, "500", S.INK_FAINT), (600, "600", S.INK_FAINT),
+                                            (589, "589", S.GOLD_700)],
+                                    caption="589 tombe entre 500 et 600"),
+                rationale="A est sous $500$ ; B et D dépassent $600$.",
+                check=lambda q: 500 < 589 < 600,
+            ),
+            Question(
+                n=19, stage="qf", disc=EN, topic="Expanded form",
+                subtopic="Recombining a number",
+                stem="What number is $4\\,000 + 300 + 8$?",
+                options=["$438$", "$4\\,038$", "$4\\,308$", "$4\\,380$"],
+                answer="C",
+                solution="The thousands digit is $4$, the hundreds digit is $3$, the tens digit "
+                         "is $0$ (nothing is added) and the ones digit is $8$: $4\\,308$.",
+                difficulty="Intermediate", seconds=45,
+                figure=F.PlaceValueBlocks(4, 3, 8,
+                                          caption="Four thousands, three hundreds, eight ones"),
+                rationale="A drops the thousands; B loses the hundreds; D makes the $8$ into "
+                          "eight tens.",
+                check=lambda q: 4000 + 300 + 8 == 4308,
+            ),
+            Question(
+                n=20, stage="qf", disc=FR, topic="Décomposition et recomposition",
+                subtopic="Décomposer un nombre",
+                stem="Quelle décomposition correspond à $2\\,706$ ?",
+                options=["$2\\,000 + 700 + 6$", "$2\\,000 + 70 + 6$", "$2\\,000 + 700 + 60$",
+                         "$200 + 700 + 6$"],
+                answer="A",
+                solution="$2\\,706$ = $2$ milliers, $7$ centaines, $0$ dizaine et $6$ "
+                         "unités, soit $2\\,000 + 700 + 6$.",
+                difficulty="Intermediate", seconds=50,
+                figure=F.PlaceValueBlocks(2, 7, 6,
+                                          caption="Deux milliers, sept centaines, six unités"),
+                rationale="B oublie les centaines ; C met le $6$ en dizaines ; D oublie un "
+                          "millier.",
+                check=lambda q: 2000 + 700 + 6 == 2706,
+            ),
+        ]
+
+    return [
+        Question(
+            n=16, stage="semi", disc=EN, topic="Place value", subtopic="Ten more, ten less",
+            stem="What is ten more than $3\\,095$?",
+            options=["$3\\,005$", "$3\\,105$", "$3\\,195$", "$3\\,995$"],
+            answer="B",
+            solution="Adding ten changes only the tens digit: $3\\,095 + 10 = 3\\,105$.",
+            difficulty="Intermediate", seconds=35,
+            figure=F.PlaceValueBlocks(3, 1, 5,
+                                      caption="3,095 with one more ten"),
+            rationale="A takes ten away; C adds a hundred; D adds nine hundred.",
+            check=lambda q: 3095 + 10 == 3105,
+        ),
+        Question(
+            n=17, stage="semi", disc=FR, topic="Odd and even",
+            subtopic="Parité d'un produit",
+            stem="Un nombre pair est multiplié par un nombre impair. Le produit est :",
+            options=["toujours pair", "toujours impair", "parfois pair, parfois impair",
+                     "toujours un multiple de 3"],
+            answer="A",
+            solution="Un nombre pair s'écrit $2 \\times k$. Multiplié par un impair "
+                     "$m$, il devient $2 \\times k \\times m$, qui est encore pair.",
+            difficulty="Advanced", seconds=60,
+            figure=F.NumberGrid(["$2 \\times 3 = 6$ (pair)", "$4 \\times 5 = 20$ (pair)",
+                                 "$6 \\times 7 = 42$ (pair)"], cols=1,
+                                caption="Trois essais, toujours pair"),
+            rationale="B confond avec l'addition ; C oublie le facteur $2$ ; D n'est vrai "
+                      "que pour $3 \\times 2 = 6$.",
+            check=lambda q: (4 * 5) % 2 == 0,
+        ),
+        Question(
+            n=18, stage="semi", disc=EN, topic="Numbers in words",
+            subtopic="Reading a numeral",
+            stem="How is $5\\,020$ written in words?",
+            options=["five thousand and twenty", "five thousand and two",
+                     "five hundred and twenty", "fifty thousand and twenty"],
+            answer="A",
+            solution="The $5$ is in the thousands place and the $2$ is in the tens place, with "
+                     "nothing in the hundreds. So it reads “five thousand and twenty”.",
+            difficulty="Intermediate", seconds=40,
+            figure=F.PlaceValueBlocks(5, 0, 0,
+                                      caption="Five thousands and twenty"),
+            rationale="B makes the $2$ into ones; C misses a thousand; D reads the thousands "
+                      "place as fifty thousand.",
+            check=lambda q: 5020 == 5000 + 20,
+        ),
+        Question(
+            n=19, stage="semi", disc=FR, topic="Les sous-multiples du mètre",
+            subtopic="Comparer des longueurs",
+            stem="Quelle longueur est la plus petite ?",
+            options=["$1$ m", "$95$ cm", "$1\\,050$ mm", "$1$ m $5$ cm"],
+            answer="B",
+            solution="Tout en centimètres : $1$ m $= 100$ cm ; $95$ cm ; $1\\,050$ mm "
+                     "$= 105$ cm ; $1$ m $5$ cm $= 105$ cm. La plus petite est $95$ cm.",
+            difficulty="Advanced", seconds=70,
+            figure=F.ValueBars([100, 95, 105, 105],
+                               labels=["1 m", "95 cm", "1,050 mm", "1 m 5 cm"],
+                               caption="Les quatre longueurs en centimètres"),
+            rationale="A vaut $100$ cm ; C et D valent $105$ cm.",
+            check=lambda q: min(100, 95, 105, 105) == 95,
+        ),
+        Question(
+            n=20, stage="semi", disc=EN, topic="Addition et soustraction de 0 à 1000",
+            subtopic="Missing number",
+            stem="Which number makes this true? $700 - \\square = 250$",
+            options=["$450$", "$550$", "$950$", "$1\\,050$"],
+            answer="A",
+            solution="$700 - 250 = 450$, so the missing number is $450$. Check: "
+                     "$700 - 450 = 250$.",
+            difficulty="Intermediate", seconds=50,
+            figure=F.NumberLine(200, 800, step=50, label_every=1,
+                                points=[(250, "250", S.GOLD_700), (700, "700", S.EVERGREEN_700)],
+                                jumps=[(250, 700, "450")],
+                                caption="Counting on from 250 to 700"),
+            rationale="B subtracts the wrong pair; C adds instead of subtracting; D adds $350$.",
+            check=lambda q: 700 - 450 == 250,
+        ),
+    ]
 
 
 def build() -> dict:

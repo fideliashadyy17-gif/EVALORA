@@ -68,19 +68,19 @@ def build_student_paper(grade: str, grade_label: str, stage: str, questions, out
 
     if stage == "elim":
         composer.add_section_heading(
-            "Section A  \u00b7  Questions 1 \u2013 15",
+            "Section A  \u00b7  Questions 1 \u2013 20",
             "Multiple choice  \u00b7  four options, exactly one correct",
             "Each question is printed in the language of the mathematics discipline it is drawn from.",
         )
     elif stage == "qf":
         composer.add_section_heading(
-            "Section A  \u00b7  Questions 1 \u2013 15",
+            "Section A  \u00b7  Questions 1 \u2013 20",
             "Multiple choice  \u00b7  four options, exactly one correct",
             "This paper assumes everything in the Elimination round and asks for a further step of reasoning.",
         )
     elif stage == "semi":
         composer.add_section_heading(
-            "Live round  \u00b7  Questions 1 \u2013 15",
+            "Live round  \u00b7  Questions 1 \u2013 20",
             "Projected on screen  \u00b7  answered in real time",
             "The host reads each question once. The clock starts when the reading ends.",
         )
