@@ -1972,6 +1972,26 @@ export default async function ExamDetailPage({
                   : "Video off"}
               </Badge>
             </div>
+            {/*
+              With proctoring off the candidate paper renders no video panel at
+              all, so nothing on this screen said whether candidates were being
+              watched. Stating it plainly — and warning when the examination is
+              already open — is the difference between a setting an invigilator
+              chose and one they assumed.
+            */}
+            {!Boolean(settings.proctoring) && (
+              <p
+                className={`mt-3 rounded-xl border px-4 py-3 text-sm ${
+                  exam.status === "open"
+                    ? "border-amber-200 bg-amber-50 text-amber-800"
+                    : "border-evergreen-900/15 bg-cream text-ink-soft"
+                }`}
+              >
+                {exam.status === "open"
+                  ? "This examination is open and video proctoring is OFF: candidates sitting it now are not being recorded, and no camera preview appears on their paper. Enable it below and candidates' panels will request them again on their next load."
+                  : "Video proctoring is OFF. Candidates will see no video panel on this examination. Enable it below to request their camera and microphone."}
+              </p>
+            )}
             <form action={updateExamProctoring} className="mt-4 flex flex-wrap items-center gap-4">
               <input type="hidden" name="exam_id" value={id} />
               <label className="flex items-center gap-2 text-sm font-medium text-evergreen-900">

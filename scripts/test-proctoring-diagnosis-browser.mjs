@@ -35,6 +35,24 @@ import { chromium as playwright } from "playwright-core";
 import chromium from "@sparticuz/chromium";
 
 const BASE = process.env.EVALORA_BASE_URL ?? "http://127.0.0.1:3101";
+// A browser suite that cannot reach its server must say so in one sentence and
+// exit non-zero. Dying inside Chromium with a stack trace leaves whoever runs
+// `npm test --all` unable to tell "the server was not built" from "the paper
+// lost its figures". The hint is the same one the runner prints.
+const REACHABLE = await (async () => {
+  try {
+    const res = await fetch(BASE, { signal: AbortSignal.timeout(5000) });
+    return res.status < 600;
+  } catch {
+    return false;
+  }
+})();
+if (!REACHABLE) {
+  console.error(`Cannot reach ${BASE}: start it first.\n` +
+    "  NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54399 npm run build\n" +
+    "  NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54399 npx next start -p 3101");
+  process.exit(1);
+}
 const executablePath = await chromium.executablePath();
 process.env.LD_LIBRARY_PATH = ["/tmp/al2023/lib", process.env.LD_LIBRARY_PATH].filter(Boolean).join(":");
 

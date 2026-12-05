@@ -48,6 +48,8 @@ const browserSuites = new Set([
   "test-exam-premature-submit-browser.mjs",
   "test-shared-browser-sequential-browser.mjs",
   "test-cron-sweep-routes.mjs",
+  "test-abacus-figures-browser.mjs",
+  "test-proctoring-diagnosis-browser.mjs",
 ]);
 
 /**

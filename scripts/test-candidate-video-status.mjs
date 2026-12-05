@@ -75,4 +75,26 @@ await act(async()=>roomProps.onMediaDeviceFailure('DeviceInUse','videoinput'));a
 assert.doesNotMatch(text(),/Video connection failed/);
 connection='reconnecting';await act(async()=>tree.update(React.createElement(TakeExamClient,{attemptId:'attempt'})));assert.match(text(),/Video room reconnecting/);assert.doesNotMatch(text(),/Video room connected/);
 connection='disconnected';await act(async()=>tree.update(React.createElement(TakeExamClient,{attemptId:'attempt'})));assert.match(text(),/Video room disconnected/);assert.ok(button('Retry video connection'));await act(async()=>button('Retry video connection').props.onClick());assert.equal(tree.root.findByProps({'data-draft':true}).props.value,'unsaved draft');
-await act(()=>tree.unmount());console.log('PASS: candidate video failure (server reason carried), retry, connecting, device classes (generic, permission, in-use), reconnecting and disconnect states; unsaved draft survives retries (React with mocks).');
+await act(()=>tree.unmount());
+// An examination the invigilator has NOT enabled proctoring on must not ask for
+// the camera at all: no token request, and no video prompt on the paper. The
+// panel an invigilator sees while configuring the examination says the same
+// thing in words, so the two halves cannot drift apart.
+{
+  const off = structuredClone(state); off.exam.proctoring = false;
+  let offToken = 0;
+  globalThis.fetch = async (url) => {
+    if (url.startsWith('/api/exam/state')) return { ok: true, json: async () => structuredClone(off) };
+    if (url === '/api/livekit/token') { offToken++; return { ok: true, json: async () => ({ token: 'x', serverUrl: 'wss://example.invalid' }) }; }
+    throw Error('unexpected ' + url);
+  };
+  let offTree;
+  await act(async () => { offTree = TestRenderer.create(React.createElement(TakeExamClient, { attemptId: 'attempt' })); });
+  const offText = JSON.stringify(offTree.toJSON());
+  assert.equal(offToken, 0);
+  assert.doesNotMatch(offText, /Connecting to video room|Video room connected|Could not connect to video supervision|Retry video connection/);
+  assert.match(offText, /Question/);
+  await act(() => offTree.unmount());
+  console.log('proctoring off: no token request, no video panel, paper still renders');
+}
+console.log('PASS: candidate video failure (server reason carried), retry, connecting, device classes (generic, permission, in-use), reconnecting and disconnect states; unsaved draft survives retries (React with mocks).');
