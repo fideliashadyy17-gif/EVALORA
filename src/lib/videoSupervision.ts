@@ -80,3 +80,46 @@ export function transportIssue(detail?: string | null): VideoIssue {
     message: `Video connection failed${detail ? ` (${detail})` : ""}. Retry or contact your invigilator.`,
   };
 }
+
+/**
+ * Why capture cannot start at this origin, or `null` when it can.
+ *
+ * Browsers expose `navigator.mediaDevices` only in a secure context — HTTPS,
+ * or `localhost` for a developer. On a plain-HTTP origin the property is
+ * simply absent, so `getUserMedia` throws a TypeError rather than a permission
+ * error, and the candidate is told their camera failed when the real fault is
+ * the address bar.
+ *
+ * This is the single most likely reason a candidate sees no video in an
+ * ordinary browser while EVALORA Locked Browser (which serves its own secure
+ * context) works: the ordinary browser was pointed at an insecure origin.
+ *
+ * Kept as a function of its inputs so it is testable without a browser.
+ */
+export function captureUnavailableReason(env: {
+  isSecureContext?: boolean;
+  hasMediaDevices?: boolean;
+  protocol?: string;
+}): string | null {
+  // A secure context is required by the specification; the media API is not
+  // even defined without it. Report the address, because it is the one thing
+  // the person can actually change.
+  if (env.isSecureContext === false) {
+    const shown = env.protocol && env.protocol !== "https:" ? env.protocol.replace(":", "") : "http";
+    return `This page is open over an insecure ${shown} connection, so the browser will not allow camera access. Open the examination from an https:// address, or use EVALORA Locked Browser, then choose Retry.`;
+  }
+  if (env.hasMediaDevices === false) {
+    return "This browser does not provide camera access (navigator.mediaDevices is unavailable). Use a current version of Chrome, Edge, Firefox or Safari, then choose Retry.";
+  }
+  return null;
+}
+
+/** Read the live browser environment for {@link captureUnavailableReason}. */
+export function browserCaptureEnvironment(): { isSecureContext?: boolean; hasMediaDevices?: boolean; protocol?: string } {
+  if (typeof window === "undefined" || typeof navigator === "undefined") return {};
+  return {
+    isSecureContext: window.isSecureContext,
+    hasMediaDevices: typeof navigator.mediaDevices !== "undefined",
+    protocol: window.location?.protocol,
+  };
+}

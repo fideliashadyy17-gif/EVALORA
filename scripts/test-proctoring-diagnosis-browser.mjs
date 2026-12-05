@@ -130,7 +130,7 @@ const browser = await playwright.launch({
  * it; pass `null` to let the real handler answer, which is how the
  * not-configured path is exercised.
  */
-async function openProctored({ livekitAnswer = null, grantCamera = true } = {}) {
+async function openProctored({ livekitAnswer = null, grantCamera = true, base = BASE } = {}) {
   const ctx = await browser.newContext({
     viewport: { width: 1280, height: 900 },
     permissions: grantCamera ? ["camera", "microphone"] : [],
@@ -160,7 +160,7 @@ async function openProctored({ livekitAnswer = null, grantCamera = true } = {}) 
     },
     [attemptId, attemptToken],
   );
-  await page.goto(`${BASE}/take-exam/${attemptId}`, { waitUntil: "domcontentloaded" });
+  await page.goto(`${base}/take-exam/${attemptId}`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => document.body.innerText.includes("Video supervision"), null, { timeout: 40_000 });
   return { ctx, page };
 }
@@ -264,6 +264,42 @@ console.log("\nD. The camera preview never claims to be starting when it is not"
   });
   if (preview === null) fail("the camera preview box is missing when the video room cannot be joined");
   ok(`camera preview present while the room is unavailable ("${preview}")`);
+  await ctx.close();
+}
+
+// ── E. An insecure origin is named as the cause ────────────────────────────
+// This is the likeliest reason a candidate sees no video in an ordinary
+// browser while EVALORA Locked Browser works: browsers expose the camera API
+// only in a secure context, and an ordinary browser may have been opened on a
+// plain http:// address. Chromium treats a LAN address as insecure, so
+// EVALORA_INSECURE_BASE lets this suite exercise exactly that condition.
+console.log("\nE. An insecure origin is named as the cause, not disguised as a camera fault");
+{
+  const insecureBase = process.env.EVALORA_INSECURE_BASE ?? "http://169.254.0.21:3101";
+  const { ctx, page } = await openProctored({ base: insecureBase });
+  const env = await page.evaluate(() => ({
+    secure: window.isSecureContext,
+    hasMediaDevices: typeof navigator.mediaDevices !== "undefined",
+  }));
+  if (env.secure) {
+    // A localhost origin IS a secure context; skip honestly rather than
+    // assert a condition the origin cannot produce.
+    console.log("  – skipped: this origin is a secure context, so the insecure branch cannot be exercised");
+  } else {
+    await page.waitForFunction(
+      () => /insecure http connection/i.test(document.body.innerText),
+      null,
+      { timeout: 30_000 },
+    );
+    const text = await supervisionText(page);
+    if (!/insecure http connection/i.test(text)) fail(`insecure origin not named: ${JSON.stringify(text)}`);
+    if (!/https:\/\//i.test(text)) fail("the candidate was not told to use https");
+    if (/camera could not be started|blocked access to the camera/i.test(text))
+      fail(`an insecure origin was disguised as a camera fault: ${JSON.stringify(text)}`);
+    ok(`insecure origin named (isSecureContext=${env.secure}, mediaDevices=${env.hasMediaDevices})`);
+    ok("the fix (an https address) is stated, and it is not called a camera fault");
+    await page.screenshot({ path: "artifacts/proctoring-insecure-origin.png" });
+  }
   await ctx.close();
 }
 

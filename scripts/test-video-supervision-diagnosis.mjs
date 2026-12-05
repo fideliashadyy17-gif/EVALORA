@@ -18,7 +18,7 @@ execSync(
 );
 
 const require = createRequire(import.meta.url);
-const { mediaDeviceIssue, transportIssue } = require(`${outDir}/lib/videoSupervision.js`);
+const { mediaDeviceIssue, transportIssue, captureUnavailableReason } = require(`${outDir}/lib/videoSupervision.js`);
 
 let checks = 0;
 const seen = new Set();
@@ -111,5 +111,39 @@ for (const issue of all) {
   assert(/[.!]$/.test(issue.message), `message must be a sentence: ${issue.message}`);
 }
 ok(`${all.length} messages are complete sentences`);
+
+
+// ── An insecure origin is diagnosed as an insecure origin ──────────────────
+// This is the likeliest reason a candidate sees no video in an ordinary
+// browser while the Locked Browser (which serves its own secure context)
+// works: the ordinary browser was pointed at a plain-http address, where the
+// camera API does not exist and every symptom looks like a camera fault.
+assert(
+  captureUnavailableReason({ isSecureContext: true, hasMediaDevices: true, protocol: "https:" }) === null,
+  "a secure origin with the media API available must not report a problem",
+);
+ok("an https origin with navigator.mediaDevices is left alone");
+
+const insecure = captureUnavailableReason({ isSecureContext: false, hasMediaDevices: true, protocol: "http:" });
+assert(insecure !== null, "an insecure origin must be reported");
+assert(/insecure http connection/i.test(insecure), insecure);
+assert(/https/i.test(insecure), "the candidate must be told what to do");
+assert(!/permission/i.test(insecure), "an insecure origin is not a permission problem");
+assert(!/camera could not be started/i.test(insecure), "it must not masquerade as a camera failure");
+ok("a plain-http origin is named as insecure, with the fix");
+
+const noApi = captureUnavailableReason({ isSecureContext: true, hasMediaDevices: false });
+assert(noApi !== null && /mediaDevices/.test(noApi), noApi);
+assert(/Chrome|Firefox|Safari|Edge/.test(noApi), "the candidate must be given a way forward");
+ok("a browser without the media API is named as such, not as a broken camera");
+
+// The insecure case must win even when the API object happens to exist.
+const both = captureUnavailableReason({ isSecureContext: false, hasMediaDevices: false, protocol: "http:" });
+assert(/insecure http connection/i.test(both), both);
+ok("insecure origin takes precedence over a missing API");
+
+// An environment we cannot read reports nothing rather than guessing.
+assert(captureUnavailableReason({}) === null, "unknown environment must not produce a diagnosis");
+ok("an unreadable environment produces no diagnosis");
 
 console.log(`\n${checks} checks passed.`);

@@ -35,7 +35,13 @@ import { cn, mmss } from "@/lib/utils";
 import "@livekit/components-styles";
 import { LiveKitRoom, VideoTrack, useConnectionState, useLocalParticipant, useTracks } from "@livekit/components-react";
 import { Track } from "livekit-client";
-import { mediaDeviceIssue, transportIssue, type VideoIssue as VideoIssueDetail } from "@/lib/videoSupervision";
+import {
+  browserCaptureEnvironment,
+  captureUnavailableReason,
+  mediaDeviceIssue,
+  transportIssue,
+  type VideoIssue as VideoIssueDetail,
+} from "@/lib/videoSupervision";
 import { ChevronDown, Flag, ShieldAlert, ShieldCheck, Sigma, Wrench, X } from "lucide-react";
 import { buildLockdownLaunchUrl, type ExamLockdownSettings } from "@/lib/lockdown";
 import { armNativeSecurity, disarmNativeSecurity, isSecureBrowserEnvironment, onNativeSecurityEvent, persistSecureBrowserState, reportSecurityInterruption, type NativeSecurityEvent } from "@/lib/lockdownClient";
@@ -904,6 +910,14 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
     if (!state?.exam.proctoring || !token || state.attempt.status !== "in_progress") return;
     let cancelled = false;
     setVideoError(null);
+    // An insecure origin or a browser without the media API cannot capture at
+    // all. Saying so before contacting the media server is the difference
+    // between "your connection failed" and "open this over https".
+    const unavailable = captureUnavailableReason(browserCaptureEnvironment());
+    if (unavailable) {
+      setVideoError(unavailable);
+      return () => { cancelled = true; };
+    }
     fetch("/api/livekit/token", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
