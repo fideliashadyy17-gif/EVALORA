@@ -35,6 +35,7 @@ import { cn, mmss } from "@/lib/utils";
 import "@livekit/components-styles";
 import { LiveKitRoom, VideoTrack, useConnectionState, useLocalParticipant, useTracks } from "@livekit/components-react";
 import { Track } from "livekit-client";
+import { mediaDeviceIssue, transportIssue, type VideoIssue as VideoIssueDetail } from "@/lib/videoSupervision";
 import { ChevronDown, Flag, ShieldAlert, ShieldCheck, Sigma, Wrench, X } from "lucide-react";
 import { buildLockdownLaunchUrl, type ExamLockdownSettings } from "@/lib/lockdown";
 import { armNativeSecurity, disarmNativeSecurity, isSecureBrowserEnvironment, onNativeSecurityEvent, persistSecureBrowserState, reportSecurityInterruption, type NativeSecurityEvent } from "@/lib/lockdownClient";
@@ -82,17 +83,6 @@ interface ExamState {
   })[];
 }
 
-function LocalCamera() {
-  const tracks = useTracks([Track.Source.Camera]);
-  const local = tracks.find((t) => t.participant.isLocal);
-  if (!local) return <div className="flex h-28 items-center justify-center rounded-xl bg-evergreen-950 text-xs text-white">Starting camera…</div>;
-  return (
-    <div className="overflow-hidden rounded-xl border-2 border-gold-500">
-      <VideoTrack trackRef={local} className="h-28 w-full object-cover" />
-    </div>
-  );
-}
-
 function ScreenShareButton() {
   const { localParticipant, isScreenShareEnabled } = useLocalParticipant();
   const [busy, setBusy] = useState(false);
@@ -119,7 +109,59 @@ function ScreenShareButton() {
   );
 }
 
-function CandidateVideoStatus({ onRetry, mediaError }: { onRetry: () => void; mediaError: string | null }) {
+/**
+ * The candidate's own view of video supervision.
+ *
+ * The four things that can be wrong are kept apart, because they need
+ * different actions and one must never be reported as another:
+ *
+ *   transport    the media server could not be reached (outage, network);
+ *   camera       the camera could not be captured (permission denied,
+ *                unavailable, or already in use by another application);
+ *   microphone   the same, for audio;
+ *   permission   the browser blocked the request outright.
+ *
+ * A single shared `error` string used to carry all four: a transport failure
+ * followed by a camera refusal left the candidate reading the transport
+ * message while their camera silently never started. The candidate is told
+ * which one it is, and the camera preview says what happened instead of
+ * "Starting camera…" forever.
+ */
+/** The preview for a candidate who has no room yet (or never will get one). */
+function CameraPreviewPlaceholder({ message }: { message: string }) {
+  return (
+    <div className="flex min-h-28 items-center justify-center rounded-xl bg-evergreen-950 px-3 py-4 text-center text-xs text-white">
+      {message}
+    </div>
+  );
+}
+
+/**
+ * The candidate's own camera picture.
+ *
+ * This component reads the LiveKit room context, so it may only be rendered
+ * INSIDE <LiveKitRoom>. Rendering it beside a failed connection throws
+ * "No room provided" and unmounts the paper, so the failure branch uses
+ * `CameraPreviewPlaceholder` instead.
+ */
+function CameraPreview({ cameraIssue }: { cameraIssue: string | null }) {
+  const tracks = useTracks([Track.Source.Camera]);
+  const local = tracks.find((t) => t.participant.isLocal);
+  if (!local) return <CameraPreviewPlaceholder message={cameraIssue ?? "Starting camera…"} />;
+  return (
+    <div className="overflow-hidden rounded-xl border-2 border-gold-500">
+      <VideoTrack trackRef={local} className="h-28 w-full object-cover" />
+    </div>
+  );
+}
+
+function CandidateVideoStatus({
+  onRetry,
+  issue,
+}: {
+  onRetry: () => void;
+  issue: VideoIssueDetail | null;
+}) {
   const connection = useConnectionState();
   const { isCameraEnabled, isMicrophoneEnabled } = useLocalParticipant();
   const connected = connection === "connected";
@@ -128,9 +170,9 @@ function CandidateVideoStatus({ onRetry, mediaError }: { onRetry: () => void; me
   return <div className="space-y-2" aria-live="polite">
     <p className="text-xs font-semibold text-evergreen-900">{status}</p>
     {connected && <p className="text-xs text-ink-soft">Camera {isCameraEnabled ? "enabled" : "not enabled"} · Microphone {isMicrophoneEnabled ? "enabled" : "not enabled"} on this device.</p>}
-    {mediaError && <p role="alert" className="text-xs text-red-700">{mediaError}</p>}
-    {(connection === "disconnected" || mediaError) && <Button variant="outline" className="w-full text-xs" onClick={onRetry}>Retry video connection</Button>}
-    <LocalCamera />
+    {issue && <p role="alert" className="text-xs text-red-700">{issue.message}</p>}
+    {(connection === "disconnected" || issue) && <Button variant="outline" className="w-full text-xs" onClick={onRetry}>Retry video connection</Button>}
+    <CameraPreview cameraIssue={issue && issue.kind !== "transport" ? issue.message : null} />
   </div>;
 }
 
@@ -291,10 +333,10 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
   const activePolicy = useMemo(() => parseIntegrityPolicy(state?.exam.integrity), [state?.exam.integrity]);
   const [lk, setLk] = useState<{ token: string; serverUrl: string } | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
-  const [mediaError, setMediaError] = useState<string | null>(null);
+  const [videoIssue, setVideoIssue] = useState<VideoIssueDetail | null>(null);
   const [videoRetry, setVideoRetry] = useState(0);
   const retryVideo = useCallback(() => {
-    setLk(null); setVideoError(null); setMediaError(null); setVideoRetry((n) => n + 1);
+    setLk(null); setVideoError(null); setVideoIssue(null); setVideoRetry((n) => n + 1);
   }, []);
   const offset = useRef(0);
 
@@ -868,12 +910,24 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
       body: JSON.stringify({ exam_id: state.exam.id, attempt_id: attemptId, token, role: "candidate" }),
     }).then(async (r) => {
       const d: unknown = await r.json().catch(() => null);
+      // The server knows why it refused (not configured, proctoring not
+      // enabled on this examination, expired attempt, plan does not include
+      // proctoring). Replacing that with one generic sentence left the
+      // candidate and the invigilator with nothing to act on.
+      const serverReason =
+        d && typeof d === "object" && "error" in d && typeof (d as { error?: unknown }).error === "string"
+          ? (d as { error: string }).error
+          : null;
       if (!r.ok || !d || typeof d !== "object" || !("token" in d) || !("serverUrl" in d) ||
-          typeof d.token !== "string" || !d.token || typeof d.serverUrl !== "string" || !d.serverUrl)
-        throw new Error("Video access unavailable");
-      if (!cancelled) setLk({ token: d.token, serverUrl: d.serverUrl });
-    }).catch(() => {
-      if (!cancelled) setVideoError("Could not connect to video supervision. Retry or contact your invigilator.");
+          typeof (d as { token?: unknown }).token !== "string" || !(d as { token: string }).token ||
+          typeof (d as { serverUrl?: unknown }).serverUrl !== "string" || !(d as { serverUrl: string }).serverUrl)
+        throw new Error(serverReason ?? "Video access unavailable");
+      const ok = d as { token: string; serverUrl: string };
+      if (!cancelled) setLk({ token: ok.token, serverUrl: ok.serverUrl });
+    }).catch((err: unknown) => {
+      if (cancelled) return;
+      const reason = err instanceof Error && err.message && err.message !== "Video access unavailable" ? ` ${err.message}` : "";
+      setVideoError(`Could not connect to video supervision.${reason} Retry or contact your invigilator.`);
     });
     return () => { cancelled = true; };
   }, [state?.exam.proctoring, state?.exam.id, state?.attempt.status, token, attemptId, videoRetry]);
@@ -1493,13 +1547,22 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
             <Card className="space-y-2 p-3">
               <p className="text-xs font-semibold text-evergreen-900">Video supervision</p>
               {lk ? <LiveKitRoom token={lk.token} serverUrl={lk.serverUrl} connect video audio data-lk-theme="default"
-                onError={() => setMediaError("Video connection failed. Retry or contact your invigilator.")}
-                onMediaDeviceFailure={() => setMediaError("Camera or microphone could not be enabled. Check permissions and contact your invigilator.")}>
-                <CandidateVideoStatus onRetry={retryVideo} mediaError={mediaError} />
+                onError={(err) => setVideoIssue(transportIssue(err?.message ?? null))}
+                onMediaDeviceFailure={(failure, kind) => setVideoIssue(mediaDeviceIssue(failure, kind))}>
+                <CandidateVideoStatus onRetry={retryVideo} issue={videoIssue} />
                 {exam.require_screen_share && <ScreenShareButton />}
               </LiveKitRoom> : videoError ? <>
                 <p role="alert" className="text-xs text-red-700">{videoError}</p>
                 <Button variant="outline" className="w-full text-xs" onClick={retryVideo}>Retry video connection</Button>
+                {/*
+                  The preview belongs on screen even when the room could not be
+                  joined. Omitting it left the candidate with a sentence and no
+                  picture of themselves, so a candidate whose camera was fine
+                  could not tell whether the fault was theirs — and an
+                  invigilator walking past saw a panel with no video and no way
+                  to distinguish "no camera" from "no server".
+                */}
+                <CameraPreviewPlaceholder message="Camera preview is unavailable until the video room connects." />
               </> : <p className="text-xs text-ink-soft">Requesting video access…</p>}
             </Card>
           )}
