@@ -73,27 +73,31 @@ const docFor = (file, caption) => ({
 const attemptId = "00000000-0000-4000-8000-0000000000a1";
 const attemptToken = "00000000-0000-4000-8000-0000000000a2";
 
-// The eight Grade 2 Elimination figures, by position, with their approved
-// captions as stored — enough to prove rendering, reload and navigation
-// without holding the browser open for a twenty-question paper.
+// One question from each grade, spanning both written and live formats, so the
+// suite covers every stage type the competition actually runs — not only the
+// paper the defect was first reported against. The captions are quoted exactly
+// as the manifest stores them, including the LaTeX in the Grade 10 ones: a
+// caption must typeset, not print dollar signs.
 const paper = [
-  ["Grade_2_elim_q01.png", "Zara's abacus"],
-  ["Grade_2_elim_q02.png", "Each panel shows one of the four numbers"],
-  ["Grade_2_elim_q03.png", "Shells in the three baskets"],
-  ["Grade_2_elim_q04.png", "Le chemin avance de 2 en 2"],
-  ["Grade_2_elim_q05.png", "The two number lines"],
-  ["Grade_2_elim_q06.png", "Two number sentences"],
-  ["Grade_2_elim_q07.png", "The ringed numbers on the hundred chart"],
-  ["Grade_2_elim_q08.png", "The tiles in the array"],
+  ["Grade_2_elim_q01.png", "Zara's abacus", "Grade 2 · elimination · written"],
+  ["Grade_2_qf_q03.png", "Les deux effectifs à additionner", "Grade 2 · quarter-final · written (French)"],
+  ["Grade_3_elim_q01.png", "The abacus shows 4 072", "Grade 3 · elimination · written"],
+  ["Grade_3_semi_q01.png", "5 803 in a place-value chart", "Grade 3 · semi-final · live"],
+  ["Grade_7_elim_q07.png", "The four integers on a number line", "Grade 7 · elimination · written"],
+  ["Grade_7_final_q01.png", "Flour in proportion", "Grade 7 · final · live"],
+  ["Grade_10_elim_q01.png", "The terms so far", "Grade 10 · elimination · written"],
+  ["Grade_10_qf_q01.png", "$(MN) \\parallel (BC)$, $AM/AB = 2/5$", "Grade 10 · quarter-final · written"],
 ];
 
-const questions = paper.map(([file, caption], i) => ({
+const questions = paper.map(([file, caption, label], i) => ({
   question_id: `00000000-0000-4000-8000-0000000001${String(i).padStart(2, "0")}`,
   quiz_question_id: `00000000-0000-4000-8000-0000000002${String(i).padStart(2, "0")}`,
   type: "single_choice",
   // `prompt` is the plain statement; `prompt_doc` is what the renderer draws.
-  prompt: "Zara has set this number on her abacus.\nOne bead on the tens rod is worth $10$. What number does the abacus show?",
+  prompt: `Question ${i + 1}.`,
   prompt_doc: docFor(file, caption),
+  // Kept out of the wire shape; used only for the log.
+  _label: label,
   points: 1,
   calculator: false,
   options: [
@@ -255,10 +259,20 @@ async function figuresOnPage(page) {
         complete: img.complete,
         naturalWidth: img.naturalWidth,
         naturalHeight: img.naturalHeight,
+        // The LAYOUT box (which decides whether the figure is on screen) …
         width: Math.round(r.width),
         height: Math.round(r.height),
         visible: r.width > 0 && r.height > 0,
+        // … and the CONTENT box, which is what decides whether the bitmap is
+        // squashed. `getBoundingClientRect` includes the 1px border the
+        // stylesheet draws; over a 130px-tall figure that border is 1.5% of
+        // the height, which is enough to make a correct image look distorted.
+        contentWidth: img.clientWidth,
+        contentHeight: img.clientHeight,
         caption: img.closest("figure")?.querySelector("figcaption")?.textContent ?? null,
+        // A caption containing $…$ must be typeset, not printed literally.
+        captionHasKatex: Boolean(img.closest("figure")?.querySelector("figcaption .katex")),
+        captionHasRawDollar: /\$/.test(img.closest("figure")?.querySelector("figcaption")?.textContent ?? ""),
       };
     }),
   );
@@ -300,10 +314,27 @@ console.log("\n2. Each figure paints in the candidate examination shell");
   // ratio against the decoded one; a distortion or an `object-fit` accident
   // would show up here.
   const distorted = [...seen.values()].filter(
-    (i) => i.naturalWidth > 0 && Math.abs(i.width / i.height - i.naturalWidth / i.naturalHeight) > 0.05,
+    (i) =>
+      i.naturalWidth > 0 &&
+      i.contentHeight > 0 &&
+      Math.abs(i.contentWidth / i.contentHeight - i.naturalWidth / i.naturalHeight) >
+        0.02 * (i.naturalWidth / i.naturalHeight),
   );
   if (distorted.length) fail(`${distorted.length} figure(s) distorted: ${distorted.map((d) => d.src).join(", ")}`);
-  ok("every figure keeps its natural aspect ratio (no distortion)");
+  ok("every figure keeps its natural aspect ratio (content box, 2% tolerance)");
+
+  // Grade coverage: the defect was reported on Grade 2, so every other grade
+  // and both stage formats are checked too.
+  const grades = new Set([...seen.values()].map((i) => (i.src.match(/Grade_(\d+)/) ?? [])[1]).filter(Boolean));
+  if (grades.size !== 4) fail(`expected figures from all four grades, saw ${[...grades].join(", ")}`);
+  ok(`figures rendered for every grade (${[...grades].sort((a, b) => a - b).join(", ")})`);
+
+  // A caption with mathematics in it must be typeset. Printing "$(MN) \parallel
+  // (BC)$" literally would be a content error the user would see.
+  const mathsCaption = [...seen.values()].find((i) => i.caption && /\$|\\[a-zA-Z]/.test(i.caption));
+  if (!mathsCaption) fail("the sample should include a mathematical caption (Grade 10 quarter-final)");
+  if (!mathsCaption.captionHasKatex) fail(`a mathematical caption was not typeset: ${JSON.stringify(mathsCaption.caption)}`);
+  ok(`a mathematical caption is typeset with KaTeX (${JSON.stringify(mathsCaption.caption)})`);
 
   // The caption is part of the approved question and must be printed exactly
   // once. The exporter used to draw it into the PNG *and* store it as the

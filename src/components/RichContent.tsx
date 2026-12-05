@@ -120,7 +120,18 @@ function renderNode(node: RichNode, key: string): React.ReactNode {
         <figure key={key} className="rich-figure" style={{ maxWidth: `${Math.min(Math.max(width, 10), 100)}%` }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={src} alt={alt} loading="lazy" />
-          {caption ? <figcaption>{caption}</figcaption> : null}
+          {/*
+            A caption is approved mathematical prose: several Grade 10 figure
+            captions carry LaTeX ("$(MN) \parallel (BC)$"). Rendered as a raw
+            string those printed their delimiters and backslashes verbatim, so
+            the candidate read markup instead of mathematics. MathText typesets
+            the same way a statement does.
+          */}
+          {caption ? (
+            <figcaption>
+              <MathText text={caption} />
+            </figcaption>
+          ) : null}
         </figure>
       );
     }
