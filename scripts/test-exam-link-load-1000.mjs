@@ -124,6 +124,9 @@ function load(source, overrides = {}) {
     if (parent?.filename === file) {
       if (overrides[request]) return overrides[request];
       if (request.startsWith("@/lib/")) return load(path.resolve("src", `${request.slice(2)}.ts`));
+      // `server-only` is a marker package (it throws when a client bundle imports
+      // it); a Node harness is server-side, so the marker is inert here.
+      if (request === "server-only") return {};
       if (request === "next/server")
         return { NextResponse: { json: (body, init) => Response.json(body, init) } };
     }

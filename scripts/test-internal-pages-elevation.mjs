@@ -48,10 +48,26 @@ check("All 6 protected main landing pages + AdminShell + printable exam paper ha
   assert.equal(diff, "", `Protected files must remain unmodified, found:\n${diff}`);
 });
 
-// 2. Zero DB migrations added
-check("Zero new database migrations introduced", () => {
+// 2. No DB migration outside the declared ones
+//
+// The guard exists because a UI/UX elevation must not smuggle schema changes in.
+// One later task does need a migration — the Tie-Breaker phase extends the
+// closed `phase_key` vocabulary and inserts its own (inactive) question bank, and
+// both files were reviewed as part of that task. They are named here so the
+// exception is explicit and reviewable; anything else still fails this check.
+const APPROVED_MIGRATIONS = [
+  "supabase/migrations/20261206090000_tie_breaker_phase_key.sql",
+  "supabase/migrations/20261206091000_tie_breaker_question_bank.sql",
+];
+
+check("Zero undeclared database migrations introduced", () => {
   const diff = execSync("git status --porcelain -- supabase/migrations", { encoding: "utf8" }).trim();
-  assert.equal(diff, "", `No DB migrations should be added, found:\n${diff}`);
+  const undeclared = diff
+    .split("\n")
+    .map((line) => line.slice(3).trim())
+    .filter(Boolean)
+    .filter((file) => !APPROVED_MIGRATIONS.includes(file));
+  assert.deepEqual(undeclared, [], `Undeclared DB migrations were added:\n${undeclared.join("\n")}`);
 });
 
 // 3. Zero legacy <PageTitle> across /dashboard/** and /student/**

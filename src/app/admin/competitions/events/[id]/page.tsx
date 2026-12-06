@@ -6,7 +6,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Notice, Table } from "../../../ui";
-import { computeEligibility, decideQualification, setEventPhaseStatus, updateQualificationRule } from "../actions";
+import { phaseLabel, isTieBreakerPhaseKey, transitionLabel } from "@/lib/competitions/phases";
+import { addTieBreakerPhase, computeEligibility, decideQualification, setEventPhaseStatus, updateQualificationRule } from "../actions";
 
 export const metadata: Metadata = { title: "Competition Event" };
 export const dynamic = "force-dynamic";
@@ -14,11 +15,6 @@ export const dynamic = "force-dynamic";
 interface SP { ok?: string; e?: string; n?: string }
 
 const tone = (s: string) => (s === "open" || s === "approved" ? "green" : s === "scheduled" || s === "eligible" ? "amber" : "gray") as "green" | "amber" | "gray";
-const PHASE_LABEL: Record<string, string> = {
-  elimination: "Phase 1 — Elimination Round (Examination)",
-  semi_final: "Phase 2 — Semi-Final (Live Competition)",
-  grand_final: "Phase 3 — Grand Final (Live Competition)",
-};
 
 export default async function CompetitionEventPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
   await requireSuperAdmin();
@@ -53,10 +49,16 @@ export default async function CompetitionEventPage({ params, searchParams }: { p
     .limit(1000);
   const phaseName = new Map(phases.map((p) => [String(p.id), String(p.phase_key)]));
 
-  const transitions = [
-    { fromKey: "elimination", toKey: "semi_final", label: "Elimination → Semi-Final" },
-    { fromKey: "semi_final", toKey: "grand_final", label: "Semi-Final → Grand Final" },
-  ];
+  // Progression controls are read from the event's own phases: each adjacent pair
+  // by `sort` is one "compute eligibility" step, which is exactly the adjacency
+  // the action enforces. A phase added later (a quarter-final, a tie-breaker)
+  // therefore gets its control without editing a hard-coded pair list.
+  const transitions = phases
+    .slice(1)
+    .map((to, index) => ({ from: phases[index], to }))
+    .filter((t) => Number(t.to.sort) === Number(t.from.sort) + 1)
+    .map((t) => ({ from: t.from, to: t.to, label: transitionLabel(t.from.phase_key, t.to.phase_key) }));
+  const tieBreakerPhase = phases.find((p) => isTieBreakerPhaseKey(p.phase_key)) ?? null;
 
   return (
     <>
@@ -81,7 +83,9 @@ export default async function CompetitionEventPage({ params, searchParams }: { p
         status: "Status updated.", rule: "Qualification rule updated.", decision: "Qualification decision recorded in the audit log.",
         eligibility: `Eligibility computed class by class: ${sp.n ?? 0} new qualification record(s) awaiting approval.`,
         previous: "Complete the preceding phase before computing eligibility or opening this phase.", qualification_gate: "Each class needs an approved qualifier and all eligible decisions resolved before opening.", status_failed: "Status could not be updated.", status_partial: "Phase status changed but class statuses could not be updated; check the event before proceeding.",
-        phase: "Phase not found.", phases_partial: "The event was created, but its phases could not be created. Contact an administrator before using it.", rule_failed: "The qualification rule could not be saved.", notes: "Manual decisions require an explanatory note (audit requirement).", decision_e: "Decision failed.",
+        phase: "Phase not found.", tie_breaker_added: "Tie-Breaker phase added as a draft — approve the tied candidates, then open it.",
+        phase_exists: "This event already has a Tie-Breaker phase.", tie_breaker_failed: "The Tie-Breaker phase could not be added.",
+        phases_partial: "The event was created, but its phases could not be created. Contact an administrator before using it.", rule_failed: "The qualification rule could not be saved.", notes: "Manual decisions require an explanatory note (audit requirement).", decision_e: "Decision failed.",
       }} />
 
       <div className="grid gap-5">
@@ -92,7 +96,7 @@ export default async function CompetitionEventPage({ params, searchParams }: { p
             <Card key={String(phase.id)} className="p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="font-display text-lg font-semibold text-evergreen-950">{PHASE_LABEL[String(phase.phase_key)] ?? String(phase.title)}</h2>
+                  <h2 className="font-display text-lg font-semibold text-evergreen-950">{phaseLabel(phase.phase_key, String(phase.title))}</h2>
                   <p className="mt-1 text-sm text-ink-soft">{String(phase.title)} · max {String(phase.max_questions)} questions/class · <Badge tone={tone(String(phase.status))}>{String(phase.status)}</Badge></p>
                 </div>
                 <form action={setEventPhaseStatus} className="flex items-end gap-2">
@@ -104,6 +108,15 @@ export default async function CompetitionEventPage({ params, searchParams }: { p
                   <Button type="submit" variant="outline">Set phase status</Button>
                 </form>
               </div>
+
+              {isTieBreakerPhaseKey(phase.phase_key) && (
+                <p className="mt-4 rounded-xl border border-evergreen-900/15 bg-cream p-4 text-sm text-ink-soft">
+                  <strong className="text-evergreen-950">Only for a tie.</strong> This phase never runs for a whole class. Compute
+                  eligibility from the completed round, approve the tied candidates, then open it. Admission to the run-off paper is
+                  checked against those approved records (or a personal code you issue on the paper itself); the paper also has to be
+                  set to <em>open</em> in Examinations. Left as <em>draft</em>, nobody can start it.
+                </p>
+              )}
 
               {phase.phase_key !== "elimination" && (
                 <form action={updateQualificationRule} className="mt-4 flex flex-wrap items-end gap-3 rounded-xl bg-cream p-4">
@@ -148,20 +161,24 @@ export default async function CompetitionEventPage({ params, searchParams }: { p
           <h2 className="font-display text-lg font-semibold text-evergreen-950">Qualification &amp; progression</h2>
           <p className="mt-1 text-sm text-ink-soft">Compute eligibility from a completed phase (ranked inside each class), then approve or reject candidates. Rejecting or overriding a decision requires a reason and is audit-logged. Qualification review uses the canonical admission-token workflow; organizers must verify identities and test admission before the event.</p>
           <div className="mt-4 flex flex-wrap gap-3">
-            {transitions.map((t) => {
-              const from = phases.find((p) => p.phase_key === t.fromKey);
-              const to = phases.find((p) => p.phase_key === t.toKey);
-              if (!from || !to) return null;
-              return (
-                <form key={t.label} action={computeEligibility} className="flex items-center gap-2 rounded-xl border border-evergreen-900/15 bg-cream px-4 py-3">
-                  <input type="hidden" name="event_id" value={ev.id} />
-                  <input type="hidden" name="from_phase_id" value={String(from.id)} />
-                  <input type="hidden" name="to_phase_id" value={String(to.id)} />
-                  <span className="text-sm font-medium">{t.label}</span>
-                  <Button type="submit" variant="gold">Compute eligibility</Button>
-                </form>
-              );
-            })}
+            {transitions.map((t) => (
+              <form key={t.label} action={computeEligibility} className="flex items-center gap-2 rounded-xl border border-evergreen-900/15 bg-cream px-4 py-3">
+                <input type="hidden" name="event_id" value={ev.id} />
+                <input type="hidden" name="from_phase_id" value={String(t.from.id)} />
+                <input type="hidden" name="to_phase_id" value={String(t.to.id)} />
+                <span className="text-sm font-medium">{t.label}</span>
+                <Button type="submit" variant="gold">Compute eligibility</Button>
+              </form>
+            ))}
+            {!tieBreakerPhase && (
+              <form action={addTieBreakerPhase} className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-evergreen-900/25 px-4 py-3">
+                <input type="hidden" name="event_id" value={ev.id} />
+                <span className="text-sm text-ink-soft">
+                  Tied scores? A Tie-Breaker phase is added on demand, never automatically, and stays dormant until you open it.
+                </span>
+                <Button type="submit" variant="outline">Add Tie-Breaker phase</Button>
+              </form>
+            )}
           </div>
 
           <div className="mt-5">

@@ -16,6 +16,8 @@ import {
   sanitizeIdentityData,
 } from "@/lib/exam-access";
 import { findUsableGrant, startRetakeAttempt, type RetakeCandidateRow } from "@/lib/examRetakeServer";
+import { tieBreakerAdmission } from "@/lib/competitions/tieBreakerServer";
+import { tieBreakerRefusalMessage } from "@/lib/competitions/tieBreaker";
 import { loadQuizQuestions, randomizeQuestionRows } from "@/lib/live";
 import {
   buildLockdownLaunchUrl,
@@ -571,6 +573,27 @@ export async function POST(request: Request) {
       { error: "This examination requires a verified student account in an eligible class. Sign in with your institutional account." },
       { status: 401 },
     );
+
+  // Tie-Breaker run-off: a paper only the organizer's chosen candidates may sit.
+  //
+  // Every other examination passes straight through (the gate answers
+  // `not_tie_breaker`), so nothing changes for the rounds that run for a whole
+  // class. For the run-off paper the rule is the organizer's own decision,
+  // recorded as an approved qualification record for the tie-breaker phase — or a
+  // personal candidate code issued on this paper. This is the same evidence the
+  // live-competition admission function already uses (`verify_phase_admission`),
+  // applied here because an examination entry never called it.
+  const tieBreakerVerdict = await tieBreakerAdmission({
+    admin,
+    exam,
+    classId: selectedClassId,
+    firstName: first_name,
+    lastName: last_name,
+    studentId,
+    hasPersonalCode: Boolean(matchedRosterCandidate),
+  });
+  if (!tieBreakerVerdict.allowed)
+    return NextResponse.json({ error: tieBreakerRefusalMessage() }, { status: 403 });
 
   // One candidate PER PERSON PER BROWSER — never one per browser. A shared
   // device (lab, tablet cart, family phone) must admit every distinct
