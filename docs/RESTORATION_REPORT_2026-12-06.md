@@ -11,8 +11,9 @@
 
 | Area | Status |
 |---|---|
-| Answer autosave — regular examination | **FIXED AND TESTED** |
-| Answer autosave — competition | **FIXED AND TESTED** |
+| Answer autosave — regular examination (engine) | **FIXED AND TESTED** |
+| Answer autosave — competition (engine) | **FIXED AND TESTED** |
+| Autosave over the live network, as a real candidate | **FIXED BUT NOT LIVE-VERIFIED** |
 | Recovered figures (349) | **FIXED AND TESTED** |
 | Missing-figure diagnostic (question previews, competitions, results) | **FIXED AND TESTED** |
 | Production database compatibility | **FIXED AND TESTED** (save path proven against production DB) |
@@ -21,6 +22,13 @@
 | Supervisor video reception | **BLOCKED** — not live-verified |
 | EVALORA Locked Browser saving | **FIXED BUT NOT LIVE-VERIFIED** |
 | Production deployment (Vercel) | **BLOCKED** — connector lacks permission |
+
+The split on autosave is deliberate. The engine — answer capture, route,
+validation, paper resolution and the database write — is proven in a real
+browser and against the production database. What is **not** proven is a real
+candidate's session over the network: this environment cannot reach the
+deployed app or Supabase over HTTP, so the request boundary in the browser runs
+against a fixture. Those are different claims and they get different labels.
 
 Nothing below is claimed beyond what was observed. Where a test was impossible,
 the row says so and no score is given.
