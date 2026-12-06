@@ -1005,6 +1005,10 @@ export default async function ExamDetailPage({
 
   const settings = (exam.settings ?? {}) as Record<string, unknown>;
   const lockdown = parseLockdownSettings(settings.lockdown);
+  // `enabled` turns on the optional desktop environment; only `require_app`
+  // actually denies a standard browser. Keep that distinction visible to an
+  // organizer — otherwise an ordinary web paper can be mislabeled "disabled".
+  const lockedBrowserRequired = lockdown.enabled && lockdown.require_app;
   // The classes this paper may admit. Read from the same settings the admission
   // routes enforce, so the panel never shows a class those routes would reject.
   const accessSettings = parseExamAccessSettings(settings);
@@ -2032,14 +2036,17 @@ export default async function ExamDetailPage({
                     <h3 className="font-display text-lg font-semibold text-evergreen-950">
                       Secure Lockdown Exam Environment
                     </h3>
-                    <Badge tone={lockdown.enabled ? "green" : "gray"}>
-                      {lockdown.enabled ? "Lockdown Enabled" : "Standard Web Access (Disabled)"}
+                    <Badge tone={lockedBrowserRequired ? "amber" : "green"}>
+                      {lockedBrowserRequired ? "EVALORA Locked Browser required" : "Standard Web Browser enabled"}
+                    </Badge>
+                    <Badge tone={Boolean(settings.proctoring) ? "green" : "gray"}>
+                      {Boolean(settings.proctoring) ? "Proctoring enabled" : "Proctoring not required"}
                     </Badge>
                   </div>
                   <p className="mt-1 text-xs leading-relaxed text-ink-soft">
-                    {lockdown.enabled
-                      ? "This exam requires the official EVALORA Secure Exam Application. Ordinary web browsers cannot be used to start or resume this paper."
-                      : "Standard web browsers are permitted. Candidates can take this exam using Google Chrome, Microsoft Edge, Safari, or Firefox."}
+                    {lockedBrowserRequired
+                      ? "Standard web browser access is disabled for this paper. Candidates must use the official EVALORA Secure Exam Browser; proctoring requirements remain separately configured below."
+                      : "Standard web browser access is enabled. Candidates may use a supported browser (Chrome, Edge, Safari, or Firefox); the EVALORA Secure Exam Browser is not required or attested for this paper."}
                   </p>
                 </div>
               </div>

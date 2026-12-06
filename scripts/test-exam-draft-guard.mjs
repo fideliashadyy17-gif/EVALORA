@@ -77,8 +77,8 @@ const events={}; let confirm=false;
 globalThis.window={addEventListener:(k,f)=>{events[k]=f},removeEventListener:(k)=>{delete events[k]},confirm:()=>confirm};
 const q=(id)=>({question_id:id,quiz_question_id:'qq'+id,type:'short_answer',prompt:id,options:[],points:1,media_url:null,media_type:null,saved_answer:null,result:null});
 const state={server_now:new Date().toISOString(),exam:{id:'exam',title:'Test',description:null,instructions:null,proctoring:false,require_screen_share:false,pass_mark_percent:50},candidate:{name:'Candidate',ref:null},attempt:{id:'attempt',status:'in_progress',deadline:new Date(Date.now()+600000).toISOString(),flagged:[],score:null,max_score:null,results_published:false},questions:[q('a'),q('b')]};
-let saves=0, submits=0;
-globalThis.fetch=async (url,options)=>{if(url.startsWith('/api/exam/state')) {assert.ok(!url.includes('token='));assert.equal(options.headers.Authorization,'Bearer test');assert.equal(options.cache,'no-store');return {ok:true,json:async()=>structuredClone(state)};} if(url==='/api/exam/save') {saves++;return {ok:true};} if(url==='/api/exam/submit'){submits++;return {ok:true};} throw Error('unexpected fetch '+url);};
+let saves=0, submits=0, failSaves=false;
+globalThis.fetch=async (url,options)=>{if(url.startsWith('/api/exam/state')) {assert.ok(!url.includes('token='));assert.equal(options.headers.Authorization,'Bearer test');assert.equal(options.cache,'no-store');return {ok:true,json:async()=>structuredClone(state)};} if(url==='/api/exam/save') {saves++;if(failSaves)return {ok:false,json:async()=>({error:'Temporary save failure'})};return {ok:true};} if(url==='/api/exam/submit'){submits++;return {ok:true};} throw Error('unexpected fetch '+url);};
 let tree; await act(async()=>{tree=TestRenderer.create(React.createElement(TakeExamClient,{attemptId:'attempt'}));});
 function button(label) {const b=tree.root.findAllByType('button').find((e)=>e.props.children===label); assert.ok(b,`missing button ${label}`);return b;}
 async function click(label){await act(async()=>button(label).props.onClick());}
@@ -90,4 +90,10 @@ await click('Submit examination'); assert.equal(submits,0); assert.equal(tree.ro
 confirm=true; await click('Discard unsaved changes'); assert.equal(questionId(),'a'); prevented=false; events.beforeunload(event); assert.equal(prevented,false);
 await click('Edit draft'); await click('Save draft'); assert.equal(saves,1); await click('Next →'); assert.equal(questionId(),'b');
 await click('Edit draft'); confirm=true; await click('← Previous'); assert.equal(questionId(),'a');
-await act(()=>tree.unmount()); console.log('4 exam draft guard interaction checks passed (React test renderer; mocked browser/network).');
+// A save that the server rejects must block Next: durable local recovery is not
+// a substitute for an acknowledgement when a candidate explicitly navigates.
+failSaves=true; await click('Edit draft'); await click('Save draft'); await click('Next →');
+assert.equal(questionId(),'a','failed persistence keeps the candidate on the current question');
+assert.equal(tree.root.findAllByProps({role:'alert'}).some((n)=>String(n.props.children).includes('could not be confirmed') || String(n.props.children).includes('could not be saved')),true,'actionable save error is shown');
+failSaves=false; await click('Next →'); assert.equal(questionId(),'b','a retry confirms the queued answer before navigation');
+await act(()=>tree.unmount()); console.log('5 exam draft guard interaction checks passed (React test renderer; mocked browser/network).');

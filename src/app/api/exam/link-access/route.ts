@@ -985,7 +985,10 @@ export async function POST(request: Request) {
     attempt_number: Number(finalAttempt.attempt_number ?? 1),
     deadline: deadline.toISOString(),
     proctoring: Boolean(examSettings.proctoring),
-    lockdown_required: lockdown.enabled,
+    // The UI needs the admission rule, not merely whether optional desktop
+    // lockdown features are configured. Standard web access remains allowed
+    // unless the secure application is explicitly required.
+    lockdown_required: lockdown.enabled && lockdown.require_app,
     lockdown_verified: Boolean(finalAttempt.lockdown_verified),
   });
 }
