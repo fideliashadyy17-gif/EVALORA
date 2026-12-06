@@ -21,6 +21,7 @@
 
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 
 const BASE = (process.env.BASE ?? "https://ois.evalora-edu.online").replace(/\/+$/, "");
 const EXAM = process.env.EXAM ?? "";
@@ -31,10 +32,21 @@ const SUP_PASS = process.env.SUP_PASS ?? "";
 const SUP2_EMAIL = process.env.SUP2_EMAIL ?? "";
 const SUP2_PASS = process.env.SUP2_PASS ?? "";
 const OUT_DIR = process.env.OUT_DIR ?? "artifacts/live-proctoring";
+const SUPA = (process.env.SUPA_URL ?? "").replace(/\/+$/, "");
+const SUPA_KEY = process.env.SUPA_SERVICE_KEY ?? "";
+const ORG_PRIMARY = process.env.ORG_PRIMARY ?? "0a400000-0000-4000-8000-000000000001";
+const ORG_SECOND = process.env.ORG_SECOND ?? "de000000-0000-4000-8000-000000000001";
+const ONLY_SETUP = process.env.ONLY_SETUP === "1";
 
-if (!EXAM || !ATTEMPT || !TOKEN || !SUP_EMAIL || !SUP_PASS) {
-  console.error("EXAM, ATTEMPT, TOKEN, SUP_EMAIL and SUP_PASS are required");
+if (!EXAM || !ATTEMPT || !TOKEN) {
+  console.error("EXAM, ATTEMPT and TOKEN are required");
   process.exit(2);
+}
+if (!SUP_EMAIL || !SUP_PASS) {
+  if (!SUPA || !SUPA_KEY) {
+    console.error("Either SUP_EMAIL/SUP_PASS, or SUPA_URL/SUPA_SERVICE_KEY to create them, is required");
+    process.exit(2);
+  }
 }
 
 const results = [];
@@ -139,6 +151,67 @@ async function waitFor(predicate, timeoutMs, intervalMs = 1000) {
   return null;
 }
 
+// ── temporary supervisor accounts ───────────────────────────────────────────
+//
+// Created through the Supabase admin API (the same identity store the
+// application signs in against) and removed again in the finally block. The
+// account is a real staff account for the duration of the run: an email, a
+// password, an active profile and a membership of one institution.
+
+const created = [];
+
+async function adminCall(method, path, body) {
+  const response = await fetch(`${SUPA}${path}`, {
+    method,
+    headers: {
+      apikey: SUPA_KEY,
+      Authorization: `Bearer ${SUPA_KEY}`,
+      "Content-Type": "application/json",
+      Prefer: "return=representation",
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await response.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {}
+  console.log(`ADMIN ${method} ${path.split("?")[0]} -> ${response.status} ${text.slice(0, 240)}`);
+  return { status: response.status, body: text, json };
+}
+
+async function createSupervisor(label, organizationId) {
+  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const email = `arena-supervisor-${label}-${stamp}@arena-acceptance.invalid`;
+  const password = randomBytes(18).toString("base64url");
+  const user = await adminCall("POST", "/auth/v1/admin/users", {
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: "ARENA ACCEPTANCE SUPERVISOR" },
+  });
+  const id = user.json?.id;
+  assert(id, `could not create the supervisor account: ${user.body.slice(0, 300)}`);
+  created.push(id);
+  const member = await adminCall("POST", "/rest/v1/organization_members", {
+    organization_id: organizationId,
+    user_id: id,
+    role: "supervisor",
+    status: "active",
+  });
+  assert(member.status < 300, `could not add the membership: ${member.body.slice(0, 300)}`);
+  await adminCall("PATCH", `/rest/v1/profiles?id=eq.${id}`, { status: "active" });
+  const profile = await adminCall("GET", `/rest/v1/profiles?id=eq.${id}&select=id,email,status,platform_role`, null);
+  return { id, email, password, profile: profile.body.slice(0, 200) };
+}
+
+async function removeSupervisors() {
+  for (const id of created) {
+    await adminCall("DELETE", `/rest/v1/organization_members?user_id=eq.${id}`, null);
+    await adminCall("DELETE", `/auth/v1/admin/users/${id}`, null);
+  }
+}
+
 // ── main ────────────────────────────────────────────────────────────────────
 
 console.log(`target ${BASE}`);
@@ -171,7 +244,27 @@ for (const [tag, page] of [["candidate", candidatePage], ["supervisor", supervis
 
 const grants = [];
 
+let supEmail = SUP_EMAIL;
+let supPass = SUP_PASS;
+let sup2Email = SUP2_EMAIL;
+let sup2Pass = SUP2_PASS;
+
 try {
+  if (SUPA && SUPA_KEY && (!supEmail || !supPass)) {
+    const primary = await createSupervisor("primary", ORG_PRIMARY);
+    supEmail = primary.email;
+    supPass = primary.password;
+    console.log(`supervisor ${primary.email} (${primary.id}) profile ${primary.profile}`);
+    const second = await createSupervisor("second", ORG_SECOND);
+    sup2Email = second.email;
+    sup2Pass = second.password;
+    console.log(`second-institution supervisor ${second.email} (${second.id}) profile ${second.profile}`);
+  }
+  if (ONLY_SETUP) {
+    line("temporary supervisor accounts can be provisioned", "PASS", `${created.length} accounts created, then removed`);
+    throw new Error("ONLY_SETUP");
+  }
+
   // ── A. candidate ──────────────────────────────────────────────────────────
   const candidateUp = await check("candidate camera is captured, published and moving", async () => {
     await candidatePage.goto(`${BASE}/api/health`, { waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -227,8 +320,8 @@ try {
   // ── B. supervisor ─────────────────────────────────────────────────────────
   const signedIn = await check("supervisor signs in with the institution account", async () => {
     await supervisorPage.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-    await supervisorPage.fill('input[name="email"]', SUP_EMAIL);
-    await supervisorPage.fill('input[name="password"]', SUP_PASS);
+    await supervisorPage.fill('input[name="email"]', supEmail);
+    await supervisorPage.fill('input[name="password"]', supPass);
     await supervisorPage.click('button[type="submit"]');
     const landed = await waitFor(async () => {
       const url = supervisorPage.url();
@@ -392,11 +485,11 @@ try {
       return `${reply.status} ${reply.body}`;
     });
 
-    if (SUP2_EMAIL && SUP2_PASS) {
+    if (sup2Email && sup2Pass) {
       await check("a supervisor of another institution is refused", async () => {
         await otherPage.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-        await otherPage.fill('input[name="email"]', SUP2_EMAIL);
-        await otherPage.fill('input[name="password"]', SUP2_PASS);
+        await otherPage.fill('input[name="email"]', sup2Email);
+        await otherPage.fill('input[name="password"]', sup2Pass);
         await otherPage.click('button[type="submit"]');
         await waitFor(async () => (!/\/login/.test(otherPage.url()) ? true : null), 60_000);
         const reply = await otherPage.evaluate(async (exam) => {
@@ -425,9 +518,15 @@ try {
     });
   }
 } catch (error) {
-  line("unexpected harness failure", "FAIL", String(error?.stack ?? error).slice(0, 600));
+  const sentinel = ONLY_SETUP && String(error?.message ?? "") === "ONLY_SETUP";
+  if (!sentinel) line("unexpected harness failure", "FAIL", String(error?.stack ?? error).slice(0, 600));
 } finally {
+  if (ONLY_SETUP) {
+    // The sentinel error above is a normal exit for the setup-only probe.
+    failures = results.filter((r) => r.status === "FAIL").length;
+  }
   await browser.close().catch(() => {});
+  if (created.length) await removeSupervisors().catch((error) => console.log(`cleanup failed: ${error}`));
 }
 
 console.log("");

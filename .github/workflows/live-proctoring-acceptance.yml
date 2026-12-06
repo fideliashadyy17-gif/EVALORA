@@ -6,17 +6,22 @@ name: Live proctoring acceptance — candidate to supervisor video
 # synthetic capture device (a runner has no physical camera); everything else —
 # sign-in, grants, the LiveKit room, the subscriptions — is production.
 #
-# This workflow creates two temporary accounts (the institution supervisor and a
-# second institution, to prove the tenant boundary) and deletes them again.
+# The script provisions two temporary staff accounts (the institution's
+# supervisor, and a supervisor of a second institution, to prove the tenant
+# boundary) through the same identity store the application signs in against,
+# and removes them again even when the run fails.
 
-# A branch push is the only way to start this before it exists on the default
-# branch (GitHub refuses workflow_dispatch for a workflow absent from main).
 on:
   push:
     paths:
       - ".github/workflows/live-proctoring-acceptance.yml"
       - "scripts/acceptance/live-proctoring.mjs"
   workflow_dispatch:
+    inputs:
+      setup_only:
+        description: "Only provision and remove the temporary accounts"
+        type: string
+        default: "0"
 
 permissions:
   contents: write
@@ -45,93 +50,27 @@ jobs:
           npm i --no-save playwright@1.49.1
           npx playwright install --with-deps chromium
 
-      - name: Create two temporary supervisor accounts
-        id: accounts
-        env:
-          SUPA: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: |
-          set -euo pipefail
-          stamp=$(date +%s)
-          create() { # email -> json
-            local email="$1" pass="$2"
-            curl -sS -X POST "$SUPA/auth/v1/admin/users" \
-              -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
-              -d "{\"email\":\"$email\",\"password\":\"$pass\",\"email_confirm\":true,\"user_metadata\":{\"full_name\":\"ARENA ACCEPTANCE SUPERVISOR\"}}"
-          }
-          SUP_PASS=$(openssl rand -hex 16)
-          SUP2_PASS=$(openssl rand -hex 16)
-          SUP_EMAIL="arena-supervisor-$stamp@arena-acceptance.invalid"
-          SUP2_EMAIL="arena-supervisor2-$stamp@arena-acceptance.invalid"
-
-          sup=$(create "$SUP_EMAIL" "$SUP_PASS")
-          sup2=$(create "$SUP2_EMAIL" "$SUP2_PASS")
-          echo "create primary: $(echo "$sup" | head -c 300)"
-          echo "create second : $(echo "$sup2" | head -c 300)"
-          SUP_ID=$(echo "$sup" | jq -r '.id // empty')
-          SUP2_ID=$(echo "$sup2" | jq -r '.id // empty')
-          test -n "$SUP_ID" && test -n "$SUP2_ID"
-
-          member() { # user_id org_id
-            curl -sS -X POST "$SUPA/rest/v1/organization_members" \
-              -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
-              -H "Prefer: return=representation" \
-              -d "{\"organization_id\":\"$2\",\"user_id\":\"$1\",\"role\":\"supervisor\",\"status\":\"active\"}"
-          }
-          active() { # user_id
-            curl -sS -X PATCH "$SUPA/rest/v1/profiles?id=eq.$1" \
-              -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
-              -H "Prefer: return=representation" -d '{"status":"active"}'
-          }
-          echo "member primary: $(member "$SUP_ID" "$ORG_PRIMARY" | head -c 300)"
-          echo "member second : $(member "$SUP2_ID" "$ORG_SECOND" | head -c 300)"
-          echo "active primary: $(active "$SUP_ID" | head -c 200)"
-          echo "active second : $(active "$SUP2_ID" | head -c 200)"
-
-          {
-            echo "SUP_EMAIL=$SUP_EMAIL"
-            echo "SUP_PASS=$SUP_PASS"
-            echo "SUP2_EMAIL=$SUP2_EMAIL"
-            echo "SUP2_PASS=$SUP2_PASS"
-            echo "SUP_ID=$SUP_ID"
-            echo "SUP2_ID=$SUP2_ID"
-          } >> "$GITHUB_ENV"
-          { echo "id=$SUP_ID"; } >> /dev/null
-          echo "$SUP_ID" > /tmp/sup.id
-          echo "$SUP2_ID" > /tmp/sup2.id
-
-      - name: Run the two-session proctoring test
+      - name: Two-session proctoring run
         id: run
         continue-on-error: true
-        run: |
-          set +e
-          mkdir -p logs artifacts/live-proctoring
-          node scripts/acceptance/live-proctoring.mjs 2>&1 | tee logs/live-proctoring.log
-          echo "exit=${PIPESTATUS[0]}"
-          exit ${PIPESTATUS[0]}
-
-      - name: Remove the temporary accounts
-        if: always()
         env:
-          SUPA: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPA_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPA_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ONLY_SETUP: ${{ github.event_name == 'workflow_dispatch' && inputs.setup_only || '0' }}
         run: |
-          set +e
-          for f in /tmp/sup.id /tmp/sup2.id; do
-            id=$(cat "$f" 2>/dev/null || true)
-            [ -z "$id" ] && continue
-            curl -sS -X DELETE "$SUPA/rest/v1/organization_members?user_id=eq.$id" \
-              -H "apikey: $KEY" -H "Authorization: Bearer $KEY" >/dev/null
-            echo "delete $id: $(curl -sS -o /dev/null -w '%{http_code}' -X DELETE "$SUPA/auth/v1/admin/users/$id" \
-              -H "apikey: $KEY" -H "Authorization: Bearer $KEY")"
-          done
+          mkdir -p logs artifacts/live-proctoring
+          node scripts/acceptance/live-proctoring.mjs > logs/live-proctoring.log 2>&1
+          rc=$?
+          cat logs/live-proctoring.log
+          echo "exit=$rc"
+          exit $rc
 
       - name: Publish the evidence as a commit comment
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -euo pipefail
+          set +e
           test -f logs/live-proctoring.log || echo "no log produced" > logs/live-proctoring.log
           {
             echo "Live proctoring acceptance — candidate to supervisor"
@@ -144,13 +83,14 @@ jobs:
             echo
             cat logs/live-proctoring.log
             echo '```'
-          } > body.md
-          jq -Rs '{body: .}' body.md > payload.json
-          curl -sS -X POST \
+          } > /tmp/body.md
+          jq -Rs '{body: (.[0:60000])}' /tmp/body.md > /tmp/payload.json
+          curl -sS -o /tmp/reply.json -w 'comment http %{http_code}\n' -X POST \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
-            --data-binary @payload.json | head -c 200
+            --data-binary @/tmp/payload.json
+          head -c 200 /tmp/reply.json
 
       - name: Keep the screenshots as an artifact
         if: always()
