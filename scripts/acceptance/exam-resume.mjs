@@ -403,9 +403,19 @@ try {
     const recovery = page.locator('[data-testid="active-attempt-recovery-banner"]');
     try {
       await recovery.waitFor({ state: "visible", timeout: 45_000 });
-    } catch (error) {
+    } catch {
       await dump(page, "no-recovery-block");
-      throw error;
+      const stored = await page.evaluate(() => {
+        const out = {};
+        for (const store of [window.localStorage, window.sessionStorage]) {
+          for (let index = 0; index < store.length; index += 1) {
+            const key = store.key(index);
+            out[`${store === window.localStorage ? "local" : "session"}:${key}`] = String(store.getItem(key)).slice(0, 160);
+          }
+        }
+        return out;
+      });
+      throw new Error(`browser storage: ${JSON.stringify(stored).slice(0, 700)}`);
     }
     const before = (await confirmed(page).catch(() => null))?.saved ?? null;
     await recovery.getByRole("button", { name: /Resume/i }).first().click();
@@ -457,7 +467,16 @@ try {
     await staff.locator('input[name="email"]').fill(SUP_EMAIL);
     await staff.locator('input[name="password"]').fill(SUP_PASS);
     await staff.locator('button[type="submit"]').first().click();
-    await staff.waitForURL((url) => !/\/login/.test(url.toString()), { timeout: 60_000 });
+    try {
+      await staff.waitForURL((url) => !/\/login/.test(url.toString()), { timeout: 60_000 });
+    } catch {
+      await dump(staff, "signin-failed");
+      const message = await staff
+        .locator('[role="alert"], form p')
+        .allInnerTexts()
+        .catch(() => []);
+      throw new Error(`still on ${staff.url()} | login says: ${message.join(" / ").slice(0, 300)}`);
+    }
     const parsed = await pauseThroughApi(staff, "pause");
     assert(parsed.paused === true, "the pause did not take effect");
     await shot(staff, "07-supervisor-paused");
