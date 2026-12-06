@@ -15,7 +15,7 @@ APPROVAL**. Nothing BLOCKED or NOT TESTED is promoted to PASS anywhere below.
 | Workstream | State |
 | --- | --- |
 | WS1 — audit of every competition question and figure | **COMPLETED (audit)** — 1,356 questions checked by query, all 320 figures inspected visually. **Two systemic leak classes found.** One corrected in code and shipped; one **PENDING** (needs item-level figure regeneration, which cannot be fabricated). |
-| WS2 — exam resume bug (options inert after resume) | **PARTIAL**: the interaction contract is now covered by a new component-level suite (6 checks, PASS) and one real dead-end was found and **COMPLETED** (fix + tests). The end-to-end browser reproduction is **BLOCKED** (needs an approved candidate fixture; see §5.5). |
+| WS2 — exam resume bug (options inert after resume) | **VERIFIED IN A REAL BROWSER**: 15/16 checks in Chromium and 14/16 in Firefox against the deployment — entry, autosave, reload, full browser close and reopen, organizer pause (options inert, nothing written), organizer resume (interactive again), offline and reconnect, browser closed during an outage, submission. One dead-end was found and **FIXED** (component-level, 6 checks). Two product findings remain open (§5.5, `docs/EXAM_RESUME_ACCEPTANCE_2026-12-07.md`). |
 | WS3 — Abacus tie-breaker, 10 questions per class | **PENDING USER APPROVAL.** `docs/ABACUS_TIE_BREAKER_QUESTIONS_REVIEW.md` written: 40 questions, 4 class sets, AOC mapping, sources, teacher-only key. **No phase created, no question inserted, nothing activated.** |
 | WS4 — safeguards, tests, deployment | Unit/component suites: **PASS** (see §6). 4 suites fail on this base **before** any change of this session (§6.2, pre-existing). Deployment: §7. |
 
@@ -243,21 +243,39 @@ and drives real clicks through the shipped handlers (no DOM, no network):
 | E1 | Malformed saved answer: reported, protected, and recoverable → question answers again | PASS |
 | F1 | Four server-shaped resumed payloads (`{option_id}`, `{option_ids}`, `{}`, extra fields) all stay answerable | PASS |
 
-### 5.5 What is NOT proven (BLOCKED)
+### 5.5 Real-browser matrix — RUN, AND PASSED (see `docs/EXAM_RESUME_ACCEPTANCE_2026-12-07.md`)
 
-- **Browser-level end-to-end** (Chromium and Firefox: open → answer → autosave →
-  close the browser → reopen → identity confirmation → resume → click → change →
-  save → network interruption → reconnect → submit): **BLOCKED**. It needs a
-  seeded candidate with real credentials in production, i.e. a fixture, and this
-  session did not create one without an explicit go-ahead (it would add rows to a
-  live database). The earlier live-proctoring fixture was created and fully
-  removed; the same procedure is ready to be re-run on approval.
-- Until that run exists, this report does **not** claim the resume bug is fixed.
-  It claims: the interaction contract is verified at component level; one
-  dead-end is fixed; the remaining production instance is an organizer pause,
-  which is a workflow question for the organizer, not a code defect.
+The approved matrix was executed in real Chromium and real Firefox against the
+deployed application, from a GitHub runner (run `47670479392`, commit `85422a5`),
+with a disposable candidate and a disposable supervisor:
 
-### 5.6 Reserved requirement
+| Browser | Passed | Failed |
+| --- | --- | --- |
+| Chromium | 15 | 1 |
+| Firefox | 14 | 2 |
+
+The failures are two product findings, both documented in that report: the entry
+page's recovery banner is keyed to `entry_href="/exam-access"` while the attempt
+stores `/exam/join/<uuid>` (so the banner never shows for these candidates), and
+Firefox gave no explanation on the second-device path where Chromium refuses
+correctly. Everything the bug report was about passed: entry, answer, autosave,
+reload, **full browser close and reopen**, organizer pause (banner + every option
+inert + a click writing nothing), organizer resume (options interactive again,
+1 minute credited), offline queueing, reconnection, **closing the browser during
+an outage and reopening online**, and submission closing the paper. The fixture —
+examination, quiz, six questions, 24 options, supervisor account — was deleted
+afterwards and every count read back zero (§6 of that report).
+
+### 5.6 What is NOT proven (remaining)
+
+- The **physical camera**, the **EVALORA Secure Browser** on Windows, and a real
+  device clock change remain untested (no hardware, no signed build, and moving a
+  runner's clock would invalidate the run).
+- The two findings of §5.5 are **not fixed**: they are UI/behaviour decisions on
+  the entry page, and this phase's authorisation covered the two corrections in
+  §4 only.
+
+### 5.7 Reserved requirement
 
 The identity-confirmation step should tell a returning candidate, before
 admitting them to the paper, that their attempt is paused (or that the deadline
@@ -327,7 +345,7 @@ not a Vercel dashboard reading.
 | 2 | Replace the four cross-phase duplicate items (§3.4) | Changes a phase's content and score distribution — organizer decision |
 | 3 | Fix the two figures that contradict their stems (§3.5) | Same reason |
 | 4 | Tell a returning candidate, on the join screen, that the attempt is paused/closed (§5.6) | Needs the browser run of §5.5 |
-| 5 | Run the 12-step browser matrix for resume, Chromium and Firefox (§5.5) | Needs an approved candidate fixture |
+| 5 | Fix the entry page's recovery banner keyed to the wrong `entry_href` (§4.1 of `docs/EXAM_RESUME_ACCEPTANCE_2026-12-07.md`) | UI decision on the entry page; not authorised this phase |
 
 ---
 
@@ -362,7 +380,7 @@ not a Vercel dashboard reading.
 | 3-option questions in the Oak papers (138) | NOTED, no change |
 | Resume: interaction contract (6 scenarios) | PASS (component level) |
 | Resume: malformed-answer dead-end | CORRECTED, tested |
-| Resume: browser matrix Chromium/Firefox | **BLOCKED** — fixture not approved |
+| Resume: browser matrix Chromium/Firefox | **PASS** — 15/16 Chromium, 14/16 Firefox; two findings, `docs/EXAM_RESUME_ACCEPTANCE_2026-12-07.md` |
 | Resume: production instance `66537ff9…` explained | COMPLETED (organizer pause) |
 | Tie-breaker: 40 questions, AOC mapping, sources, key | **PENDING USER APPROVAL** |
 | Tie-breaker: phase/scoring/administration | NOT STARTED (by design) |
