@@ -25,7 +25,7 @@ permissions:
   contents: write
 
 env:
-  BASE: https://evalora-git-arena-328f1b9d-b8063e-starboyboy2017-cells-projects.vercel.app
+  BASE: https://ois.evalora-edu.online
   ATTEMPT: e7e7e7e7-0000-4000-8000-00000000a206
   TOKEN: e7e7e7e7-0000-4000-8000-00000000b206
   EXAM: f45bd42e-4785-c3f1-fc9d-011718483bff
@@ -33,7 +33,7 @@ env:
   Q1_QQ: 00eeabe8-4283-a76b-d88a-1e33479683fd
   Q1_OPT_A: 64209e47-03a7-ee2d-9b03-aeaadce049fc
   Q1_OPT_C: 023d52e6-bc68-eae3-9de6-eb95758bb385
-  SUBMIT: "0"
+  SUBMIT: "1"
 
 jobs:
   probe:
@@ -88,6 +88,7 @@ jobs:
           fi
 
           echo "== 6. recovered question figures are served =="
+          set +e
           ok=0; bad=0; missing=0
           while IFS=, read -r path _rest; do
             case "$path" in asset_path|"") continue ;; esac
