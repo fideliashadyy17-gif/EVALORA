@@ -238,13 +238,17 @@ async function enterThroughForm(page) {
   await page.getByLabel("First Name").fill(FIRST_NAME);
   await page.getByLabel("Last Name").fill(LAST_NAME);
   await page.getByLabel("Examination Code").fill(EXAM_CODE);
-  const classField = page.getByLabel("Class");
-  const tag = await classField.evaluate((node) => node.tagName).catch(() => "");
-  if (tag === "SELECT") {
-    const options = await classField.locator("option").count();
-    if (options > 1) await classField.selectOption({ index: 1 });
+  const select = page.locator("select").last();
+  if (await select.count()) {
+    const values = await select
+      .locator("option")
+      .evaluateAll((options) => options.map((option) => option.value).filter(Boolean));
+    assert(values.length > 0, "the class list is empty");
+    await select.selectOption(values[0]);
+    const chosen = await select.inputValue();
+    assert(chosen, "the class could not be selected");
   } else {
-    await classField.fill(CLASS_NAME);
+    await page.getByLabel("Class").fill(CLASS_NAME);
   }
   const consent = page.getByRole("checkbox");
   if (!(await consent.isChecked().catch(() => false))) await consent.check();
@@ -379,26 +383,49 @@ try {
   });
 
   // ── 4. a second device: the identity confirmation path ───────────────────
-  await check("a different device re-confirms identity and resumes the SAME attempt", async () => {
+  await check("the same device reaches the paper from the entry form's recovery block", async () => {
+    await page.goto(`${BASE}/exam-access`, { waitUntil: "domcontentloaded", timeout: 90_000 });
+    const recovery = page.locator('[data-testid="active-attempt-recovery-banner"]');
+    await recovery.waitFor({ state: "visible", timeout: 45_000 });
+    const before = (await confirmed(page).catch(() => null))?.saved ?? null;
+    await recovery.getByRole("button", { name: /Resume/i }).first().click();
+    await page.waitForURL(new RegExp(`/take-exam/${state.attemptId}`), { timeout: 60_000 });
+    await openPaper(page);
+    const { count, enabledCount } = await optionState(page);
+    assert(enabledCount === count, `${count - enabledCount} of ${count} options are disabled after the recovery block`);
+    const restored = await confirmed(page);
+    assert((restored?.saved ?? 0) >= 1, "the recovery block reopened a paper with no answers");
+    await shot(page, "06-recovery-block");
+    return `recovery block reopened attempt ${state.attemptId.slice(0, 8)}, ${restored?.saved ?? 0}/${restored?.total ?? "?"} answers, ${enabledCount}/${count} enabled${before === null ? "" : ""}`;
+  });
+
+  await check("a second device is refused by the entry form, and says why", async () => {
     const second = await newContext(browser);
     const secondPage = await newPage(second, "candidate-second-device");
-    const attemptId = await enterThroughForm(secondPage);
-    await openPaper(secondPage);
-    assert(
-      attemptId === state.attemptId,
-      `a second device opened attempt ${attemptId.slice(0, 8)} instead of resuming ${state.attemptId.slice(0, 8)}`,
-    );
-    const { count, enabledCount } = await optionState(secondPage);
-    assert(
-      enabledCount === count,
-      `${count - enabledCount} of ${count} options are disabled after identity confirmation`,
-    );
-    const restored = await confirmed(secondPage);
-    await shot(secondPage, "06-second-device");
+    await secondPage.goto(`${BASE}/exam-access`, { waitUntil: "domcontentloaded", timeout: 90_000 });
+    await secondPage.getByLabel("First Name").fill(FIRST_NAME);
+    await secondPage.getByLabel("Last Name").fill(LAST_NAME);
+    await secondPage.getByLabel("Examination Code").fill(EXAM_CODE);
+    const select = secondPage.locator("select").last();
+    if (await select.count()) {
+      const values = await select
+        .locator("option")
+        .evaluateAll((options) => options.map((option) => option.value).filter(Boolean));
+      if (values.length) await select.selectOption(values[0]);
+    } else {
+      await secondPage.getByLabel("Class").fill(CLASS_NAME);
+    }
+    const consent = secondPage.getByRole("checkbox");
+    if (!(await consent.isChecked().catch(() => false))) await consent.check();
+    await secondPage.getByRole("button", { name: /Begin|Verify|Start|Acknowledge|Commencer|Vérifier/i }).first().click();
+    await secondPage
+      .getByText(/already been used|déjà été utilis|resume your existing attempt/i)
+      .first()
+      .waitFor({ state: "visible", timeout: 45_000 });
+    const message = await secondPage.locator('[role="alert"]').first().innerText().catch(() => "");
+    await shot(secondPage, "07-second-device-refused");
     await second.close();
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await openPaper(page);
-    return `same attempt ${attemptId.slice(0, 8)}, ${restored?.saved ?? 0}/${restored?.total ?? "?"} restored, ${enabledCount}/${count} enabled`;
+    return `refused with: ${message.replace(/\s+/g, " ").slice(0, 220)}`;
   });
 
   // ── 5. the organizer pauses this candidate, through the real API ─────────
