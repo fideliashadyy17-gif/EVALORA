@@ -25,7 +25,7 @@ permissions:
   contents: write
 
 env:
-  BASE: https://ois.evalora-edu.online
+  BASE: https://evalora-git-arena-328f1b9d-b8063e-starboyboy2017-cells-projects.vercel.app
   ATTEMPT: e7e7e7e7-0000-4000-8000-00000000a206
   TOKEN: e7e7e7e7-0000-4000-8000-00000000b206
   EXAM: f45bd42e-4785-c3f1-fc9d-011718483bff
@@ -87,7 +87,16 @@ jobs:
             echo "== 5. submit skipped (SUBMIT=0) =="
           fi
 
-          echo "== 6. candidate LiveKit grant =="
+          echo "== 6. recovered question figures are served =="
+          ok=0; bad=0; missing=0
+          while IFS=, read -r path _rest; do
+            case "$path" in asset_path|"") continue ;; esac
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$BASE$path" || echo CURL_FAIL)
+            if [ "$code" = "200" ]; then ok=$((ok+1)); else bad=$((bad+1)); echo "    non-200 ($code): $path"; fi
+          done < docs/ASSET_RECOVERY_INVENTORY.csv
+          echo "    figures served 200: $ok ; non-200: $bad"
+
+          echo "== 7. candidate LiveKit grant =="
           req "POST /api/livekit/token (candidate)" POST "/api/livekit/token" \
             "{\"exam_id\":\"$EXAM\",\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"role\":\"candidate\"}"
 
