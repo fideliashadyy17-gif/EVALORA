@@ -239,6 +239,11 @@ payment change, no exam publication.
 | Both domains | same JS chunk `/_next/static/chunks/0314a5f654f2ee80.js` |
 | Smoke (reject paths) | health 200 · unauthenticated save 400 · malformed identifier 400 · media grant 404 · state 400 — all PASS |
 | Application code vs `main` | unchanged in this phase: `git diff main..HEAD -- src supabase public` is empty |
+| After the tooling merge | `main` `4fdeb71a`, deployment `9NFwk2y6kWG1KSpmNUy2ep7g8v2T` (`success`), both domains healthy at 10:18 UTC, same chunk, smoke PASS |
+
+The only commits this phase adds are the suite, its workflow and documentation; each
+produces a deployment whose asset fingerprint is identical (`0314a5f654f2ee80.js` on
+both domains), which is the evidence that the application build did not move.
 
 The application exposes no runtime version endpoint, so "which commit is live"
 rests on the Vercel status published for that commit plus the asset fingerprint
