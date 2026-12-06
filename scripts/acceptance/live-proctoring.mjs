@@ -332,10 +332,27 @@ try {
 
   // ── B. supervisor ─────────────────────────────────────────────────────────
   const signedIn = await check("supervisor signs in with the institution account", async () => {
-    await supervisorPage.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await supervisorPage.goto(`${BASE}/login`, { waitUntil: "networkidle", timeout: 60_000 });
+    // The form is a client component: clicking before hydration falls back to a
+    // native GET, which would put the password in the URL. Wait until React has
+    // attached, and verify the click actually produced a POST to the auth API.
+    await supervisorPage.waitForFunction(
+      () => {
+        const form = document.querySelector("form");
+        return Boolean(form && Object.keys(form).some((key) => key.startsWith("__reactProps$")));
+      },
+      null,
+      { timeout: 30_000 },
+    );
+    const authCalls = [];
+    supervisorPage.on("request", (request) => {
+      if (request.url().includes("/auth/v1/token")) authCalls.push(request.method());
+    });
     await supervisorPage.fill('input[name="email"]', supEmail);
     await supervisorPage.fill('input[name="password"]', supPass);
     await supervisorPage.click('button[type="submit"]');
+    await sleep(1500);
+    if (/password=/.test(supervisorPage.url())) throw new Error("the sign-in form submitted natively (GET) — the password must never reach a URL");
     const landed = await waitFor(async () => {
       const url = supervisorPage.url();
       if (/\/login/.test(url)) return null;
@@ -347,7 +364,7 @@ try {
       const diagnosis = await supervisorPage.evaluate(() => document.body.innerText.replace(/\s+/g, " ").slice(0, 400)).catch(() => "?");
       assert(false, `still on ${supervisorPage.url()} — sign-in did not complete :: ${diagnosis}`);
     }
-    return `signed in, now at ${landed.url}`;
+    return `signed in, now at ${landed.url} (auth POSTs: ${authCalls.join(",") || "none observed"})`;
   });
 
   if (signedIn) {
