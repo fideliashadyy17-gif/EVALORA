@@ -4,6 +4,7 @@ import { MESSAGE_CAP_PER_ATTEMPT, MESSAGE_PAGE_SIZE, isUuid, normalizeMessageBod
 import { createAdminClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 
 /**
  * Candidate side of the private teacher conversation. The attempt token travels in the
@@ -19,8 +20,8 @@ function bearer(request: Request): string | null {
 }
 
 const Body = z.object({
-  attempt_id: z.string().uuid(),
-  client_message_id: z.string().uuid(),
+  attempt_id: uuidSchema,
+  client_message_id: uuidSchema,
   body: z.string().max(4000),
 });
 

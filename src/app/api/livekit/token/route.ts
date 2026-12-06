@@ -10,12 +10,13 @@ import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { AccessToken } from "livekit-server-sdk";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 
 const Body = z.object({
-  exam_id: z.string().uuid(),
+  exam_id: uuidSchema,
   // Candidate flow:
-  attempt_id: z.string().uuid().optional(),
-  token: z.string().uuid().optional(),
+  attempt_id: uuidSchema.optional(),
+  token: uuidSchema.optional(),
   // Supervisor flow uses the authenticated session instead.
   role: z.enum(["candidate", "supervisor"]),
 });

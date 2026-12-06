@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { validateAnswerPayload } from "@/lib/responseTools";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 const CLOCK_SKEW_MS = 5_000;
@@ -43,10 +44,10 @@ async function resolveCachedQuestionType(
 }
 
 const Body = z.object({
-  attempt_id: z.string().uuid(),
-  token: z.string().uuid(),
-  question_id: z.string().uuid(),
-  quiz_question_id: z.string().uuid().nullable().optional(),
+  attempt_id: uuidSchema,
+  token: uuidSchema,
+  question_id: uuidSchema,
+  quiz_question_id: uuidSchema.nullable().optional(),
   answer: z.record(z.string(), z.unknown()),
   flagged: z.array(z.string()).optional(),
   idempotency_key: z.string().min(8).max(128).optional(),

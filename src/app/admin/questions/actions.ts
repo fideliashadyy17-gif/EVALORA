@@ -11,6 +11,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 
 const QUESTION_TYPES = [
   "single_choice",
@@ -35,8 +36,8 @@ const OptionSchema = z.object({
 });
 
 const QuestionSchema = z.object({
-  id: z.string().uuid().optional(),
-  organization_id: z.string().uuid().optional(),
+  id: uuidSchema.optional(),
+  organization_id: uuidSchema.optional(),
   type: z.enum(QUESTION_TYPES),
   prompt: z.string().min(1).max(100000),
   prompt_doc: z.unknown().optional().nullable(),
@@ -46,9 +47,9 @@ const QuestionSchema = z.object({
   difficulty: z.enum(["easy", "medium", "hard", "competition"]),
   topic: z.string().max(200).optional(),
   status: z.enum(["draft", "pending_review", "published", "archived"]),
-  category_id: z.string().uuid().nullable().optional(),
-  class_id: z.string().uuid().nullable().optional(),
-  subject_id: z.string().uuid().nullable().optional(),
+  category_id: uuidSchema.nullable().optional(),
+  class_id: uuidSchema.nullable().optional(),
+  subject_id: uuidSchema.nullable().optional(),
   curriculum: z.string().max(80).nullable().optional(),
   curriculum_course: z.string().max(160).nullable().optional(),
   subtopic: z.string().max(200).nullable().optional(),
@@ -58,7 +59,7 @@ const QuestionSchema = z.object({
   options: z.array(OptionSchema).max(50).default([]),
   // Question Studio template this question was started from. Never stored on the
   // question itself: it only drives the template's usage counter.
-  template_id: z.string().uuid().nullable().optional(),
+  template_id: uuidSchema.nullable().optional(),
 });
 
 function adminJson(value: unknown) {

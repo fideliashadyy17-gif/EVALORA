@@ -13,6 +13,7 @@ import { saveQuestionForActor } from "@/lib/services/questionAuthoring";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 
 const OptionSchema = z.object({
   id: z.string().optional(),
@@ -37,7 +38,7 @@ const QuestionSchema = z.object({
   status: z.enum(["draft", "pending_review", "published", "archived"]),
   category_id: z.string().nullable().optional(),
   class_id: z.string().nullable().optional(),
-  subject_id: z.string().uuid().nullable().optional(),
+  subject_id: uuidSchema.nullable().optional(),
   curriculum: z.string().nullable().optional(),
   curriculum_course: z.string().nullable().optional(),
   subtopic: z.string().nullable().optional(),
@@ -49,7 +50,7 @@ const QuestionSchema = z.object({
   options: z.array(OptionSchema).default([]),
   // Question Studio template this NEW question was started from. Never stored on
   // the question: it only drives the template's usage counter.
-  template_id: z.string().uuid().nullable().optional(),
+  template_id: uuidSchema.nullable().optional(),
 });
 
 export type QuestionInput = z.infer<typeof QuestionSchema>;

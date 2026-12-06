@@ -13,13 +13,14 @@ import { sendNotification } from "@/lib/notificationDelivery";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 
 const headers = { "Cache-Control": "private, no-store" };
 
 const Body = z.object({
   action: z.enum(["request", "cancel", "start"]),
-  attempt_id: z.string().uuid().nullish(),
-  token: z.string().uuid().nullish(),
+  attempt_id: uuidSchema.nullish(),
+  token: uuidSchema.nullish(),
   exam_code: z.string().min(4).max(32).nullish(),
   candidate_code: z.string().min(4).max(32).nullish(),
   reason: z.string().max(2000).nullish(),

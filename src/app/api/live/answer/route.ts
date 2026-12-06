@@ -11,11 +11,12 @@ import { scoreAnswer, type AnswerPayload } from "@/lib/scoring";
 import { createAdminClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 
 const Body = z.object({
-  participant_id: z.string().uuid(),
-  token: z.string().uuid(),
-  quiz_question_id: z.string().uuid(),
+  participant_id: uuidSchema,
+  token: uuidSchema,
+  quiz_question_id: uuidSchema,
   answer: z.record(z.string(), z.unknown()),
 });
 
