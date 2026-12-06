@@ -86,12 +86,14 @@ jobs:
           req "POST /api/livekit/token (candidate)" POST "/api/livekit/token" \
             "{\"exam_id\":\"$EXAM\",\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"role\":\"candidate\"}"
 
-      - name: Publish probe evidence to the branch
+      - name: Publish probe evidence as a commit comment
         if: always()
         run: |
           set -euo pipefail
-          git config user.email "arena-agent@users.noreply.github.com"
-          git config user.name "arena-agent"
-          git add probe-results.txt
-          git commit -m "chore(ops): production autosave probe evidence [skip ci]" || true
-          git push origin HEAD:arena/328f1b9d-evalora
+          test -f probe-results.txt || echo "no output captured" > probe-results.txt
+          jq -Rs '{body: ("Production autosave probe\n```\n" + . + "\n```")}' probe-results.txt > payload.json
+          curl -sS -X POST \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            --data-binary @payload.json | head -c 300
