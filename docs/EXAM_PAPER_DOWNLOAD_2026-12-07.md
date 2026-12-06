@@ -149,20 +149,40 @@ overlap and no orphaned divider.
 
 | Item | Value |
 | --- | --- |
-| Pull request | _pending_ |
-| Commit | _pending_ |
-| Vercel | _pending_ |
+| Pull request | [#238](https://github.com/fideliashadyy17-gif/EVALORA/pull/238) |
+| Commit | `382d0c1` |
+| Merge commit on `main` | `c5e5022` |
+| Vercel production | `success` — `H4GgTTG67o5T97FQnKoXsHQj82eV` |
+| PR checks | Vercel `pass`, `build-windows` `pass`, **`exam-browser` `pass` (5m21s)** |
+| Production smoke | **7/7 PASS** (run `47717516587`, commit `46e657c`) |
+| Probe pull request | [#239](https://github.com/fideliashadyy17-gif/EVALORA/pull/239) — adds the two probes below to the smoke workflow |
 
-Production verification (unauthenticated, so the answer is the route's own JSON
-refusal rather than a missing page):
+Production smoke, against `https://ois.evalora-edu.online`:
 
-- `GET /api/dashboard/exams/<id>/paper-pdf` → **401 `Authentication required.`**
-- `Print paper` still reachable, and the examinations console still renders.
+```
+PASS  health -> 200
+PASS  save without a session is refused -> 400
+PASS  save rejects a malformed identifier -> 400
+PASS  media grant without a session is refused -> 404
+PASS  state without a session is refused -> 400
+PASS  paper download without a session is refused -> 401
+PASS  paper download rejects a malformed examination id -> 404
+```
 
-The signed-in visual check is the reader's, with a Super Admin or an organization
-administrator account:
+The last two are the new route: it exists in the deployed bundle, refuses an
+unauthenticated caller with JSON `401` before reading anything, and validates the
+identifier before the session lookup.
 
-- `https://ois.evalora-edu.online/admin/examinations` → each row: `Print paper`
-  and **Download paper** side by side.
-- `https://ois.evalora-edu.online/dashboard/exams/<examId>` → header:
-  `Print paper` and **Download the paper**.
+### Where to verify
+
+- **Super Admin:** <https://ois.evalora-edu.online/admin/examinations> — each row
+  now shows `Print paper` and **Download paper** side by side.
+- **Organization:** <https://ois.evalora-edu.online/dashboard/exams/e8e09d3d-7016-4267-b0c3-7c2a6ccf94e7>
+  ("MYP5 Examination", 105 questions, Oak International School) — the header
+  actions end with `Print paper` and **Download the paper**.
+- **Printable page:** <https://ois.evalora-edu.online/dashboard/exams/e8e09d3d-7016-4267-b0c3-7c2a6ccf94e7/paper>
+  — the toolbar shows `Print` and **Download paper**.
+
+The buttons are rendered by the deployed build; the click needs a signed-in
+Super Admin or an organization administrator, which the sandbox and the CI
+runners do not hold.
