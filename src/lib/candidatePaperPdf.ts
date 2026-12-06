@@ -80,6 +80,35 @@ const C_CORAL = rgb(0.761, 0.239, 0.239); // #c23d3d
 const C_AMBER = rgb(0.706, 0.475, 0.047); // #b4790c
 const C_PURPLE = rgb(0.451, 0.267, 0.678); // #7344ad
 
+/**
+ * The paper engine's typographic grid and palette, exported so any other paper
+ * surface (the blank question paper PDF) draws on exactly the same A4 grid and
+ * the same printed colours instead of inventing a second layout.
+ */
+export const PAPER_PAGE = {
+  width: A4_W,
+  height: A4_H,
+  marginX: MARGIN_X,
+  marginTop: MARGIN_TOP,
+  marginBottom: MARGIN_BOTTOM,
+  contentWidth: CONTENT_W,
+} as const;
+
+export const PAPER_COLORS = {
+  evergreen: C_EVERGREEN,
+  evergreenDark: C_EVERGREEN_DARK,
+  evergreenSoft: C_EVERGREEN_SOFT,
+  gold: C_GOLD,
+  goldSoft: C_GOLD_SOFT,
+  cream: C_CREAM,
+  ink: C_INK,
+  muted: C_MUTED,
+  subtle: C_SUBTLE,
+  rule: C_RULE,
+  white: C_WHITE,
+  cardBg: C_CARD_BG,
+} as const;
+
 /* ─── Unicode-safe text preparation ───────────────────────────────────
  *
  * The paper is set in embedded DejaVu Serif (see pdfFonts.ts), which carries the
@@ -503,7 +532,7 @@ async function transcodeToPng(
   }
 }
 
-async function tryEmbedImage(
+export async function tryEmbedImage(
   pdf: PDFDocument,
   src: string,
   cache: Map<string, PDFImage | null>,
@@ -604,7 +633,7 @@ async function tryEmbedImage(
 
 /* ─── Layout Engine ──────────────────────────────────────────────────── */
 
-class PaperLayout {
+export class PaperLayout {
   readonly pdf: PDFDocument;
   readonly fontRegular: PDFFont;
   readonly fontBold: PDFFont;
@@ -3303,7 +3332,7 @@ class PaperLayout {
     this.y -= 10;
   }
 
-  private extractRichDocInline(doc: RichDoc): string {
+  extractRichDocInline(doc: RichDoc): string {
     return (doc.content ?? []).map((n) => this.inlineTextFromNode(n)).join(" ").trim();
   }
 

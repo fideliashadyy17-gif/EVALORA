@@ -1244,6 +1244,12 @@ export default async function ExamDetailPage({
                 Print paper
               </ButtonLink>
             )}
+            {/* The same paper, saved as a PDF in one click instead of through the
+                browser's print dialog. Same entitlement and permission as the
+                printable page, so nobody gains a way in they did not already have. */}
+            {canEditExam && examPrintableEnabled && (
+              <CandidatePaperDownloadButton mode="paper" examId={id} variant="outline" dense />
+            )}
           </>
         }
       />

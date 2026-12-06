@@ -2,6 +2,7 @@ import { AdminFilterBar, AdminFilterPills, AdminMetricStrip, AdminExamsSubNav } 
 import { PageNavigation } from "@/components/PageNavigation";
 import { Badge, Button, ButtonLink, Input, PageTitle, Select } from "@/components/ui";
 import { DeleteExamDialog } from "@/components/DeleteExamDialog";
+import { CandidatePaperDownloadButton } from "@/components/CandidatePaperDownloadButton";
 import { parseLockdownSettings } from "@/lib/lockdown";
 import { registerClassForExam } from "../actions/academics";
 import { enterOrgWorkspace } from "../actions/orgs";
@@ -175,6 +176,10 @@ export default async function AdminExaminations({
                     <input type="hidden" name="next" value={`/dashboard/exams/${e.id}/paper`} />
                     <button className="font-medium text-gold-800 underline-offset-2 hover:underline">Print paper</button>
                   </form>
+                  {/* Saves the same paper straight to the device, without entering
+                      the organization workspace. The Super Admin role itself is
+                      what authorizes the download — see src/lib/examPaperAccess.ts. */}
+                  <CandidatePaperDownloadButton mode="paper" examId={e.id} compact />
                   <Link className="font-semibold text-evergreen-800 underline-offset-2 hover:underline" href={`/admin/examinations/results?exam=${e.id}`}>Results &amp; Candidate Links →</Link>
                   <form action={enterOrgWorkspace} className="inline">
                     <input type="hidden" name="organization_id" value={e.organization_id} />
