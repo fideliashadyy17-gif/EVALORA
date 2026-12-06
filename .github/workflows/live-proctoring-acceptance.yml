@@ -48,6 +48,9 @@ jobs:
           - candidate: firefox
             supervisor: chromium
             headless: "0"
+          - candidate: firefox
+            supervisor: firefox
+            headless: "0"
     steps:
       - uses: actions/checkout@v4
 
