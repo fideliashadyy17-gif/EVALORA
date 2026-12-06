@@ -103,7 +103,25 @@ async function openAttempt(page, { attempt, token, exam }) {
 }
 
 async function waitPaper(page, timeout = 45_000) {
-  await page.locator(PAPER).first().waitFor({ state: "visible", timeout });
+  try {
+    await page.locator(PAPER).first().waitFor({ state: "visible", timeout });
+  } catch (error) {
+    await dumpPage(page, "paper-never-rendered");
+    throw error;
+  }
+}
+
+async function dumpPage(page, reason) {
+  console.log(`--- PAGE DUMP (${reason}) ---`);
+  console.log(`url: ${page.url()}`);
+  const text = await page.locator("body").innerText().catch(() => "<unreadable>");
+  console.log(`visible text: ${text.replace(/\s+/g, " ").slice(0, 900)}`);
+  console.log(`api calls: ${JSON.stringify(saveCalls).slice(0, 1500)}`);
+  try {
+    mkdirSync(OUT_DIR, { recursive: true });
+    await page.screenshot({ path: `${OUT_DIR}/${BROWSER}-${MODE}-${reason}.png`, fullPage: true });
+  } catch {}
+  console.log(`--- END PAGE DUMP ---`);
 }
 
 async function pick(page, index) {
@@ -190,7 +208,7 @@ async function newPage(browser) {
   const page = await context.newPage();
   page.on("response", async (response) => {
     const url = response.url();
-    if (url.includes("/api/exam/save") || url.includes("/api/livekit/token") || url.includes("/api/exam/submit")) {
+    if (url.includes("/api/")) {
       let body = "";
       try {
         body = (await response.text()).slice(0, 240);
@@ -202,6 +220,9 @@ async function newPage(browser) {
   });
   page.on("dialog", (dialog) => void dialog.accept());
   page.on("pageerror", (error) => console.log(`PAGEERROR ${String(error).slice(0, 300)}`));
+  page.on("console", (message) => {
+    if (message.type() === "error") console.log(`CONSOLE ${message.text().slice(0, 300)}`);
+  });
   return { context, page };
 }
 
