@@ -19,7 +19,7 @@
 //
 // Prints one RESULT line per check and exits non-zero if any check failed.
 
-import { chromium } from "playwright";
+import { chromium, firefox } from "playwright";
 import { mkdirSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 
@@ -37,6 +37,10 @@ const SUPA_KEY = process.env.SUPA_SERVICE_KEY ?? "";
 const ORG_PRIMARY = process.env.ORG_PRIMARY ?? "0a400000-0000-4000-8000-000000000001";
 const ORG_SECOND = process.env.ORG_SECOND ?? "de000000-0000-4000-8000-000000000001";
 const ONLY_SETUP = process.env.ONLY_SETUP === "1";
+// The candidate and the supervisor may sit in different browsers: that is the
+// point of running the pair as a matrix (Firefox publishing, Chromium watching).
+const CANDIDATE_BROWSER = (process.env.CANDIDATE_BROWSER ?? "chromium").toLowerCase();
+const SUPERVISOR_BROWSER = (process.env.SUPERVISOR_BROWSER ?? "chromium").toLowerCase();
 
 if (!EXAM || !ATTEMPT || !TOKEN) {
   console.error("EXAM, ATTEMPT and TOKEN are required");
@@ -250,18 +254,44 @@ async function removeSupervisors() {
 console.log(`target ${BASE}`);
 console.log(`exam ${EXAM} · attempt ${ATTEMPT}`);
 
-const browser = await chromium.launch({
-  args: [
-    "--use-fake-ui-for-media-stream",
-    "--use-fake-device-for-media-stream",
-    "--autoplay-policy=no-user-gesture-required",
-  ],
-});
+async function launch(name) {
+  if (name === "firefox") {
+    return firefox.launch({
+      headless: true,
+      firefoxUserPrefs: {
+        "media.navigator.streams.fake": true,
+        "media.navigator.permission.disabled": true,
+        "media.autoplay.default": 0,
+        "permissions.default.camera": 1,
+        "permissions.default.microphone": 1,
+      },
+    });
+  }
+  return chromium.launch({
+    headless: true,
+    args: [
+      "--use-fake-ui-for-media-stream",
+      "--use-fake-device-for-media-stream",
+      "--autoplay-policy=no-user-gesture-required",
+      "--no-sandbox",
+    ],
+  });
+}
 
-const candidate = await browser.newContext({ permissions: ["camera", "microphone"], baseURL: BASE });
-const supervisor = await browser.newContext({ baseURL: BASE });
-const anon = await browser.newContext({ baseURL: BASE });
-const other = await browser.newContext({ baseURL: BASE });
+console.log(`candidate browser ${CANDIDATE_BROWSER} · supervisor browser ${SUPERVISOR_BROWSER}`);
+
+const candidateBrowser = await launch(CANDIDATE_BROWSER);
+const supervisorBrowser = SUPERVISOR_BROWSER === CANDIDATE_BROWSER ? candidateBrowser : await launch(SUPERVISOR_BROWSER);
+
+const candidate = await candidateBrowser.newContext({
+  ...(CANDIDATE_BROWSER === "firefox" ? {} : { permissions: ["camera", "microphone"] }),
+  baseURL: BASE,
+  ignoreHTTPSErrors: true,
+});
+if (CANDIDATE_BROWSER !== "firefox") await candidate.grantPermissions(["camera", "microphone"], { origin: BASE });
+const supervisor = await supervisorBrowser.newContext({ baseURL: BASE, ignoreHTTPSErrors: true });
+const anon = await supervisorBrowser.newContext({ baseURL: BASE, ignoreHTTPSErrors: true });
+const other = await supervisorBrowser.newContext({ baseURL: BASE, ignoreHTTPSErrors: true });
 
 const candidatePage = await candidate.newPage();
 const supervisorPage = await supervisor.newPage();
@@ -560,7 +590,8 @@ try {
     // The sentinel error above is a normal exit for the setup-only probe.
     failures = results.filter((r) => r.status === "FAIL").length;
   }
-  await browser.close().catch(() => {});
+  await candidateBrowser.close().catch(() => {});
+  if (supervisorBrowser !== candidateBrowser) await supervisorBrowser.close().catch(() => {});
   if (created.length) await removeSupervisors().catch((error) => console.log(`cleanup failed: ${error}`));
 }
 

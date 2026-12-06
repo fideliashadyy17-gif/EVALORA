@@ -35,6 +35,14 @@ jobs:
   live:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - candidate: chromium
+            supervisor: chromium
+          - candidate: firefox
+            supervisor: chromium
     steps:
       - uses: actions/checkout@v4
 
@@ -42,15 +50,17 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Install Playwright and Chromium
+      - name: Install Playwright and both browsers
         run: |
           npm i --no-save playwright@1.49.1
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium firefox
 
       - name: Two-session proctoring run
         id: run
         continue-on-error: true
         env:
+          CANDIDATE_BROWSER: ${{ matrix.candidate }}
+          SUPERVISOR_BROWSER: ${{ matrix.supervisor }}
           # The two temporary accounts are fixtures of this acceptance phase and
           # are deleted when it closes. Their password is derived here, not
           # stored: sha256 of this passphrase seeded the bcrypt hash in the
@@ -78,6 +88,7 @@ jobs:
             echo "Live proctoring acceptance — candidate to supervisor"
             echo '```'
             echo "commit      : ${{ github.sha }}"
+            echo "browsers    : candidate ${{ matrix.candidate }}, supervisor ${{ matrix.supervisor }}"
             echo "deployment  : ${{ env.BASE }}"
             echo "exam        : ${{ env.EXAM }}"
             echo "attempt     : ${{ env.ATTEMPT }}"
@@ -98,7 +109,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: live-proctoring-screenshots
+          name: live-proctoring-screenshots-${{ matrix.candidate }}
           path: artifacts/live-proctoring
           if-no-files-found: ignore
           retention-days: 7
