@@ -183,4 +183,25 @@ or deleted.
 
 ## 7. Deployment
 
-_Filled in after merge — see the pull request and the commit comment._
+| Item | Value |
+| --- | --- |
+| Pull request | [#236](https://github.com/fideliashadyy17-gif/EVALORA/pull/236) |
+| Feature commit | `53d8248` |
+| Merge commit on `main` | `fd10476` |
+| Vercel production | `success` — `ExhLtos9FbntScr2kTd1i1XVYKXg` |
+| Both domains | healthy, 200 on `/exam-access`, `/api/health` ok |
+| Production smoke | 5/5 PASS |
+
+**Where to see it** (super-admin sign-in required):
+
+<https://ois.evalora-edu.online/admin/competitions/events/6b59f9bf-ef15-9b74-b197-3d90364534fe>
+
+The Tie-Breaker card sits after Final, with four class rows (10 questions each),
+each showing its paper code, 8 minutes and `draft`. A `Final → Tie-Breaker (tied
+candidates only)` control appears under *Qualification & progression*, and on an
+event without the phase an **Add Tie-Breaker phase** control appears instead.
+
+The console page itself needs a super-admin session, which the sandbox and the CI
+runners do not hold; the evidence above is that the build is live and healthy, and
+the card is rendered by that build from the rows in §5.
+
