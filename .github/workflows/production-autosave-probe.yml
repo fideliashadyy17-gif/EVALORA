@@ -8,9 +8,6 @@ name: Production autosave end-to-end probe
 # a real candidate's attempt: it submits the attempt at the end.
 
 on:
-  push:
-    paths:
-      - ".github/workflows/production-autosave-probe.yml"
   workflow_dispatch:
     inputs:
       attempt_id:
@@ -63,17 +60,17 @@ jobs:
 
       - name: State, save, change, restore, media grant, submit
         env:
-          ATTEMPT: ${{ inputs.attempt_id || 'e7e7e7e7-0000-4000-8000-00000000a406' }}
-          TOKEN: ${{ inputs.token || 'e7e7e7e7-0000-4000-8000-00000000b406' }}
-          EXAM: ${{ inputs.exam_id || 'f45bd42e-4785-c3f1-fc9d-011718483bf0' }}
-          Q1_QUESTION: ${{ inputs.question_id || 'ef44042a-8c5c-eb33-346f-ff911ec806f9' }}
-          Q1_QQ: ${{ inputs.quiz_question_id || '00eeabe8-4283-a76b-d88a-1e33479683fd' }}
-          Q1_OPT_A: ${{ inputs.option_a || '64209e47-03a7-ee2d-9b03-aeaadce049fc' }}
-          Q1_OPT_C: ${{ inputs.option_c || '023d52e6-bc68-eae3-9de6-eb95758bb385' }}
-          Q2_QUESTION: ${{ inputs.question_id_2 || '177048d0-e91b-e3cf-d38b-b5ffa0280557' }}
-          Q2_QQ: ${{ inputs.quiz_question_id_2 || '1dea4640-3f9f-f776-fa90-ba3df1422ee9' }}
-          Q2_OPT: ${{ inputs.option_2 || '6ea01d8d-0aca-bbfb-9837-0b04fbb4004d' }}
-          SUBMIT: ${{ inputs.submit || '1' }}
+          ATTEMPT: ${{ inputs.attempt_id }}
+          TOKEN: ${{ inputs.token }}
+          EXAM: ${{ inputs.exam_id }}
+          Q1_QUESTION: ${{ inputs.question_id }}
+          Q1_QQ: ${{ inputs.quiz_question_id }}
+          Q1_OPT_A: ${{ inputs.option_a }}
+          Q1_OPT_C: ${{ inputs.option_c }}
+          Q2_QUESTION: ${{ inputs.question_id_2 }}
+          Q2_QQ: ${{ inputs.quiz_question_id_2 }}
+          Q2_OPT: ${{ inputs.option_2 }}
+          SUBMIT: ${{ inputs.submit }}
         run: |
           set -uo pipefail
           exec > >(tee -a probe-results.txt) 2>&1
