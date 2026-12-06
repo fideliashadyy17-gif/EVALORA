@@ -2,6 +2,7 @@
 
 import { audit, fint, fstr, requireSuperAdmin } from "@/lib/admin";
 import { approveQualification, computeQualifications, overrideQualification } from "../../actions/event-operations";
+import { TIE_BREAKER_PHASE_KEY } from "@/lib/competitions/phases";
 import { createAdminClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -53,6 +54,69 @@ export async function createCompetitionEvent(formData: FormData) {
   await audit(ctx, "competition_event.created", "competition_events", ev!.id, orgId, { name });
   revalidatePath("/admin/competitions/events");
   redirect(dest(ev!.id, "ok=created"));
+}
+
+/**
+ * Add the Tie-Breaker phase to an event, on demand.
+ *
+ * Deliberately NOT part of `createCompetitionEvent`: a new event has the rounds
+ * every competitor sits, and a run-off only becomes real when two candidates tie.
+ * The phase is created as a draft with a 0% floor (a tie is decided by the tied
+ * candidates, not by a score threshold) and ten questions, and it inherits the
+ * event's last sort position so it can only be opened after the round before it
+ * is complete — the same gate every later phase already goes through.
+ */
+export async function addTieBreakerPhase(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  const admin = createAdminClient();
+  const eventId = fstr(formData, "event_id", 60)!;
+  const { data: event } = await admin
+    .from("competition_events")
+    .select("id, name, organization_id")
+    .eq("id", eventId)
+    .maybeSingle();
+  if (!event) redirect(dest(eventId, "e=phase"));
+
+  const { data: existing } = await admin
+    .from("competition_event_phases")
+    .select("id")
+    .eq("event_id", eventId)
+    .eq("phase_key", TIE_BREAKER_PHASE_KEY)
+    .maybeSingle();
+  if (existing) redirect(dest(eventId, "ok=phase_exists"));
+
+  const { data: last } = await admin
+    .from("competition_event_phases")
+    .select("sort")
+    .eq("event_id", eventId)
+    .order("sort", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const sort = Number(last?.sort ?? 0) + 1;
+
+  const { data: phase, error } = await admin
+    .from("competition_event_phases")
+    .insert({
+      event_id: eventId,
+      phase_key: TIE_BREAKER_PHASE_KEY,
+      phase_type: "examination",
+      title: `${event.name} — Tie-Breaker`,
+      status: "draft",
+      max_questions: 10,
+      sort,
+      qualification_rule: { top_n: 5, min_percent: 0 },
+    })
+    .select("id")
+    .single();
+  if (error || !phase) redirect(dest(eventId, "e=tie_breaker_failed"));
+
+  await audit(ctx, "competition_event.tie_breaker_added", "competition_event_phases", phase.id as string, event.organization_id as string | null, {
+    event_id: eventId,
+    sort,
+    max_questions: 10,
+  });
+  revalidatePath(`/admin/competitions/events/${eventId}`);
+  redirect(dest(eventId, "ok=tie_breaker_added"));
 }
 
 export async function setEventPhaseStatus(formData: FormData) {
