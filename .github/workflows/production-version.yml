@@ -20,6 +20,9 @@ jobs:
     steps:
       - name: Probe both production domains
         run: |
+          # Actions runs `run:` steps with `bash -e`; a grep that finds nothing
+          # (fresh chunk hash, no buildId) aborted the step before it wrote a line.
+          set +e
           set -uo pipefail
           # Plain redirection, not process substitution: `exec > >(tee ...)`
           # aborted this step on the runner before it wrote a single line.
@@ -28,8 +31,8 @@ jobs:
           fingerprint() { # domain
             local host="$1" html health build chunk
             html=$(curl -sS -L --max-time 30 "https://$host/exam-access" || true)
-            build=$(printf '%s' "$html" | grep -o '"buildId":"[^"]*"' | head -1)
-            chunk=$(printf '%s' "$html" | grep -o '/_next/static/chunks/[a-zA-Z0-9._-]*\.js' | head -1)
+            build=$(printf '%s' "$html" | grep -o '"buildId":"[^"]*"' | head -1 || true)
+            chunk=$(printf '%s' "$html" | grep -o '/_next/static/chunks/[a-zA-Z0-9._-]*\.js' | head -1 || true)
             health=$(curl -sS --max-time 20 "https://$host/api/health" || true)
             echo "== $host"
             echo "   html_sha256 : $(printf '%s' "$html" | sha256sum | cut -d' ' -f1)"
