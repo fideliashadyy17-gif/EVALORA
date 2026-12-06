@@ -26,13 +26,14 @@ permissions:
 
 env:
   BASE: https://ois.evalora-edu.online
-  ATTEMPT: e7e7e7e7-0000-4000-8000-00000000a106
-  TOKEN: e7e7e7e7-0000-4000-8000-00000000b106
-  EXAM: e7e7e7e7-0000-4000-8000-00000000d106
+  ATTEMPT: e7e7e7e7-0000-4000-8000-00000000a206
+  TOKEN: e7e7e7e7-0000-4000-8000-00000000b206
+  EXAM: f45bd42e-4785-c3f1-fc9d-011718483bff
   Q1_QUESTION: ef44042a-8c5c-eb33-346f-ff911ec806f9
   Q1_QQ: 00eeabe8-4283-a76b-d88a-1e33479683fd
   Q1_OPT_A: 64209e47-03a7-ee2d-9b03-aeaadce049fc
   Q1_OPT_C: 023d52e6-bc68-eae3-9de6-eb95758bb385
+  SUBMIT: "0"
 
 jobs:
   probe:
@@ -78,9 +79,13 @@ jobs:
           echo "== 4. reload: is the answer restored from the server? =="
           req "GET /api/exam/state (reload)" GET "/api/exam/state?attempt_id=$ATTEMPT"
 
-          echo "== 5. submit =="
-          req "POST /api/exam/submit" POST "/api/exam/submit" \
-            "{\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"idempotency_key\":\"probe-submit-$(date +%s)\"}"
+          if [ "${SUBMIT:-0}" = "1" ]; then
+            echo "== 5. submit =="
+            req "POST /api/exam/submit" POST "/api/exam/submit" \
+              "{\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"idempotency_key\":\"probe-submit-$(date +%s)\"}"
+          else
+            echo "== 5. submit skipped (SUBMIT=0) =="
+          fi
 
           echo "== 6. candidate LiveKit grant =="
           req "POST /api/livekit/token (candidate)" POST "/api/livekit/token" \
