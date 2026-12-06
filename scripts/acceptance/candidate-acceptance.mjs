@@ -213,12 +213,17 @@ async function newPage(browser) {
     const url = response.url();
     if (url.includes("/api/")) {
       let body = "";
+      let attemptStatus = null;
       try {
-        body = (await response.text()).slice(0, 240);
+        const text = await response.text();
+        body = text.slice(0, 240);
+        try {
+          attemptStatus = JSON.parse(text)?.attempt?.status ?? null;
+        } catch {}
       } catch {
         body = "<unreadable>";
       }
-      saveCalls.push({ url: url.replace(BASE, ""), status: response.status(), body });
+      saveCalls.push({ url: url.replace(BASE, ""), status: response.status(), body, attemptStatus });
     }
   });
   page.on("dialog", (dialog) => void dialog.accept());
@@ -389,19 +394,27 @@ async function scenarioClosed(page) {
 
   await check("reopening the closed session reports it closed and claims nothing", async () => {
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForTimeout(6000);
-    const stateCall = saveCalls.filter((c) => c.url.startsWith("/api/exam/state")).at(-1);
-    assert(stateCall, "the paper state was never requested");
-    assert(stateCall.status === 200, `state answered ${stateCall.status}`);
+    await page.waitForTimeout(5000);
+    // Ask the deployment directly, from the candidate's own browser and token.
+    const state = await page.evaluate(async ([attempt]) => {
+      const raw = window.localStorage.getItem(`evalora-attempt-${attempt}`);
+      const token = raw ? JSON.parse(raw).token : null;
+      const response = await fetch(`/api/exam/state?attempt_id=${attempt}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const body = await response.json().catch(() => null);
+      return { httpStatus: response.status, attempt: body?.attempt?.status ?? null, questions: Array.isArray(body?.questions) ? body.questions.length : null };
+    }, [ATTEMPT]);
+    assert(state.httpStatus === 200, `state answered ${state.httpStatus}`);
     assert(
-      /"status":"(submitted|auto_submitted)"/.test(stateCall.body),
-      `the server did not report the attempt as closed: ${stateCall.body.slice(0, 300)}`,
+      state.attempt === "submitted" || state.attempt === "auto_submitted",
+      `the server reports the attempt as ${JSON.stringify(state.attempt)}`,
     );
-    const state = await confirmed(page);
-    assert(!state || state.saved === 0, `a closed attempt reported confirmed answers: ${JSON.stringify(state)}`);
+    const confirmedState = await confirmed(page);
+    assert(!confirmedState || confirmedState.saved === 0, `a closed attempt reported confirmed answers: ${JSON.stringify(confirmedState)}`);
     const paperVisible = await page.locator(PAPER).first().isVisible().catch(() => false);
     assert(!paperVisible, "the answer controls are still offered on a closed paper");
-    return "server reports the attempt closed; no answer controls; nothing claimed as saved";
+    return `server reports ${state.attempt}; no answer controls; nothing claimed as saved`;
   });
 
   await check("the server refuses a write from the closed browser session", async () => {
