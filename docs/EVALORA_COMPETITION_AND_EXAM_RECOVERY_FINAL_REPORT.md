@@ -303,9 +303,19 @@ in the notification console, and one formatting-rollout assertion.
 
 ## 7. Deployment
 
-Deployment is recorded in `docs/PRODUCTION_ACCEPTANCE_2026-12-06.md`'s ledger and
-in §9 below once the Vercel production deployment for the merge commit is READY
-and both domains answer.
+| Item | Value |
+| --- | --- |
+| Branch | `arena/328f1b9d-evalora` (rebased on the 50 commits already on the remote branch) |
+| Pull request | [#232](https://github.com/fideliashadyy17-gif/EVALORA/pull/232) — merged with a merge commit |
+| Merge commit on `main` | `0392046680d7f7fcd0304bf9e403963cc1bec286` |
+| Vercel production deployment | `3Sn4kzxxHFsmhzXhYzhEsjxfFTV8`, status **success** on that commit |
+| `evalora-edu.online` | HTTP 200, `/api/health` → `{"ok":true,"status":"healthy"}`, first chunk `0314a5f654f2ee80.js` |
+| `ois.evalora-edu.online` | HTTP 200, `/api/health` → `{"ok":true,"status":"healthy"}`, **same** first chunk `0314a5f654f2ee80.js` |
+| Production smoke probe (read-only, workflow run 47662346582) | **5/5 PASS** — health 200; save without a session refused 400; save with a malformed identifier refused 400; media grant without a session refused 404; state without a session refused 400 |
+
+Both domains serve the same build; the probe ran from outside this sandbox
+(which has no egress to the production domains), so this is a real HTTP result,
+not a Vercel dashboard reading.
 
 ---
 
@@ -358,4 +368,4 @@ and both domains answer.
 | Tie-breaker: phase/scoring/administration | NOT STARTED (by design) |
 | Unit/component suites | 257 PASS / 4 pre-existing FAIL / 17 skipped |
 | Type check, lint | PASS |
-| Production deployment + both domains | see §7 |
+| Production deployment + both domains | PASS — §7 |
