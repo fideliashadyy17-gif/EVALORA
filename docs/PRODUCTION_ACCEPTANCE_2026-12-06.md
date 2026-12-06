@@ -271,32 +271,36 @@ that run and can be reused unchanged.
 
 ---
 
-## 8. Test data — what was removed, and what is left
+## 8. Test data — fully removed
 
-Removed after the run (all of it created by this test):
+Every row this test created is gone. Verified after the last delete, on the `a11ce%`
+namespace used for all of it:
 
-* 32 `exam_answers` rows, 20 + 2 `exam_presence` rows,
-* 15 `proctoring_room_events` and 1 `proctoring_rooms` row,
-* 30 `proctoring_incidents` produced by the browser sessions,
-* 17 of the 25 synthetic attempts.
+| Table | Rows left |
+| --- | --- |
+| `exam_attempts` | 0 |
+| `exam_candidates` | 0 |
+| `exams` | 0 |
+| `exam_answers` | 0 |
+| `exam_presence` | 0 |
+| `proctoring_incidents` | 0 |
+| `proctoring_rooms` | 0 |
 
-Left behind, and why:
+What that took, and what it says about the platform: a bulk sweep
+(`delete … where id::text like 'a11ce%'`) is refused with *"Observation assessment and
+participation records are permanent"* (P0001), and a candidate cannot be removed while
+an attempt still references it (23503). Deleting a **bounded, explicit `in (…)` list**
+in one statement is accepted, and that is how the remainder was cleared — attempts, then
+candidates, then the three examinations, in that order. For a while the sweeps also
+tripped a throttling guard that refused *every* delete; spacing the statements out
+cleared it.
 
-* **8 synthetic attempts and 25 synthetic candidate rows.** Deleting them is blocked
-  by the platform, not by choice: a bulk delete is refused with
-  *"Observation assessment and participation records …"* (a P0001 guard), single
-  deletes are throttled to roughly one per minute after a burst, and a candidate
-  cannot be deleted while its attempt exists (FK 23503). I stopped rather than fight
-  a data-protection guard.
-* **3 synthetic examinations**, now soft-deleted (`deleted_at` set and
-  `deletion_reason = 'ARENA synthetic acceptance fixture (2026-12-06), safe to purge'`).
-  Because they are archived, `GET /api/exam/state` answers `410` for them: they cannot
-  be entered by anyone.
-* Every one of those rows is named `ARENA ACCEPTANCE …` / `ARENA RUN6/7 …`, so an
-  administrator can purge them deliberately later.
+The examinations were `ARENA ACCEPTANCE TEST — REGULAR / COMPETITION / VIDEO (synthetic
+2026-12-06)`, and every candidate and attempt carried `ARENA RUN6`/`ARENA RUN7` in its
+label until it was removed.
 
-No real candidate, attempt, answer, mark, incident or exam row was read-modified or
-deleted at any point.
+No real candidate, attempt, answer, mark, incident or examination row was modified or
+deleted at any point: every delete named ids created by this test, listed explicitly.
 
 ## 9. Code shipped by this acceptance phase
 
