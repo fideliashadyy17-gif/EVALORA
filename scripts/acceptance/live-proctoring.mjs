@@ -235,8 +235,15 @@ const supervisorPage = await supervisor.newPage();
 const anonPage = await anon.newPage();
 const otherPage = await other.newPage();
 
-for (const [tag, page] of [["candidate", candidatePage], ["supervisor", supervisorPage]]) {
+for (const [tag, page] of [["candidate", candidatePage], ["supervisor", supervisorPage], ["other", otherPage], ["anon", anonPage]]) {
   page.on("pageerror", (error) => console.log(`${tag} PAGEERROR ${String(error).slice(0, 200)}`));
+  page.on("response", (response) => {
+    if (response.status() < 400) return;
+    void response
+      .text()
+      .then((text) => console.log(`${tag} HTTP ${response.status()} ${response.url().replace(BASE, "")} :: ${text.replace(/\s+/g, " ").slice(0, 300)}`))
+      .catch(() => console.log(`${tag} HTTP ${response.status()} ${response.url().replace(BASE, "")} :: <unreadable>`));
+  });
   page.on("console", (message) => {
     if (message.type() === "error") console.log(`${tag} CONSOLE ${message.text().slice(0, 200)}`);
   });
@@ -292,7 +299,13 @@ try {
       const s = await sample(candidatePage);
       return s && s.width > 0 ? s : null;
     }, 90_000);
-    assert(playing, "no playing video element appeared on the candidate paper");
+    if (!playing) {
+      const diagnosis = await candidatePage.evaluate(() => ({
+        url: location.href,
+        text: document.body.innerText.replace(/\s+/g, " ").slice(0, 400),
+      })).catch(() => ({ url: "?", text: "?" }));
+      assert(false, `no playing video element on the candidate paper :: ${diagnosis.url} :: ${diagnosis.text}`);
+    }
     assert(playing.tracks.some((t) => t === "video:live"), `camera track not live: ${JSON.stringify(playing.tracks)}`);
 
     const first = await sample(candidatePage);
@@ -330,7 +343,10 @@ try {
       const text = await supervisorPage.evaluate(() => document.body.innerText).catch(() => "");
       return /dashboard|workspace|examinations/i.test(text) || /dashboard/.test(url) ? { url, text: text.slice(0, 120) } : null;
     }, 60_000);
-    assert(landed, `still on ${supervisorPage.url()} — sign-in did not complete`);
+    if (!landed) {
+      const diagnosis = await supervisorPage.evaluate(() => document.body.innerText.replace(/\s+/g, " ").slice(0, 400)).catch(() => "?");
+      assert(false, `still on ${supervisorPage.url()} — sign-in did not complete :: ${diagnosis}`);
+    }
     return `signed in, now at ${landed.url}`;
   });
 
