@@ -109,6 +109,16 @@ truncated strings are rejected, and no `.uuid()` call sites remain in `src`.
 
 ### 4.1 Production, after deployment (`https://ois.evalora-edu.online`)
 
+Deployments of this work (Vercel, team `starboyboy2017-cells-projects`):
+
+| commit | deployment | state |
+| --- | --- | --- |
+| `137dfc6` — merge of #216, carries the fix | `EBHCayyD7Lk6HCqHKfr3xjvARUf2` | success |
+| `b0cddf7` — current `main`, tests/workflows/docs only | `8tq5jmUcJdzqJ3Q64EUFvLjuTDVw` | success |
+
+`git diff 137dfc6..b0cddf7 -- src supabase public` is empty, so the application
+code serving production is the code the probes below were run against.
+
 Run from a GitHub runner against the deployed build, using a synthetic attempt
 on a legacy-shaped paper (the exact shape that failed for candidates):
 
@@ -154,7 +164,17 @@ attempt e7e7e7e7-...a406   status submitted
 The row count is the proof that the queue reconciles to one row per question and
 that a changed answer updates in place instead of appending.
 
-### 4.4 Figures
+### 4.4 Post-deployment smoke (final `main`)
+
+```
+PASS  health -> 200
+PASS  save without a session is refused -> 400
+PASS  save rejects a malformed identifier -> 400
+PASS  media grant without a session is refused -> 404 {"error":"Examination not found."}
+PASS  state without a session is refused -> 400 {"error":"Missing credentials."}
+```
+
+### 4.5 Figures
 
 Every path in `docs/ASSET_RECOVERY_INVENTORY.csv` (349 rows: 320 `abacus-figures`
 plus 29 `exam-figures`) was requested from the production domain:
