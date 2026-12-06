@@ -138,7 +138,16 @@ await test('malformed persisted answers show a warning and disable editing inste
     let tree; const answers=[];
     await act(() => {tree=TestRenderer.create(React.createElement(QuestionRunner,{question:question(type),initial,onAnswer:a=>answers.push(a)}));});
     assert.equal(tree.root.findAllByProps({role:'alert'}).length,1,type);
-    for (const tag of ['button','input','textarea','select']) for (const control of tree.root.findAllByType(tag)) assert.equal(control.props.disabled,true,`${type} ${tag}`);
+    // Every ANSWER control stays locked so a corrupt value is never overwritten
+    // by a stray tap... and the candidate is given exactly one way out: an
+    // explicit recovery control, never a silent dead end (resume-after-outage).
+    const recover = tree.root.findAll((n) => n.props?.['data-testid'] === 'recover-saved-answer');
+    assert.equal(recover.length,1,`${type} recovery control`);
+    assert.equal(recover[0].props.disabled,undefined,`${type} recovery control is usable`);
+    for (const tag of ['button','input','textarea','select']) for (const control of tree.root.findAllByType(tag)) {
+      if (control === recover[0]) continue;
+      assert.equal(control.props.disabled,true,`${type} ${tag}`);
+    }
     assert.equal(answers.length,0);await act(()=>tree.unmount());
   }
 });

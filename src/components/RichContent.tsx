@@ -25,19 +25,31 @@ export function RichContent({
   doc,
   text,
   className,
+  figureCaptions = true,
 }: {
   doc?: RichDoc | null;
   text?: string | null;
   className?: string;
+  /**
+   * Whether a figure's authored `title` is shown as a caption.
+   *
+   * A caption is authored text that sits next to the figure a candidate is
+   * being examined on, and in the competition bank it routinely restates the
+   * result ("Seven hundreds, no tens, four ones", "4 x 3 x 2 = 24 cubes").
+   * A live assessment therefore renders the figure WITHOUT its caption and
+   * keeps the caption for every other surface — admin previews, results and
+   * the post-submission review — where it is a teaching aid, not a leak.
+   */
+  figureCaptions?: boolean;
 }) {
   if (doc && !docIsEmpty(doc) && !docHasCorruptedMath(doc)) {
-    return <div className={`rich-content ${className ?? ""}`}>{renderNodes(doc.content ?? [])}</div>;
+    return <div className={`rich-content ${className ?? ""}`}>{renderNodes(doc.content ?? [], "", figureCaptions)}</div>;
   }
   return <MathText text={text ?? ""} className={className} />;
 }
 
-function renderNodes(nodes: RichNode[], keyPrefix = ""): React.ReactNode[] {
-  return nodes.map((node, i) => renderNode(node, `${keyPrefix}${i}`));
+function renderNodes(nodes: RichNode[], keyPrefix = "", figureCaptions = true): React.ReactNode[] {
+  return nodes.map((node, i) => renderNode(node, `${keyPrefix}${i}`, figureCaptions));
 }
 
 function alignStyle(node: RichNode): React.CSSProperties | undefined {
@@ -45,8 +57,8 @@ function alignStyle(node: RichNode): React.CSSProperties | undefined {
   return align ? { textAlign: align as React.CSSProperties["textAlign"] } : undefined;
 }
 
-function renderNode(node: RichNode, key: string): React.ReactNode {
-  const children = node.content ? renderNodes(node.content, `${key}-`) : null;
+function renderNode(node: RichNode, key: string, figureCaptions = true): React.ReactNode {
+  const children = node.content ? renderNodes(node.content, `${key}-`, figureCaptions) : null;
   switch (node.type) {
     case "text":
       return renderText(node, key);
@@ -116,7 +128,7 @@ function renderNode(node: RichNode, key: string): React.ReactNode {
       if (!src) return null;
       const width = Number(node.attrs?.width ?? 100);
       const alt = String(node.attrs?.alt ?? "");
-      const caption = String(node.attrs?.title ?? "");
+      const caption = figureCaptions ? String(node.attrs?.title ?? "") : "";
       // A missing figure must be visible, not silently absent: the shared
       // component reports the failure and names the asset.
       return (

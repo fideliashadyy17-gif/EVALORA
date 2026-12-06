@@ -177,7 +177,14 @@ export function QuestionRunner({
           && typeof (p as { item?: unknown }).item === "string"))) ||
     (t === "numeric" && present(initial?.value) && (typeof initial?.value !== "string" && typeof initial?.value !== "number" || String(initial.value).trim() === "" || !Number.isFinite(Number(initial.value))))
   );
-  const disabled = initiallyDisabled || invalidSavedAnswer;
+  // A saved answer that cannot be read must never leave the candidate with a
+  // question whose options silently do nothing — which is exactly what a
+  // returning candidate saw when a restored attempt carried a malformed
+  // payload. The protections stay (nothing is overwritten, and the organizer is
+  // told), but the candidate has an explicit way out: answering again replaces
+  // the unreadable value instead of dead-ending the question.
+  const [recoveredInvalid, setRecoveredInvalid] = useState(false);
+  const disabled = initiallyDisabled || (invalidSavedAnswer && !recoveredInvalid);
   const [selected, setSelected] = useState<string[]>(selectedFromSaved);
   const [text, setText] = useState(typeof initial?.text === "string" ? initial.text : "");
   const [num, setNum] = useState(typeof initial?.value === "string" || typeof initial?.value === "number" ? String(initial.value) : "");
@@ -244,6 +251,7 @@ export function QuestionRunner({
       partAutosaveTimerRef.current = null;
     }
     localDirtyRef.current = false;
+    setRecoveredInvalid(false);
     setSelected(isStringArray(saved?.option_ids) ? saved.option_ids : typeof saved?.option_id === "string" ? [saved.option_id] : []);
     setText(typeof saved?.text === "string" ? saved.text : "");
     setNum(typeof saved?.value === "string" || typeof saved?.value === "number" ? String(saved.value) : "");
@@ -386,7 +394,26 @@ export function QuestionRunner({
 
   return (
     <div className="question-runner" data-question-type={t}>
-      {invalidSavedAnswer && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">Your saved answer for this question could not be displayed safely. It has not been changed. Please contact the organizer before answering this question again.</p>}
+      {invalidSavedAnswer && (
+        <div role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">
+          <p>Your saved answer for this question could not be displayed safely. It has not been changed.</p>
+          {recoveredInvalid ? (
+            <p className="mt-1">Answering again now replaces that saved value. Please contact the organizer if you are unsure what it held.</p>
+          ) : (
+            <p className="mt-1">
+              You can answer the question again below, or contact the organizer before doing so.
+              <button
+                type="button"
+                data-testid="recover-saved-answer"
+                onClick={() => setRecoveredInvalid(true)}
+                className="ml-2 rounded-md bg-red-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-900"
+              >
+                Answer this question again
+              </button>
+            </p>
+          )}
+        </div>
+      )}
       {(question.media_url || question.prompt_doc || question.prompt) && <div className="question-prompt-panel">
         {question.media_url && question.media_type === "image" && (
           <div className="question-media-frame">
@@ -401,7 +428,11 @@ export function QuestionRunner({
         )}
 
         <div className="question-prompt text-lg font-medium leading-relaxed text-ink sm:text-xl">
-          <RichContent doc={question.prompt_doc ?? null} text={question.prompt} />
+          <RichContent
+            doc={question.prompt_doc ?? null}
+            text={question.prompt}
+            figureCaptions={Boolean(markings)}
+          />
         </div>
         {question.premium_tools_limited ? (
           <p role="note" className="mt-3 rounded-lg border border-evergreen-900/15 bg-cream px-3 py-2 text-xs leading-relaxed text-ink-soft">
