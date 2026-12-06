@@ -16,6 +16,18 @@ import path from "node:path";
 import ts from "typescript";
 
 const require = createRequire(import.meta.url);
+const __idsRequire = createRequire(import.meta.url);
+// The shared identifier rule is real code, so load the shipped module rather
+// than stubbing it: these suites assert the route's actual validation.
+const __idsModule = (() => {
+  const out = {};
+  const src = ts.transpileModule(readFileSync("src/lib/ids.ts", "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  new Function("exports", "require", src)(out, __idsRequire);
+  return out;
+})();
+
 const filename = path.resolve("scripts/__virtual_pause_route.cjs");
 const compiled = ts.transpileModule(
   readFileSync("src/app/api/monitor/exams/[id]/pause/route.ts", "utf8"),
@@ -97,6 +109,7 @@ const virtual = new Module(filename);
 virtual.filename = filename;
 virtual.paths = Module._nodeModulePaths(path.dirname(filename));
 virtual.require = (id) => {
+ if (id === "@/lib/ids") return __idsModule;
   if (id === "@/lib/examMessaging") return { isUuid: (v) => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v) };
   if (id === "@/lib/monitorAccess") return { staffExamAccess };
   if (id === "@/lib/supabase/server") return { createAdminClient: () => admin };

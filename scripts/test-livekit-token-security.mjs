@@ -11,7 +11,20 @@ let useRealSdk=false;let roomCreated=null,roomEvents=[];const realSdk=createRequ
 function setup(){now=Date.now();session=null;exam={id:ids.exam,organization_id:'org-a',duration_minutes:60,ends_at:null,settings:{proctoring:true}};attemptCtx={attempt:{id:ids.attempt,exam_id:ids.exam,candidate_id:ids.candidate,status:'in_progress',started_at:new Date(now).toISOString(),extension_minutes:0},candidate:{id:ids.candidate,exam_id:ids.exam,full_name:'Test'}};setting=null;settingError=null;entitlement=false;proctoringModule=null;flag=true;grant=null;opts=null;bypasses=[];roomCreated=null;roomEvents=[];}
 const db={from(table){const q={select(){return q;},eq(){return q;},async maybeSingle(){if(table==='exams')return {data:exam};if(table==='platform_settings')return {data:setting,error:settingError};throw Error('unexpected '+table);}};return q;}};
 class Token{constructor(_key,_secret,options){if(useRealSdk)return new realSdk.AccessToken(_key,_secret,options);opts=options;}addGrant(g){grant=g;}async toJwt(){return 'mock.jwt';}}
-const original=Module._load;Module._load=function(req,parent){if(parent?.filename===f){
+const original=Module._load;
+const __idsRequire = createRequire(import.meta.url);
+// The shared identifier rule is real code, so load the shipped module rather
+// than stubbing it: these suites assert the route's actual validation.
+const __idsModule = (() => {
+  const out = {};
+  const src = ts.transpileModule(readFileSync("src/lib/ids.ts", "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  new Function("exports", "require", src)(out, __idsRequire);
+  return out;
+})();
+Module._load=function(req,parent){if(parent?.filename===f){
+ if(req==="@/lib/ids")return __idsModule;
  if(req==='@/lib/auth')return {getSessionContext:async()=>session,activeOrg:c=>c.org,can:c=>c.allowed,PROCTOR_ROLES:[]};
  if(req==='@/lib/operationalAccess')return {canOperate:async(c)=>Boolean(c?.allowed)};
  if(req==='@/lib/modules')return {moduleEnabled:(mods,key)=>!mods||mods[key]!==false};
