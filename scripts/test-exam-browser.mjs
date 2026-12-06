@@ -178,8 +178,8 @@ try {
 
   // ── 5. An explicit save while offline is refused and stays queued ────────
   await page.getByRole("button", { name: "Save answer" }).click();
-  await page.getByText("The answer could not be confirmed yet.").waitFor({ timeout: 20_000 });
-  assert.ok(await page.getByRole("button", { name: "Retry saving" }).isVisible(), "a refused save must offer a retry");
+  await page.getByText("The answer could not be confirmed yet.").first().waitFor({ timeout: 20_000 });
+  assert.ok(await page.getByRole("button", { name: "Retry saving" }).first().isVisible(), "a refused save must offer a retry");
   assert.ok(server.saves >= 1, "the save must actually have been attempted");
   assert.deepEqual(server.answers, {}, "a 503 must not be reported as a saved answer");
 
