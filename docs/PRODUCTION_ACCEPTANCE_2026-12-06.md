@@ -20,6 +20,34 @@ code that was deployed by the identifier fix.
 | Figures | 556 of 556 unique paths return `200` on **both** domains (§5) |
 | Smoke (reject paths) | health 200 · unauthenticated save 400 · malformed identifier 400 · media grant 404 · state 400 — all on both domains |
 
+### 1a. Re-verified after the tooling merge (08:49 UTC)
+
+The acceptance tooling and this report were merged to `main` after the run. Because
+those commits touch no application code, the build they produce must be the same
+build, and that is what the domains show:
+
+| What | Value |
+| --- | --- |
+| `main` | `6348878efb5ebf7a53b167ad0024ebbb3601df87` |
+| Vercel deployment | `4SnkVPjyW9PMn51BqghPqC5RLqsm` (state `success`) |
+| `https://evalora-edu.online/exam-access` | 58 241 bytes, sha256 `257ce6cf19f5…` |
+| `https://ois.evalora-edu.online/exam-access` | 58 241 bytes, sha256 `257ce6cf19f5…` — **byte-identical to the other domain** |
+| First JS chunk on both | `/_next/static/chunks/0314a5f654f2ee80.js` |
+| Health on both | `200 {"ok":true,"status":"healthy"}` |
+| Smoke (reject paths) | all PASS on the new deployment |
+
+Both domains therefore serve one and the same build, and that build is the one Vercel
+reports for `main`. What this cannot prove, and does not claim to prove: the
+application exposes no runtime version endpoint, so "which commit" rests on the Vercel
+status Vercel publishes for that commit plus the asset fingerprint above — not on the
+running process reporting its own SHA. The Vercel API itself is not reachable from
+this environment (the connector answers *Access denied*), so there is no second,
+independent read of the alias table.
+
+The version probe workflow in §9 was silently broken during this phase: its step ran
+under the implicit `bash -e` and aborted at the first `grep` that found nothing, so it
+had been posting an empty report. It is fixed and its report above is the real output.
+
 **Limitation, stated plainly:** the Vercel connector available in this environment
 cannot see the team (`list_teams` returns empty, `get_deployment` answers 404 for
 the deployment id), so deployment identity is taken from the status Vercel itself
