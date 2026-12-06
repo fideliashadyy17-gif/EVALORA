@@ -114,10 +114,11 @@ Deployments of this work (Vercel, team `starboyboy2017-cells-projects`):
 | commit | deployment | state |
 | --- | --- | --- |
 | `137dfc6` — merge of #216, carries the fix | `EBHCayyD7Lk6HCqHKfr3xjvARUf2` | success |
-| `b0cddf7` — current `main`, tests/workflows/docs only | `8tq5jmUcJdzqJ3Q64EUFvLjuTDVw` | success |
+| `e803e74` — tip of `main` at the time of writing, tests/workflows/docs only | `CusDqsTaqfnY8eoVjqzjCjGx9eVv` | success |
 
-`git diff 137dfc6..b0cddf7 -- src supabase public` is empty, so the application
-code serving production is the code the probes below were run against.
+`git diff 137dfc6..main -- src supabase public` is empty, so the application code
+serving production is exactly the code the probes below were run against. Later
+commits on `main` touch tests, workflows and documentation only.
 
 Run from a GitHub runner against the deployed build, using a synthetic attempt
 on a legacy-shaped paper (the exact shape that failed for candidates):
