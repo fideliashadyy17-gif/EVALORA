@@ -16,7 +16,7 @@ APPROVAL**. Nothing BLOCKED or NOT TESTED is promoted to PASS anywhere below.
 | --- | --- |
 | WS1 — audit of every competition question and figure | **COMPLETED (audit)** — 1,356 questions checked by query, all 320 figures inspected visually. **Two systemic leak classes found.** One corrected in code and shipped; one **PENDING** (needs item-level figure regeneration, which cannot be fabricated). |
 | WS2 — exam resume bug (options inert after resume) | **VERIFIED IN A REAL BROWSER**: 15/16 checks in Chromium and 14/16 in Firefox against the deployment — entry, autosave, reload, full browser close and reopen, organizer pause (options inert, nothing written), organizer resume (interactive again), offline and reconnect, browser closed during an outage, submission. One dead-end was found and **FIXED** (component-level, 6 checks). Two product findings remain open (§5.5, `docs/EXAM_RESUME_ACCEPTANCE_2026-12-07.md`). |
-| WS3 — Abacus tie-breaker, 10 questions per class | **PENDING USER APPROVAL.** `docs/ABACUS_TIE_BREAKER_QUESTIONS_REVIEW.md` written: 40 questions, 4 class sets, AOC mapping, sources, teacher-only key. **No phase created, no question inserted, nothing activated.** |
+| WS3 — Abacus tie-breaker, 10 questions per class | **PENDING USER APPROVAL.** The pack is published and readable at [`docs/ABACUS_TIE_BREAKER_QUESTIONS_REVIEW.md`](https://github.com/fideliashadyy17-gif/EVALORA/blob/main/docs/ABACUS_TIE_BREAKER_QUESTIONS_REVIEW.md) — 40 questions in 4 class sets (CP, CE1, Grade 7 — MYP 2, Grade 10 — MYP 5), AOC mapping, sources, teacher-only key; per-set links in §11. **No phase created, no question inserted, nothing activated.** |
 | WS4 — safeguards, tests, deployment | Unit/component suites: **PASS** (see §6). 4 suites fail on this base **before** any change of this session (§6.2, pre-existing). Deployment: §7. |
 
 ---
@@ -387,3 +387,30 @@ not a Vercel dashboard reading.
 | Unit/component suites | 257 PASS / 4 pre-existing FAIL / 17 skipped |
 | Type check, lint | PASS |
 | Production deployment + both domains | PASS — §7 |
+
+---
+
+## 11. Where the tie-breaker pack lives (direct links)
+
+The 40 tie-breaker questions already prepared in this phase are **one Markdown
+document**, committed to `main` and published:
+
+**<https://github.com/fideliashadyy17-gif/EVALORA/blob/main/docs/ABACUS_TIE_BREAKER_QUESTIONS_REVIEW.md>**
+
+| Set | Class in the competition | 10 questions | Teacher-only key |
+| --- | --- | --- | --- |
+| 1 | **CP** (Grade 2 programme) | [§6.1](https://github.com/fideliashadyy17-gif/EVALORA/blob/main/docs/ABACUS_TIE_BREAKER_QUESTIONS_REVIEW.md#61-cp-grade-2-programme--10-questions) | [§7](https://github.com/fideliashadyy17-gif/EVALORA/blob/main/docs/ABACUS_TIE_BREAKER_QUESTIONS_REVIEW.md#7-teacher-only-answer-key--do-not-publish-to-candidates) |
+| 2 | **CE1** (Grade 3 programme) | [§6.2](https://github.com/fideliashadyy17-gif/EVALORA/blob/main/docs/ABACUS_TIE_BREAKER_QUESTIONS_REVIEW.md#62-ce1-grade-3-programme--10-questions) | [§7](https://github.com/fideliashadyy17-gif/EVALORA/blob/main/docs/ABACUS_TIE_BREAKER_QUESTIONS_REVIEW.md#7-teacher-only-answer-key--do-not-publish-to-candidates) |
+| 3 | **Grade 7 — MYP 2** | [§6.3](https://github.com/fideliashadyy17-gif/EVALORA/blob/main/docs/ABACUS_TIE_BREAKER_QUESTIONS_REVIEW.md#63-grade-7--myp-2--10-questions) | [§7](https://github.com/fideliashadyy17-gif/EVALORA/blob/main/docs/ABACUS_TIE_BREAKER_QUESTIONS_REVIEW.md#7-teacher-only-answer-key--do-not-publish-to-candidates) |
+| 4 | **Grade 10 — MYP 5** | [§6.4](https://github.com/fideliashadyy17-gif/EVALORA/blob/main/docs/ABACUS_TIE_BREAKER_QUESTIONS_REVIEW.md#64-grade-10--myp-5--10-questions) | [§7](https://github.com/fideliashadyy17-gif/EVALORA/blob/main/docs/ABACUS_TIE_BREAKER_QUESTIONS_REVIEW.md#7-teacher-only-answer-key--do-not-publish-to-candidates) |
+
+No PDF exists, and none was written for this: the pack was authored once, as this
+document, and it is the only copy. There are exactly **four** sets, one per class
+that actually sits the Abacus competition — `CP`, `CE1`, `Grade 7 — MYP 2`,
+`Grade 10 — MYP 5` (the event's four class slots: 4 classes × 4 phases × 20
+questions). **There is no Grade 8 or Grade 9 set**, because Grade 8 and Grade 9
+have no class in this competition; they exist only in the Oak International
+event, which is not the subject of this tie-breaker.
+
+The document is a **review copy**: the answer key is inside it, marked
+teacher-only, and nothing from it exists in the database.
