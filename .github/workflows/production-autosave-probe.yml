@@ -1,104 +1,139 @@
 name: Production autosave end-to-end probe
 
-# Drives the DEPLOYED candidate save path over real HTTP from a GitHub runner.
+# Drives the DEPLOYED candidate examination path over real HTTP from a GitHub
+# runner: the coding sandbox has no egress to the production domains, so the
+# deployment is the only place a candidate's save path can be exercised for real.
 #
-# Why this exists: the coding sandbox has no egress to the production domains,
-# and the deployment is the only place the failure a real candidate saw can be
-# reproduced. Everything below targets a synthetic attempt created for this
-# probe only ("ARENA DIAGNOSTIC"), never a real candidate's paper.
-#
-# It answers, with real status codes and real response bodies:
-#   1. does GET  /api/exam/state   serve the paper for that attempt?
-#   2. does POST /api/exam/save    acknowledge a single_choice answer?
-#   3. does a changed answer update the same row (no duplicate)?
-#   4. does the answer come back after a reload?
-#   5. does POST /api/exam/submit  finalise the attempt?
-#   6. does POST /api/livekit/token issue a candidate media grant?
+# Inputs describe a synthetic attempt created for the probe. Never point this at
+# a real candidate's attempt: it submits the attempt at the end.
 
 on:
-  push:
-    paths:
-      - ".github/workflows/production-autosave-probe.yml"
   workflow_dispatch:
+    inputs:
+      attempt_id:
+        description: Synthetic attempt id (must be in progress)
+        required: true
+      token:
+        description: That attempt's access token
+        required: true
+      exam_id:
+        description: Exam id
+        required: true
+      question_id:
+        description: First question id
+        required: true
+      quiz_question_id:
+        description: First quiz_questions.id
+        required: true
+      option_a:
+        description: Correct-first option id (saved first, then replaced)
+        required: true
+      option_c:
+        description: Replacement option id
+        required: true
+      question_id_2:
+        description: Second question id (proves multi-answer persistence)
+        required: true
+      quiz_question_id_2:
+        description: Second quiz_questions.id
+        required: true
+      option_2:
+        description: An option id for the second question
+        required: true
+      submit:
+        description: Submit the attempt at the end (1/0)
+        required: false
+        default: "1"
 
 permissions:
   contents: write
 
 env:
-  BASE: https://evalora-git-arena-328f1b9d-b8063e-starboyboy2017-cells-projects.vercel.app
-  ATTEMPT: e7e7e7e7-0000-4000-8000-00000000a206
-  TOKEN: e7e7e7e7-0000-4000-8000-00000000b206
-  EXAM: f45bd42e-4785-c3f1-fc9d-011718483bff
-  Q1_QUESTION: ef44042a-8c5c-eb33-346f-ff911ec806f9
-  Q1_QQ: 00eeabe8-4283-a76b-d88a-1e33479683fd
-  Q1_OPT_A: 64209e47-03a7-ee2d-9b03-aeaadce049fc
-  Q1_OPT_C: 023d52e6-bc68-eae3-9de6-eb95758bb385
-  SUBMIT: "0"
+  BASE: https://ois.evalora-edu.online
 
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - name: State, save, re-save (change), reload, submit
+      - uses: actions/checkout@v4
+
+      - name: State, save, change, restore, media grant, submit
+        env:
+          ATTEMPT: ${{ inputs.attempt_id }}
+          TOKEN: ${{ inputs.token }}
+          EXAM: ${{ inputs.exam_id }}
+          Q1_QUESTION: ${{ inputs.question_id }}
+          Q1_QQ: ${{ inputs.quiz_question_id }}
+          Q1_OPT_A: ${{ inputs.option_a }}
+          Q1_OPT_C: ${{ inputs.option_c }}
+          Q2_QUESTION: ${{ inputs.question_id_2 }}
+          Q2_QQ: ${{ inputs.quiz_question_id_2 }}
+          Q2_OPT: ${{ inputs.option_2 }}
+          SUBMIT: ${{ inputs.submit }}
         run: |
           set -uo pipefail
           exec > >(tee -a probe-results.txt) 2>&1
           req() {
-            local label="$1"; local method="$2"; local path="$3"; local body="${4:-}"
-            local out status
+            local label="$1" method="$2" path="$3" body="${4:-}" out status
             out=$(mktemp)
             if [ -n "$body" ]; then
               status=$(curl -sS -o "$out" -w '%{http_code}' -X "$method" "$BASE$path" \
-                -H 'Content-Type: application/json' \
-                -H "Authorization: Bearer $TOKEN" \
-                --data-binary "$body" --max-time 30 || echo CURL_FAIL)
+                -H 'Content-Type: application/json' -H "Authorization: Bearer $TOKEN" \
+                --data-binary "$body" --max-time 30)
             else
               status=$(curl -sS -o "$out" -w '%{http_code}' -X "$method" "$BASE$path" \
-                -H "Authorization: Bearer $TOKEN" --max-time 30 || echo CURL_FAIL)
+                -H "Authorization: Bearer $TOKEN" --max-time 30)
             fi
             echo "### $label"
             echo "HTTP $status"
-            head -c 1200 "$out"
-            echo
+            head -c 700 "$out"
             echo
             rm -f "$out"
+          }
+          now=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+          save() { # label, question, quiz_question, option, key
+            req "POST /api/exam/save ($1)" POST "/api/exam/save" \
+              "{\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"question_id\":\"$2\",\"quiz_question_id\":\"$3\",\"answer\":{\"option_id\":\"$4\"},\"flagged\":[],\"idempotency_key\":\"$5\",\"client_queued_at\":\"$now\"}"
           }
 
           echo "== 1. state =="
           req "GET /api/exam/state" GET "/api/exam/state?attempt_id=$ATTEMPT"
 
           echo "== 2. save answer A =="
-          req "POST /api/exam/save (option A)" POST "/api/exam/save" \
-            "{\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"question_id\":\"$Q1_QUESTION\",\"quiz_question_id\":\"$Q1_QQ\",\"answer\":{\"option_id\":\"$Q1_OPT_A\"},\"flagged\":[],\"idempotency_key\":\"probe-$(date +%s)-a\",\"client_queued_at\":\"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)\"}"
-
+          save "option A" "$Q1_QUESTION" "$Q1_QQ" "$Q1_OPT_A" "probe-$now-a"
           echo "== 3. change the same answer to C =="
-          req "POST /api/exam/save (option C)" POST "/api/exam/save" \
-            "{\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"question_id\":\"$Q1_QUESTION\",\"quiz_question_id\":\"$Q1_QQ\",\"answer\":{\"option_id\":\"$Q1_OPT_C\"},\"flagged\":[],\"idempotency_key\":\"probe-$(date +%s)-b\",\"client_queued_at\":\"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)\"}"
+          save "option C" "$Q1_QUESTION" "$Q1_QQ" "$Q1_OPT_C" "probe-$now-b"
+          echo "== 4. answer a second question =="
+          save "second question" "$Q2_QUESTION" "$Q2_QQ" "$Q2_OPT" "probe-$now-c"
 
-          echo "== 4. reload: is the answer restored from the server? =="
-          req "GET /api/exam/state (reload)" GET "/api/exam/state?attempt_id=$ATTEMPT"
+          echo "== 5. reload: what does the server hand back? =="
+          body=$(curl -sS --max-time 30 -H "Authorization: Bearer $TOKEN" "$BASE/api/exam/state?attempt_id=$ATTEMPT")
+          echo "$body" | head -c 400; echo
+          echo "restored for Q1: $(echo "$body" | jq -c --arg q "$Q1_QUESTION" '[.questions[]? | select((.question_id // .id)==$q) | (.saved_answer // .answer // .saved // "MISSING")] | first' 2>/dev/null | cut -c1-200)"
+          echo "restored for Q2: $(echo "$body" | jq -c --arg q "$Q2_QUESTION" '[.questions[]? | select((.question_id // .id)==$q) | (.saved_answer // .answer // .saved // "MISSING")] | first' 2>/dev/null | cut -c1-200)"
+          echo "answers payload: $(echo "$body" | jq -c '.answers? // "none"' 2>/dev/null | cut -c1-400)"
 
-          if [ "${SUBMIT:-0}" = "1" ]; then
-            echo "== 5. submit =="
-            req "POST /api/exam/submit" POST "/api/exam/submit" \
-              "{\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"idempotency_key\":\"probe-submit-$(date +%s)\"}"
-          else
-            echo "== 5. submit skipped (SUBMIT=0) =="
-          fi
-
-          echo "== 6. recovered question figures are served =="
-          ok=0; bad=0; missing=0
-          while IFS=, read -r path _rest; do
-            case "$path" in asset_path|"") continue ;; esac
-            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$BASE$path" || echo CURL_FAIL)
-            if [ "$code" = "200" ]; then ok=$((ok+1)); else bad=$((bad+1)); echo "    non-200 ($code): $path"; fi
-          done < docs/ASSET_RECOVERY_INVENTORY.csv
-          echo "    figures served 200: $ok ; non-200: $bad"
-
-          echo "== 7. candidate LiveKit grant =="
+          echo "== 6. candidate LiveKit grant (attempt still in progress) =="
           req "POST /api/livekit/token (candidate)" POST "/api/livekit/token" \
             "{\"exam_id\":\"$EXAM\",\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"role\":\"candidate\"}"
+
+          if [ "${SUBMIT:-0}" = "1" ]; then
+            echo "== 7. submit =="
+            req "POST /api/exam/submit" POST "/api/exam/submit" \
+              "{\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"idempotency_key\":\"probe-$now-submit\"}"
+          fi
+
+          echo "== 8. every recovered question figure is served =="
+          set +e
+          mapfile -t FIGURE_PATHS < <(awk -F, 'NR>1 && $1 ~ /^\// {print $1}' docs/ASSET_RECOVERY_INVENTORY.csv)
+          echo "inventory paths: ${#FIGURE_PATHS[@]}"
+          ok=0; bad=0
+          for path in "${FIGURE_PATHS[@]}"; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$BASE$path")
+            if [ "$code" = "200" ]; then ok=$((ok+1)); else bad=$((bad+1)); echo "non-200 ($code): $path"; fi
+          done
+          echo "figures served 200: $ok ; non-200: $bad"
 
       - name: Publish probe evidence as a commit comment
         if: always()
