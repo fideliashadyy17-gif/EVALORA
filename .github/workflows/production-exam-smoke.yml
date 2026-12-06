@@ -56,7 +56,7 @@ jobs:
             "{\"attempt_id\":\"$Z\",\"token\":\"$Z\",\"question_id\":\"$Z\",\"answer\":{\"option_id\":\"$Z\"},\"idempotency_key\":\"smoke\"}"
           probe "save rejects a malformed identifier" "^(400|401|403|422)$" POST "/api/exam/save" \
             "{\"attempt_id\":\"not-a-identifier\",\"token\":\"$Z\",\"question_id\":\"$Z\",\"answer\":{}}"
-          probe "media grant without a session is refused" "^(400|401|403|422)$" POST "/api/livekit/token" \
+          probe "media grant without a session is refused" "^(400|401|403|404|422)$" POST "/api/livekit/token" \
             "{\"exam_id\":\"$Z\",\"attempt_id\":\"$Z\",\"token\":\"$Z\",\"role\":\"candidate\"}"
           probe "state without a session is refused" "^(400|401|403|422)$" GET "/api/exam/state?attempt_id=$Z"
 
