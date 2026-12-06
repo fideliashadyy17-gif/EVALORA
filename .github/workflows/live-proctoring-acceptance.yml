@@ -37,6 +37,9 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      # One leg at a time: both legs drive the SAME synthetic attempt, and two
+      # candidate connections with the same LiveKit identity evict each other.
+      max-parallel: 1
       matrix:
         include:
           - candidate: chromium
