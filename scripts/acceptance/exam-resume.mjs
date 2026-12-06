@@ -464,9 +464,19 @@ try {
     staffContext = await newContext(browser);
     const staff = await newPage(staffContext, "supervisor");
     await staff.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 90_000 });
+    // Sign in only after the form is interactive: a click on the server-rendered
+    // button submits natively (GET) and would put the password in the URL.
+    await staff.waitForFunction(() => Boolean(window.next?.version) || Boolean(document.querySelector("#__next")), {
+      timeout: 30_000,
+    }).catch(() => {});
+    await sleep(2500);
     await staff.locator('input[name="email"]').fill(SUP_EMAIL);
     await staff.locator('input[name="password"]').fill(SUP_PASS);
     await staff.locator('button[type="submit"]').first().click();
+    await sleep(1500);
+    if (/password=/.test(staff.url())) {
+      throw new Error("the sign-in form submitted natively (GET) — the password reached the URL");
+    }
     try {
       await staff.waitForURL((url) => !/\/login/.test(url.toString()), { timeout: 60_000 });
     } catch {
