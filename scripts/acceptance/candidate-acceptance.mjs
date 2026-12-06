@@ -378,9 +378,19 @@ async function scenarioNetwork(page) {
 }
 
 async function scenarioClosed(page) {
+  // The client purges its attempt token when the paper is submitted (a shared
+  // device must not keep a live credential), so keep a copy the way a hostile
+  // or simply stale tab would.
+  let liveToken = null;
+
   await check("the candidate submits the paper in this browser", async () => {
     await openAttempt(page, { attempt: ATTEMPT, token: TOKEN, exam: EXAM });
     await waitPaper(page);
+    liveToken = await page.evaluate(([attempt]) => {
+      const raw = window.localStorage.getItem(`evalora-attempt-${attempt}`);
+      return raw ? JSON.parse(raw).token : null;
+    }, [ATTEMPT]);
+    assert(liveToken, "the browser never held an attempt token");
     await pick(page, 0);
     await waitConfirmed(page, 1);
     await waitIdle(page);
@@ -396,15 +406,19 @@ async function scenarioClosed(page) {
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForTimeout(5000);
     // Ask the deployment directly, from the candidate's own browser and token.
-    const state = await page.evaluate(async ([attempt]) => {
-      const raw = window.localStorage.getItem(`evalora-attempt-${attempt}`);
-      const token = raw ? JSON.parse(raw).token : null;
+    const state = await page.evaluate(async ([attempt, token]) => {
+      const stillStored = window.localStorage.getItem(`evalora-attempt-${attempt}`);
       const response = await fetch(`/api/exam/state?attempt_id=${attempt}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       const body = await response.json().catch(() => null);
-      return { httpStatus: response.status, attempt: body?.attempt?.status ?? null, questions: Array.isArray(body?.questions) ? body.questions.length : null };
-    }, [ATTEMPT]);
+      return {
+        httpStatus: response.status,
+        attempt: body?.attempt?.status ?? null,
+        questions: Array.isArray(body?.questions) ? body.questions.length : null,
+        tokenStillInBrowser: Boolean(stillStored),
+      };
+    }, [ATTEMPT, liveToken]);
     assert(state.httpStatus === 200, `state answered ${state.httpStatus}`);
     assert(
       state.attempt === "submitted" || state.attempt === "auto_submitted",
@@ -414,14 +428,12 @@ async function scenarioClosed(page) {
     assert(!confirmedState || confirmedState.saved === 0, `a closed attempt reported confirmed answers: ${JSON.stringify(confirmedState)}`);
     const paperVisible = await page.locator(PAPER).first().isVisible().catch(() => false);
     assert(!paperVisible, "the answer controls are still offered on a closed paper");
-    return `server reports ${state.attempt}; no answer controls; nothing claimed as saved`;
+    return `server reports ${state.attempt}; no answer controls; nothing claimed as saved; token still stored: ${state.tokenStillInBrowser}`;
   });
 
   await check("the server refuses a write from the closed browser session", async () => {
-    const reply = await page.evaluate(async ([attempt, exam, question]) => {
-      const raw = window.localStorage.getItem(`evalora-attempt-${attempt}`);
-      const token = raw ? JSON.parse(raw).token : null;
-      if (!token) return { status: 0, body: "no token in the browser" };
+    const reply = await page.evaluate(async ([attempt, token, question]) => {
+      if (!token) return { status: 0, body: "no token was captured" };
       const response = await fetch("/api/exam/save", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -434,7 +446,7 @@ async function scenarioClosed(page) {
         }),
       });
       return { status: response.status, body: (await response.text()).slice(0, 200) };
-    }, [ATTEMPT, EXAM, "e4000000-0000-4000-8000-000000000101"]);
+    }, [ATTEMPT, liveToken, "e4000000-0000-4000-8000-000000000101"]);
     assert(reply.status !== 200, `a closed attempt accepted a write: ${JSON.stringify(reply)}`);
     return `save refused with ${reply.status} ${reply.body}`;
   });
