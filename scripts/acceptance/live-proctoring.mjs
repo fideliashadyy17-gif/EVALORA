@@ -381,7 +381,15 @@ try {
     assert(first && second, "could not sample the candidate video twice");
     assert(signature(first) !== signature(second), "candidate frames are identical over 2s (frozen picture)");
     await shot(candidatePage, "candidate-publishing");
-    return `${playing.width}x${playing.height}, track live, frames change over 2s`;
+    // The paper prints its own view of the publication state; quoting it makes
+    // the difference between "the browser captured" and "the app published".
+    const statusLine = await candidatePage
+      .evaluate(() => {
+        const match = /Camera (enabled|not enabled) · Microphone (enabled|not enabled) on this device/.exec(document.body.innerText);
+        return match ? match[0] : "no publication status line on the paper";
+      })
+      .catch(() => "status line unreadable");
+    return `${playing.width}x${playing.height}, track live, frames change over 2s, paper says: ${statusLine}`;
   });
 
   if (candidateUp) {
