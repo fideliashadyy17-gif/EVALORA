@@ -1,19 +1,12 @@
 name: Production autosave end-to-end probe
 
-# Drives the DEPLOYED candidate save path over real HTTP from a GitHub runner.
+# Drives the DEPLOYED candidate examination path over real HTTP from a GitHub
+# runner, because the coding sandbox has no egress to the production domains and
+# the deployment is the only place a candidate's failure can be reproduced.
 #
-# Why this exists: the coding sandbox has no egress to the production domains,
-# and the deployment is the only place the failure a real candidate saw can be
-# reproduced. Everything below targets a synthetic attempt created for this
-# probe only ("ARENA DIAGNOSTIC"), never a real candidate's paper.
-#
-# It answers, with real status codes and real response bodies:
-#   1. does GET  /api/exam/state   serve the paper for that attempt?
-#   2. does POST /api/exam/save    acknowledge a single_choice answer?
-#   3. does a changed answer update the same row (no duplicate)?
-#   4. does the answer come back after a reload?
-#   5. does POST /api/exam/submit  finalise the attempt?
-#   6. does POST /api/livekit/token issue a candidate media grant?
+# Everything below targets a synthetic attempt created for this probe only
+# ("ARENA DIAGNOSTIC LEGACY-ID PROBE"), never a real candidate's paper. The
+# attempt is submitted at the end, which is what a real candidate does too.
 
 on:
   push:
@@ -26,21 +19,22 @@ permissions:
 
 env:
   BASE: https://ois.evalora-edu.online
-  ATTEMPT: e7e7e7e7-0000-4000-8000-00000000a206
-  TOKEN: e7e7e7e7-0000-4000-8000-00000000b206
+  ATTEMPT: e7e7e7e7-0000-4000-8000-00000000a306
+  TOKEN: e7e7e7e7-0000-4000-8000-00000000b306
   EXAM: f45bd42e-4785-c3f1-fc9d-011718483bff
   Q1_QUESTION: ef44042a-8c5c-eb33-346f-ff911ec806f9
   Q1_QQ: 00eeabe8-4283-a76b-d88a-1e33479683fd
   Q1_OPT_A: 64209e47-03a7-ee2d-9b03-aeaadce049fc
   Q1_OPT_C: 023d52e6-bc68-eae3-9de6-eb95758bb385
-  SUBMIT: "1"
 
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - name: State, save, re-save (change), reload, submit
+      - uses: actions/checkout@v4
+
+      - name: State, save, change, reload, media grant, submit
         run: |
           set -uo pipefail
           exec > >(tee -a probe-results.txt) 2>&1
@@ -59,47 +53,44 @@ jobs:
             fi
             echo "### $label"
             echo "HTTP $status"
-            head -c 1200 "$out"
-            echo
+            head -c 900 "$out"
             echo
             rm -f "$out"
           }
+          now=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 
           echo "== 1. state =="
           req "GET /api/exam/state" GET "/api/exam/state?attempt_id=$ATTEMPT"
 
           echo "== 2. save answer A =="
           req "POST /api/exam/save (option A)" POST "/api/exam/save" \
-            "{\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"question_id\":\"$Q1_QUESTION\",\"quiz_question_id\":\"$Q1_QQ\",\"answer\":{\"option_id\":\"$Q1_OPT_A\"},\"flagged\":[],\"idempotency_key\":\"probe-$(date +%s)-a\",\"client_queued_at\":\"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)\"}"
+            "{\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"question_id\":\"$Q1_QUESTION\",\"quiz_question_id\":\"$Q1_QQ\",\"answer\":{\"option_id\":\"$Q1_OPT_A\"},\"flagged\":[],\"idempotency_key\":\"probe-$now-a\",\"client_queued_at\":\"$now\"}"
 
           echo "== 3. change the same answer to C =="
           req "POST /api/exam/save (option C)" POST "/api/exam/save" \
-            "{\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"question_id\":\"$Q1_QUESTION\",\"quiz_question_id\":\"$Q1_QQ\",\"answer\":{\"option_id\":\"$Q1_OPT_C\"},\"flagged\":[],\"idempotency_key\":\"probe-$(date +%s)-b\",\"client_queued_at\":\"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)\"}"
+            "{\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"question_id\":\"$Q1_QUESTION\",\"quiz_question_id\":\"$Q1_QQ\",\"answer\":{\"option_id\":\"$Q1_OPT_C\"},\"flagged\":[],\"idempotency_key\":\"probe-$now-b\",\"client_queued_at\":\"$now\"}"
 
           echo "== 4. reload: is the answer restored from the server? =="
           req "GET /api/exam/state (reload)" GET "/api/exam/state?attempt_id=$ATTEMPT"
 
-          if [ "${SUBMIT:-0}" = "1" ]; then
-            echo "== 5. submit =="
-            req "POST /api/exam/submit" POST "/api/exam/submit" \
-              "{\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"idempotency_key\":\"probe-submit-$(date +%s)\"}"
-          else
-            echo "== 5. submit skipped (SUBMIT=0) =="
-          fi
-
-          echo "== 6. recovered question figures are served =="
-          set +e
-          ok=0; bad=0; missing=0
-          while IFS=, read -r path _rest; do
-            case "$path" in asset_path|"") continue ;; esac
-            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$BASE$path" || echo CURL_FAIL)
-            if [ "$code" = "200" ]; then ok=$((ok+1)); else bad=$((bad+1)); echo "    non-200 ($code): $path"; fi
-          done < docs/ASSET_RECOVERY_INVENTORY.csv
-          echo "    figures served 200: $ok ; non-200: $bad"
-
-          echo "== 7. candidate LiveKit grant =="
+          echo "== 5. candidate LiveKit grant (attempt still in progress) =="
           req "POST /api/livekit/token (candidate)" POST "/api/livekit/token" \
             "{\"exam_id\":\"$EXAM\",\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"role\":\"candidate\"}"
+
+          echo "== 6. submit =="
+          req "POST /api/exam/submit" POST "/api/exam/submit" \
+            "{\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"idempotency_key\":\"probe-$now-submit\"}"
+
+          echo "== 7. every recovered question figure is served =="
+          set +e
+          mapfile -t FIGURE_PATHS < <(awk -F, 'NR>1 && $1 ~ /^\// {print $1}' docs/ASSET_RECOVERY_INVENTORY.csv)
+          echo "inventory paths: ${#FIGURE_PATHS[@]}"
+          ok=0; bad=0
+          for path in "${FIGURE_PATHS[@]}"; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$BASE$path")
+            if [ "$code" = "200" ]; then ok=$((ok+1)); else bad=$((bad+1)); echo "non-200 ($code): $path"; fi
+          done
+          echo "figures served 200: $ok ; non-200: $bad"
 
       - name: Publish probe evidence as a commit comment
         if: always()
