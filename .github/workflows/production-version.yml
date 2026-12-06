@@ -1,0 +1,62 @@
+name: Production version — which build is live on each domain
+
+# Answers one question honestly, from outside the platform: do both production
+# domains serve the same build, and is that build the commit we think it is?
+# A green Vercel build is not evidence that a domain serves it.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/production-version.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Probe both production domains
+        run: |
+          set -uo pipefail
+          exec > >(tee -a version-results.txt) 2>&1
+
+          fingerprint() { # domain
+            local host="$1" html health build chunk
+            html=$(curl -sS -L --max-time 30 "https://$host/exam-access" || true)
+            build=$(printf '%s' "$html" | grep -o '"buildId":"[^"]*"' | head -1)
+            chunk=$(printf '%s' "$html" | grep -o '/_next/static/chunks/[a-zA-Z0-9._-]*\.js' | head -1)
+            health=$(curl -sS --max-time 20 "https://$host/api/health" || true)
+            echo "== $host"
+            echo "   html_sha256 : $(printf '%s' "$html" | sha256sum | cut -d' ' -f1)"
+            echo "   html_bytes  : ${#html}"
+            echo "   ${build:-buildId     : <not in html>}"
+            echo "   ${chunk:-first_chunk : <not in html>}"
+            echo "   health      : $(printf '%s' "$health" | head -c 200)"
+          }
+
+          fingerprint evalora-edu.online
+          echo
+          fingerprint ois.evalora-edu.online
+
+          echo
+          echo "== commit under test"
+          echo "   expected commit : ${{ github.sha }}"
+          curl -sS -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/commits/${{ github.sha }}/statuses" \
+            | jq -r '.[] | select(.context=="Vercel") | "   vercel status   : \(.state) \(.target_url)"'
+
+      - name: Publish as a commit comment
+        if: always()
+        run: |
+          set -euo pipefail
+          test -f version-results.txt || echo "no output" > version-results.txt
+          jq -Rs '{body: ("Production version probe\n```\n" + . + "\n```")}' version-results.txt > payload.json
+          curl -sS -X POST \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            --data-binary @payload.json | head -c 200
