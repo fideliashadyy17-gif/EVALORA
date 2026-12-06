@@ -25,10 +25,10 @@ jobs:
 
           fingerprint() { # domain
             local host="$1" html health build chunk
-            html=$(curl -sS -L --max-time 30 "https://$host/exam-access")
+            html=$(curl -sS -L --max-time 30 "https://$host/exam-access" || true)
             build=$(printf '%s' "$html" | grep -o '"buildId":"[^"]*"' | head -1)
             chunk=$(printf '%s' "$html" | grep -o '/_next/static/chunks/[a-zA-Z0-9._-]*\.js' | head -1)
-            health=$(curl -sS --max-time 20 "https://$host/api/health")
+            health=$(curl -sS --max-time 20 "https://$host/api/health" || true)
             echo "== $host"
             echo "   html_sha256 : $(printf '%s' "$html" | sha256sum | cut -d' ' -f1)"
             echo "   html_bytes  : ${#html}"
@@ -44,7 +44,6 @@ jobs:
           echo
           echo "== commit under test"
           echo "   expected commit : ${{ github.sha }}"
-          for state in success pending failure error; do :; done
           curl -sS -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${{ github.repository }}/commits/${{ github.sha }}/statuses" \
