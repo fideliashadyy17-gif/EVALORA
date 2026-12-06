@@ -44,8 +44,10 @@ jobs:
         include:
           - candidate: chromium
             supervisor: chromium
+            headless: "1"
           - candidate: firefox
             supervisor: chromium
+            headless: "0"
     steps:
       - uses: actions/checkout@v4
 
@@ -63,6 +65,7 @@ jobs:
         continue-on-error: true
         env:
           CANDIDATE_BROWSER: ${{ matrix.candidate }}
+          HEADLESS: ${{ matrix.headless }}
           SUPERVISOR_BROWSER: ${{ matrix.supervisor }}
           # The two temporary accounts are fixtures of this acceptance phase and
           # are deleted when it closes. Their password is derived here, not
@@ -74,7 +77,8 @@ jobs:
           SUP_PASS=$(printf '%s' "$SUP_PASSPHRASE" | sha256sum | cut -d' ' -f1)
           export SUP_PASS
           export SUP2_PASS="$SUP_PASS"
-          node scripts/acceptance/live-proctoring.mjs > logs/live-proctoring.log 2>&1
+          # A display is needed for the headful Firefox leg; harmless otherwise.
+          xvfb-run -a node scripts/acceptance/live-proctoring.mjs > logs/live-proctoring.log 2>&1
           rc=$?
           cat logs/live-proctoring.log
           echo "exit=$rc"

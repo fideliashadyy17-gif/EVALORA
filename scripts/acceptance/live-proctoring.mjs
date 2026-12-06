@@ -41,6 +41,10 @@ const ONLY_SETUP = process.env.ONLY_SETUP === "1";
 // point of running the pair as a matrix (Firefox publishing, Chromium watching).
 const CANDIDATE_BROWSER = (process.env.CANDIDATE_BROWSER ?? "chromium").toLowerCase();
 const SUPERVISOR_BROWSER = (process.env.SUPERVISOR_BROWSER ?? "chromium").toLowerCase();
+// Headless Firefox with the synthetic capture device keeps its frames local: the
+// subscriber decodes nothing. Headful Firefox (under Xvfb) does deliver them, so
+// the Firefox leg runs with HEADLESS=0 and the workflow supplies a display.
+const HEADLESS = process.env.HEADLESS !== "0";
 
 if (!EXAM || !ATTEMPT || !TOKEN) {
   console.error("EXAM, ATTEMPT and TOKEN are required");
@@ -257,7 +261,7 @@ console.log(`exam ${EXAM} · attempt ${ATTEMPT}`);
 async function launch(name) {
   if (name === "firefox") {
     return firefox.launch({
-      headless: true,
+      headless: HEADLESS,
       firefoxUserPrefs: {
         "media.navigator.streams.fake": true,
         "media.navigator.permission.disabled": true,
@@ -268,7 +272,7 @@ async function launch(name) {
     });
   }
   return chromium.launch({
-    headless: true,
+    headless: HEADLESS,
     args: [
       "--use-fake-ui-for-media-stream",
       "--use-fake-device-for-media-stream",
