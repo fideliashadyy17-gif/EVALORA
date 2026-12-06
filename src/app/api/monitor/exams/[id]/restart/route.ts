@@ -11,11 +11,12 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
 const Body = z.object({
-  attempt_id: z.string().uuid(),
+  attempt_id: uuidSchema,
   access_preset: z.enum(["24h", "7d", "30d"]).optional().default("24h"),
   reason: z.string().max(500).optional(),
 });

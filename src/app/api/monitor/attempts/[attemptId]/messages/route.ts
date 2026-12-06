@@ -4,10 +4,11 @@ import { requireStaffSession, staffExamAccess } from "@/lib/monitorAccess";
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 const COLUMNS = "id, client_message_id, sender_kind, body, created_at, delivered_at, read_at";
-const Body = z.object({ client_message_id: z.string().uuid(), body: z.string().max(4000) });
+const Body = z.object({ client_message_id: uuidSchema, body: z.string().max(4000) });
 
 /** Resolves an attempt the caller may monitor, with its examination's deadline inputs. */
 async function monitoredAttempt(attemptId: string) {

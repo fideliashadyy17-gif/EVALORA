@@ -3,13 +3,14 @@ import { parseSecurityReason, type SecuritySource } from "@/lib/examSecurity";
 import { createAdminClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
 const Body = z.object({
-  attempt_id: z.string().uuid(),
-  token: z.string().uuid(),
-  event_id: z.string().uuid(),
+  attempt_id: uuidSchema,
+  token: uuidSchema,
+  event_id: uuidSchema,
   reason: z.string().min(1).max(64),
   source: z.enum(["lockdown_native", "lockdown_renderer"]).default("lockdown_native"),
   occurred_at: z.string().max(64).optional(),

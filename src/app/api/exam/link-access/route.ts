@@ -27,13 +27,14 @@ import { genCode } from "@/lib/utils";
 import { createHash } from "crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 
 const Body = z.object({
-  invite_token: z.string().uuid().optional(),
+  invite_token: uuidSchema.optional(),
   access_code: z.string().min(4).max(32),
   first_name: z.string().trim().min(1).max(80),
   last_name: z.string().trim().min(1).max(80),
-  class_id: z.string().uuid().optional(),
+  class_id: uuidSchema.optional(),
   class_name: z.string().trim().max(80).optional(),
   guest_key: z.string().min(16).max(120),
   identity: z.record(z.string(), z.unknown()).optional(),

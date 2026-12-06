@@ -3,6 +3,7 @@ import { staffExamAccess } from "@/lib/monitorAccess";
 import { createAdminClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 
 /**
  * Organizer pause/resume control for one examination.
@@ -29,7 +30,7 @@ const NO_STORE = { "Cache-Control": "private, no-store" };
 const Body = z.object({
   scope: z.enum(["exam", "attempt"]),
   action: z.enum(["pause", "resume"]),
-  attempt_id: z.string().uuid().optional(),
+  attempt_id: uuidSchema.optional(),
 });
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {

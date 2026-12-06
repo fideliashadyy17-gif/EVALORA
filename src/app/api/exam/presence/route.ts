@@ -14,6 +14,7 @@ import {
 import { createAdminClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 
 /**
  * Candidate heartbeat + participant rail for examinations.
@@ -65,7 +66,7 @@ function serviceRoleScope(admin: unknown): string | null {
 
 const Count = z.number().int().min(0).max(1000);
 const Body = z.object({
-  attempt_id: z.string().uuid(),
+  attempt_id: uuidSchema,
   current_question: z.number().int().min(1).max(1000).nullable().optional(),
   total_questions: Count.nullable().optional(),
   saved_count: Count.optional(),

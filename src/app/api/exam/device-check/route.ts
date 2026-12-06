@@ -4,10 +4,11 @@ import { resolveProctoringConfig } from "@/lib/proctoringConfig";
 import { createAdminClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 
 const Body = z.object({
-  attempt_id: z.string().uuid(),
-  token: z.string().uuid(),
+  attempt_id: uuidSchema,
+  token: uuidSchema,
   camera: z.enum(DEVICE_CHECK_STATUSES).optional(),
   microphone: z.enum(DEVICE_CHECK_STATUSES).optional(),
   browser: z

@@ -6,10 +6,11 @@ import { applyDeadlineSubmission } from "@/lib/examSubmission";
 import { createAdminClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 
 const Body = z.object({
-  attempt_id: z.string().uuid(),
-  token: z.string().uuid(),
+  attempt_id: uuidSchema,
+  token: uuidSchema,
   idempotency_key: z.string().min(8).max(128).optional(),
 });
 

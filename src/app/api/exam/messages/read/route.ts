@@ -3,9 +3,10 @@ import { isUuid } from "@/lib/examMessaging";
 import { createAdminClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
-const Body = z.object({ attempt_id: z.string().uuid(), up_to: z.string().datetime({ offset: true }) });
+const Body = z.object({ attempt_id: uuidSchema, up_to: z.string().datetime({ offset: true }) });
 
 /** The candidate has read the teacher's messages up to `up_to`. Only read times change. */
 export async function POST(request: Request) {

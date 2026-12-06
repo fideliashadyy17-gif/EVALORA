@@ -5,11 +5,12 @@ import { staffExamAccess } from "@/lib/monitorAccess";
 import { createAdminClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
 const Body = z.object({
-  attempt_id: z.string().uuid(),
+  attempt_id: uuidSchema,
   minutes: z.number().int().min(1).max(1440),
   mode: z.enum(["add", "set"]).optional().default("add"),
   reason: z.string().max(500).optional(),

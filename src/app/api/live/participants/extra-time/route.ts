@@ -24,10 +24,11 @@ import {
 import { createAdminClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 
 const Body = z.object({
-  session_id: z.string().uuid(),
-  participant_id: z.string().uuid(),
+  session_id: uuidSchema,
+  participant_id: uuidSchema,
   /** Requested allowance in seconds. Ignored for mode "clear". */
   seconds: z.number().min(0).max(86_400),
   /** "add" accumulates onto the current allowance, "set" replaces it, "clear" removes it. */
