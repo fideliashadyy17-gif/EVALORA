@@ -27,7 +27,10 @@ const BASE = (process.env.BASE ?? "https://ois.evalora-edu.online").replace(/\/+
 const BROWSER = (process.env.BROWSER ?? "chromium").toLowerCase();
 const EXAM_ID = process.env.EXAM_ID ?? "";
 const EXAM_CODE = (process.env.EXAM_CODE ?? "RESUM26").toUpperCase();
-const FIRST_NAME = process.env.FIRST_NAME ?? "Arena";
+// A per-run stamp keeps two runs from colliding on the same candidate name
+// (the entry route refuses a duplicate identity), while the name stays stable
+// inside one run so the second-device step resumes the same attempt.
+const FIRST_NAME = `${process.env.FIRST_NAME ?? "Arena"}${process.env.RUN_STAMP ? ` ${process.env.RUN_STAMP}` : ""}`;
 const LAST_NAME = process.env.LAST_NAME ?? "Acceptance";
 const CLASS_NAME = process.env.CLASS_NAME ?? "Grade 10 — MYP 5";
 const SUP_EMAIL = process.env.SUP_EMAIL ?? "";
@@ -246,8 +249,20 @@ async function enterThroughForm(page) {
   const consent = page.getByRole("checkbox");
   if (!(await consent.isChecked().catch(() => false))) await consent.check();
   await shot(page, "form-filled");
-  await page.getByRole("button", { name: /Begin|Verify|Start|Acknowledge/i }).first().click();
-  await page.waitForURL(/\/take-exam\/[0-9a-f-]{36}/, { timeout: 90_000 });
+
+  const submit = page.getByRole("button", { name: /Begin|Verify|Start|Acknowledge|Commencer|Vérifier/i }).first();
+  await submit.waitFor({ state: "visible", timeout: 30_000 });
+  for (let attempt = 0; attempt < 30 && (await submit.isDisabled()); attempt += 1) await sleep(1000);
+  if (await submit.isDisabled()) {
+    await dump(page, "submit-disabled");
+    throw new Error("the entry form's submit button never became enabled (device check or consent)");
+  }
+  await submit.click();
+  await page.waitForURL(/\/take-exam\/[0-9a-f-]{36}/, { timeout: 90_000 }).catch(async (error) => {
+    await dump(page, "no-redirect");
+    const alert = await page.locator('[role="alert"]').first().innerText().catch(() => "");
+    throw new Error(`${error.message.split("\n")[0]} | form says: ${alert.slice(0, 300)}`);
+  });
   const match = page.url().match(/\/take-exam\/([0-9a-f-]{36})/);
   assert(match, `no attempt id in ${page.url()}`);
   return match[1];

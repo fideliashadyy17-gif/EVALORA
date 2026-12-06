@@ -61,6 +61,9 @@ jobs:
         continue-on-error: true
         env:
           BROWSER: ${{ matrix.browser }}
+          # Distinct names per run: the entry route refuses a duplicate identity,
+          # and a stale candidate from an earlier run must never block this one.
+          RUN_STAMP: r${{ github.run_id }}
           FIRST_NAME: ${{ matrix.first }}
           LAST_NAME: Acceptance
           CLASS_NAME: Grade 10 — MYP 5
