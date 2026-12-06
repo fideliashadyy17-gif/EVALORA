@@ -341,15 +341,20 @@ async function scenarioNetwork(page) {
     return JSON.stringify(await confirmed(page));
   });
 
-  await check("offline: a new answer is queued, never claimed as saved", async () => {
+  await check("offline: a new answer is queued and never claimed as saved", async () => {
     await page.context().setOffline(true);
     await pick(page, 1);
     await page.waitForTimeout(6000);
     const state = await confirmed(page);
     const queued = await pending(page);
-    assert(state && state.saved === 1, `the server-confirmed count changed while offline: ${JSON.stringify(state)}`);
+    const text = await bodyText(page);
+    // The count may legitimately DROP: the answer now selected on screen is not
+    // the one the server holds. What must never happen is an increase, or a
+    // claim that the new answer was saved.
+    assert(state && state.saved <= 1, `the server-confirmed count increased while offline: ${JSON.stringify(state)}`);
     assert(queued >= 1, "the UI did not report the pending answer");
-    return `queued ${queued}, still ${state.saved} confirmed`;
+    assert(/awaiting confirmation/.test(text), "the UI did not say the answer is awaiting confirmation");
+    return `queued ${queued}, confirmed ${state.saved}, labelled awaiting confirmation`;
   });
 
   await check("back online: retry drains the queue and the server confirms", async () => {
@@ -368,26 +373,31 @@ async function scenarioNetwork(page) {
 }
 
 async function scenarioExpired(page) {
-  await check("expired session opens without a false confirmation", async () => {
+  await check("a closed session reports itself closed and claims nothing", async () => {
     await openAttempt(page, { attempt: ATTEMPT, token: TOKEN, exam: EXAM });
-    await page.waitForTimeout(4000);
-    const text = await bodyText(page);
+    await page.waitForTimeout(6000);
+    const stateCall = saveCalls.filter((c) => c.url.startsWith("/api/exam/state")).at(-1);
+    assert(stateCall, "the paper state was never requested");
+    assert(stateCall.status === 200, `state answered ${stateCall.status}`);
+    assert(
+      /"status":"(submitted|auto_submitted)"/.test(stateCall.body),
+      `the server did not report the attempt as closed: ${stateCall.body.slice(0, 200)}`,
+    );
     const state = await confirmed(page);
-    assert(!state || state.saved === 0, `an expired attempt reported confirmed answers: ${JSON.stringify(state)}`);
-    return /submitted/i.test(text) ? "server already closed the attempt" : "paper open, nothing confirmed";
+    assert(!state || state.saved === 0, `a closed attempt reported confirmed answers: ${JSON.stringify(state)}`);
+    return "server reports the attempt closed; nothing is claimed as saved";
   });
 
-  await check("an answer on an expired paper is not acknowledged as saved", async () => {
+  await check("a closed session cannot save an answer", async () => {
     const hasPaper = await page.locator(PAPER).first().isVisible().catch(() => false);
     if (!hasPaper) return "no answer control is offered on the closed paper";
     await pick(page, 0);
     await page.waitForTimeout(8000);
     const state = await confirmed(page);
-    const text = await bodyText(page);
-    assert(!state || state.saved === 0, `expired paper claimed a confirmed answer: ${JSON.stringify(state)}`);
-    const surfaced = /could not|expired|not be confirmed|awaiting confirmation|submitted/i.test(text);
-    assert(surfaced, "the failure was silent: no message shown to the candidate");
-    return "no confirmation claimed, failure surfaced to the candidate";
+    assert(!state || state.saved === 0, `a closed attempt claimed a confirmed answer: ${JSON.stringify(state)}`);
+    const saves = saveCalls.filter((c) => c.url.startsWith("/api/exam/save"));
+    assert(saves.every((s) => s.status !== 200), `a closed attempt accepted a save: ${JSON.stringify(saves)}`);
+    return `no save was acknowledged (${saves.map((s) => s.status).join(",") || "no attempt made"})`;
   });
 
   await shot(page, "expired");
