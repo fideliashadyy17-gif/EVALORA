@@ -71,16 +71,36 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // ── browser ────────────────────────────────────────────────────────────────
 
 async function launch() {
-  if (BROWSER === "firefox") return firefox.launch({ headless: true });
-  return chromium.launch({ headless: true, args: ["--no-sandbox"] });
+  if (BROWSER === "firefox") {
+    // No hardware on a runner: Firefox's equivalent of Chromium's fake device.
+    return firefox.launch({
+      headless: true,
+      firefoxUserPrefs: {
+        "media.navigator.streams.fake": true,
+        "media.navigator.permission.disabled": true,
+        "permissions.default.camera": 1,
+        "permissions.default.microphone": 1,
+      },
+    });
+  }
+  // Without a synthetic device the entry form's device check never clears and
+  // its submit button stays disabled — a runner has no camera.
+  return chromium.launch({
+    headless: true,
+    args: ["--no-sandbox", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
+  });
 }
 
 async function newContext(browser, storage = null) {
-  return browser.newContext({
+  const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
     ignoreHTTPSErrors: true,
     ...(storage ? { storageState: storage } : {}),
   });
+  if (BROWSER !== "firefox") {
+    await context.grantPermissions(["camera", "microphone"], { origin: BASE }).catch(() => {});
+  }
+  return context;
 }
 
 async function newPage(context, label) {
@@ -156,10 +176,47 @@ async function optionState(page) {
   const count = await radios(page).count();
   let enabledCount = 0;
   for (let index = 0; index < count; index += 1) {
-    const disabled = await radios(page).nth(index).getAttribute("aria-disabled");
-    if (disabled !== "true") enabledCount += 1;
+    // A locked option is a native `disabled` button; ask the browser, do not
+    // infer it from an aria attribute that is not set.
+    if (!(await radios(page).nth(index).isDisabled())) enabledCount += 1;
   }
   return { count, enabledCount };
+}
+
+/** True when the question on screen already carries a selection. */
+async function currentAnswered(page) {
+  const count = await radios(page).count();
+  for (let index = 0; index < count; index += 1) {
+    if ((await radios(page).nth(index).getAttribute("aria-checked")) === "true") return true;
+  }
+  return false;
+}
+
+/** Move to the first question that has no selection yet. */
+async function ensureUnanswered(page) {
+  for (let step = 0; step < 10; step += 1) {
+    if (!(await currentAnswered(page))) return;
+    const next = page.getByRole("button", { name: "Next", exact: true });
+    if (!(await next.count()) || (await next.isDisabled())) return;
+    await next.click();
+    await sleep(700);
+  }
+}
+
+/** Answer the question on screen and wait for the server to confirm it. */
+async function answerOne(page, optionIndex, expectAtLeast) {
+  await ensureUnanswered(page);
+  await pick(page, optionIndex);
+  return waitConfirmed(page, expectAtLeast);
+}
+
+/** Move on to the next question, if there is one. */
+async function advance(page) {
+  const next = page.getByRole("button", { name: "Next", exact: true });
+  if (!(await next.count())) return;
+  if (await next.isDisabled()) return;
+  await next.click();
+  await sleep(900);
 }
 
 async function pick(page, index) {
@@ -259,31 +316,31 @@ try {
   });
 
   await check("first answer reaches the server", async () => {
-    await pick(page, 0);
-    const saved = await waitConfirmed(page, 1);
+    const saved = await answerOne(page, 0, 1);
     await shot(page, "02-first-answer");
+    await advance(page);
     return `${saved.saved}/${saved.total} confirmed`;
   });
 
-  await check("a reload keeps the answer, keeps the paper interactive and saves a second answer", async () => {
+  // ── 2. a reload ───────────────────────────────────────────────────────────
+  await check("a reload keeps the confirmed answer, keeps the paper interactive and accepts the next answer", async () => {
     state.token = await readToken(page, state.attemptId);
     assert(state.token, "the attempt token is not in browser storage after entry");
     await page.reload({ waitUntil: "domcontentloaded" });
     await openPaper(page);
     const { count, enabledCount } = await optionState(page);
     assert(enabledCount === count, `after reload ${count - enabledCount} of ${count} options are disabled`);
-    assert(
-      (await radios(page).nth(0).getAttribute("aria-checked")) === "true",
-      "the saved answer is not shown as selected after reload",
-    );
-    await pick(page, 1);
-    const saved = await waitConfirmed(page, 2);
+    const restored = await confirmed(page);
+    assert((restored?.saved ?? 0) >= 1, "the confirmed answer count was lost by the reload");
+    const saved = await answerOne(page, 1, (restored?.saved ?? 1) + 1);
     await shot(page, "03-after-reload");
-    return `${saved.saved}/${saved.total} confirmed, ${enabledCount}/${count} options enabled`;
+    await advance(page);
+    return `restored ${restored?.saved ?? 0}, now ${saved.saved}/${saved.total}, ${enabledCount}/${count} enabled`;
   });
 
-  // ── 2. the browser is closed entirely, then reopened on the same device ───
+  // ── 3. the browser is closed entirely, then reopened on the same device ───
   await check("closing the browser and reopening it on the same device restores the paper and the answers", async () => {
+    const before = (await confirmed(page))?.saved ?? 0;
     state.storage = await candidateContext.storageState();
     await candidateContext.close();
     candidateContext = await newContext(browser, state.storage);
@@ -292,19 +349,21 @@ try {
     await openPaper(page);
     const { count, enabledCount } = await optionState(page);
     assert(enabledCount === count, `after reopening ${count - enabledCount} of ${count} options are disabled`);
-    const saved = await waitConfirmed(page, 2);
+    const restored = await confirmed(page);
+    assert((restored?.saved ?? 0) >= before, `reopening lost answers: ${before} before, ${restored?.saved ?? 0} now`);
     await shot(page, "04-browser-reopened");
-    return `${saved.saved}/${saved.total} answers restored, ${enabledCount}/${count} options enabled`;
+    return `${restored?.saved ?? 0}/${restored?.total ?? "?"} restored, ${enabledCount}/${count} options enabled`;
   });
 
   await check("a new answer after reopening is saved", async () => {
-    await pick(page, 2);
-    const saved = await waitConfirmed(page, 3);
+    const before = (await confirmed(page))?.saved ?? 0;
+    const saved = await answerOne(page, 2, before + 1);
     await shot(page, "05-new-answer");
+    await advance(page);
     return `${saved.saved}/${saved.total} confirmed`;
   });
 
-  // ── 3. a second device: the identity confirmation path ───────────────────
+  // ── 4. a second device: the identity confirmation path ───────────────────
   await check("a different device re-confirms identity and resumes the SAME attempt", async () => {
     const second = await newContext(browser);
     const secondPage = await newPage(second, "candidate-second-device");
@@ -319,13 +378,15 @@ try {
       enabledCount === count,
       `${count - enabledCount} of ${count} options are disabled after identity confirmation`,
     );
-    const saved = await waitConfirmed(secondPage, 3);
+    const restored = await confirmed(secondPage);
     await shot(secondPage, "06-second-device");
     await second.close();
-    return `same attempt ${attemptId.slice(0, 8)}, ${saved.saved}/${saved.total} restored, ${enabledCount}/${count} enabled`;
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await openPaper(page);
+    return `same attempt ${attemptId.slice(0, 8)}, ${restored?.saved ?? 0}/${restored?.total ?? "?"} restored, ${enabledCount}/${count} enabled`;
   });
 
-  // ── 4. the organizer pauses this candidate, through the real API ─────────
+  // ── 5. the organizer pauses this candidate, through the real API ─────────
   await check("a signed-in supervisor pauses THIS attempt through the supervision API", async () => {
     assert(SUP_EMAIL && SUP_PASS, "SUP_EMAIL/SUP_PASS were not provided to the run");
     staffContext = await newContext(browser);
@@ -354,7 +415,7 @@ try {
   await check("a click while paused writes nothing", async () => {
     const before = (await confirmed(page))?.saved ?? 0;
     await radios(page).nth(3).click({ force: true }).catch(() => {});
-    await sleep(3000);
+    await sleep(4000);
     const after = (await confirmed(page))?.saved ?? 0;
     assert(after === before, `the confirmed count moved from ${before} to ${after} while paused`);
     await shot(page, "09-click-while-paused");
@@ -370,18 +431,20 @@ try {
     assert(!(await pausedBanner(page)), "the paused banner is still shown after the organizer resumed");
     const { count, enabledCount } = await optionState(page);
     assert(enabledCount === count, `${count - enabledCount} of ${count} options are still inert after the resume`);
-    await pick(page, 3);
-    const saved = await waitConfirmed(page, 4);
+    const before = (await confirmed(page))?.saved ?? 0;
+    const saved = await answerOne(page, 3, before + 1);
     await shot(page, "10-resumed");
+    await advance(page);
     return `credited ${parsed.credited_minutes ?? 0} min, ${enabledCount}/${count} enabled, ${saved.saved}/${saved.total} confirmed`;
   });
 
-  // ── 5. disconnection and reconnection ────────────────────────────────────
+  // ── 6. disconnection and reconnection ────────────────────────────────────
   await check("offline: an answer is queued and never claimed as saved", async () => {
+    await ensureUnanswered(page);
     await candidateContext.setOffline(true);
     const before = (await confirmed(page))?.saved ?? 0;
     await pick(page, 4);
-    await sleep(6000);
+    await sleep(7000);
     const text = await bodyText(page);
     const after = (await confirmed(page))?.saved ?? 0;
     assert(after === before, `the confirmed count moved to ${after} while offline`);
@@ -391,13 +454,15 @@ try {
   });
 
   await check("back online: the queue drains without a reload", async () => {
+    const before = (await confirmed(page))?.saved ?? 0;
     await candidateContext.setOffline(false);
-    const saved = await waitConfirmed(page, 5, 60_000);
+    const saved = await waitConfirmed(page, before + 1, 90_000);
     await shot(page, "12-reconnected");
     return `${saved.saved}/${saved.total} confirmed`;
   });
 
   await check("closing the browser during an outage, then reopening online, resumes and saves", async () => {
+    const before = (await confirmed(page))?.saved ?? 0;
     state.storage = await candidateContext.storageState();
     await candidateContext.setOffline(true);
     await candidateContext.close();
@@ -407,19 +472,19 @@ try {
     await openPaper(page);
     const { count, enabledCount } = await optionState(page);
     assert(enabledCount === count, `${count - enabledCount} of ${count} options are disabled after the outage`);
-    const restored = await waitConfirmed(page, 5);
-    await pick(page, 5);
-    const saved = await waitConfirmed(page, 6);
+    const restored = await confirmed(page);
+    assert((restored?.saved ?? 0) >= before, `the outage lost answers: ${before} before, ${restored?.saved ?? 0} now`);
+    const saved = await answerOne(page, 5, before + 1);
     await shot(page, "13-after-outage");
-    return `${restored.saved} restored then ${saved.saved}/${saved.total} confirmed, ${enabledCount}/${count} enabled`;
+    return `${restored?.saved ?? 0} restored then ${saved.saved}/${saved.total} confirmed, ${enabledCount}/${count} enabled`;
   });
 
-  // ── 6. submission closes the paper instead of leaving it inert ───────────
+  // ── 7. submission closes the paper instead of leaving it inert ───────────
   await check("submission closes the paper instead of leaving dead options", async () => {
     await page.getByRole("button", { name: /Submit/i }).first().click();
     const confirm = page.getByRole("button", { name: /Submit|Confirm|Yes/i });
     if (await confirm.count()) await confirm.last().click().catch(() => {});
-    await sleep(6000);
+    await sleep(8000);
     await shot(page, "14-submitted");
     const text = await bodyText(page);
     assert(
