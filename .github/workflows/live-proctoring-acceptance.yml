@@ -6,6 +6,10 @@ name: Live proctoring acceptance — candidate to supervisor video
 # synthetic capture device (a runner has no physical camera); everything else —
 # sign-in, grants, the LiveKit room, the subscriptions — is production.
 #
+# The fixture (paper, examination, candidate, attempt) was removed with the
+# 2026-12-06 phase; the ids below are therefore dead until it is recreated —
+# see docs/PRODUCTION_ACCEPTANCE_LIVE_PROCTORING_FINAL.md §7 for its shape.
+#
 # The script provisions two temporary staff accounts (the institution's
 # supervisor, and a supervisor of a second institution, to prove the tenant
 # boundary) through the same identity store the application signs in against,

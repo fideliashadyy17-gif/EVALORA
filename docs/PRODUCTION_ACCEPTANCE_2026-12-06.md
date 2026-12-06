@@ -1,5 +1,9 @@
 # Production acceptance — candidate autosave, video supervision, figures
 
+> The live-proctoring items this report left BLOCKED were taken further in
+> `docs/PRODUCTION_ACCEPTANCE_LIVE_PROCTORING_FINAL.md` (two-session candidate →
+> supervisor run). Autosave, figures and the domain checks here are unchanged.
+
 Run date: 2026-12-06, ~08:25–08:32 UTC (final run), plus the earlier runs listed in §6.
 Author: automated acceptance suite in this repository, executed by GitHub Actions runners.
 
