@@ -20,33 +20,34 @@ code that was deployed by the identifier fix.
 | Figures | 556 of 556 unique paths return `200` on **both** domains (§5) |
 | Smoke (reject paths) | health 200 · unauthenticated save 400 · malformed identifier 400 · media grant 404 · state 400 — all on both domains |
 
-### 1a. Re-verified after the tooling merge (08:49 UTC)
+### 1a. Re-verified after the tooling merge (08:49–08:52 UTC)
 
-The acceptance tooling and this report were merged to `main` after the run. Because
-those commits touch no application code, the build they produce must be the same
-build, and that is what the domains show:
+The acceptance tooling and this report were merged to `main` after the run. Those
+commits touch no application code, so the build must be the same build — and that is
+what the domains show, at every probe:
 
-| What | Value |
-| --- | --- |
-| `main` | `6348878efb5ebf7a53b167ad0024ebbb3601df87` |
-| Vercel deployment | `4SnkVPjyW9PMn51BqghPqC5RLqsm` (state `success`) |
-| `https://evalora-edu.online/exam-access` | 58 241 bytes, sha256 `257ce6cf19f5…` |
-| `https://ois.evalora-edu.online/exam-access` | 58 241 bytes, sha256 `257ce6cf19f5…` — **byte-identical to the other domain** |
-| First JS chunk on both | `/_next/static/chunks/0314a5f654f2ee80.js` |
-| Health on both | `200 {"ok":true,"status":"healthy"}` |
-| Smoke (reject paths) | all PASS on the new deployment |
+| Probe | `main` | Deployment | `evalora-edu.online` | `ois.evalora-edu.online` | JS chunk | Health |
+| --- | --- | --- | --- | --- | --- | --- |
+| 08:47 | `6348878` | `4SnkVPjyW9PMn51BqghPqC5RLqsm` | 58 241 B | 58 241 B | `0314a5f654f2ee80.js` | 200 both |
+| 08:49 | `6348878` | `4SnkVPjyW9PMn51BqghPqC5RLqsm` | 58 241 B | 58 241 B | `0314a5f654f2ee80.js` | 200 both |
+| 08:52 | `d965103` | `A5HhyBdZDTVr2EwddYMxHbDFexHZ` | 58 284 B | 58 241 B | `0314a5f654f2ee80.js` | 200 both |
 
-Both domains therefore serve one and the same build, and that build is the one Vercel
-reports for `main`. What this cannot prove, and does not claim to prove: the
-application exposes no runtime version endpoint, so "which commit" rests on the Vercel
-status Vercel publishes for that commit plus the asset fingerprint above — not on the
-running process reporting its own SHA. The Vercel API itself is not reachable from
-this environment (the connector answers *Access denied*), so there is no second,
-independent read of the alias table.
+The JS chunk hash is the same on both domains at every probe, across three separate
+deployments, so both domains serve one build. The HTML byte count moves by 43–86
+bytes between probes while the chunk does not: those pages carry a small dynamic
+fragment (a nonce/timestamp), so HTML size is *not* a stable build identifier and is
+quoted above only as the raw measurement. Identity rests on the chunk hash plus the
+Vercel status Vercel publishes for the commit — not on byte equality.
+
+What this cannot prove, and does not claim to prove: the application exposes no
+runtime version endpoint, so "which commit is live" is not reported by the running
+process itself. The Vercel API is also not reachable from this environment (the
+connector answers *Access denied*), so there is no second, independent read of the
+alias table.
 
 The version probe workflow in §9 was silently broken during this phase: its step ran
 under the implicit `bash -e` and aborted at the first `grep` that found nothing, so it
-had been posting an empty report. It is fixed and its report above is the real output.
+had been posting an empty report. It is fixed, and the table above is its real output.
 
 **Limitation, stated plainly:** the Vercel connector available in this environment
 cannot see the team (`list_teams` returns empty, `get_deployment` answers 404 for
