@@ -1,0 +1,53 @@
+{
+  "_description": "Production question identities for the MYP figures recovered on 2026-12-06. Read from the live Question Bank (public.questions) with a read-only query; the basename is unique within its folder.",
+  "_generated_from": "select distinct basename(src), q.id, exam title from public.questions where prompt_doc::text like '%/exam-figures/myp%'",
+  "folders": {
+    "exam-figures/myp4": {
+      "assessment": "MYP 4 Mathematics Assessment — Statistics & Distributions",
+      "source_commit": "9028ec7",
+      "questions": {
+        "q02_stemleaf.jpg": "e4000000-0000-4000-8000-000000000102",
+        "q04_heights.jpg": "e4000000-0000-4000-8000-000000000104",
+        "q05_tomatoes.jpg": "e4000000-0000-4000-8000-000000000105",
+        "q06_salon.jpg": "e4000000-0000-4000-8000-000000000106",
+        "q07_spelling.jpg": "e4000000-0000-4000-8000-000000000107",
+        "q12_shuttle.jpg": "e4000000-0000-4000-8000-000000000112",
+        "q13_walk.jpg": "e4000000-0000-4000-8000-000000000113",
+        "q15_batteries.jpg": "e4000000-0000-4000-8000-000000000115",
+        "q16_stalls.jpg": "e4000000-0000-4000-8000-000000000116",
+        "q17_taxi.jpg": "e4000000-0000-4000-8000-000000000117",
+        "q19_tontine.jpg": "e4000000-0000-4000-8000-000000000119",
+        "q26_ogive.jpg": "e4000000-0000-4000-8000-000000000126",
+        "q28_ogive.jpg": "e4000000-0000-4000-8000-000000000128",
+        "q30_ogive.jpg": "e4000000-0000-4000-8000-000000000130",
+        "q31_ogive.jpg": "e4000000-0000-4000-8000-000000000131",
+        "q32_rice.jpg": "e4000000-0000-4000-8000-000000000132",
+        "q35_patients.jpg": "e4000000-0000-4000-8000-000000000135",
+        "q36_riders.jpg": "e4000000-0000-4000-8000-000000000136",
+        "q37_bakeries.jpg": "e4000000-0000-4000-8000-000000000137",
+        "q38_bank.jpg": "e4000000-0000-4000-8000-000000000138",
+        "q46_maize.jpg": "e4000000-0000-4000-8000-000000000146",
+        "q47_eggs.jpg": "e4000000-0000-4000-8000-000000000147",
+        "q50_batteries.jpg": "e4000000-0000-4000-8000-000000000150"
+      }
+    },
+    "exam-figures/myp5": {
+      "assessment": "MYP 5 Mathematics Assessment — Sequences & Series",
+      "source_commit": "9028ec7",
+      "questions": {
+        "q06_matchsticks.jpg": "e5000000-0000-4000-8000-000000000106",
+        "q26_beds.jpg": "e5000000-0000-4000-8000-000000000126",
+        "q28_dots.jpg": "e5000000-0000-4000-8000-000000000128"
+      }
+    },
+    "exam-figures/myp5-sequences-2026": {
+      "assessment": "Grade 10 · MYP 5 Mathematics — Summative Assessment: Sequences and Series",
+      "source_commit": "a50bdf9",
+      "questions": {
+        "q07-courtyard.png": "c5a00000-0000-4000-8000-000000001032",
+        "q09-dots.png": "c5a00000-0000-4000-8000-000000001009",
+        "q18-crates.png": "c5a00000-0000-4000-8000-000000001043"
+      }
+    }
+  }
+}

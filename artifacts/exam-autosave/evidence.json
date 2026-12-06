@@ -1,0 +1,259 @@
+{
+  "base": "http://127.0.0.1:3101",
+  "generatedAt": "2026-12-06T02:59:46.244Z",
+  "scenarios": [
+    {
+      "scenario": "regular-examination",
+      "steps": [
+        {
+          "step": 1,
+          "result": "examination opened, paper rendered from /api/exam/state"
+        },
+        {
+          "step": 2,
+          "result": "attempt 0b000000-0000-4000-8000-0000000000a1 loaded as in_progress"
+        },
+        {
+          "step": 3,
+          "result": "answer selected → POST /api/exam/save {question_id:0b100000…, quiz_question_id:0b200000…, answer:{option_id:\"opt-a\"}}"
+        },
+        {
+          "step": 4,
+          "result": "clicked Next; navigation proceeded only after the save was acknowledged"
+        },
+        {
+          "step": 5,
+          "result": "database row verified: attempt_id + question_id → {option_id:\"opt-a\"}"
+        },
+        {
+          "step": 6,
+          "result": "navigated back"
+        },
+        {
+          "step": 7,
+          "result": "answer preserved on return (selected: A\n9)"
+        },
+        {
+          "step": 8,
+          "result": "answer changed to opt-b"
+        },
+        {
+          "step": 9,
+          "result": "UPDATE verified: same row, answer now {option_id:\"opt-b\"} (total rows for this paper: 1)"
+        },
+        {
+          "step": 10,
+          "result": "examination refreshed"
+        },
+        {
+          "step": 11,
+          "result": "answer restored from the server (selected: B\n11)"
+        },
+        {
+          "step": 12,
+          "result": "second answer saved"
+        },
+        {
+          "step": 13,
+          "result": "final check states 2 of 2 answers held by the server"
+        },
+        {
+          "step": 14,
+          "result": "submitted once; final attempt holds 2/2 responses"
+        }
+      ],
+      "requests": [
+        {
+          "attempt_id": "0b000000-0000-4000-8000-0000000000a1",
+          "token": "0b000000-0000-4000-8000-0000000000b2",
+          "question_id": "0b100000-0000-4000-8000-000000000001",
+          "quiz_question_id": "0b200000-0000-4000-8000-000000000001",
+          "answer": {
+            "option_id": "opt-a"
+          },
+          "flagged": [],
+          "idempotency_key": "252707e7-9bd7-4e17-89f3-2b8e7843c549",
+          "client_queued_at": "2026-12-06T02:59:27.061Z",
+          "recovery": true
+        },
+        {
+          "attempt_id": "0b000000-0000-4000-8000-0000000000a1",
+          "token": "0b000000-0000-4000-8000-0000000000b2",
+          "question_id": "0b100000-0000-4000-8000-000000000001",
+          "quiz_question_id": "0b200000-0000-4000-8000-000000000001",
+          "answer": {
+            "option_id": "opt-b"
+          },
+          "flagged": [],
+          "idempotency_key": "52a75bcc-d402-45e3-b963-c3693e7ffb13",
+          "client_queued_at": "2026-12-06T02:59:30.006Z",
+          "recovery": true
+        },
+        {
+          "attempt_id": "0b000000-0000-4000-8000-0000000000a1",
+          "token": "0b000000-0000-4000-8000-0000000000b2",
+          "question_id": "0b100000-0000-4000-8000-000000000002",
+          "quiz_question_id": "0b200000-0000-4000-8000-000000000002",
+          "answer": {
+            "text": "0.75"
+          },
+          "flagged": [],
+          "idempotency_key": "0fdfa0a4-5085-49fd-ac95-861ee675476d",
+          "client_queued_at": "2026-12-06T02:59:33.208Z",
+          "recovery": true
+        }
+      ],
+      "finalRows": [
+        {
+          "question_id": "0b100000-0000-4000-8000-000000000001",
+          "quiz_question_id": "0b200000-0000-4000-8000-000000000001",
+          "answer": {
+            "option_id": "opt-b"
+          }
+        },
+        {
+          "question_id": "0b100000-0000-4000-8000-000000000002",
+          "quiz_question_id": "0b200000-0000-4000-8000-000000000002",
+          "answer": {
+            "text": "0.75"
+          }
+        }
+      ],
+      "stateReads": 3,
+      "submits": 1,
+      "consoleErrors": []
+    },
+    {
+      "scenario": "competition-abacus-round",
+      "steps": [
+        {
+          "step": 1,
+          "result": "examination opened, paper rendered from /api/exam/state"
+        },
+        {
+          "step": 2,
+          "result": "attempt 0b000000-0000-4000-8000-0000000000a1 loaded as in_progress"
+        },
+        {
+          "step": "3a",
+          "result": "recovered figure rendered 712x188, no missing-asset notice"
+        },
+        {
+          "step": "4a",
+          "result": "absent figure reported on screen with its exact path"
+        },
+        {
+          "step": 3,
+          "result": "answer selected → POST /api/exam/save {question_id:0b300000…, quiz_question_id:0b400000…, answer:{option_id:\"opt-a\"}}"
+        },
+        {
+          "step": 4,
+          "result": "clicked Next; navigation proceeded only after the save was acknowledged"
+        },
+        {
+          "step": 5,
+          "result": "database row verified: attempt_id + question_id → {option_id:\"opt-a\"}"
+        },
+        {
+          "step": 6,
+          "result": "navigated back"
+        },
+        {
+          "step": 7,
+          "result": "answer preserved on return (selected: A\n7 ones)"
+        },
+        {
+          "step": 8,
+          "result": "answer changed to opt-b"
+        },
+        {
+          "step": 9,
+          "result": "UPDATE verified: same row, answer now {option_id:\"opt-b\"} (total rows for this paper: 1)"
+        },
+        {
+          "step": 10,
+          "result": "examination refreshed"
+        },
+        {
+          "step": 11,
+          "result": "answer restored from the server (selected: B\n7 tens)"
+        },
+        {
+          "step": 12,
+          "result": "second answer saved"
+        },
+        {
+          "step": 13,
+          "result": "final check states 2 of 2 answers held by the server"
+        },
+        {
+          "step": 14,
+          "result": "submitted once; final attempt holds 2/2 responses"
+        }
+      ],
+      "requests": [
+        {
+          "attempt_id": "0b000000-0000-4000-8000-0000000000a1",
+          "token": "0b000000-0000-4000-8000-0000000000b2",
+          "question_id": "0b300000-0000-4000-8000-000000000001",
+          "quiz_question_id": "0b400000-0000-4000-8000-000000000001",
+          "answer": {
+            "option_id": "opt-a"
+          },
+          "flagged": [],
+          "idempotency_key": "a86e3a58-4a10-4b4c-b5ce-8d59a9b1d879",
+          "client_queued_at": "2026-12-06T02:59:37.409Z",
+          "recovery": true
+        },
+        {
+          "attempt_id": "0b000000-0000-4000-8000-0000000000a1",
+          "token": "0b000000-0000-4000-8000-0000000000b2",
+          "question_id": "0b300000-0000-4000-8000-000000000001",
+          "quiz_question_id": "0b400000-0000-4000-8000-000000000001",
+          "answer": {
+            "option_id": "opt-b"
+          },
+          "flagged": [],
+          "idempotency_key": "de4892b8-9921-437b-94fb-d32a9eef2a8a",
+          "client_queued_at": "2026-12-06T02:59:40.189Z",
+          "recovery": true
+        },
+        {
+          "attempt_id": "0b000000-0000-4000-8000-0000000000a1",
+          "token": "0b000000-0000-4000-8000-0000000000b2",
+          "question_id": "0b300000-0000-4000-8000-000000000002",
+          "quiz_question_id": "0b400000-0000-4000-8000-000000000002",
+          "answer": {
+            "text": "8"
+          },
+          "flagged": [],
+          "idempotency_key": "a8cea795-2749-4bea-96fd-46b7fc13814e",
+          "client_queued_at": "2026-12-06T02:59:43.645Z",
+          "recovery": true
+        }
+      ],
+      "finalRows": [
+        {
+          "question_id": "0b300000-0000-4000-8000-000000000001",
+          "quiz_question_id": "0b400000-0000-4000-8000-000000000001",
+          "answer": {
+            "option_id": "opt-b"
+          }
+        },
+        {
+          "question_id": "0b300000-0000-4000-8000-000000000002",
+          "quiz_question_id": "0b400000-0000-4000-8000-000000000002",
+          "answer": {
+            "text": "8"
+          }
+        }
+      ],
+      "stateReads": 3,
+      "submits": 1,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    }
+  ]
+}

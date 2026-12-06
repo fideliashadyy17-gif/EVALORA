@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "node scripts/run-tests.mjs",
-    "verify:gemini": "node scripts/verify-gemini-build.mjs"
+    "verify:gemini": "node scripts/verify-gemini-build.mjs",
+    "audit:assets": "node scripts/audit-question-assets.mjs"
   },
   "dependencies": {
     "@e965/xlsx": "0.20.3",
