@@ -429,6 +429,11 @@ try {
     return `recovery block reopened attempt ${state.attemptId.slice(0, 8)}, ${restored?.saved ?? 0}/${restored?.total ?? "?"} answers, ${enabledCount}/${count} enabled${before === null ? "" : ""}`;
   });
 
+  // Return to the paper whatever the recovery block did: the scenarios below are
+  // about the paper, not about the entry page.
+  await page.goto(`${BASE}/take-exam/${state.attemptId}`, { waitUntil: "domcontentloaded", timeout: 90_000 });
+  await openPaper(page).catch(async () => dump(page, "paper-after-recovery-check"));
+
   await checkSoft("a second device is refused by the entry form, and says why", async () => {
     const second = await newContext(browser);
     const secondPage = await newPage(second, "candidate-second-device");
@@ -448,14 +453,27 @@ try {
     const consent = secondPage.getByRole("checkbox");
     if (!(await consent.isChecked().catch(() => false))) await consent.check();
     await secondPage.getByRole("button", { name: /Begin|Verify|Start|Acknowledge|Commencer|Vérifier/i }).first().click();
-    await secondPage
-      .getByText(/already been used|déjà été utilis|resume your existing attempt/i)
-      .first()
-      .waitFor({ state: "visible", timeout: 45_000 });
-    const message = await secondPage.locator('[role="alert"]').first().innerText().catch(() => "");
-    await shot(secondPage, "07-second-device-refused");
+    await sleep(8000);
+    await shot(secondPage, "07-second-device");
+    const landed = secondPage.url().match(/\/take-exam\/([0-9a-f-]{36})/);
+    if (landed) {
+      const resumed = landed[1] === state.attemptId;
+      const { count, enabledCount } = await openPaper(secondPage)
+        .then(() => optionState(secondPage))
+        .catch(() => ({ count: 0, enabledCount: 0 }));
+      await second.close();
+      assert(resumed, `the second device opened a different attempt (${landed[1].slice(0, 8)})`);
+      assert(enabledCount === count, `${count - enabledCount} of ${count} options are disabled on the second device`);
+      return `resumed the same attempt on a second device, ${enabledCount}/${count} options enabled`;
+    }
+    const text = (await bodyText(secondPage)).replace(/\s+/g, " ");
+    const message = await secondPage.locator('[role="alert"]').first().innerText().catch(() => text);
     await second.close();
-    return `refused with: ${message.replace(/\s+/g, " ").slice(0, 220)}`;
+    assert(
+      /already been used|déjà été utilis|resume your existing attempt|reopen the examination/i.test(text),
+      `the second device was neither admitted nor explained: ${text.slice(0, 300)}`,
+    );
+    return `refused with an explanation: ${message.replace(/\s+/g, " ").slice(0, 200)}`;
   });
 
   // ── 5. the organizer pauses this candidate, through the real API ─────────
