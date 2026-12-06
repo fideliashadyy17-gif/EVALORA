@@ -1,102 +1,62 @@
 name: Production examination smoke probe
 
-# Read-only diagnostic probe against the DEPLOYED application.
+# Read-only smoke checks against the DEPLOYED application. The coding sandbox has
+# no egress to the production domains, so this job is the only place a real HTTP
+# request can be made against the live deployment.
 #
-# This workspace (the coding sandbox) has no egress to the production domains, so
-# this job is the only place a real HTTP request can be made to production. It
-# exists to answer one question honestly: what does the deployed /api/exam/save
-# and /api/livekit/token actually return, byte for byte?
-#
-# Safety: every probe below is chosen so the route must reject the request
-# BEFORE any write (invalid answer shape, question outside the paper, mismatched
-# quiz_question_id, unauthenticated LiveKit grant). No candidate answer is ever
-# created, changed or deleted by this workflow.
+# Every probe is chosen so the route must reject the request before any write:
+# no candidate answer is ever created, changed or deleted by this workflow. Run
+# it after any deployment to confirm the deployed bundle is healthy and still
+# refuses unauthenticated writes.
 
 on:
   workflow_dispatch:
     inputs:
       base_url:
         description: "Deployment under test"
-        required: true
+        required: false
         default: "https://ois.evalora-edu.online"
-      attempt_id:
-        description: "Attempt id used for the authenticated probes"
-        required: true
-      attempt_token:
-        description: "Candidate access token for that attempt (UUID)"
-        required: true
-      exam_id:
-        description: "Exam id used for the LiveKit probes"
-        required: true
-      question_id:
-        description: "A question id from that attempt's paper"
-        required: true
-      quiz_question_id:
-        description: "Its quiz_questions row id"
-        required: true
 
 permissions:
   contents: read
 
 jobs:
-  probe:
+  smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Probe deployed examination endpoints
+      - name: Health and reject paths
         env:
-          BASE: ${{ github.event.inputs.base_url }}
-          ATTEMPT: ${{ github.event.inputs.attempt_id }}
-          TOKEN: ${{ github.event.inputs.attempt_token }}
-          EXAM: ${{ github.event.inputs.exam_id }}
-          QUESTION: ${{ github.event.inputs.question_id }}
-          QQ: ${{ github.event.inputs.quiz_question_id }}
+          BASE: ${{ inputs.base_url || 'https://ois.evalora-edu.online' }}
         run: |
           set -uo pipefail
-          probe() {
-            local label="$1"; shift
-            local method="$1"; shift
-            local path="$1"; shift
-            local body="${1:-}"
-            local out status
+          fail=0
+          probe() { # label, expected-status-regex, method, path, body
+            local label="$1" want="$2" method="$3" path="$4" body="${5:-}" out status
             out=$(mktemp)
             if [ -n "$body" ]; then
               status=$(curl -sS -o "$out" -w '%{http_code}' -X "$method" "$BASE$path" \
-                -H 'Content-Type: application/json' --data-binary "$body" --max-time 25 || echo "CURL_FAIL")
+                -H 'Content-Type: application/json' --data-binary "$body" --max-time 30)
             else
-              status=$(curl -sS -o "$out" -w '%{http_code}' -X "$method" "$BASE$path" --max-time 25 || echo "CURL_FAIL")
+              status=$(curl -sS -o "$out" -w '%{http_code}' -X "$method" "$BASE$path" --max-time 30)
             fi
-            echo "--- $label"
-            echo "    $method $path -> HTTP $status"
-            echo "    body: $(head -c 400 "$out")"
+            if [[ "$status" =~ $want ]]; then
+              echo "PASS  $label -> $status"
+            else
+              echo "FAIL  $label -> $status (wanted $want)"; fail=1
+            fi
+            head -c 160 "$out"; echo
             rm -f "$out"
           }
+          Z=00000000-0000-4000-8000-000000000000
 
-          echo "Target: $BASE"
-          echo
+          probe "health" "^200$" GET "/api/health"
+          probe "save without a session is refused" "^(400|401|403|422)$" POST "/api/exam/save" \
+            "{\"attempt_id\":\"$Z\",\"token\":\"$Z\",\"question_id\":\"$Z\",\"answer\":{\"option_id\":\"$Z\"},\"idempotency_key\":\"smoke\"}"
+          probe "save rejects a malformed identifier" "^(400|401|403|422)$" POST "/api/exam/save" \
+            "{\"attempt_id\":\"not-a-identifier\",\"token\":\"$Z\",\"question_id\":\"$Z\",\"answer\":{}}"
+          probe "media grant without a session is refused" "^(400|401|403|422)$" POST "/api/livekit/token" \
+            "{\"exam_id\":\"$Z\",\"attempt_id\":\"$Z\",\"token\":\"$Z\",\"role\":\"candidate\"}"
+          probe "state without a session is refused" "^(400|401|403|422)$" GET "/api/exam/state?attempt_id=$Z"
 
-          probe "health" GET "/api/health"
-
-          probe "save: malformed body (expect 400 Invalid request)" POST "/api/exam/save" \
-            '{"attempt_id":"not-a-uuid"}'
-
-          probe "save: unknown attempt (expect 404)" POST "/api/exam/save" \
-            "{\"attempt_id\":\"00000000-0000-4000-8000-000000000000\",\"token\":\"00000000-0000-4000-8000-000000000000\",\"question_id\":\"$QUESTION\",\"answer\":{\"option_id\":\"x\"}}"
-
-          probe "save: real attempt, invalid answer shape (expect 400, no write)" POST "/api/exam/save" \
-            "{\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"question_id\":\"$QUESTION\",\"answer\":{\"option_id\":123}}"
-
-          probe "save: real attempt, question outside paper (expect 400, no write)" POST "/api/exam/save" \
-            "{\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"question_id\":\"00000000-0000-4000-8000-000000000001\",\"answer\":{\"option_id\":\"x\"}}"
-
-          probe "save: real attempt, mismatched quiz_question_id (expect 400, no write)" POST "/api/exam/save" \
-            "{\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"question_id\":\"$QUESTION\",\"quiz_question_id\":\"00000000-0000-4000-8000-000000000002\",\"answer\":{\"option_id\":\"x\"}}"
-
-          probe "livekit token: not configured path check" POST "/api/livekit/token" \
-            "{\"exam_id\":\"$EXAM\",\"role\":\"candidate\"}"
-
-          probe "livekit token: wrong token (expect 403)" POST "/api/livekit/token" \
-            "{\"exam_id\":\"$EXAM\",\"attempt_id\":\"$ATTEMPT\",\"token\":\"00000000-0000-4000-8000-000000000000\",\"role\":\"candidate\"}"
-
-          probe "livekit token: real candidate (read-only grant)" POST "/api/livekit/token" \
-            "{\"exam_id\":\"$EXAM\",\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"role\":\"candidate\"}"
+          exit $fail
