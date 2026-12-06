@@ -71,3 +71,10 @@ openrouter-build-proof.json
 gemini-model-resolution.json
 scripts/.aoc-org-build/
 scripts/.aoc-route-build/
+
+# competition-preparation pipeline artifacts (regenerable)
+/scripts/competition-preparation/render/html/
+/scripts/competition-preparation/render/png/
+__pycache__/
+*.pyc
+.venv/

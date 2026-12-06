@@ -1,0 +1,2648 @@
+{
+ "grade_key": "G1",
+ "grade": "Grade 1",
+ "label": "CI",
+ "title_en": "Grade 1",
+ "title_fr": "Grade 1 (CI)",
+ "file": "EVALORA_GRADE_1_COMPETITION_PREPARATION",
+ "aocs": [
+  {
+   "key": "G1-fr-1",
+   "grade": "G1",
+   "subject": "french_maths",
+   "subject_label": "Mathématiques en français",
+   "lang": "fr",
+   "teacher": "AKODOGBO Thimoté",
+   "position": 1,
+   "title": "Les nombres de 0 à 10 écriture en chiffres et en lettres, la comparaison des nombres de 0 à 10, les nombres de la famille, le nombre qui se trouve immédiatement avant ou après, Addition des nombres de 0 à 10",
+   "description": "Addition des nombres de 0 à 10, les nombres de la famille, la comparaison des nombres de 0 à 10.",
+   "stages": [
+    {
+     "stage_index": 1,
+     "title": "Palier 1 — Préparation au tour éliminatoire",
+     "questions": [
+      {
+       "stem": "Écris en chiffres : « deux ».",
+       "solution": [
+        "On lit d'abord les dizaines, puis les unités.",
+        "« deux » s'écrit 2."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Écris la famille de 4 : le nombre juste avant et le nombre juste après.",
+       "solution": [
+        "Les voisins de 4 se trouvent en reculant de 1 et en avançant de 1.",
+        "Avant : 3 ; après : 5."
+       ],
+       "solution_steps": 2,
+       "answer": "3, 5",
+       "figure": null,
+       "tier": 1,
+       "family": "family_neighbours",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 1 + 4 + 2.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "1 + 4 + 2 = 7."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": null,
+       "tier": 1,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 1 + 2 + 3.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "1 + 2 + 3 = 6."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": null,
+       "tier": 1,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Comment écrit-on 4 en lettres ?",
+       "solution": [
+        "Si besoin, décompose le nombre en dizaines et unités.",
+        "4 s'écrit « quatre »."
+       ],
+       "solution_steps": 2,
+       "answer": "quatre",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 2 + 4 + 3.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "2 + 4 + 3 = 9."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 1,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 1 + 3 + 5.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "1 + 3 + 5 = 9."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 1,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 4 + 1 + 4.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "4 + 1 + 4 = 9."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 1,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Comment écrit-on 7 en lettres ?",
+       "solution": [
+        "Si besoin, décompose le nombre en dizaines et unités.",
+        "7 s'écrit « sept »."
+       ],
+       "solution_steps": 2,
+       "answer": "sept",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 1 $\\square$ 0. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "1 est plus grand que 0."
+       ],
+       "solution_steps": 2,
+       "answer": ">",
+       "figure": null,
+       "tier": 1,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 5 + 3 + 1.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "5 + 3 + 1 = 9."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 1,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 3 + 5 + 2.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "3 + 5 + 2 = 10."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": null,
+       "tier": 1,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Comment écrit-on 9 en lettres ?",
+       "solution": [
+        "Si besoin, décompose le nombre en dizaines et unités.",
+        "9 s'écrit « neuf »."
+       ],
+       "solution_steps": 2,
+       "answer": "neuf",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Écris la famille de 6 : le nombre juste avant et le nombre juste après.",
+       "solution": [
+        "Les voisins de 6 se trouvent en reculant de 1 et en avançant de 1.",
+        "Avant : 5 ; après : 7."
+       ],
+       "solution_steps": 2,
+       "answer": "5, 7",
+       "figure": null,
+       "tier": 1,
+       "family": "family_neighbours",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 2 $\\square$ 1. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "2 est plus grand que 1."
+       ],
+       "solution_steps": 2,
+       "answer": ">",
+       "figure": null,
+       "tier": 1,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 3 + 4 + 3.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "3 + 4 + 3 = 10."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": null,
+       "tier": 1,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 4 + 4 + 2.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "4 + 4 + 2 = 10."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": null,
+       "tier": 1,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Écris la famille de 9 : le nombre juste avant et le nombre juste après.",
+       "solution": [
+        "Les voisins de 9 se trouvent en reculant de 1 et en avançant de 1.",
+        "Avant : 8 ; après : 10."
+       ],
+       "solution_steps": 2,
+       "answer": "8, 10",
+       "figure": null,
+       "tier": 1,
+       "family": "family_neighbours",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 3 + 2 + 1.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "3 + 2 + 1 = 6."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": null,
+       "tier": 1,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Comment écrit-on 3 en lettres ?",
+       "solution": [
+        "Si besoin, décompose le nombre en dizaines et unités.",
+        "3 s'écrit « trois »."
+       ],
+       "solution_steps": 2,
+       "answer": "trois",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Écris en chiffres : « trois ».",
+       "solution": [
+        "On lit d'abord les dizaines, puis les unités.",
+        "« trois » s'écrit 3."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Écris la famille de 2 : le nombre juste avant et le nombre juste après.",
+       "solution": [
+        "Les voisins de 2 se trouvent en reculant de 1 et en avançant de 1.",
+        "Avant : 1 ; après : 3."
+       ],
+       "solution_steps": 2,
+       "answer": "1, 3",
+       "figure": null,
+       "tier": 1,
+       "family": "family_neighbours",
+       "lang": "fr"
+      },
+      {
+       "stem": "Comment écrit-on 8 en lettres ?",
+       "solution": [
+        "Si besoin, décompose le nombre en dizaines et unités.",
+        "8 s'écrit « huit »."
+       ],
+       "solution_steps": 2,
+       "answer": "huit",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Écris la famille de 5 : le nombre juste avant et le nombre juste après.",
+       "solution": [
+        "Les voisins de 5 se trouvent en reculant de 1 et en avançant de 1.",
+        "Avant : 4 ; après : 6."
+       ],
+       "solution_steps": 2,
+       "answer": "4, 6",
+       "figure": null,
+       "tier": 1,
+       "family": "family_neighbours",
+       "lang": "fr"
+      },
+      {
+       "stem": "Comment écrit-on 1 en lettres ?",
+       "solution": [
+        "Si besoin, décompose le nombre en dizaines et unités.",
+        "1 s'écrit « un »."
+       ],
+       "solution_steps": 2,
+       "answer": "un",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Écris en chiffres : « six ».",
+       "solution": [
+        "On lit d'abord les dizaines, puis les unités.",
+        "« six » s'écrit 6."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Écris en chiffres : « quatre ».",
+       "solution": [
+        "On lit d'abord les dizaines, puis les unités.",
+        "« quatre » s'écrit 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Comment écrit-on 2 en lettres ?",
+       "solution": [
+        "Si besoin, décompose le nombre en dizaines et unités.",
+        "2 s'écrit « deux »."
+       ],
+       "solution_steps": 2,
+       "answer": "deux",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Écris la famille de 3 : le nombre juste avant et le nombre juste après.",
+       "solution": [
+        "Les voisins de 3 se trouvent en reculant de 1 et en avançant de 1.",
+        "Avant : 2 ; après : 4."
+       ],
+       "solution_steps": 2,
+       "answer": "2, 4",
+       "figure": null,
+       "tier": 1,
+       "family": "family_neighbours",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre est exactement entre 3 et 5 ?",
+       "solution": [
+        "Les deux voisins diffèrent de 2.",
+        "Le nombre du milieu est 3 + 1 = 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 1,
+       "family": "family_neighbours",
+       "lang": "fr"
+      },
+      {
+       "stem": "Écris en chiffres : « huit ».",
+       "solution": [
+        "On lit d'abord les dizaines, puis les unités.",
+        "« huit » s'écrit 8."
+       ],
+       "solution_steps": 2,
+       "answer": "8",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 0 $\\square$ 2. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "0 est plus petit que 2."
+       ],
+       "solution_steps": 2,
+       "answer": "<",
+       "figure": null,
+       "tier": 1,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Écris en chiffres : « cinq ».",
+       "solution": [
+        "On lit d'abord les dizaines, puis les unités.",
+        "« cinq » s'écrit 5."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Écris la famille de 7 : le nombre juste avant et le nombre juste après.",
+       "solution": [
+        "Les voisins de 7 se trouvent en reculant de 1 et en avançant de 1.",
+        "Avant : 6 ; après : 8."
+       ],
+       "solution_steps": 2,
+       "answer": "6, 8",
+       "figure": null,
+       "tier": 1,
+       "family": "family_neighbours",
+       "lang": "fr"
+      },
+      {
+       "stem": "Écris en chiffres : « un ».",
+       "solution": [
+        "On lit d'abord les dizaines, puis les unités.",
+        "« un » s'écrit 1."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Écris en chiffres : « dix ».",
+       "solution": [
+        "On lit d'abord les dizaines, puis les unités.",
+        "« dix » s'écrit 10."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Écris en chiffres : « sept ».",
+       "solution": [
+        "On lit d'abord les dizaines, puis les unités.",
+        "« sept » s'écrit 7."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Comment écrit-on 6 en lettres ?",
+       "solution": [
+        "Si besoin, décompose le nombre en dizaines et unités.",
+        "6 s'écrit « six »."
+       ],
+       "solution_steps": 2,
+       "answer": "six",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Comment écrit-on 10 en lettres ?",
+       "solution": [
+        "Si besoin, décompose le nombre en dizaines et unités.",
+        "10 s'écrit « dix »."
+       ],
+       "solution_steps": 2,
+       "answer": "dix",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Comment écrit-on 5 en lettres ?",
+       "solution": [
+        "Si besoin, décompose le nombre en dizaines et unités.",
+        "5 s'écrit « cinq »."
+       ],
+       "solution_steps": 2,
+       "answer": "cinq",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Écris la famille de 8 : le nombre juste avant et le nombre juste après.",
+       "solution": [
+        "Les voisins de 8 se trouvent en reculant de 1 et en avançant de 1.",
+        "Avant : 7 ; après : 9."
+       ],
+       "solution_steps": 2,
+       "answer": "7, 9",
+       "figure": null,
+       "tier": 1,
+       "family": "family_neighbours",
+       "lang": "fr"
+      },
+      {
+       "stem": "Écris en chiffres : « neuf ».",
+       "solution": [
+        "On lit d'abord les dizaines, puis les unités.",
+        "« neuf » s'écrit 9."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 1,
+       "family": "number_letters",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre est exactement entre 4 et 6 ?",
+       "solution": [
+        "Les deux voisins diffèrent de 2.",
+        "Le nombre du milieu est 4 + 1 = 5."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 1,
+       "family": "family_neighbours",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre est exactement entre 6 et 8 ?",
+       "solution": [
+        "Les deux voisins diffèrent de 2.",
+        "Le nombre du milieu est 6 + 1 = 7."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": null,
+       "tier": 1,
+       "family": "family_neighbours",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 2 $\\square$ 0. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "2 est plus grand que 0."
+       ],
+       "solution_steps": 2,
+       "answer": ">",
+       "figure": null,
+       "tier": 1,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre est exactement entre 7 et 9 ?",
+       "solution": [
+        "Les deux voisins diffèrent de 2.",
+        "Le nombre du milieu est 7 + 1 = 8."
+       ],
+       "solution_steps": 2,
+       "answer": "8",
+       "figure": null,
+       "tier": 1,
+       "family": "family_neighbours",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre est exactement entre 1 et 3 ?",
+       "solution": [
+        "Les deux voisins diffèrent de 2.",
+        "Le nombre du milieu est 1 + 1 = 2."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 1,
+       "family": "family_neighbours",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre est exactement entre 8 et 10 ?",
+       "solution": [
+        "Les deux voisins diffèrent de 2.",
+        "Le nombre du milieu est 8 + 1 = 9."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 1,
+       "family": "family_neighbours",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre est exactement entre 5 et 7 ?",
+       "solution": [
+        "Les deux voisins diffèrent de 2.",
+        "Le nombre du milieu est 5 + 1 = 6."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": null,
+       "tier": 1,
+       "family": "family_neighbours",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 1 + 5 + 3.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "1 + 5 + 3 = 9."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 1,
+       "family": "add_chain_small",
+       "lang": "fr"
+      }
+     ]
+    },
+    {
+     "stage_index": 2,
+     "title": "Palier 2 — Préparation aux quarts de finale",
+     "questions": [
+      {
+       "stem": "Complète l'égalité : 6 − □ = 5.",
+       "solution": [
+        "6 moins le nombre manquant laisse 5.",
+        "Le nombre manquant est 6 − 5 = 1."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 2,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 6 dessins ; sur l'étagère du bas il y en a 4 de plus. Combien de dessins y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "6 + 4 = 10 dessins."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 6 perles dans la boîte. 3 d'entre eux ont été utilisés pour un projet. Combien de perles restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "6 − 3 = 3 perles restent."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de jetons de plus y a-t-il dans la rangée 1 que dans la rangée 2 ?",
+       "solution": [
+        "La rangée 1 a 4 jetons et la rangée 2 a 1.",
+        "4 − 1 = 3."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": "<svg viewBox=\"0 0 108 85\" width=\"108\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 2,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : 5 + ? = 6.",
+       "solution": [
+        "5 plus le nombre manquant doit donner 6.",
+        "Donc le nombre manquant est 6 − 5 = 1."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 2,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 2 dessins dans la boîte. 1 d'entre eux ont été utilisés pour un projet. Combien de dessins restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "2 − 1 = 1 dessins restent."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 2 pastilles dans la boîte. 1 d'entre eux ont été utilisés pour un projet. Combien de pastilles restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "2 − 1 = 1 pastilles restent."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "5 + 1 + 5 = 11."
+       ],
+       "solution_steps": 2,
+       "answer": "11",
+       "figure": "<svg viewBox=\"0 0 131 85\" width=\"131\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"112\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"112\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 2,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : 6 − □ = 2.",
+       "solution": [
+        "6 moins le nombre manquant laisse 2.",
+        "Le nombre manquant est 6 − 2 = 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 2,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 7 fleurs ; sur l'étagère du bas il y en a 3 de plus. Combien de fleurs y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "7 + 3 = 10 fleurs."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 6 fleurs dans la boîte. 4 d'entre eux ont été utilisés pour un projet. Combien de fleurs restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "6 − 4 = 2 fleurs restent."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de jetons de plus y a-t-il dans la rangée 1 que dans la rangée 2 ?",
+       "solution": [
+        "La rangée 1 a 5 jetons et la rangée 2 a 3.",
+        "5 − 3 = 2."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": "<svg viewBox=\"0 0 131 62\" width=\"131\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"112\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 2,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : 3 − □ = 1.",
+       "solution": [
+        "3 moins le nombre manquant laisse 1.",
+        "Le nombre manquant est 3 − 1 = 2."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 2,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre se trouve entre 2 et 4 ?",
+       "solution": [
+        "Les deux voisins sont 2 et 4.",
+        "Le nombre exactement au milieu est 2 + 1."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 2,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 6 timbres dans la boîte. 1 d'entre eux ont été utilisés pour un projet. Combien de timbres restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "6 − 1 = 5 timbres restent."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle rangée contient le plus de jetons ? (réponds par sa position, en commençant à 1)",
+       "solution": [
+        "Lis le nombre de jetons de chaque rangée : 3, 5.",
+        "Le plus grand nombre est 5, dans la rangée 2."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": "<svg viewBox=\"0 0 131 62\" width=\"131\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"112\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 2,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : 4 + ? = 5.",
+       "solution": [
+        "4 plus le nombre manquant doit donner 5.",
+        "Donc le nombre manquant est 5 − 4 = 1."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 2,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre se trouve entre 3 et 5 ?",
+       "solution": [
+        "Les deux voisins sont 3 et 5.",
+        "Le nombre exactement au milieu est 3 + 1."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 2,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de jetons de plus y a-t-il dans la rangée 2 que dans la rangée 3 ?",
+       "solution": [
+        "La rangée 2 a 4 jetons et la rangée 3 a 1.",
+        "4 − 1 = 3."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": "<svg viewBox=\"0 0 108 85\" width=\"108\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 2,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle rangée contient le plus de jetons ? (réponds par sa position, en commençant à 1)",
+       "solution": [
+        "Lis le nombre de jetons de chaque rangée : 1, 3, 2.",
+        "Le plus grand nombre est 3, dans la rangée 2."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": "<svg viewBox=\"0 0 85 85\" width=\"85\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 2,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : □ + 1 = 6.",
+       "solution": [
+        "Le nombre manquant plus 1 doit donner 6.",
+        "Donc le nombre manquant est 6 − 1 = 5."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 2,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 4 noix ; sur l'étagère du bas il y en a 3 de plus. Combien de noix y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "4 + 3 = 7 noix."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 5 noix ; sur l'étagère du bas il y en a 4 de plus. Combien de noix y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "5 + 4 = 9 noix."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle rangée contient le plus de jetons ? (réponds par sa position, en commençant à 1)",
+       "solution": [
+        "Lis le nombre de jetons de chaque rangée : 1, 4.",
+        "Le plus grand nombre est 4, dans la rangée 2."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": "<svg viewBox=\"0 0 108 62\" width=\"108\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 2,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : □ − 2 = 1.",
+       "solution": [
+        "Le nombre manquant moins 2 doit laisser 1.",
+        "Donc le nombre manquant est 1 + 2 = 3."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 2,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 3 pastilles ; sur l'étagère du bas il y en a 2 de plus. Combien de pastilles y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "3 + 2 = 5 pastilles."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 6 timbres ; sur l'étagère du bas il y en a 1 de plus. Combien de timbres y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "6 + 1 = 7 timbres."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle rangée contient le plus de jetons ? (réponds par sa position, en commençant à 1)",
+       "solution": [
+        "Lis le nombre de jetons de chaque rangée : 1, 5.",
+        "Le plus grand nombre est 5, dans la rangée 2."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": "<svg viewBox=\"0 0 131 62\" width=\"131\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"112\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 2,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : ? + 3 = 6.",
+       "solution": [
+        "Le nombre manquant plus 3 doit donner 6.",
+        "Donc le nombre manquant est 6 − 3 = 3."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 2,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 6 pastilles ; sur l'étagère du bas il y en a 3 de plus. Combien de pastilles y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "6 + 3 = 9 pastilles."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 3 dessins dans la boîte. 2 d'entre eux ont été utilisés pour un projet. Combien de dessins restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "3 − 2 = 1 dessins restent."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : □ + 2 = 4.",
+       "solution": [
+        "Le nombre manquant plus 2 doit donner 4.",
+        "Donc le nombre manquant est 4 − 2 = 2."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 2,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 5 cailloux dans la boîte. 4 d'entre eux ont été utilisés pour un projet. Combien de cailloux restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "5 − 4 = 1 cailloux restent."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 4 cartes ; sur l'étagère du bas il y en a 1 de plus. Combien de cartes y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "4 + 1 = 5 cartes."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 5 perles dans la boîte. 4 d'entre eux ont été utilisés pour un projet. Combien de perles restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "5 − 4 = 1 perles restent."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "3 + 1 + 5 = 9."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": "<svg viewBox=\"0 0 131 85\" width=\"131\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"112\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 2,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : ? + 1 = 6.",
+       "solution": [
+        "Le nombre manquant plus 1 doit donner 6.",
+        "Donc le nombre manquant est 6 − 1 = 5."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 2,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 5 noix dans la boîte. 3 d'entre eux ont été utilisés pour un projet. Combien de noix restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "5 − 3 = 2 noix restent."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle rangée contient le plus de jetons ? (réponds par sa position, en commençant à 1)",
+       "solution": [
+        "Lis le nombre de jetons de chaque rangée : 4, 5.",
+        "Le plus grand nombre est 5, dans la rangée 2."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": "<svg viewBox=\"0 0 131 62\" width=\"131\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"112\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 2,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle rangée contient le plus de jetons ? (réponds par sa position, en commençant à 1)",
+       "solution": [
+        "Lis le nombre de jetons de chaque rangée : 8, 3, 7.",
+        "Le plus grand nombre est 8, dans la rangée 1."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": "<svg viewBox=\"0 0 200 85\" width=\"200\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"112\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"134\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"158\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"180\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"112\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"134\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"158\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 2,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : 6 − ? = 5.",
+       "solution": [
+        "6 moins le nombre manquant laisse 5.",
+        "Le nombre manquant est 6 − 5 = 1."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 2,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 4 pastilles ; sur l'étagère du bas il y en a 3 de plus. Combien de pastilles y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "4 + 3 = 7 pastilles."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 6 jetons ; sur l'étagère du bas il y en a 4 de plus. Combien de jetons y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "6 + 4 = 10 jetons."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de jetons de plus y a-t-il dans la rangée 2 que dans la rangée 3 ?",
+       "solution": [
+        "La rangée 2 a 4 jetons et la rangée 3 a 1.",
+        "4 − 1 = 3."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": "<svg viewBox=\"0 0 108 85\" width=\"108\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 2,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : 4 + ? = 6.",
+       "solution": [
+        "4 plus le nombre manquant doit donner 6.",
+        "Donc le nombre manquant est 6 − 4 = 2."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 2,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 3 timbres dans la boîte. 1 d'entre eux ont été utilisés pour un projet. Combien de timbres restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "3 − 1 = 2 timbres restent."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 5 pieces ; sur l'étagère du bas il y en a 4 de plus. Combien de pieces y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "5 + 4 = 9 pieces."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle rangée contient le plus de jetons ? (réponds par sa position, en commençant à 1)",
+       "solution": [
+        "Lis le nombre de jetons de chaque rangée : 5, 3.",
+        "Le plus grand nombre est 5, dans la rangée 1."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": "<svg viewBox=\"0 0 131 62\" width=\"131\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"112\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 2,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : □ + 1 = 4.",
+       "solution": [
+        "Le nombre manquant plus 1 doit donner 4.",
+        "Donc le nombre manquant est 4 − 1 = 3."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 2,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 4 dessins ; sur l'étagère du bas il y en a 4 de plus. Combien de dessins y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "4 + 4 = 8 dessins."
+       ],
+       "solution_steps": 2,
+       "answer": "8",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      }
+     ]
+    },
+    {
+     "stage_index": 3,
+     "title": "Palier 3 — Préparation aux demi-finales",
+     "questions": [
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 7 + 1 = 8\n(2) 7 + 1 = 11\n(3) 6 + 4 = 12\n(4) 4 + 1 = 5",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes : (1), (4) — donc 2 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (petit → grand) : 9, 7, 4, 10.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 4, 7, 9, 10."
+       ],
+       "solution_steps": 2,
+       "answer": "4, 7, 9, 10",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Fais le calcul : 5 + 1.",
+       "solution": [
+        "On additionne d'abord les unités, puis les dizaines.",
+        "5 + 1 = 6."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": null,
+       "tier": 3,
+       "family": "add_vertical",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de points dorés vois-tu ?",
+       "solution": [
+        "Regroupe les points pour les compter vite (par exemple deux par deux).",
+        "En comptant tous les points, on obtient 8."
+       ],
+       "solution_steps": 2,
+       "answer": "8",
+       "figure": "<svg viewBox=\"0 0 150 66\" width=\"150\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"19\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"47\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"75\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"103\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"131\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"19\" cy=\"47\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"47\" cy=\"47\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"75\" cy=\"47\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/></svg>",
+       "tier": 3,
+       "family": "subitize",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 7 + 3 = 10\n(2) 3 + 5 = 8\n(3) 6 + 1 = 4\n(4) 3 + 1 = 1",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes : (1), (2) — donc 2 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (petit → grand) : 7, 3, 5, 6.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 3, 5, 6, 7."
+       ],
+       "solution_steps": 2,
+       "answer": "3, 5, 6, 7",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Fais le calcul : 1 + 1.",
+       "solution": [
+        "On additionne d'abord les unités, puis les dizaines.",
+        "1 + 1 = 2."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 3,
+       "family": "add_vertical",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 6 + 3 = 7\n(2) 3 + 2 = 4\n(3) 7 + 3 = 12\n(4) 9 + 1 = 11",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes :  — donc 0 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "0",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 7 + 3 = 8\n(2) 8 + 2 = 10\n(3) 3 + 2 = 7\n(4) 2 + 5 = 5",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes : (2) — donc 1 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (petit → grand) : 4, 5, 1, 7.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 1, 4, 5, 7."
+       ],
+       "solution_steps": 2,
+       "answer": "1, 4, 5, 7",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Fais le calcul : 2 + 4.",
+       "solution": [
+        "On additionne d'abord les unités, puis les dizaines.",
+        "2 + 4 = 6."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": null,
+       "tier": 3,
+       "family": "add_vertical",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 5 + 3 = 10\n(2) 5 + 2 = 5\n(3) 3 + 4 = 7\n(4) 5 + 5 = 12",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes : (3) — donc 1 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 6 + 3 = 10\n(2) 4 + 4 = 9\n(3) 2 + 1 = 2\n(4) 5 + 5 = 12",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes :  — donc 0 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "0",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (petit → grand) : 5, 3, 9, 10.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 3, 5, 9, 10."
+       ],
+       "solution_steps": 2,
+       "answer": "3, 5, 9, 10",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Fais le calcul : 7 + 2.",
+       "solution": [
+        "On additionne d'abord les unités, puis les dizaines.",
+        "7 + 2 = 9."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 3,
+       "family": "add_vertical",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de points dorés vois-tu ?",
+       "solution": [
+        "Regroupe les points pour les compter vite (par exemple deux par deux).",
+        "En comptant tous les points, on obtient 9."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": "<svg viewBox=\"0 0 150 66\" width=\"150\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"19\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"47\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"75\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"103\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"131\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"19\" cy=\"47\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"47\" cy=\"47\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"75\" cy=\"47\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"103\" cy=\"47\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/></svg>",
+       "tier": 3,
+       "family": "subitize",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 5 + 3 = 10\n(2) 5 + 5 = 7\n(3) 5 + 3 = 10\n(4) 3 + 5 = 5",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes :  — donc 0 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "0",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (grand → petit) : 4, 10, 3, 8.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 10, 8, 4, 3."
+       ],
+       "solution_steps": 2,
+       "answer": "10, 8, 4, 3",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 7 + 2 = 6\n(2) 7 + 2 = 9\n(3) 4 + 3 = 4\n(4) 8 + 2 = 7",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes : (2) — donc 1 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 7 + 1 = 8\n(2) 4 + 5 = 7\n(3) 6 + 4 = 10\n(4) 7 + 2 = 9",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes : (1), (3), (4) — donc 3 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 7 + 3 = 8\n(2) 4 + 5 = 10\n(3) 6 + 3 = 9\n(4) 8 + 1 = 9",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes : (3), (4) — donc 2 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (grand → petit) : 4, 2, 3, 8.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 8, 4, 3, 2."
+       ],
+       "solution_steps": 2,
+       "answer": "8, 4, 3, 2",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Fais le calcul : 4 + 1.",
+       "solution": [
+        "On additionne d'abord les unités, puis les dizaines.",
+        "4 + 1 = 5."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 3,
+       "family": "add_vertical",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (grand → petit) : 8, 6, 3, 4.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 8, 6, 4, 3."
+       ],
+       "solution_steps": 2,
+       "answer": "8, 6, 4, 3",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (petit → grand) : 3, 7, 5, 4.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 3, 4, 5, 7."
+       ],
+       "solution_steps": 2,
+       "answer": "3, 4, 5, 7",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (petit → grand) : 3, 4, 10, 5.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 3, 4, 5, 10."
+       ],
+       "solution_steps": 2,
+       "answer": "3, 4, 5, 10",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de points dorés vois-tu ?",
+       "solution": [
+        "Regroupe les points pour les compter vite (par exemple deux par deux).",
+        "En comptant tous les points, on obtient 7."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": "<svg viewBox=\"0 0 150 66\" width=\"150\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"19\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"47\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"75\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"103\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"131\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"19\" cy=\"47\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"47\" cy=\"47\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/></svg>",
+       "tier": 3,
+       "family": "subitize",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (petit → grand) : 5, 1, 6, 10.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 1, 5, 6, 10."
+       ],
+       "solution_steps": 2,
+       "answer": "1, 5, 6, 10",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (petit → grand) : 6, 5, 4, 3.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 3, 4, 5, 6."
+       ],
+       "solution_steps": 2,
+       "answer": "3, 4, 5, 6",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (petit → grand) : 10, 8, 4, 9.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 4, 8, 9, 10."
+       ],
+       "solution_steps": 2,
+       "answer": "4, 8, 9, 10",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (petit → grand) : 9, 1, 4, 3.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 1, 3, 4, 9."
+       ],
+       "solution_steps": 2,
+       "answer": "1, 3, 4, 9",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (grand → petit) : 5, 10, 3, 8.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 10, 8, 5, 3."
+       ],
+       "solution_steps": 2,
+       "answer": "10, 8, 5, 3",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Fais le calcul : 5 + 2.",
+       "solution": [
+        "On additionne d'abord les unités, puis les dizaines.",
+        "5 + 2 = 7."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": null,
+       "tier": 3,
+       "family": "add_vertical",
+       "lang": "fr"
+      },
+      {
+       "stem": "Fais le calcul : 6 + 3.",
+       "solution": [
+        "On additionne d'abord les unités, puis les dizaines.",
+        "6 + 3 = 9."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 3,
+       "family": "add_vertical",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (grand → petit) : 2, 4, 6, 9.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 9, 6, 4, 2."
+       ],
+       "solution_steps": 2,
+       "answer": "9, 6, 4, 2",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Fais le calcul : 9 + 1.",
+       "solution": [
+        "On additionne d'abord les unités ; si elles font 10 ou plus, on regroupe une dizaine.",
+        "9 + 1 = 10."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": null,
+       "tier": 3,
+       "family": "add_vertical",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (grand → petit) : 2, 3, 10, 8.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 10, 8, 3, 2."
+       ],
+       "solution_steps": 2,
+       "answer": "10, 8, 3, 2",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (grand → petit) : 3, 5, 10, 8.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 10, 8, 5, 3."
+       ],
+       "solution_steps": 2,
+       "answer": "10, 8, 5, 3",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Fais le calcul : 1 + 4.",
+       "solution": [
+        "On additionne d'abord les unités, puis les dizaines.",
+        "1 + 4 = 5."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 3,
+       "family": "add_vertical",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (grand → petit) : 3, 8, 5, 6.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 8, 6, 5, 3."
+       ],
+       "solution_steps": 2,
+       "answer": "8, 6, 5, 3",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (grand → petit) : 4, 9, 10, 6.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 10, 9, 6, 4."
+       ],
+       "solution_steps": 2,
+       "answer": "10, 9, 6, 4",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Fais le calcul : 1 + 6.",
+       "solution": [
+        "On additionne d'abord les unités, puis les dizaines.",
+        "1 + 6 = 7."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": null,
+       "tier": 3,
+       "family": "add_vertical",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (grand → petit) : 6, 2, 8, 10.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 10, 8, 6, 2."
+       ],
+       "solution_steps": 2,
+       "answer": "10, 8, 6, 2",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de points dorés vois-tu ?",
+       "solution": [
+        "Regroupe les points pour les compter vite (par exemple deux par deux).",
+        "En comptant tous les points, on obtient 10."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": "<svg viewBox=\"0 0 150 66\" width=\"150\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"19\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"47\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"75\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"103\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"131\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"19\" cy=\"47\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"47\" cy=\"47\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"75\" cy=\"47\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"103\" cy=\"47\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"131\" cy=\"47\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/></svg>",
+       "tier": 3,
+       "family": "subitize",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 4 + 4 = 10\n(2) 3 + 5 = 6\n(3) 7 + 3 = 13\n(4) 5 + 3 = 11",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes :  — donc 0 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "0",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (petit → grand) : 4, 8, 1, 2.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 1, 2, 4, 8."
+       ],
+       "solution_steps": 2,
+       "answer": "1, 2, 4, 8",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Fais le calcul : 2 + 6.",
+       "solution": [
+        "On additionne d'abord les unités, puis les dizaines.",
+        "2 + 6 = 8."
+       ],
+       "solution_steps": 2,
+       "answer": "8",
+       "figure": null,
+       "tier": 3,
+       "family": "add_vertical",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 4 + 1 = 5\n(2) 2 + 5 = 7\n(3) 8 + 2 = 12\n(4) 2 + 5 = 7",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes : (1), (2), (4) — donc 3 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 2 + 2 = 6\n(2) 2 + 4 = 6\n(3) 8 + 2 = 13\n(4) 4 + 2 = 3",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes : (2) — donc 1 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (petit → grand) : 4, 5, 2, 6.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 2, 4, 5, 6."
+       ],
+       "solution_steps": 2,
+       "answer": "2, 4, 5, 6",
+       "figure": null,
+       "tier": 3,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      }
+     ]
+    },
+    {
+     "stage_index": 4,
+     "title": "Palier 4 — Préparation à la finale",
+     "questions": [
+      {
+       "stem": "Sur l'étagère du haut il y a 6 noix ; sur l'étagère du bas il y en a 2 de plus. Combien de noix y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "6 + 2 = 8 noix."
+       ],
+       "solution_steps": 2,
+       "answer": "8",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 0 $\\square$ 4. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "0 est plus petit que 4."
+       ],
+       "solution_steps": 2,
+       "answer": "<",
+       "figure": null,
+       "tier": 4,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 9 $\\square$ 8. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "9 est plus grand que 8."
+       ],
+       "solution_steps": 2,
+       "answer": ">",
+       "figure": null,
+       "tier": 4,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 4 + 2 + 2 + 2.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "4 + 2 + 2 + 2 = 10."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": null,
+       "tier": 4,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Si tu doubles mon nombre, tu obtiens 12. Quel est mon nombre ?",
+       "solution": [
+        "Doubler, c'est multiplier par 2 : 2 × ? = 12.",
+        "Donc mon nombre est 12 ÷ 2 = 6."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": null,
+       "tier": 4,
+       "family": "number_riddle_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 8 pastilles dans la boîte. 2 d'entre eux ont été utilisés pour un projet. Combien de pastilles restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "8 − 2 = 6 pastilles restent."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 9 $\\square$ 9. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "9 est égal à 9."
+       ],
+       "solution_steps": 2,
+       "answer": "=",
+       "figure": null,
+       "tier": 4,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 2 + 4 + 2 + 2.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "2 + 4 + 2 + 2 = 10."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": null,
+       "tier": 4,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 10 cailloux dans la boîte. 2 d'entre eux ont été utilisés pour un projet. Combien de cailloux restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "10 − 2 = 8 cailloux restent."
+       ],
+       "solution_steps": 2,
+       "answer": "8",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 4 + 1 + 2 + 3.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "4 + 1 + 2 + 3 = 10."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": null,
+       "tier": 4,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 5 $\\square$ 7. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "5 est plus petit que 7."
+       ],
+       "solution_steps": 2,
+       "answer": "<",
+       "figure": null,
+       "tier": 4,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 2 + 3 + 3 + 2.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "2 + 3 + 3 + 2 = 10."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": null,
+       "tier": 4,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "On part d'un nombre, on le multiplie par 2, puis on ajoute 1. Le résultat est 7. Quel était ce nombre ?",
+       "solution": [
+        "On revient en arrière : d'abord on retire 1 : 7 − 1 = 6.",
+        "Puis on divise par 2 : 6 ÷ 2 = 3."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 4,
+       "family": "number_riddle_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 4 noix ; sur l'étagère du bas il y en a 5 de plus. Combien de noix y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "4 + 5 = 9 noix."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 4 + 1 + 1 + 1.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "4 + 1 + 1 + 1 = 7."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": null,
+       "tier": 4,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 3 + 3 + 2 + 1.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "3 + 3 + 2 + 1 = 9."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 4,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Si tu doubles mon nombre, tu obtiens 8. Quel est mon nombre ?",
+       "solution": [
+        "Doubler, c'est multiplier par 2 : 2 × ? = 8.",
+        "Donc mon nombre est 8 ÷ 2 = 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 4,
+       "family": "number_riddle_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 4 + 1 + 2 + 1.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "4 + 1 + 2 + 1 = 8."
+       ],
+       "solution_steps": 2,
+       "answer": "8",
+       "figure": null,
+       "tier": 4,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 3 + 1 + 1 + 5.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "3 + 1 + 1 + 5 = 10."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": null,
+       "tier": 4,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 2 + 2 + 2 + 4.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "2 + 2 + 2 + 4 = 10."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": null,
+       "tier": 4,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Je suis un nombre. Je suis plus grand que 4 et plus petit que 6. Quel suis-je ?",
+       "solution": [
+        "On regarde les entiers entre 4 et 6.",
+        "Le seul nombre strictement entre eux est 5."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 4,
+       "family": "number_riddle_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 5 noix ; sur l'étagère du bas il y en a 3 de plus. Combien de noix y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "5 + 3 = 8 noix."
+       ],
+       "solution_steps": 2,
+       "answer": "8",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 8 $\\square$ 8. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "8 est égal à 8."
+       ],
+       "solution_steps": 2,
+       "answer": "=",
+       "figure": null,
+       "tier": 4,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 3 + 1 + 1 + 1.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "3 + 1 + 1 + 1 = 6."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": null,
+       "tier": 4,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 2 pieces dans la boîte. 1 d'entre eux ont été utilisés pour un projet. Combien de pieces restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "2 − 1 = 1 pieces restent."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 6 dessins ; sur l'étagère du bas il y en a 2 de plus. Combien de dessins y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "6 + 2 = 8 dessins."
+       ],
+       "solution_steps": 2,
+       "answer": "8",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 2 fleurs dans la boîte. 1 d'entre eux ont été utilisés pour un projet. Combien de fleurs restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "2 − 1 = 1 fleurs restent."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 7 pieces dans la boîte. 6 d'entre eux ont été utilisés pour un projet. Combien de pieces restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "7 − 6 = 1 pieces restent."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 10 pastilles dans la boîte. 6 d'entre eux ont été utilisés pour un projet. Combien de pastilles restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "10 − 6 = 4 pastilles restent."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 4 jetons ; sur l'étagère du bas il y en a 3 de plus. Combien de jetons y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "4 + 3 = 7 jetons."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 9 $\\square$ 1. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "9 est plus grand que 1."
+       ],
+       "solution_steps": 2,
+       "answer": ">",
+       "figure": null,
+       "tier": 4,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Si tu doubles mon nombre, tu obtiens 10. Quel est mon nombre ?",
+       "solution": [
+        "Doubler, c'est multiplier par 2 : 2 × ? = 10.",
+        "Donc mon nombre est 10 ÷ 2 = 5."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 4,
+       "family": "number_riddle_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Je suis un nombre. Je suis plus grand que 2 et plus petit que 4. Quel suis-je ?",
+       "solution": [
+        "On regarde les entiers entre 2 et 4.",
+        "Le seul nombre strictement entre eux est 3."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 4,
+       "family": "number_riddle_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 7 dessins ; sur l'étagère du bas il y en a 1 de plus. Combien de dessins y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "7 + 1 = 8 dessins."
+       ],
+       "solution_steps": 2,
+       "answer": "8",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 7 $\\square$ 10. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "7 est plus petit que 10."
+       ],
+       "solution_steps": 2,
+       "answer": "<",
+       "figure": null,
+       "tier": 4,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 6 noix dans la boîte. 2 d'entre eux ont été utilisés pour un projet. Combien de noix restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "6 − 2 = 4 noix restent."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 3 fleurs ; sur l'étagère du bas il y en a 6 de plus. Combien de fleurs y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "3 + 6 = 9 fleurs."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 3 $\\square$ 9. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "3 est plus petit que 9."
+       ],
+       "solution_steps": 2,
+       "answer": "<",
+       "figure": null,
+       "tier": 4,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 10 $\\square$ 10. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "10 est égal à 10."
+       ],
+       "solution_steps": 2,
+       "answer": "=",
+       "figure": null,
+       "tier": 4,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Si tu doubles mon nombre, tu obtiens 16. Quel est mon nombre ?",
+       "solution": [
+        "Doubler, c'est multiplier par 2 : 2 × ? = 16.",
+        "Donc mon nombre est 16 ÷ 2 = 8."
+       ],
+       "solution_steps": 2,
+       "answer": "8",
+       "figure": null,
+       "tier": 4,
+       "family": "number_riddle_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 5 perles dans la boîte. 1 d'entre eux ont été utilisés pour un projet. Combien de perles restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "5 − 1 = 4 perles restent."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 4 timbres dans la boîte. 2 d'entre eux ont été utilisés pour un projet. Combien de timbres restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "4 − 2 = 2 timbres restent."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 7 fleurs dans la boîte. 3 d'entre eux ont été utilisés pour un projet. Combien de fleurs restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "7 − 3 = 4 fleurs restent."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 5 timbres dans la boîte. 3 d'entre eux ont été utilisés pour un projet. Combien de timbres restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "5 − 3 = 2 timbres restent."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 2 dessins ; sur l'étagère du bas il y en a 7 de plus. Combien de dessins y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "2 + 7 = 9 dessins."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 7 perles ; sur l'étagère du bas il y en a 1 de plus. Combien de perles y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "7 + 1 = 8 perles."
+       ],
+       "solution_steps": 2,
+       "answer": "8",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 4 $\\square$ 0. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "4 est plus grand que 0."
+       ],
+       "solution_steps": 2,
+       "answer": ">",
+       "figure": null,
+       "tier": 4,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 2 dessins ; sur l'étagère du bas il y en a 8 de plus. Combien de dessins y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "2 + 8 = 10 dessins."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 8 pieces dans la boîte. 4 d'entre eux ont été utilisés pour un projet. Combien de pieces restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "8 − 4 = 4 pieces restent."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 8 noix dans la boîte. 1 d'entre eux ont été utilisés pour un projet. Combien de noix restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "8 − 1 = 7 noix restent."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "questions_total": 200
+}

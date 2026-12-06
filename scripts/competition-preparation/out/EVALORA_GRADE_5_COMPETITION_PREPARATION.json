@@ -1,0 +1,2648 @@
+{
+ "grade_key": "G5",
+ "grade": "Grade 5",
+ "label": "CM1",
+ "title_en": "Grade 5",
+ "title_fr": "Grade 5 (CM1)",
+ "file": "EVALORA_GRADE_5_COMPETITION_PREPARATION",
+ "aocs": [
+  {
+   "key": "G5-en-1",
+   "grade": "G5",
+   "subject": "english_maths",
+   "subject_label": "Mathematics in English",
+   "lang": "en",
+   "teacher": "NWACHUKWU GLADYS",
+   "position": 1,
+   "title": "Number systems, factors and multiples, addition and subtraction of numbers, decimals, word problems on multiplication and division, fractions, percentages",
+   "description": null,
+   "stages": [
+    {
+     "stage_index": 1,
+     "title": "Stage 1 — Eliminatory Round preparation",
+     "questions": [
+      {
+       "stem": "Build a number with 4 in the ones place, 7 in the tenths place and 3 in the hundredths place.",
+       "solution": [
+        "Place each digit after the decimal point in order: tenths, then hundredths.",
+        "The number is 4.73."
+       ],
+       "solution_steps": 2,
+       "answer": "4.73",
+       "figure": null,
+       "tier": 1,
+       "family": "place_decimals",
+       "lang": "en"
+      },
+      {
+       "stem": "List all the factors of 48.",
+       "solution": [
+        "Test each whole number up to √48 and pair it with its partner.",
+        "The factors are 1, 2, 3, 4, 6, 8, 12, 16, 24, 48."
+       ],
+       "solution_steps": 2,
+       "answer": "1, 2, 3, 4, 6, 8, 12, 16, 24, 48",
+       "figure": null,
+       "tier": 1,
+       "family": "factors_multiples",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 16.6 + 6.0.",
+       "solution": [
+        "Line up the decimal points and add.",
+        "16.6 + 6.0 = 22.6."
+       ],
+       "solution_steps": 2,
+       "answer": "22.6",
+       "figure": null,
+       "tier": 1,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "Simplify the fraction 2/8.",
+       "solution": [
+        "Divide the numerator and denominator by their highest common factor.",
+        "2/8 = 1/4 in simplest form."
+       ],
+       "solution_steps": 2,
+       "answer": "1/4",
+       "figure": null,
+       "tier": 1,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "Build a number with 3 in the ones place, 3 in the tenths place and 7 in the hundredths place.",
+       "solution": [
+        "Place each digit after the decimal point in order: tenths, then hundredths.",
+        "The number is 3.37."
+       ],
+       "solution_steps": 2,
+       "answer": "3.37",
+       "figure": null,
+       "tier": 1,
+       "family": "place_decimals",
+       "lang": "en"
+      },
+      {
+       "stem": "Is 140 a multiple of 28? Answer yes or no.",
+       "solution": [
+        "Divide 140 by 28.",
+        "140 ÷ 28 = 5, a whole number, so yes."
+       ],
+       "solution_steps": 2,
+       "answer": "yes",
+       "figure": null,
+       "tier": 1,
+       "family": "factors_multiples",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 35.52 + 33.15.",
+       "solution": [
+        "Line up the decimal points and add.",
+        "35.52 + 33.15 = 68.67."
+       ],
+       "solution_steps": 2,
+       "answer": "68.67",
+       "figure": null,
+       "tier": 1,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "In a group of 42 s, 3/6 take part in a game. How many s take part?",
+       "solution": [
+        "Find 3/6 of 42: first divide by 6, then multiply by 3.",
+        "42 ÷ 6 = 7, and 7 × 3 = 21."
+       ],
+       "solution_steps": 2,
+       "answer": "21",
+       "figure": null,
+       "tier": 1,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "Build a number with 2 in the ones place, 7 in the tenths place and 0 in the hundredths place.",
+       "solution": [
+        "Place each digit after the decimal point in order: tenths, then hundredths.",
+        "The number is 2.70."
+       ],
+       "solution_steps": 2,
+       "answer": "2.70",
+       "figure": null,
+       "tier": 1,
+       "family": "place_decimals",
+       "lang": "en"
+      },
+      {
+       "stem": "List all the factors of 72.",
+       "solution": [
+        "Test each whole number up to √72 and pair it with its partner.",
+        "The factors are 1, 2, 3, 4, 6, 8, 9, 12, 18, 24, 36, 72."
+       ],
+       "solution_steps": 2,
+       "answer": "1, 2, 3, 4, 6, 8, 9, 12, 18, 24, 36, 72",
+       "figure": null,
+       "tier": 1,
+       "family": "factors_multiples",
+       "lang": "en"
+      },
+      {
+       "stem": "You have 1300 FCFA. You spend 1150 FCFA. How much is left?",
+       "solution": [
+        "Subtract the amount spent from the amount owned.",
+        "1300 − 1150 = 150 FCFA."
+       ],
+       "solution_steps": 2,
+       "answer": "150",
+       "figure": null,
+       "tier": 1,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "In a group of 44 i, 3/4 take part in a game. How many i take part?",
+       "solution": [
+        "Find 3/4 of 44: first divide by 4, then multiply by 3.",
+        "44 ÷ 4 = 11, and 11 × 3 = 33."
+       ],
+       "solution_steps": 2,
+       "answer": "33",
+       "figure": null,
+       "tier": 1,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "Build a number with 1 in the ones place, 7 in the tenths place and 0 in the hundredths place.",
+       "solution": [
+        "Place each digit after the decimal point in order: tenths, then hundredths.",
+        "The number is 1.70."
+       ],
+       "solution_steps": 2,
+       "answer": "1.70",
+       "figure": null,
+       "tier": 1,
+       "family": "place_decimals",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 7.49 + 17.68.",
+       "solution": [
+        "Line up the decimal points and add.",
+        "7.49 + 17.68 = 25.17."
+       ],
+       "solution_steps": 2,
+       "answer": "25.17",
+       "figure": null,
+       "tier": 1,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 18.6 + 17.6.",
+       "solution": [
+        "Line up the decimal points and add.",
+        "18.6 + 17.6 = 36.2."
+       ],
+       "solution_steps": 2,
+       "answer": "36.2",
+       "figure": null,
+       "tier": 1,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "Simplify the fraction 6/12.",
+       "solution": [
+        "Divide the numerator and denominator by their highest common factor.",
+        "6/12 = 3/6 in simplest form."
+       ],
+       "solution_steps": 2,
+       "answer": "3/6",
+       "figure": null,
+       "tier": 1,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "In the number 64.41, what is the value of the digit 1 in the ones place?",
+       "solution": [
+        "The ones place is worth 1 per unit.",
+        "1 × 1 = 1."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 1,
+       "family": "place_decimals",
+       "lang": "en"
+      },
+      {
+       "stem": "List all the factors of 60.",
+       "solution": [
+        "Test each whole number up to √60 and pair it with its partner.",
+        "The factors are 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60."
+       ],
+       "solution_steps": 2,
+       "answer": "1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60",
+       "figure": null,
+       "tier": 1,
+       "family": "factors_multiples",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 15.66 + 16.25.",
+       "solution": [
+        "Line up the decimal points and add.",
+        "15.66 + 16.25 = 31.91."
+       ],
+       "solution_steps": 2,
+       "answer": "31.91",
+       "figure": null,
+       "tier": 1,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "In a group of 96 p, 1/8 take part in a game. How many p take part?",
+       "solution": [
+        "Find 1/8 of 96: first divide by 8, then multiply by 1.",
+        "96 ÷ 8 = 12, and 12 × 1 = 12."
+       ],
+       "solution_steps": 2,
+       "answer": "12",
+       "figure": null,
+       "tier": 1,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "In the number 6.37, what is the value of the digit 3 in the tens place?",
+       "solution": [
+        "The tens place is worth 10 per unit.",
+        "3 × 10 = 30."
+       ],
+       "solution_steps": 2,
+       "answer": "30",
+       "figure": null,
+       "tier": 1,
+       "family": "place_decimals",
+       "lang": "en"
+      },
+      {
+       "stem": "Is 146 a multiple of 18? Answer yes or no.",
+       "solution": [
+        "Divide 146 by 18.",
+        "146 ÷ 18 = 8.111, not a whole number (146 = 18 × 8 + 2), so no."
+       ],
+       "solution_steps": 2,
+       "answer": "no",
+       "figure": null,
+       "tier": 1,
+       "family": "factors_multiples",
+       "lang": "en"
+      },
+      {
+       "stem": "You have 1450 FCFA. You spend 1150 FCFA. How much is left?",
+       "solution": [
+        "Subtract the amount spent from the amount owned.",
+        "1450 − 1150 = 300 FCFA."
+       ],
+       "solution_steps": 2,
+       "answer": "300",
+       "figure": null,
+       "tier": 1,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "In a group of 120 a, 4/8 take part in a game. How many a take part?",
+       "solution": [
+        "Find 4/8 of 120: first divide by 8, then multiply by 4.",
+        "120 ÷ 8 = 15, and 15 × 4 = 60."
+       ],
+       "solution_steps": 2,
+       "answer": "60",
+       "figure": null,
+       "tier": 1,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "In the number 34.72, what is the value of the digit 3 in the thousands place?",
+       "solution": [
+        "The thousands place is worth 1000 per unit.",
+        "3 × 1000 = 3000."
+       ],
+       "solution_steps": 2,
+       "answer": "3000",
+       "figure": null,
+       "tier": 1,
+       "family": "place_decimals",
+       "lang": "en"
+      },
+      {
+       "stem": "List all the factors of 84.",
+       "solution": [
+        "Test each whole number up to √84 and pair it with its partner.",
+        "The factors are 1, 2, 3, 4, 6, 7, 12, 14, 21, 28, 42, 84."
+       ],
+       "solution_steps": 2,
+       "answer": "1, 2, 3, 4, 6, 7, 12, 14, 21, 28, 42, 84",
+       "figure": null,
+       "tier": 1,
+       "family": "factors_multiples",
+       "lang": "en"
+      },
+      {
+       "stem": "You have 1350 FCFA. You spend 500 FCFA. How much is left?",
+       "solution": [
+        "Subtract the amount spent from the amount owned.",
+        "1350 − 500 = 850 FCFA."
+       ],
+       "solution_steps": 2,
+       "answer": "850",
+       "figure": null,
+       "tier": 1,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "Simplify the fraction 9/18.",
+       "solution": [
+        "Divide the numerator and denominator by their highest common factor.",
+        "9/18 = 1/2 in simplest form."
+       ],
+       "solution_steps": 2,
+       "answer": "1/2",
+       "figure": null,
+       "tier": 1,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "In the number 23.56, what is the value of the digit 2 in the thousands place?",
+       "solution": [
+        "The thousands place is worth 1000 per unit.",
+        "2 × 1000 = 2000."
+       ],
+       "solution_steps": 2,
+       "answer": "2000",
+       "figure": null,
+       "tier": 1,
+       "family": "place_decimals",
+       "lang": "en"
+      },
+      {
+       "stem": "Is 196 a multiple of 28? Answer yes or no.",
+       "solution": [
+        "Divide 196 by 28.",
+        "196 ÷ 28 = 7, a whole number, so yes."
+       ],
+       "solution_steps": 2,
+       "answer": "yes",
+       "figure": null,
+       "tier": 1,
+       "family": "factors_multiples",
+       "lang": "en"
+      },
+      {
+       "stem": "You have 1450 FCFA. You spend 850 FCFA. How much is left?",
+       "solution": [
+        "Subtract the amount spent from the amount owned.",
+        "1450 − 850 = 600 FCFA."
+       ],
+       "solution_steps": 2,
+       "answer": "600",
+       "figure": null,
+       "tier": 1,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "In a group of 30 p, 2/3 take part in a game. How many p take part?",
+       "solution": [
+        "Find 2/3 of 30: first divide by 3, then multiply by 2.",
+        "30 ÷ 3 = 10, and 10 × 2 = 20."
+       ],
+       "solution_steps": 2,
+       "answer": "20",
+       "figure": null,
+       "tier": 1,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "Build a number with 8 in the ones place, 1 in the tenths place and 3 in the hundredths place.",
+       "solution": [
+        "Place each digit after the decimal point in order: tenths, then hundredths.",
+        "The number is 8.13."
+       ],
+       "solution_steps": 2,
+       "answer": "8.13",
+       "figure": null,
+       "tier": 1,
+       "family": "place_decimals",
+       "lang": "en"
+      },
+      {
+       "stem": "Is 60 a multiple of 12? Answer yes or no.",
+       "solution": [
+        "Divide 60 by 12.",
+        "60 ÷ 12 = 5, a whole number, so yes."
+       ],
+       "solution_steps": 2,
+       "answer": "yes",
+       "figure": null,
+       "tier": 1,
+       "family": "factors_multiples",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 69.04 + 16.17.",
+       "solution": [
+        "Line up the decimal points and add.",
+        "69.04 + 16.17 = 85.21."
+       ],
+       "solution_steps": 2,
+       "answer": "85.21",
+       "figure": null,
+       "tier": 1,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "Simplify the fraction 8/20.",
+       "solution": [
+        "Divide the numerator and denominator by their highest common factor.",
+        "8/20 = 2/5 in simplest form."
+       ],
+       "solution_steps": 2,
+       "answer": "2/5",
+       "figure": null,
+       "tier": 1,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "In the number 10.28, what is the value of the digit 2 in the tens place?",
+       "solution": [
+        "The tens place is worth 10 per unit.",
+        "2 × 10 = 20."
+       ],
+       "solution_steps": 2,
+       "answer": "20",
+       "figure": null,
+       "tier": 1,
+       "family": "place_decimals",
+       "lang": "en"
+      },
+      {
+       "stem": "You have 900 FCFA. You spend 1250 FCFA. How much is left?",
+       "solution": [
+        "Subtract the amount spent from the amount owned.",
+        "900 − 1250 = -350 FCFA."
+       ],
+       "solution_steps": 2,
+       "answer": "-350",
+       "figure": null,
+       "tier": 1,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 69.63 + 16.12.",
+       "solution": [
+        "Line up the decimal points and add.",
+        "69.63 + 16.12 = 85.75."
+       ],
+       "solution_steps": 2,
+       "answer": "85.75",
+       "figure": null,
+       "tier": 1,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "Simplify the fraction 6/15.",
+       "solution": [
+        "Divide the numerator and denominator by their highest common factor.",
+        "6/15 = 2/5 in simplest form."
+       ],
+       "solution_steps": 2,
+       "answer": "2/5",
+       "figure": null,
+       "tier": 1,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "Build a number with 2 in the ones place, 2 in the tenths place and 1 in the hundredths place.",
+       "solution": [
+        "Place each digit after the decimal point in order: tenths, then hundredths.",
+        "The number is 2.21."
+       ],
+       "solution_steps": 2,
+       "answer": "2.21",
+       "figure": null,
+       "tier": 1,
+       "family": "place_decimals",
+       "lang": "en"
+      },
+      {
+       "stem": "Is 44 a multiple of 21? Answer yes or no.",
+       "solution": [
+        "Divide 44 by 21.",
+        "44 ÷ 21 = 2.095, not a whole number (44 = 21 × 2 + 2), so no."
+       ],
+       "solution_steps": 2,
+       "answer": "no",
+       "figure": null,
+       "tier": 1,
+       "family": "factors_multiples",
+       "lang": "en"
+      },
+      {
+       "stem": "You have 1800 FCFA. You spend 700 FCFA. How much is left?",
+       "solution": [
+        "Subtract the amount spent from the amount owned.",
+        "1800 − 700 = 1100 FCFA."
+       ],
+       "solution_steps": 2,
+       "answer": "1100",
+       "figure": null,
+       "tier": 1,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "Simplify the fraction 4/8.",
+       "solution": [
+        "Divide the numerator and denominator by their highest common factor.",
+        "4/8 = 2/4 in simplest form."
+       ],
+       "solution_steps": 2,
+       "answer": "2/4",
+       "figure": null,
+       "tier": 1,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "In the number 66.64, what is the value of the digit 6 in the thousands place?",
+       "solution": [
+        "The thousands place is worth 1000 per unit.",
+        "6 × 1000 = 6000."
+       ],
+       "solution_steps": 2,
+       "answer": "6000",
+       "figure": null,
+       "tier": 1,
+       "family": "place_decimals",
+       "lang": "en"
+      },
+      {
+       "stem": "Is 168 a multiple of 24? Answer yes or no.",
+       "solution": [
+        "Divide 168 by 24.",
+        "168 ÷ 24 = 7, a whole number, so yes."
+       ],
+       "solution_steps": 2,
+       "answer": "yes",
+       "figure": null,
+       "tier": 1,
+       "family": "factors_multiples",
+       "lang": "en"
+      },
+      {
+       "stem": "You have 1550 FCFA. You spend 1100 FCFA. How much is left?",
+       "solution": [
+        "Subtract the amount spent from the amount owned.",
+        "1550 − 1100 = 450 FCFA."
+       ],
+       "solution_steps": 2,
+       "answer": "450",
+       "figure": null,
+       "tier": 1,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "In a group of 88 h, 3/8 take part in a game. How many h take part?",
+       "solution": [
+        "Find 3/8 of 88: first divide by 8, then multiply by 3.",
+        "88 ÷ 8 = 11, and 11 × 3 = 33."
+       ],
+       "solution_steps": 2,
+       "answer": "33",
+       "figure": null,
+       "tier": 1,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "In the number 30.82, what is the value of the digit 3 in the thousands place?",
+       "solution": [
+        "The thousands place is worth 1000 per unit.",
+        "3 × 1000 = 3000."
+       ],
+       "solution_steps": 2,
+       "answer": "3000",
+       "figure": null,
+       "tier": 1,
+       "family": "place_decimals",
+       "lang": "en"
+      },
+      {
+       "stem": "List all the factors of 108.",
+       "solution": [
+        "Test each whole number up to √108 and pair it with its partner.",
+        "The factors are 1, 2, 3, 4, 6, 9, 12, 18, 27, 36, 54, 108."
+       ],
+       "solution_steps": 2,
+       "answer": "1, 2, 3, 4, 6, 9, 12, 18, 27, 36, 54, 108",
+       "figure": null,
+       "tier": 1,
+       "family": "factors_multiples",
+       "lang": "en"
+      }
+     ]
+    },
+    {
+     "stage_index": 2,
+     "title": "Stage 2 — Quarter-Final preparation",
+     "questions": [
+      {
+       "stem": "48 exercise books are shared equally among 4 groups. How many books does each group receive?",
+       "solution": [
+        "Sharing equally means division: 48 ÷ 4.",
+        "48 ÷ 4 = 12 books per group."
+       ],
+       "solution_steps": 2,
+       "answer": "12",
+       "figure": null,
+       "tier": 2,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 7964 + 497 − 179.",
+       "solution": [
+        "Work from left to right: first 7964 + 497 = 8461.",
+        "Then 8461 − 179 = 8282."
+       ],
+       "solution_steps": 2,
+       "answer": "8282",
+       "figure": null,
+       "tier": 2,
+       "family": "add_chain_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 9428 + 17879 − 5415.",
+       "solution": [
+        "Work from left to right: first 9428 + 17879 = 27307.",
+        "Then 27307 − 5415 = 21892."
+       ],
+       "solution_steps": 2,
+       "answer": "21892",
+       "figure": null,
+       "tier": 2,
+       "family": "add_chain_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "How many even numbers are there from 129 to 139 inclusive?",
+       "solution": [
+        "Even numbers in the range start at 130 and increase by 2.",
+        "Listing them and counting gives 5."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 2,
+       "family": "even_odd_range",
+       "lang": "en"
+      },
+      {
+       "stem": "106 beads are packed into bags of 11. How many beads are left over, and how many full bags?",
+       "solution": [
+        "Divide to find the number of bags: 106 ÷ 11 = 9 r 7.",
+        "There are 9 full bags and 7 beads left over."
+       ],
+       "solution_steps": 2,
+       "answer": "9 bags, 7 left",
+       "figure": null,
+       "tier": 2,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 23703 + 15101 − 10281.",
+       "solution": [
+        "Work from left to right: first 23703 + 15101 = 38804.",
+        "Then 38804 − 10281 = 28523."
+       ],
+       "solution_steps": 2,
+       "answer": "28523",
+       "figure": null,
+       "tier": 2,
+       "family": "add_chain_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 19549 + 19951 − 13795.",
+       "solution": [
+        "Work from left to right: first 19549 + 19951 = 39500.",
+        "Then 39500 − 13795 = 25705."
+       ],
+       "solution_steps": 2,
+       "answer": "25705",
+       "figure": null,
+       "tier": 2,
+       "family": "add_chain_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "How many even numbers are there from 133 to 141 inclusive?",
+       "solution": [
+        "Even numbers in the range start at 134 and increase by 2.",
+        "Listing them and counting gives 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 2,
+       "family": "even_odd_range",
+       "lang": "en"
+      },
+      {
+       "stem": "35 exercise books are shared equally among 5 groups. How many books does each group receive?",
+       "solution": [
+        "Sharing equally means division: 35 ÷ 5.",
+        "35 ÷ 5 = 7 books per group."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": null,
+       "tier": 2,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 16898 + 14032 − 6591.",
+       "solution": [
+        "Work from left to right: first 16898 + 14032 = 30930.",
+        "Then 30930 − 6591 = 24339."
+       ],
+       "solution_steps": 2,
+       "answer": "24339",
+       "figure": null,
+       "tier": 2,
+       "family": "add_chain_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 24270 + 6821 − 2349.",
+       "solution": [
+        "Work from left to right: first 24270 + 6821 = 31091.",
+        "Then 31091 − 2349 = 28742."
+       ],
+       "solution_steps": 2,
+       "answer": "28742",
+       "figure": null,
+       "tier": 2,
+       "family": "add_chain_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "Is 194 even or odd? Explain how you know.",
+       "solution": [
+        "Look at the last digit of 194.",
+        "194 ends in 4, which is even, so 194 is even."
+       ],
+       "solution_steps": 2,
+       "answer": "even",
+       "figure": null,
+       "tier": 2,
+       "family": "even_odd_range",
+       "lang": "en"
+      },
+      {
+       "stem": "190 beads are packed into bags of 8. How many beads are left over, and how many full bags?",
+       "solution": [
+        "Divide to find the number of bags: 190 ÷ 8 = 23 r 6.",
+        "There are 23 full bags and 6 beads left over."
+       ],
+       "solution_steps": 2,
+       "answer": "23 bags, 6 left",
+       "figure": null,
+       "tier": 2,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "750 is 20% of which number?",
+       "solution": [
+        "Let the number be x: 20/100 × x = 750.",
+        "x = 750 × 100/20 = 3750."
+       ],
+       "solution_steps": 2,
+       "answer": "3750",
+       "figure": null,
+       "tier": 2,
+       "family": "percent_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 13444 + 15423 − 12566.",
+       "solution": [
+        "Work from left to right: first 13444 + 15423 = 28867.",
+        "Then 28867 − 12566 = 16301."
+       ],
+       "solution_steps": 2,
+       "answer": "16301",
+       "figure": null,
+       "tier": 2,
+       "family": "add_chain_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "How many even numbers are there from 407 to 415 inclusive?",
+       "solution": [
+        "Even numbers in the range start at 408 and increase by 2.",
+        "Listing them and counting gives 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 2,
+       "family": "even_odd_range",
+       "lang": "en"
+      },
+      {
+       "stem": "152 beads are packed into bags of 12. How many beads are left over, and how many full bags?",
+       "solution": [
+        "Divide to find the number of bags: 152 ÷ 12 = 12 r 8.",
+        "There are 12 full bags and 8 beads left over."
+       ],
+       "solution_steps": 2,
+       "answer": "12 bags, 8 left",
+       "figure": null,
+       "tier": 2,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "480 is 25% of which number?",
+       "solution": [
+        "Let the number be x: 25/100 × x = 480.",
+        "x = 480 × 100/25 = 1920."
+       ],
+       "solution_steps": 2,
+       "answer": "1920",
+       "figure": null,
+       "tier": 2,
+       "family": "percent_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 9304 + 1411 − 806.",
+       "solution": [
+        "Work from left to right: first 9304 + 1411 = 10715.",
+        "Then 10715 − 806 = 9909."
+       ],
+       "solution_steps": 2,
+       "answer": "9909",
+       "figure": null,
+       "tier": 2,
+       "family": "add_chain_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "How many even numbers are there from 480 to 490 inclusive?",
+       "solution": [
+        "Even numbers in the range start at 480 and increase by 2.",
+        "Listing them and counting gives 6."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": null,
+       "tier": 2,
+       "family": "even_odd_range",
+       "lang": "en"
+      },
+      {
+       "stem": "The school garden has 5 rows of 8 maize plants each. How many maize plants are there altogether?",
+       "solution": [
+        "5 rows × 8 plants per row.",
+        "5 × 8 = 40 plants."
+       ],
+       "solution_steps": 2,
+       "answer": "40",
+       "figure": null,
+       "tier": 2,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "120 is 25% of which number?",
+       "solution": [
+        "Let the number be x: 25/100 × x = 120.",
+        "x = 120 × 100/25 = 480."
+       ],
+       "solution_steps": 2,
+       "answer": "480",
+       "figure": null,
+       "tier": 2,
+       "family": "percent_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 8645 + 9701 − 1164.",
+       "solution": [
+        "Work from left to right: first 8645 + 9701 = 18346.",
+        "Then 18346 − 1164 = 17182."
+       ],
+       "solution_steps": 2,
+       "answer": "17182",
+       "figure": null,
+       "tier": 2,
+       "family": "add_chain_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "How many even numbers are there from 150 to 160 inclusive?",
+       "solution": [
+        "Even numbers in the range start at 150 and increase by 2.",
+        "Listing them and counting gives 6."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": null,
+       "tier": 2,
+       "family": "even_odd_range",
+       "lang": "en"
+      },
+      {
+       "stem": "The school garden has 6 rows of 7 maize plants each. How many maize plants are there altogether?",
+       "solution": [
+        "6 rows × 7 plants per row.",
+        "6 × 7 = 42 plants."
+       ],
+       "solution_steps": 2,
+       "answer": "42",
+       "figure": null,
+       "tier": 2,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "1200 is 10% of which number?",
+       "solution": [
+        "Let the number be x: 10/100 × x = 1200.",
+        "x = 1200 × 100/10 = 12000."
+       ],
+       "solution_steps": 2,
+       "answer": "12000",
+       "figure": null,
+       "tier": 2,
+       "family": "percent_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 5361 + 12222 − 10116.",
+       "solution": [
+        "Work from left to right: first 5361 + 12222 = 17583.",
+        "Then 17583 − 10116 = 7467."
+       ],
+       "solution_steps": 2,
+       "answer": "7467",
+       "figure": null,
+       "tier": 2,
+       "family": "add_chain_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "How many even numbers are there from 365 to 373 inclusive?",
+       "solution": [
+        "Even numbers in the range start at 366 and increase by 2.",
+        "Listing them and counting gives 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 2,
+       "family": "even_odd_range",
+       "lang": "en"
+      },
+      {
+       "stem": "18 exercise books are shared equally among 6 groups. How many books does each group receive?",
+       "solution": [
+        "Sharing equally means division: 18 ÷ 6.",
+        "18 ÷ 6 = 3 books per group."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 2,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "How many even numbers are there from 154 to 174 inclusive?",
+       "solution": [
+        "Even numbers in the range start at 154 and increase by 2.",
+        "Listing them and counting gives 11."
+       ],
+       "solution_steps": 2,
+       "answer": "11",
+       "figure": null,
+       "tier": 2,
+       "family": "even_odd_range",
+       "lang": "en"
+      },
+      {
+       "stem": "Is 136 even or odd? Explain how you know.",
+       "solution": [
+        "Look at the last digit of 136.",
+        "136 ends in 6, which is even, so 136 is even."
+       ],
+       "solution_steps": 2,
+       "answer": "even",
+       "figure": null,
+       "tier": 2,
+       "family": "even_odd_range",
+       "lang": "en"
+      },
+      {
+       "stem": "Is 329 even or odd? Explain how you know.",
+       "solution": [
+        "Look at the last digit of 329.",
+        "329 ends in 9, which is odd, so 329 is odd."
+       ],
+       "solution_steps": 2,
+       "answer": "odd",
+       "figure": null,
+       "tier": 2,
+       "family": "even_odd_range",
+       "lang": "en"
+      },
+      {
+       "stem": "65 beads are packed into bags of 9. How many beads are left over, and how many full bags?",
+       "solution": [
+        "Divide to find the number of bags: 65 ÷ 9 = 7 r 2.",
+        "There are 7 full bags and 2 beads left over."
+       ],
+       "solution_steps": 2,
+       "answer": "7 bags, 2 left",
+       "figure": null,
+       "tier": 2,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "How many even numbers are there from 64 to 72 inclusive?",
+       "solution": [
+        "Even numbers in the range start at 64 and increase by 2.",
+        "Listing them and counting gives 5."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 2,
+       "family": "even_odd_range",
+       "lang": "en"
+      },
+      {
+       "stem": "How many even numbers are there from 107 to 117 inclusive?",
+       "solution": [
+        "Even numbers in the range start at 108 and increase by 2.",
+        "Listing them and counting gives 5."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 2,
+       "family": "even_odd_range",
+       "lang": "en"
+      },
+      {
+       "stem": "How many even numbers are there from 167 to 177 inclusive?",
+       "solution": [
+        "Even numbers in the range start at 168 and increase by 2.",
+        "Listing them and counting gives 5."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 2,
+       "family": "even_odd_range",
+       "lang": "en"
+      },
+      {
+       "stem": "12 exercise books are shared equally among 4 groups. How many books does each group receive?",
+       "solution": [
+        "Sharing equally means division: 12 ÷ 4.",
+        "12 ÷ 4 = 3 books per group."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 2,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "120 is 50% of which number?",
+       "solution": [
+        "Let the number be x: 50/100 × x = 120.",
+        "x = 120 × 100/50 = 240."
+       ],
+       "solution_steps": 2,
+       "answer": "240",
+       "figure": null,
+       "tier": 2,
+       "family": "percent_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "Is 226 even or odd? Explain how you know.",
+       "solution": [
+        "Look at the last digit of 226.",
+        "226 ends in 6, which is even, so 226 is even."
+       ],
+       "solution_steps": 2,
+       "answer": "even",
+       "figure": null,
+       "tier": 2,
+       "family": "even_odd_range",
+       "lang": "en"
+      },
+      {
+       "stem": "Is 77 even or odd? Explain how you know.",
+       "solution": [
+        "Look at the last digit of 77.",
+        "77 ends in 7, which is odd, so 77 is odd."
+       ],
+       "solution_steps": 2,
+       "answer": "odd",
+       "figure": null,
+       "tier": 2,
+       "family": "even_odd_range",
+       "lang": "en"
+      },
+      {
+       "stem": "47 beads are packed into bags of 9. How many beads are left over, and how many full bags?",
+       "solution": [
+        "Divide to find the number of bags: 47 ÷ 9 = 5 r 2.",
+        "There are 5 full bags and 2 beads left over."
+       ],
+       "solution_steps": 2,
+       "answer": "5 bags, 2 left",
+       "figure": null,
+       "tier": 2,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "500 is 10% of which number?",
+       "solution": [
+        "Let the number be x: 10/100 × x = 500.",
+        "x = 500 × 100/10 = 5000."
+       ],
+       "solution_steps": 2,
+       "answer": "5000",
+       "figure": null,
+       "tier": 2,
+       "family": "percent_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "Is 122 even or odd? Explain how you know.",
+       "solution": [
+        "Look at the last digit of 122.",
+        "122 ends in 2, which is even, so 122 is even."
+       ],
+       "solution_steps": 2,
+       "answer": "even",
+       "figure": null,
+       "tier": 2,
+       "family": "even_odd_range",
+       "lang": "en"
+      },
+      {
+       "stem": "60 exercise books are shared equally among 4 groups. How many books does each group receive?",
+       "solution": [
+        "Sharing equally means division: 60 ÷ 4.",
+        "60 ÷ 4 = 15 books per group."
+       ],
+       "solution_steps": 2,
+       "answer": "15",
+       "figure": null,
+       "tier": 2,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "15 exercise books are shared equally among 5 groups. How many books does each group receive?",
+       "solution": [
+        "Sharing equally means division: 15 ÷ 5.",
+        "15 ÷ 5 = 3 books per group."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 2,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "A number increases by 10%. The original number is 400. What is the new number?",
+       "solution": [
+        "Increase = 400 × 10/100 = 40.",
+        "400 + 40 = 440."
+       ],
+       "solution_steps": 2,
+       "answer": "440",
+       "figure": null,
+       "tier": 2,
+       "family": "percent_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "151 beads are packed into bags of 9. How many beads are left over, and how many full bags?",
+       "solution": [
+        "Divide to find the number of bags: 151 ÷ 9 = 16 r 7.",
+        "There are 16 full bags and 7 beads left over."
+       ],
+       "solution_steps": 2,
+       "answer": "16 bags, 7 left",
+       "figure": null,
+       "tier": 2,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "100 is 50% of which number?",
+       "solution": [
+        "Let the number be x: 50/100 × x = 100.",
+        "x = 100 × 100/50 = 200."
+       ],
+       "solution_steps": 2,
+       "answer": "200",
+       "figure": null,
+       "tier": 2,
+       "family": "percent_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "The school garden has 12 rows of 6 maize plants each. How many maize plants are there altogether?",
+       "solution": [
+        "12 rows × 6 plants per row.",
+        "12 × 6 = 72 plants."
+       ],
+       "solution_steps": 2,
+       "answer": "72",
+       "figure": null,
+       "tier": 2,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "96 exercise books are shared equally among 8 groups. How many books does each group receive?",
+       "solution": [
+        "Sharing equally means division: 96 ÷ 8.",
+        "96 ÷ 8 = 12 books per group."
+       ],
+       "solution_steps": 2,
+       "answer": "12",
+       "figure": null,
+       "tier": 2,
+       "family": "mult_div_story",
+       "lang": "en"
+      }
+     ]
+    },
+    {
+     "stage_index": 3,
+     "title": "Stage 3 — Semi-Final preparation",
+     "questions": [
+      {
+       "stem": "What is the greatest common divisor of 26 and 39?",
+       "solution": [
+        "Prime-factorise: 26 = 2 × 13, 39 = 3 × 13.",
+        "Take the common primes with their smallest powers: HCF = 13."
+       ],
+       "solution_steps": 2,
+       "answer": "13",
+       "figure": null,
+       "tier": 3,
+       "family": "lcm_hcf",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 18.27 + 10.82.",
+       "solution": [
+        "Line up the decimal points and add.",
+        "18.27 + 10.82 = 29.09."
+       ],
+       "solution_steps": 2,
+       "answer": "29.09",
+       "figure": null,
+       "tier": 3,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "Simplify the fraction 6/9.",
+       "solution": [
+        "Divide the numerator and denominator by their highest common factor.",
+        "6/9 = 2/3 in simplest form."
+       ],
+       "solution_steps": 2,
+       "answer": "2/3",
+       "figure": null,
+       "tier": 3,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "A reading club finished 285 pages on Monday, 13 pages on Tuesday and then reviewed 64 pages. How many pages did they read in total before the review?",
+       "solution": [
+        "Monday 285 + Tuesday 13 = 298 pages.",
+        "The 64 reviewed pages are counted too: 298 + 64 = 234."
+       ],
+       "solution_steps": 2,
+       "answer": "234",
+       "figure": null,
+       "tier": 3,
+       "family": "story_multistep",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 23.9 + 31.6.",
+       "solution": [
+        "Line up the decimal points and add.",
+        "23.9 + 31.6 = 55.5."
+       ],
+       "solution_steps": 2,
+       "answer": "55.5",
+       "figure": null,
+       "tier": 3,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "You have 2000 FCFA. You spend 100 FCFA. How much is left?",
+       "solution": [
+        "Subtract the amount spent from the amount owned.",
+        "2000 − 100 = 1900 FCFA."
+       ],
+       "solution_steps": 2,
+       "answer": "1900",
+       "figure": null,
+       "tier": 3,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "Which is larger: A = 5/2 or B = 12/2? Answer A or B.",
+       "solution": [
+        "Give both fractions the same denominator (4).",
+        "A = 10/4 and B = 24/4, so the larger one is B."
+       ],
+       "solution_steps": 2,
+       "answer": "B",
+       "figure": null,
+       "tier": 3,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "A reading club finished 321 pages on Monday, 106 pages on Tuesday and then read 25 more pages. How many pages did they read in total before the review?",
+       "solution": [
+        "Monday 321 + Tuesday 106 = 427 pages.",
+        "Adding the extra 25: 427 + 25 = 452."
+       ],
+       "solution_steps": 2,
+       "answer": "452",
+       "figure": null,
+       "tier": 3,
+       "family": "story_multistep",
+       "lang": "en"
+      },
+      {
+       "stem": "What is the greatest common divisor of 12 and 30?",
+       "solution": [
+        "Prime-factorise: 12 = 2 × 2 × 3, 30 = 2 × 3 × 5.",
+        "Take the common primes with their smallest powers: HCF = 6."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": null,
+       "tier": 3,
+       "family": "lcm_hcf",
+       "lang": "en"
+      },
+      {
+       "stem": "A notebook costs 450 FCFA and a ruler costs 950 FCFA. What is the total cost in FCFA?",
+       "solution": [
+        "Add the two prices column by column.",
+        "450 + 950 = 1400 FCFA."
+       ],
+       "solution_steps": 2,
+       "answer": "1400",
+       "figure": null,
+       "tier": 3,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "In a group of 27 s, 1/3 take part in a game. How many s take part?",
+       "solution": [
+        "Find 1/3 of 27: first divide by 3, then multiply by 1.",
+        "27 ÷ 3 = 9, and 9 × 1 = 9."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 3,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "A reading club finished 136 pages on Monday, 45 pages on Tuesday and then reviewed 23 pages. How many pages did they read in total before the review?",
+       "solution": [
+        "Monday 136 + Tuesday 45 = 181 pages.",
+        "The 23 reviewed pages are counted too: 181 + 23 = 158."
+       ],
+       "solution_steps": 2,
+       "answer": "158",
+       "figure": null,
+       "tier": 3,
+       "family": "story_multistep",
+       "lang": "en"
+      },
+      {
+       "stem": "What is the greatest common divisor of 63 and 84?",
+       "solution": [
+        "Prime-factorise: 63 = 3 × 3 × 7, 84 = 2 × 2 × 3 × 7.",
+        "Take the common primes with their smallest powers: HCF = 21."
+       ],
+       "solution_steps": 2,
+       "answer": "21",
+       "figure": null,
+       "tier": 3,
+       "family": "lcm_hcf",
+       "lang": "en"
+      },
+      {
+       "stem": "You have 1400 FCFA. You spend 450 FCFA. How much is left?",
+       "solution": [
+        "Subtract the amount spent from the amount owned.",
+        "1400 − 450 = 950 FCFA."
+       ],
+       "solution_steps": 2,
+       "answer": "950",
+       "figure": null,
+       "tier": 3,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "Simplify the fraction 2/16.",
+       "solution": [
+        "Divide the numerator and denominator by their highest common factor.",
+        "2/16 = 1/8 in simplest form."
+       ],
+       "solution_steps": 2,
+       "answer": "1/8",
+       "figure": null,
+       "tier": 3,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "The market stall received 198 mangoes in the morning and 32 in the afternoon. It sold 28 mangoes before closing. How many mangoes remain?",
+       "solution": [
+        "Morning 198 + afternoon 32 = 230 mangoes.",
+        "Selling 28: 230 − 28 = 202 mangoes remain."
+       ],
+       "solution_steps": 2,
+       "answer": "202",
+       "figure": null,
+       "tier": 3,
+       "family": "story_multistep",
+       "lang": "en"
+      },
+      {
+       "stem": "What is the greatest common divisor of 9 and 15?",
+       "solution": [
+        "Prime-factorise: 9 = 3 × 3, 15 = 3 × 5.",
+        "Take the common primes with their smallest powers: HCF = 3."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 3,
+       "family": "lcm_hcf",
+       "lang": "en"
+      },
+      {
+       "stem": "You have 1500 FCFA. You spend 1150 FCFA. How much is left?",
+       "solution": [
+        "Subtract the amount spent from the amount owned.",
+        "1500 − 1150 = 350 FCFA."
+       ],
+       "solution_steps": 2,
+       "answer": "350",
+       "figure": null,
+       "tier": 3,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "Simplify the fraction 4/6.",
+       "solution": [
+        "Divide the numerator and denominator by their highest common factor.",
+        "4/6 = 2/3 in simplest form."
+       ],
+       "solution_steps": 2,
+       "answer": "2/3",
+       "figure": null,
+       "tier": 3,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "A reading club finished 102 pages on Monday, 31 pages on Tuesday and then read 5 more pages. How many pages did they read in total before the review?",
+       "solution": [
+        "Monday 102 + Tuesday 31 = 133 pages.",
+        "Adding the extra 5: 133 + 5 = 138."
+       ],
+       "solution_steps": 2,
+       "answer": "138",
+       "figure": null,
+       "tier": 3,
+       "family": "story_multistep",
+       "lang": "en"
+      },
+      {
+       "stem": "What is the greatest common divisor of 8 and 12?",
+       "solution": [
+        "Prime-factorise: 8 = 2 × 2 × 2, 12 = 2 × 2 × 3.",
+        "Take the common primes with their smallest powers: HCF = 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 3,
+       "family": "lcm_hcf",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 15.27 − 7.43.",
+       "solution": [
+        "Line up the decimal points and subtract.",
+        "15.27 − 7.43 = 7.84."
+       ],
+       "solution_steps": 2,
+       "answer": "7.84",
+       "figure": null,
+       "tier": 3,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "In a group of 64 s, 7/8 take part in a game. How many s take part?",
+       "solution": [
+        "Find 7/8 of 64: first divide by 8, then multiply by 7.",
+        "64 ÷ 8 = 8, and 8 × 7 = 56."
+       ],
+       "solution_steps": 2,
+       "answer": "56",
+       "figure": null,
+       "tier": 3,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "A reading club finished 325 pages on Monday, 63 pages on Tuesday and then reviewed 30 pages. How many pages did they read in total before the review?",
+       "solution": [
+        "Monday 325 + Tuesday 63 = 388 pages.",
+        "The 30 reviewed pages are counted too: 388 + 30 = 358."
+       ],
+       "solution_steps": 2,
+       "answer": "358",
+       "figure": null,
+       "tier": 3,
+       "family": "story_multistep",
+       "lang": "en"
+      },
+      {
+       "stem": "What is the greatest common divisor of 22 and 33?",
+       "solution": [
+        "Prime-factorise: 22 = 2 × 11, 33 = 3 × 11.",
+        "Take the common primes with their smallest powers: HCF = 11."
+       ],
+       "solution_steps": 2,
+       "answer": "11",
+       "figure": null,
+       "tier": 3,
+       "family": "lcm_hcf",
+       "lang": "en"
+      },
+      {
+       "stem": "You have 1450 FCFA. You spend 350 FCFA. How much is left?",
+       "solution": [
+        "Subtract the amount spent from the amount owned.",
+        "1450 − 350 = 1100 FCFA."
+       ],
+       "solution_steps": 2,
+       "answer": "1100",
+       "figure": null,
+       "tier": 3,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "In a group of 70 s, 2/5 take part in a game. How many s take part?",
+       "solution": [
+        "Find 2/5 of 70: first divide by 5, then multiply by 2.",
+        "70 ÷ 5 = 14, and 14 × 2 = 28."
+       ],
+       "solution_steps": 2,
+       "answer": "28",
+       "figure": null,
+       "tier": 3,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "At the school canteen, 269 plates were used at the first service and 68 at the second. Then 9 plates were washed away for repair. How many plates are still in use?",
+       "solution": [
+        "First service: 269 plates. Second service: 68 plates → 269 + 68 = 337.",
+        "Then 9 leave: 337 − 9 = 328."
+       ],
+       "solution_steps": 2,
+       "answer": "328",
+       "figure": null,
+       "tier": 3,
+       "family": "story_multistep",
+       "lang": "en"
+      },
+      {
+       "stem": "What is the greatest common divisor of 50 and 70?",
+       "solution": [
+        "Prime-factorise: 50 = 2 × 5 × 5, 70 = 2 × 5 × 7.",
+        "Take the common primes with their smallest powers: HCF = 10."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": null,
+       "tier": 3,
+       "family": "lcm_hcf",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 58.7 + 38.5.",
+       "solution": [
+        "Line up the decimal points and add.",
+        "58.7 + 38.5 = 97.2."
+       ],
+       "solution_steps": 2,
+       "answer": "97.2",
+       "figure": null,
+       "tier": 3,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "Simplify the fraction 16/18.",
+       "solution": [
+        "Divide the numerator and denominator by their highest common factor.",
+        "16/18 = 8/9 in simplest form."
+       ],
+       "solution_steps": 2,
+       "answer": "8/9",
+       "figure": null,
+       "tier": 3,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "The market stall received 227 mangoes in the morning and 74 in the afternoon. It received 11 more mangoes from a farm. How many mangoes remain?",
+       "solution": [
+        "Morning 227 + afternoon 74 = 301 mangoes.",
+        "Adding the extra 11: 301 + 11 = 312."
+       ],
+       "solution_steps": 2,
+       "answer": "312",
+       "figure": null,
+       "tier": 3,
+       "family": "story_multistep",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 53.36 − 16.94.",
+       "solution": [
+        "Line up the decimal points and subtract.",
+        "53.36 − 16.94 = 36.42."
+       ],
+       "solution_steps": 2,
+       "answer": "36.42",
+       "figure": null,
+       "tier": 3,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "You have 400 FCFA. You spend 250 FCFA. How much is left?",
+       "solution": [
+        "Subtract the amount spent from the amount owned.",
+        "400 − 250 = 150 FCFA."
+       ],
+       "solution_steps": 2,
+       "answer": "150",
+       "figure": null,
+       "tier": 3,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "In a group of 65 t, 1/5 take part in a game. How many t take part?",
+       "solution": [
+        "Find 1/5 of 65: first divide by 5, then multiply by 1.",
+        "65 ÷ 5 = 13, and 13 × 1 = 13."
+       ],
+       "solution_steps": 2,
+       "answer": "13",
+       "figure": null,
+       "tier": 3,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "At the school canteen, 33 plates were used at the first service and 11 at the second. Then 6 plates were washed away for repair. How many plates are still in use?",
+       "solution": [
+        "First service: 33 plates. Second service: 11 plates → 33 + 11 = 44.",
+        "Then 6 leave: 44 − 6 = 38."
+       ],
+       "solution_steps": 2,
+       "answer": "38",
+       "figure": null,
+       "tier": 3,
+       "family": "story_multistep",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 61.5 + 34.8.",
+       "solution": [
+        "Line up the decimal points and add.",
+        "61.5 + 34.8 = 96.3."
+       ],
+       "solution_steps": 2,
+       "answer": "96.3",
+       "figure": null,
+       "tier": 3,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 35.57 + 38.73.",
+       "solution": [
+        "Line up the decimal points and add.",
+        "35.57 + 38.73 = 74.3."
+       ],
+       "solution_steps": 2,
+       "answer": "74.3",
+       "figure": null,
+       "tier": 3,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "In a group of 9 p, 1/3 take part in a game. How many p take part?",
+       "solution": [
+        "Find 1/3 of 9: first divide by 3, then multiply by 1.",
+        "9 ÷ 3 = 3, and 3 × 1 = 3."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 3,
+       "family": "fraction_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "At the school canteen, 206 plates were used at the first service and 24 at the second. Then 19 more plates arrived from the store. How many plates are still in use?",
+       "solution": [
+        "First service: 206 plates. Second service: 24 plates → 206 + 24 = 230.",
+        "Adding the extra 19: 230 + 19 = 249."
+       ],
+       "solution_steps": 2,
+       "answer": "249",
+       "figure": null,
+       "tier": 3,
+       "family": "story_multistep",
+       "lang": "en"
+      },
+      {
+       "stem": "What is the greatest common divisor of 18 and 24?",
+       "solution": [
+        "Prime-factorise: 18 = 2 × 3 × 3, 24 = 2 × 2 × 2 × 3.",
+        "Take the common primes with their smallest powers: HCF = 6."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": null,
+       "tier": 3,
+       "family": "lcm_hcf",
+       "lang": "en"
+      },
+      {
+       "stem": "A notebook costs 750 FCFA and a ruler costs 250 FCFA. What is the total cost in FCFA?",
+       "solution": [
+        "Add the two prices column by column.",
+        "750 + 250 = 1000 FCFA."
+       ],
+       "solution_steps": 2,
+       "answer": "1000",
+       "figure": null,
+       "tier": 3,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "A reading club finished 46 pages on Monday, 6 pages on Tuesday and then reviewed 11 pages. How many pages did they read in total before the review?",
+       "solution": [
+        "Monday 46 + Tuesday 6 = 52 pages.",
+        "The 11 reviewed pages are counted too: 52 + 11 = 41."
+       ],
+       "solution_steps": 2,
+       "answer": "41",
+       "figure": null,
+       "tier": 3,
+       "family": "story_multistep",
+       "lang": "en"
+      },
+      {
+       "stem": "The market stall received 253 mangoes in the morning and 67 in the afternoon. It received 57 more mangoes from a farm. How many mangoes remain?",
+       "solution": [
+        "Morning 253 + afternoon 67 = 320 mangoes.",
+        "Adding the extra 57: 320 + 57 = 377."
+       ],
+       "solution_steps": 2,
+       "answer": "377",
+       "figure": null,
+       "tier": 3,
+       "family": "story_multistep",
+       "lang": "en"
+      },
+      {
+       "stem": "What is the smallest positive number that is a multiple of both 10 and 15?",
+       "solution": [
+        "Use LCM = (a × b) ÷ HCF with HCF = 5.",
+        "(10 × 15) ÷ 5 = 30."
+       ],
+       "solution_steps": 2,
+       "answer": "30",
+       "figure": null,
+       "tier": 3,
+       "family": "lcm_hcf",
+       "lang": "en"
+      },
+      {
+       "stem": "Calculate: 37.94 − 23.32.",
+       "solution": [
+        "Line up the decimal points and subtract.",
+        "37.94 − 23.32 = 14.62."
+       ],
+       "solution_steps": 2,
+       "answer": "14.62",
+       "figure": null,
+       "tier": 3,
+       "family": "decimal_ops",
+       "lang": "en"
+      },
+      {
+       "stem": "The market stall received 154 mangoes in the morning and 35 in the afternoon. It sold 15 mangoes before closing. How many mangoes remain?",
+       "solution": [
+        "Morning 154 + afternoon 35 = 189 mangoes.",
+        "Selling 15: 189 − 15 = 174 mangoes remain."
+       ],
+       "solution_steps": 2,
+       "answer": "174",
+       "figure": null,
+       "tier": 3,
+       "family": "story_multistep",
+       "lang": "en"
+      },
+      {
+       "stem": "A reading club finished 131 pages on Monday, 28 pages on Tuesday and then read 22 more pages. How many pages did they read in total before the review?",
+       "solution": [
+        "Monday 131 + Tuesday 28 = 159 pages.",
+        "Adding the extra 22: 159 + 22 = 181."
+       ],
+       "solution_steps": 2,
+       "answer": "181",
+       "figure": null,
+       "tier": 3,
+       "family": "story_multistep",
+       "lang": "en"
+      },
+      {
+       "stem": "What is the smallest positive number that is a multiple of both 54 and 72?",
+       "solution": [
+        "Use LCM = (a × b) ÷ HCF with HCF = 18.",
+        "(54 × 72) ÷ 18 = 216."
+       ],
+       "solution_steps": 2,
+       "answer": "216",
+       "figure": null,
+       "tier": 3,
+       "family": "lcm_hcf",
+       "lang": "en"
+      },
+      {
+       "stem": "A notebook costs 400 FCFA and a ruler costs 1250 FCFA. What is the total cost in FCFA?",
+       "solution": [
+        "Add the two prices column by column.",
+        "400 + 1250 = 1650 FCFA."
+       ],
+       "solution_steps": 2,
+       "answer": "1650",
+       "figure": null,
+       "tier": 3,
+       "family": "decimal_ops",
+       "lang": "en"
+      }
+     ]
+    },
+    {
+     "stage_index": 4,
+     "title": "Stage 4 — Finals preparation",
+     "questions": [
+      {
+       "stem": "The digits of a number add up to 24. The number has 4 digits and uses only the digits 8, 9, 0, 7 exactly once. What is the number?",
+       "solution": [
+        "Rebuild the number from its digits in the given order.",
+        "The digits in order give 8907, and 8 + 9 + 0 + 7 = 24."
+       ],
+       "solution_steps": 2,
+       "answer": "8907",
+       "figure": null,
+       "tier": 4,
+       "family": "riddle_digits",
+       "lang": "en"
+      },
+      {
+       "stem": "A two-digit number has 8 as its tens digit and 2 as its ones digit. Reversing its digits gives 28. What is the original number?",
+       "solution": [
+        "The tens digit is 8 and the ones digit is 2, so the number is built as 8 tens and 2 ones.",
+        "Placing the digits gives 82."
+       ],
+       "solution_steps": 2,
+       "answer": "82",
+       "figure": null,
+       "tier": 4,
+       "family": "riddle_digits",
+       "lang": "en"
+      },
+      {
+       "stem": "The school garden has 10 rows of 3 maize plants each. How many maize plants are there altogether?",
+       "solution": [
+        "10 rows × 3 plants per row.",
+        "10 × 3 = 30 plants."
+       ],
+       "solution_steps": 2,
+       "answer": "30",
+       "figure": null,
+       "tier": 4,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "Complete the number sentence: 11187 − □ = 3381.",
+       "solution": [
+        "The missing part taken away leaves 3381.",
+        "11187 − 3381 = 7806, so the box holds 7806."
+       ],
+       "solution_steps": 2,
+       "answer": "7806",
+       "figure": null,
+       "tier": 4,
+       "family": "make_target",
+       "lang": "en"
+      },
+      {
+       "stem": "The digits of a number add up to 17. The number has 4 digits and uses only the digits 1, 3, 8, 5 exactly once. What is the number?",
+       "solution": [
+        "Rebuild the number from its digits in the given order.",
+        "The digits in order give 1385, and 1 + 3 + 8 + 5 = 17."
+       ],
+       "solution_steps": 2,
+       "answer": "1385",
+       "figure": null,
+       "tier": 4,
+       "family": "riddle_digits",
+       "lang": "en"
+      },
+      {
+       "stem": "The digits of a number add up to 17. The number has 4 digits and uses only the digits 5, 2, 1, 9 exactly once. What is the number?",
+       "solution": [
+        "Rebuild the number from its digits in the given order.",
+        "The digits in order give 5219, and 5 + 2 + 1 + 9 = 17."
+       ],
+       "solution_steps": 2,
+       "answer": "5219",
+       "figure": null,
+       "tier": 4,
+       "family": "riddle_digits",
+       "lang": "en"
+      },
+      {
+       "stem": "178 beads are packed into bags of 5. How many beads are left over, and how many full bags?",
+       "solution": [
+        "Divide to find the number of bags: 178 ÷ 5 = 35 r 3.",
+        "There are 35 full bags and 3 beads left over."
+       ],
+       "solution_steps": 2,
+       "answer": "35 bags, 3 left",
+       "figure": null,
+       "tier": 4,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "Complete the number sentence: 36958 + □ = 42670.",
+       "solution": [
+        "The missing addend makes the total 42670.",
+        "42670 − 36958 = 5712, so the box holds 5712."
+       ],
+       "solution_steps": 2,
+       "answer": "5712",
+       "figure": null,
+       "tier": 4,
+       "family": "make_target",
+       "lang": "en"
+      },
+      {
+       "stem": "A number increases by 25%. The original number is 1000. What is the new number?",
+       "solution": [
+        "Increase = 1000 × 25/100 = 250.",
+        "1000 + 250 = 1250."
+       ],
+       "solution_steps": 2,
+       "answer": "1250",
+       "figure": null,
+       "tier": 4,
+       "family": "percent_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "A two-digit number has 3 as its tens digit and 8 as its ones digit. Reversing its digits gives 83. What is the original number?",
+       "solution": [
+        "The tens digit is 3 and the ones digit is 8, so the number is built as 3 tens and 8 ones.",
+        "Placing the digits gives 38."
+       ],
+       "solution_steps": 2,
+       "answer": "38",
+       "figure": null,
+       "tier": 4,
+       "family": "riddle_digits",
+       "lang": "en"
+      },
+      {
+       "stem": "Complete the number sentence: 23107 − □ = 16668.",
+       "solution": [
+        "The missing part taken away leaves 16668.",
+        "23107 − 16668 = 6439, so the box holds 6439."
+       ],
+       "solution_steps": 2,
+       "answer": "6439",
+       "figure": null,
+       "tier": 4,
+       "family": "make_target",
+       "lang": "en"
+      },
+      {
+       "stem": "Complete the number sentence: 20077 + □ = 20534.",
+       "solution": [
+        "The missing addend makes the total 20534.",
+        "20534 − 20077 = 457, so the box holds 457."
+       ],
+       "solution_steps": 2,
+       "answer": "457",
+       "figure": null,
+       "tier": 4,
+       "family": "make_target",
+       "lang": "en"
+      },
+      {
+       "stem": "600 is 25% of which number?",
+       "solution": [
+        "Let the number be x: 25/100 × x = 600.",
+        "x = 600 × 100/25 = 2400."
+       ],
+       "solution_steps": 2,
+       "answer": "2400",
+       "figure": null,
+       "tier": 4,
+       "family": "percent_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "The digits of a number add up to 13. The number has 4 digits and uses only the digits 4, 6, 0, 3 exactly once. What is the number?",
+       "solution": [
+        "Rebuild the number from its digits in the given order.",
+        "The digits in order give 4603, and 4 + 6 + 0 + 3 = 13."
+       ],
+       "solution_steps": 2,
+       "answer": "4603",
+       "figure": null,
+       "tier": 4,
+       "family": "riddle_digits",
+       "lang": "en"
+      },
+      {
+       "stem": "24 exercise books are shared equally among 4 groups. How many books does each group receive?",
+       "solution": [
+        "Sharing equally means division: 24 ÷ 4.",
+        "24 ÷ 4 = 6 books per group."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": null,
+       "tier": 4,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "Complete the number sentence: 24312 + □ = 46612.",
+       "solution": [
+        "The missing addend makes the total 46612.",
+        "46612 − 24312 = 22300, so the box holds 22300."
+       ],
+       "solution_steps": 2,
+       "answer": "22300",
+       "figure": null,
+       "tier": 4,
+       "family": "make_target",
+       "lang": "en"
+      },
+      {
+       "stem": "A number increases by 20%. The original number is 600. What is the new number?",
+       "solution": [
+        "Increase = 600 × 20/100 = 120.",
+        "600 + 120 = 720."
+       ],
+       "solution_steps": 2,
+       "answer": "720",
+       "figure": null,
+       "tier": 4,
+       "family": "percent_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "A two-digit number has 4 as its tens digit and 2 as its ones digit. Reversing its digits gives 24. What is the original number?",
+       "solution": [
+        "The tens digit is 4 and the ones digit is 2, so the number is built as 4 tens and 2 ones.",
+        "Placing the digits gives 42."
+       ],
+       "solution_steps": 2,
+       "answer": "42",
+       "figure": null,
+       "tier": 4,
+       "family": "riddle_digits",
+       "lang": "en"
+      },
+      {
+       "stem": "56 exercise books are shared equally among 8 groups. How many books does each group receive?",
+       "solution": [
+        "Sharing equally means division: 56 ÷ 8.",
+        "56 ÷ 8 = 7 books per group."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": null,
+       "tier": 4,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "Complete the number sentence: 69536 − □ = 49331.",
+       "solution": [
+        "The missing part taken away leaves 49331.",
+        "69536 − 49331 = 20205, so the box holds 20205."
+       ],
+       "solution_steps": 2,
+       "answer": "20205",
+       "figure": null,
+       "tier": 4,
+       "family": "make_target",
+       "lang": "en"
+      },
+      {
+       "stem": "150 is 20% of which number?",
+       "solution": [
+        "Let the number be x: 20/100 × x = 150.",
+        "x = 150 × 100/20 = 750."
+       ],
+       "solution_steps": 2,
+       "answer": "750",
+       "figure": null,
+       "tier": 4,
+       "family": "percent_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "The digits of a number add up to 12. The number has 4 digits and uses only the digits 3, 7, 2, 0 exactly once. What is the number?",
+       "solution": [
+        "Rebuild the number from its digits in the given order.",
+        "The digits in order give 3720, and 3 + 7 + 2 + 0 = 12."
+       ],
+       "solution_steps": 2,
+       "answer": "3720",
+       "figure": null,
+       "tier": 4,
+       "family": "riddle_digits",
+       "lang": "en"
+      },
+      {
+       "stem": "The school garden has 7 rows of 5 maize plants each. How many maize plants are there altogether?",
+       "solution": [
+        "7 rows × 5 plants per row.",
+        "7 × 5 = 35 plants."
+       ],
+       "solution_steps": 2,
+       "answer": "35",
+       "figure": null,
+       "tier": 4,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "Complete the number sentence: 12689 + □ = 45914.",
+       "solution": [
+        "The missing addend makes the total 45914.",
+        "45914 − 12689 = 33225, so the box holds 33225."
+       ],
+       "solution_steps": 2,
+       "answer": "33225",
+       "figure": null,
+       "tier": 4,
+       "family": "make_target",
+       "lang": "en"
+      },
+      {
+       "stem": "A two-digit number has 1 as its tens digit and 9 as its ones digit. Reversing its digits gives 91. What is the original number?",
+       "solution": [
+        "The tens digit is 1 and the ones digit is 9, so the number is built as 1 tens and 9 ones.",
+        "Placing the digits gives 19."
+       ],
+       "solution_steps": 2,
+       "answer": "19",
+       "figure": null,
+       "tier": 4,
+       "family": "riddle_digits",
+       "lang": "en"
+      },
+      {
+       "stem": "The digits of a number add up to 19. The number has 4 digits and uses only the digits 7, 3, 9, 0 exactly once. What is the number?",
+       "solution": [
+        "Rebuild the number from its digits in the given order.",
+        "The digits in order give 7390, and 7 + 3 + 9 + 0 = 19."
+       ],
+       "solution_steps": 2,
+       "answer": "7390",
+       "figure": null,
+       "tier": 4,
+       "family": "riddle_digits",
+       "lang": "en"
+      },
+      {
+       "stem": "63 exercise books are shared equally among 7 groups. How many books does each group receive?",
+       "solution": [
+        "Sharing equally means division: 63 ÷ 7.",
+        "63 ÷ 7 = 9 books per group."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 4,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "Complete the number sentence: 12562 − □ = 5499.",
+       "solution": [
+        "The missing part taken away leaves 5499.",
+        "12562 − 5499 = 7063, so the box holds 7063."
+       ],
+       "solution_steps": 2,
+       "answer": "7063",
+       "figure": null,
+       "tier": 4,
+       "family": "make_target",
+       "lang": "en"
+      },
+      {
+       "stem": "A two-digit number has 2 as its tens digit and 4 as its ones digit. Reversing its digits gives 42. What is the original number?",
+       "solution": [
+        "The tens digit is 2 and the ones digit is 4, so the number is built as 2 tens and 4 ones.",
+        "Placing the digits gives 24."
+       ],
+       "solution_steps": 2,
+       "answer": "24",
+       "figure": null,
+       "tier": 4,
+       "family": "riddle_digits",
+       "lang": "en"
+      },
+      {
+       "stem": "A two-digit number has 1 as its tens digit and 6 as its ones digit. Reversing its digits gives 61. What is the original number?",
+       "solution": [
+        "The tens digit is 1 and the ones digit is 6, so the number is built as 1 tens and 6 ones.",
+        "Placing the digits gives 16."
+       ],
+       "solution_steps": 2,
+       "answer": "16",
+       "figure": null,
+       "tier": 4,
+       "family": "riddle_digits",
+       "lang": "en"
+      },
+      {
+       "stem": "32 exercise books are shared equally among 8 groups. How many books does each group receive?",
+       "solution": [
+        "Sharing equally means division: 32 ÷ 8.",
+        "32 ÷ 8 = 4 books per group."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 4,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "Complete the number sentence: 45260 + □ = 65480.",
+       "solution": [
+        "The missing addend makes the total 65480.",
+        "65480 − 45260 = 20220, so the box holds 20220."
+       ],
+       "solution_steps": 2,
+       "answer": "20220",
+       "figure": null,
+       "tier": 4,
+       "family": "make_target",
+       "lang": "en"
+      },
+      {
+       "stem": "A two-digit number has 4 as its tens digit and 1 as its ones digit. Reversing its digits gives 14. What is the original number?",
+       "solution": [
+        "The tens digit is 4 and the ones digit is 1, so the number is built as 4 tens and 1 ones.",
+        "Placing the digits gives 41."
+       ],
+       "solution_steps": 2,
+       "answer": "41",
+       "figure": null,
+       "tier": 4,
+       "family": "riddle_digits",
+       "lang": "en"
+      },
+      {
+       "stem": "The school garden has 8 rows of 5 maize plants each. How many maize plants are there altogether?",
+       "solution": [
+        "8 rows × 5 plants per row.",
+        "8 × 5 = 40 plants."
+       ],
+       "solution_steps": 2,
+       "answer": "40",
+       "figure": null,
+       "tier": 4,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "40 exercise books are shared equally among 5 groups. How many books does each group receive?",
+       "solution": [
+        "Sharing equally means division: 40 ÷ 5.",
+        "40 ÷ 5 = 8 books per group."
+       ],
+       "solution_steps": 2,
+       "answer": "8",
+       "figure": null,
+       "tier": 4,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "Complete the number sentence: 6983 + □ = 87860.",
+       "solution": [
+        "The missing addend makes the total 87860.",
+        "87860 − 6983 = 80877, so the box holds 80877."
+       ],
+       "solution_steps": 2,
+       "answer": "80877",
+       "figure": null,
+       "tier": 4,
+       "family": "make_target",
+       "lang": "en"
+      },
+      {
+       "stem": "A number increases by 10%. The original number is 600. What is the new number?",
+       "solution": [
+        "Increase = 600 × 10/100 = 60.",
+        "600 + 60 = 660."
+       ],
+       "solution_steps": 2,
+       "answer": "660",
+       "figure": null,
+       "tier": 4,
+       "family": "percent_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "A two-digit number has 7 as its tens digit and 0 as its ones digit. Reversing its digits gives a one-digit number. What is the original number?",
+       "solution": [
+        "The tens digit is 7 and the ones digit is 0, so the number is built as 7 tens and 0 ones.",
+        "Placing the digits gives 70."
+       ],
+       "solution_steps": 2,
+       "answer": "70",
+       "figure": null,
+       "tier": 4,
+       "family": "riddle_digits",
+       "lang": "en"
+      },
+      {
+       "stem": "194 beads are packed into bags of 11. How many beads are left over, and how many full bags?",
+       "solution": [
+        "Divide to find the number of bags: 194 ÷ 11 = 17 r 7.",
+        "There are 17 full bags and 7 beads left over."
+       ],
+       "solution_steps": 2,
+       "answer": "17 bags, 7 left",
+       "figure": null,
+       "tier": 4,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "Complete the number sentence: 30265 + □ = 53588.",
+       "solution": [
+        "The missing addend makes the total 53588.",
+        "53588 − 30265 = 23323, so the box holds 23323."
+       ],
+       "solution_steps": 2,
+       "answer": "23323",
+       "figure": null,
+       "tier": 4,
+       "family": "make_target",
+       "lang": "en"
+      },
+      {
+       "stem": "A two-digit number has 7 as its tens digit and 4 as its ones digit. Reversing its digits gives 47. What is the original number?",
+       "solution": [
+        "The tens digit is 7 and the ones digit is 4, so the number is built as 7 tens and 4 ones.",
+        "Placing the digits gives 74."
+       ],
+       "solution_steps": 2,
+       "answer": "74",
+       "figure": null,
+       "tier": 4,
+       "family": "riddle_digits",
+       "lang": "en"
+      },
+      {
+       "stem": "The digits of a number add up to 11. The number has 4 digits and uses only the digits 2, 7, 2, 0 exactly once. What is the number?",
+       "solution": [
+        "Rebuild the number from its digits in the given order.",
+        "The digits in order give 2720, and 2 + 7 + 2 + 0 = 11."
+       ],
+       "solution_steps": 2,
+       "answer": "2720",
+       "figure": null,
+       "tier": 4,
+       "family": "riddle_digits",
+       "lang": "en"
+      },
+      {
+       "stem": "The school garden has 6 rows of 6 maize plants each. How many maize plants are there altogether?",
+       "solution": [
+        "6 rows × 6 plants per row.",
+        "6 × 6 = 36 plants."
+       ],
+       "solution_steps": 2,
+       "answer": "36",
+       "figure": null,
+       "tier": 4,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "Complete the number sentence: 64025 − □ = 19584.",
+       "solution": [
+        "The missing part taken away leaves 19584.",
+        "64025 − 19584 = 44441, so the box holds 44441."
+       ],
+       "solution_steps": 2,
+       "answer": "44441",
+       "figure": null,
+       "tier": 4,
+       "family": "make_target",
+       "lang": "en"
+      },
+      {
+       "stem": "A number increases by 25%. The original number is 200. What is the new number?",
+       "solution": [
+        "Increase = 200 × 25/100 = 50.",
+        "200 + 50 = 250."
+       ],
+       "solution_steps": 2,
+       "answer": "250",
+       "figure": null,
+       "tier": 4,
+       "family": "percent_basics",
+       "lang": "en"
+      },
+      {
+       "stem": "The digits of a number add up to 14. The number has 4 digits and uses only the digits 1, 0, 9, 4 exactly once. What is the number?",
+       "solution": [
+        "Rebuild the number from its digits in the given order.",
+        "The digits in order give 1094, and 1 + 0 + 9 + 4 = 14."
+       ],
+       "solution_steps": 2,
+       "answer": "1094",
+       "figure": null,
+       "tier": 4,
+       "family": "riddle_digits",
+       "lang": "en"
+      },
+      {
+       "stem": "151 beads are packed into bags of 5. How many beads are left over, and how many full bags?",
+       "solution": [
+        "Divide to find the number of bags: 151 ÷ 5 = 30 r 1.",
+        "There are 30 full bags and 1 beads left over."
+       ],
+       "solution_steps": 2,
+       "answer": "30 bags, 1 left",
+       "figure": null,
+       "tier": 4,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "Complete the number sentence: 52959 − □ = 34386.",
+       "solution": [
+        "The missing part taken away leaves 34386.",
+        "52959 − 34386 = 18573, so the box holds 18573."
+       ],
+       "solution_steps": 2,
+       "answer": "18573",
+       "figure": null,
+       "tier": 4,
+       "family": "make_target",
+       "lang": "en"
+      },
+      {
+       "stem": "96 beads are packed into bags of 6. How many beads are left over, and how many full bags?",
+       "solution": [
+        "Divide to find the number of bags: 96 ÷ 6 = 16 r 0.",
+        "There are 16 full bags and 0 beads left over."
+       ],
+       "solution_steps": 2,
+       "answer": "16 bags, 0 left",
+       "figure": null,
+       "tier": 4,
+       "family": "mult_div_story",
+       "lang": "en"
+      },
+      {
+       "stem": "The digits of a number add up to 16. The number has 4 digits and uses only the digits 6, 2, 2, 6 exactly once. What is the number?",
+       "solution": [
+        "Rebuild the number from its digits in the given order.",
+        "The digits in order give 6226, and 6 + 2 + 2 + 6 = 16."
+       ],
+       "solution_steps": 2,
+       "answer": "6226",
+       "figure": null,
+       "tier": 4,
+       "family": "riddle_digits",
+       "lang": "en"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "questions_total": 200
+}

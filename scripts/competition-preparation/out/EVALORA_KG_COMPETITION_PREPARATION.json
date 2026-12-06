@@ -1,0 +1,2648 @@
+{
+ "grade_key": "KG",
+ "grade": "KG",
+ "label": "KG",
+ "title_en": "Kindergarten",
+ "title_fr": "Maternelle (KG)",
+ "file": "EVALORA_KG_COMPETITION_PREPARATION",
+ "aocs": [
+  {
+   "key": "KG-fr-1",
+   "grade": "KG",
+   "subject": "french_maths",
+   "subject_label": "Mathématiques en français",
+   "lang": "fr",
+   "teacher": "HOUNGBEDJI ROSALINE",
+   "position": 1,
+   "title": "Le chiffre qui vient immédiatement avant, entre, après. Comparaison , suite numérique , dénombrement des quantités, les formes géométriques, compté à rebours, les solides , j'ordonne les nombres par ordre croissant, identification des nombres parmis d'autres , addiction, soustraction.",
+   "description": null,
+   "stages": [
+    {
+     "stage_index": 1,
+     "title": "Palier 1 — Préparation au tour éliminatoire",
+     "questions": [
+      {
+       "stem": "Quel nombre vient immédiatement avant 4 ?",
+       "solution": [
+        "On recule d'un pas à partir de 4 :",
+        "4 − 1 donne le nombre précédent."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 1,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 1 $\\square$ 2. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "1 est plus petit que 2."
+       ],
+       "solution_steps": 2,
+       "answer": "<",
+       "figure": null,
+       "tier": 1,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "4 + 1 + 1 = 6."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": "<svg viewBox=\"0 0 108 85\" width=\"108\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de points dorés vois-tu ?",
+       "solution": [
+        "Regroupe les points pour les compter vite (par exemple deux par deux).",
+        "En comptant tous les points, on obtient 5."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": "<svg viewBox=\"0 0 122 66\" width=\"122\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"19\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"47\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"75\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"103\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"19\" cy=\"47\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/></svg>",
+       "tier": 1,
+       "family": "subitize",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre vient immédiatement après 4 ?",
+       "solution": [
+        "On compte un pas en avant à partir de 4 :",
+        "4 + 1 donne le nombre suivant."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 1,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 2 $\\square$ 2. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "2 est égal à 2."
+       ],
+       "solution_steps": 2,
+       "answer": "=",
+       "figure": null,
+       "tier": 1,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "4 + 1 + 2 = 7."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": "<svg viewBox=\"0 0 108 85\" width=\"108\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de points dorés vois-tu ?",
+       "solution": [
+        "Regroupe les points pour les compter vite (par exemple deux par deux).",
+        "En comptant tous les points, on obtient 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": "<svg viewBox=\"0 0 122 38\" width=\"122\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"19\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"47\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"75\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"103\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/></svg>",
+       "tier": 1,
+       "family": "subitize",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre vient immédiatement après 5 ?",
+       "solution": [
+        "On compte un pas en avant à partir de 5 :",
+        "5 + 1 donne le nombre suivant."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": null,
+       "tier": 1,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 3 $\\square$ 1. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "3 est plus grand que 1."
+       ],
+       "solution_steps": 2,
+       "answer": ">",
+       "figure": null,
+       "tier": 1,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de points dorés vois-tu ?",
+       "solution": [
+        "Regroupe les points pour les compter vite (par exemple deux par deux).",
+        "En comptant tous les points, on obtient 3."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": "<svg viewBox=\"0 0 122 38\" width=\"122\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"19\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"47\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"75\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/></svg>",
+       "tier": 1,
+       "family": "subitize",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de points dorés vois-tu ?",
+       "solution": [
+        "Regroupe les points pour les compter vite (par exemple deux par deux).",
+        "En comptant tous les points, on obtient 6."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": "<svg viewBox=\"0 0 122 66\" width=\"122\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"19\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"47\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"75\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"103\" cy=\"19\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"19\" cy=\"47\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/><circle cx=\"47\" cy=\"47\" r=\"9.0\" fill=\"#c9962f\" stroke=\"#123528\" stroke-width=\"1.4\"/></svg>",
+       "tier": 1,
+       "family": "subitize",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 0 $\\square$ 1. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "0 est plus petit que 1."
+       ],
+       "solution_steps": 2,
+       "answer": "<",
+       "figure": null,
+       "tier": 1,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 4 $\\square$ 4. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "4 est égal à 4."
+       ],
+       "solution_steps": 2,
+       "answer": "=",
+       "figure": null,
+       "tier": 1,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "1 + 3 + 1 = 5."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": "<svg viewBox=\"0 0 85 85\" width=\"85\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre vient immédiatement après 1 ?",
+       "solution": [
+        "On compte un pas en avant à partir de 1 :",
+        "1 + 1 donne le nombre suivant."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 1,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 5 $\\square$ 1. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "5 est plus grand que 1."
+       ],
+       "solution_steps": 2,
+       "answer": ">",
+       "figure": null,
+       "tier": 1,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "1 + 2 = 3."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": "<svg viewBox=\"0 0 62 62\" width=\"62\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "2 + 1 = 3."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": "<svg viewBox=\"0 0 62 62\" width=\"62\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 3 $\\square$ 3. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "3 est égal à 3."
+       ],
+       "solution_steps": 2,
+       "answer": "=",
+       "figure": null,
+       "tier": 1,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre vient immédiatement après 3 ?",
+       "solution": [
+        "On compte un pas en avant à partir de 3 :",
+        "3 + 1 donne le nombre suivant."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 1,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "3 + 2 + 2 = 7."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": "<svg viewBox=\"0 0 85 85\" width=\"85\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "1 + 3 = 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": "<svg viewBox=\"0 0 85 62\" width=\"85\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre vient immédiatement avant 3 ?",
+       "solution": [
+        "On recule d'un pas à partir de 3 :",
+        "3 − 1 donne le nombre précédent."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 1,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "1 + 2 + 1 = 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": "<svg viewBox=\"0 0 62 85\" width=\"62\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 0 $\\square$ 0. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "0 est égal à 0."
+       ],
+       "solution_steps": 2,
+       "answer": "=",
+       "figure": null,
+       "tier": 1,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre vient immédiatement avant 5 ?",
+       "solution": [
+        "On recule d'un pas à partir de 5 :",
+        "5 − 1 donne le nombre précédent."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 1,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 5 $\\square$ 0. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "5 est plus grand que 0."
+       ],
+       "solution_steps": 2,
+       "answer": ">",
+       "figure": null,
+       "tier": 1,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre vient immédiatement avant 1 ?",
+       "solution": [
+        "On recule d'un pas à partir de 1 :",
+        "1 − 1 donne le nombre précédent."
+       ],
+       "solution_steps": 2,
+       "answer": "0",
+       "figure": null,
+       "tier": 1,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 1 $\\square$ 1. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "1 est égal à 1."
+       ],
+       "solution_steps": 2,
+       "answer": "=",
+       "figure": null,
+       "tier": 1,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "4 + 3 + 1 = 8."
+       ],
+       "solution_steps": 2,
+       "answer": "8",
+       "figure": "<svg viewBox=\"0 0 108 85\" width=\"108\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "4 + 3 + 4 = 11."
+       ],
+       "solution_steps": 2,
+       "answer": "11",
+       "figure": "<svg viewBox=\"0 0 108 85\" width=\"108\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "1 + 1 + 4 = 6."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": "<svg viewBox=\"0 0 108 85\" width=\"108\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "3 + 1 = 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": "<svg viewBox=\"0 0 85 62\" width=\"85\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "4 + 3 + 3 = 10."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": "<svg viewBox=\"0 0 108 85\" width=\"108\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "2 + 3 = 5."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": "<svg viewBox=\"0 0 85 62\" width=\"85\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "1 + 1 = 2."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": "<svg viewBox=\"0 0 39 62\" width=\"39\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "1 + 4 = 5."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": "<svg viewBox=\"0 0 108 62\" width=\"108\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre vient immédiatement après 2 ?",
+       "solution": [
+        "On compte un pas en avant à partir de 2 :",
+        "2 + 1 donne le nombre suivant."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 1,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 0 $\\square$ 5. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "0 est plus petit que 5."
+       ],
+       "solution_steps": 2,
+       "answer": "<",
+       "figure": null,
+       "tier": 1,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre vient immédiatement avant 2 ?",
+       "solution": [
+        "On recule d'un pas à partir de 2 :",
+        "2 − 1 donne le nombre précédent."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 1,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 5 $\\square$ 5. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "5 est égal à 5."
+       ],
+       "solution_steps": 2,
+       "answer": "=",
+       "figure": null,
+       "tier": 1,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "3 + 4 = 7."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": "<svg viewBox=\"0 0 108 62\" width=\"108\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"88\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "3 + 3 + 1 = 7."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": "<svg viewBox=\"0 0 85 85\" width=\"85\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "3 + 1 + 3 = 7."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": "<svg viewBox=\"0 0 85 85\" width=\"85\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "2 + 1 + 1 = 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": "<svg viewBox=\"0 0 62 85\" width=\"62\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "3 + 3 + 2 = 8."
+       ],
+       "solution_steps": 2,
+       "answer": "8",
+       "figure": "<svg viewBox=\"0 0 85 85\" width=\"85\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 4 $\\square$ 1. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "4 est plus grand que 1."
+       ],
+       "solution_steps": 2,
+       "answer": ">",
+       "figure": null,
+       "tier": 1,
+       "family": "compare_sign",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien y a-t-il de jetons en tout ?",
+       "solution": [
+        "Compte les jetons rangée par rangée.",
+        "2 + 3 + 1 = 6."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": "<svg viewBox=\"0 0 85 85\" width=\"85\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"><circle cx=\"20\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"20\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"42\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"66\" cy=\"42\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/><circle cx=\"20\" cy=\"66\" r=\"7.5\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"1.6\"/></svg>",
+       "tier": 1,
+       "family": "count_dots",
+       "lang": "fr"
+      },
+      {
+       "stem": "Compare : 4 $\\square$ 5. Écris $>$, $<$ ou $=$.",
+       "solution": [
+        "Compare les deux nombres chiffre par chiffre (ou compte sur la droite numérique).",
+        "4 est plus petit que 5."
+       ],
+       "solution_steps": 2,
+       "answer": "<",
+       "figure": null,
+       "tier": 1,
+       "family": "compare_sign",
+       "lang": "fr"
+      }
+     ]
+    },
+    {
+     "stage_index": 2,
+     "title": "Palier 2 — Préparation aux quarts de finale",
+     "questions": [
+      {
+       "stem": "Classe ces nombres (grand → petit) : 17, 3, 7.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 17, 7, 3."
+       ],
+       "solution_steps": 2,
+       "answer": "17, 7, 3",
+       "figure": null,
+       "tier": 2,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "La suite diminue de 1 en 1 : 17, 16, 15, 14, ?. Quel nombre manque ?",
+       "solution": [
+        "Chaque pas diminue de 1.",
+        "En partant de 14 et en descendant de 1, on obtient 13."
+       ],
+       "solution_steps": 2,
+       "answer": "13",
+       "figure": null,
+       "tier": 2,
+       "family": "count_back",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : carré ou rectangle, triangle ?",
+       "solution": [
+        "Un carré est une forme plane avec son apparence propre.",
+        "La figure montre exactement un carré."
+       ],
+       "solution_steps": 2,
+       "answer": "carré",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><rect x=\"6\" y=\"6\" width=\"34\" height=\"34\" rx=\"2\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 2,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 5 pieces ; sur l'étagère du bas il y en a 9 de plus. Combien de pieces y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "5 + 9 = 14 pieces."
+       ],
+       "solution_steps": 2,
+       "answer": "14",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (grand → petit) : 9, 10, 18.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 18, 10, 9."
+       ],
+       "solution_steps": 2,
+       "answer": "18, 10, 9",
+       "figure": null,
+       "tier": 2,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "La suite diminue de 2 en 2 : 8, 6, 4, 2, ?. Quel nombre manque ?",
+       "solution": [
+        "Chaque pas diminue de 2.",
+        "En partant de 2 et en descendant de 2, on obtient 0."
+       ],
+       "solution_steps": 2,
+       "answer": "0",
+       "figure": null,
+       "tier": 2,
+       "family": "count_back",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : étoile ou rectangle, triangle ?",
+       "solution": [
+        "Un étoile est une forme plane avec son apparence propre.",
+        "La figure montre exactement un étoile."
+       ],
+       "solution_steps": 2,
+       "answer": "étoile",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"23,5 28,18 42,18 31,27 35,41 23,32 11,41 15,27 4,18 18,18\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 2,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 3 jetons ; sur l'étagère du bas il y en a 11 de plus. Combien de jetons y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "3 + 11 = 14 jetons."
+       ],
+       "solution_steps": 2,
+       "answer": "14",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (petit → grand) : 9, 4, 19.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 4, 9, 19."
+       ],
+       "solution_steps": 2,
+       "answer": "4, 9, 19",
+       "figure": null,
+       "tier": 2,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "La suite diminue de 1 en 1 : 13, 12, 11, 10, ?. Quel nombre manque ?",
+       "solution": [
+        "Chaque pas diminue de 1.",
+        "En partant de 10 et en descendant de 1, on obtient 9."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 2,
+       "family": "count_back",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : triangle ou cercle, carré ?",
+       "solution": [
+        "Un triangle est une forme plane avec son apparence propre.",
+        "La figure montre exactement un triangle."
+       ],
+       "solution_steps": 2,
+       "answer": "triangle",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"23,6 41,40 5,40\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 2,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 11 noix dans la boîte. 4 d'entre eux ont été utilisés pour un projet. Combien de noix restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "11 − 4 = 7 noix restent."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (petit → grand) : 14, 8, 9.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 8, 9, 14."
+       ],
+       "solution_steps": 2,
+       "answer": "8, 9, 14",
+       "figure": null,
+       "tier": 2,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "La suite diminue de 1 en 1 : 9, 8, 7, 6, ?. Quel nombre manque ?",
+       "solution": [
+        "Chaque pas diminue de 1.",
+        "En partant de 6 et en descendant de 1, on obtient 5."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 2,
+       "family": "count_back",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : étoile ou ovale, cercle ?",
+       "solution": [
+        "Un étoile est une forme plane avec son apparence propre.",
+        "La figure montre exactement un étoile."
+       ],
+       "solution_steps": 2,
+       "answer": "étoile",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"23,5 28,18 42,18 31,27 35,41 23,32 11,41 15,27 4,18 18,18\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 2,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 3 dessins dans la boîte. 1 d'entre eux ont été utilisés pour un projet. Combien de dessins restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "3 − 1 = 2 dessins restent."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (petit → grand) : 16, 19, 4.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 4, 16, 19."
+       ],
+       "solution_steps": 2,
+       "answer": "4, 16, 19",
+       "figure": null,
+       "tier": 2,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : rectangle ou étoile, cercle ?",
+       "solution": [
+        "Un rectangle est une forme plane avec son apparence propre.",
+        "La figure montre exactement un rectangle."
+       ],
+       "solution_steps": 2,
+       "answer": "rectangle",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><rect x=\"2\" y=\"10\" width=\"42\" height=\"26\" rx=\"2\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 2,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : étoile ou triangle, carré ?",
+       "solution": [
+        "Un étoile est une forme plane avec son apparence propre.",
+        "La figure montre exactement un étoile."
+       ],
+       "solution_steps": 2,
+       "answer": "étoile",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"23,5 28,18 42,18 31,27 35,41 23,32 11,41 15,27 4,18 18,18\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 2,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 18 jetons ; sur l'étagère du bas il y en a 1 de plus. Combien de jetons y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "18 + 1 = 19 jetons."
+       ],
+       "solution_steps": 2,
+       "answer": "19",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (grand → petit) : 3, 9, 18.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 18, 9, 3."
+       ],
+       "solution_steps": 2,
+       "answer": "18, 9, 3",
+       "figure": null,
+       "tier": 2,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "La suite diminue de 2 en 2 : 12, 10, 8, 6, ?. Quel nombre manque ?",
+       "solution": [
+        "Chaque pas diminue de 2.",
+        "En partant de 6 et en descendant de 2, on obtient 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 2,
+       "family": "count_back",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : hexagone ou étoile, rectangle ?",
+       "solution": [
+        "Un hexagone est une forme plane avec son apparence propre.",
+        "La figure montre exactement un hexagone."
+       ],
+       "solution_steps": 2,
+       "answer": "hexagone",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 2,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 13 dessins ; sur l'étagère du bas il y en a 2 de plus. Combien de dessins y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "13 + 2 = 15 dessins."
+       ],
+       "solution_steps": 2,
+       "answer": "15",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (grand → petit) : 15, 19, 5.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 19, 15, 5."
+       ],
+       "solution_steps": 2,
+       "answer": "19, 15, 5",
+       "figure": null,
+       "tier": 2,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "La suite diminue de 2 en 2 : 19, 17, 15, 13, ?. Quel nombre manque ?",
+       "solution": [
+        "Chaque pas diminue de 2.",
+        "En partant de 13 et en descendant de 2, on obtient 11."
+       ],
+       "solution_steps": 2,
+       "answer": "11",
+       "figure": null,
+       "tier": 2,
+       "family": "count_back",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : hexagone ou ovale, rectangle ?",
+       "solution": [
+        "Un hexagone est une forme plane avec son apparence propre.",
+        "La figure montre exactement un hexagone."
+       ],
+       "solution_steps": 2,
+       "answer": "hexagone",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 2,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 2 jetons dans la boîte. 1 d'entre eux ont été utilisés pour un projet. Combien de jetons restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "2 − 1 = 1 jetons restent."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (petit → grand) : 3, 19, 14.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 3, 14, 19."
+       ],
+       "solution_steps": 2,
+       "answer": "3, 14, 19",
+       "figure": null,
+       "tier": 2,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "La suite diminue de 1 en 1 : 14, 13, 12, 11, ?. Quel nombre manque ?",
+       "solution": [
+        "Chaque pas diminue de 1.",
+        "En partant de 11 et en descendant de 1, on obtient 10."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": null,
+       "tier": 2,
+       "family": "count_back",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : ovale ou carré, étoile ?",
+       "solution": [
+        "Un ovale est une forme plane avec son apparence propre.",
+        "La figure montre exactement un ovale."
+       ],
+       "solution_steps": 2,
+       "answer": "ovale",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 2,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 13 jetons ; sur l'étagère du bas il y en a 7 de plus. Combien de jetons y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "13 + 7 = 20 jetons."
+       ],
+       "solution_steps": 2,
+       "answer": "20",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (grand → petit) : 7, 14, 13.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 14, 13, 7."
+       ],
+       "solution_steps": 2,
+       "answer": "14, 13, 7",
+       "figure": null,
+       "tier": 2,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "La suite diminue de 1 en 1 : 20, 19, 18, 17, ?. Quel nombre manque ?",
+       "solution": [
+        "Chaque pas diminue de 1.",
+        "En partant de 17 et en descendant de 1, on obtient 16."
+       ],
+       "solution_steps": 2,
+       "answer": "16",
+       "figure": null,
+       "tier": 2,
+       "family": "count_back",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : cercle ou hexagone, carré ?",
+       "solution": [
+        "Un cercle est une forme plane avec son apparence propre.",
+        "La figure montre exactement un cercle."
+       ],
+       "solution_steps": 2,
+       "answer": "cercle",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 2,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 5 fleurs ; sur l'étagère du bas il y en a 15 de plus. Combien de fleurs y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "5 + 15 = 20 fleurs."
+       ],
+       "solution_steps": 2,
+       "answer": "20",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (grand → petit) : 20, 4, 14.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 20, 14, 4."
+       ],
+       "solution_steps": 2,
+       "answer": "20, 14, 4",
+       "figure": null,
+       "tier": 2,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : rectangle ou étoile, hexagone ?",
+       "solution": [
+        "Un rectangle est une forme plane avec son apparence propre.",
+        "La figure montre exactement un rectangle."
+       ],
+       "solution_steps": 2,
+       "answer": "rectangle",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><rect x=\"2\" y=\"10\" width=\"42\" height=\"26\" rx=\"2\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 2,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : cercle ou triangle, rectangle ?",
+       "solution": [
+        "Un cercle est une forme plane avec son apparence propre.",
+        "La figure montre exactement un cercle."
+       ],
+       "solution_steps": 2,
+       "answer": "cercle",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 2,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 16 perles ; sur l'étagère du bas il y en a 2 de plus. Combien de perles y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "16 + 2 = 18 perles."
+       ],
+       "solution_steps": 2,
+       "answer": "18",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (petit → grand) : 6, 2, 20.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 2, 6, 20."
+       ],
+       "solution_steps": 2,
+       "answer": "2, 6, 20",
+       "figure": null,
+       "tier": 2,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "La suite diminue de 1 en 1 : 8, 7, 6, 5, ?. Quel nombre manque ?",
+       "solution": [
+        "Chaque pas diminue de 1.",
+        "En partant de 5 et en descendant de 1, on obtient 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 2,
+       "family": "count_back",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : cercle ou étoile, ovale ?",
+       "solution": [
+        "Un cercle est une forme plane avec son apparence propre.",
+        "La figure montre exactement un cercle."
+       ],
+       "solution_steps": 2,
+       "answer": "cercle",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 2,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 9 timbres dans la boîte. 1 d'entre eux ont été utilisés pour un projet. Combien de timbres restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "9 − 1 = 8 timbres restent."
+       ],
+       "solution_steps": 2,
+       "answer": "8",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (grand → petit) : 8, 19, 17.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 19, 17, 8."
+       ],
+       "solution_steps": 2,
+       "answer": "19, 17, 8",
+       "figure": null,
+       "tier": 2,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "La suite diminue de 2 en 2 : 15, 13, 11, 9, ?. Quel nombre manque ?",
+       "solution": [
+        "Chaque pas diminue de 2.",
+        "En partant de 9 et en descendant de 2, on obtient 7."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": null,
+       "tier": 2,
+       "family": "count_back",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : étoile ou carré, cercle ?",
+       "solution": [
+        "Un étoile est une forme plane avec son apparence propre.",
+        "La figure montre exactement un étoile."
+       ],
+       "solution_steps": 2,
+       "answer": "étoile",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"23,5 28,18 42,18 31,27 35,41 23,32 11,41 15,27 4,18 18,18\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 2,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 5 pastilles dans la boîte. 2 d'entre eux ont été utilisés pour un projet. Combien de pastilles restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "5 − 2 = 3 pastilles restent."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 2,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Classe ces nombres (petit → grand) : 10, 3, 6.",
+       "solution": [
+        "Compare les nombres en commençant par la plus grande valeur de position (ou compte simplement).",
+        "L'ordre correct est 3, 6, 10."
+       ],
+       "solution_steps": 2,
+       "answer": "3, 6, 10",
+       "figure": null,
+       "tier": 2,
+       "family": "order_numbers_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : rectangle ou carré, cercle ?",
+       "solution": [
+        "Un rectangle est une forme plane avec son apparence propre.",
+        "La figure montre exactement un rectangle."
+       ],
+       "solution_steps": 2,
+       "answer": "rectangle",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><rect x=\"2\" y=\"10\" width=\"42\" height=\"26\" rx=\"2\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 2,
+       "family": "shape_solid",
+       "lang": "fr"
+      }
+     ]
+    },
+    {
+     "stage_index": 3,
+     "title": "Palier 3 — Préparation aux demi-finales",
+     "questions": [
+      {
+       "stem": "Complète l'égalité : 10 − □ = 4.",
+       "solution": [
+        "10 moins le nombre manquant laisse 4.",
+        "Le nombre manquant est 10 − 4 = 6."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": null,
+       "tier": 3,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle forme complète le dessin ? Dessine-la ou nomme-la.",
+       "solution": [
+        "Regarde comment les formes se répètent de gauche à droite.",
+        "L'unité du motif se répète, donc la forme suivante doit être le oval."
+       ],
+       "solution_steps": 2,
+       "answer": "oval",
+       "figure": "<svg viewBox=\"0 0 610 58\" width=\"460\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(66,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(126,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(186,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(246,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(306,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(366,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(426,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(486,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><rect x=\"546\" y=\"6\" width=\"46\" height=\"46\" fill=\"none\" stroke=\"#b3541f\" stroke-width=\"2.4\" stroke-dasharray=\"6 5\"/></svg>",
+       "tier": 3,
+       "family": "pattern_tiles",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 4 + 3 + 3 + 4.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "4 + 3 + 3 + 4 = 14."
+       ],
+       "solution_steps": 2,
+       "answer": "14",
+       "figure": null,
+       "tier": 3,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 14 + 6 = 19\n(2) 14 + 1 = 15\n(3) 5 + 9 = 14\n(4) 16 + 4 = 20",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes : (2), (3), (4) — donc 3 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : □ + 8 = 15.",
+       "solution": [
+        "Le nombre manquant plus 8 doit donner 15.",
+        "Donc le nombre manquant est 15 − 8 = 7."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": null,
+       "tier": 3,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle forme complète le dessin ? Dessine-la ou nomme-la.",
+       "solution": [
+        "Regarde comment les formes se répètent de gauche à droite.",
+        "L'unité du motif se répète, donc la forme suivante doit être le square."
+       ],
+       "solution_steps": 2,
+       "answer": "square",
+       "figure": "<svg viewBox=\"0 0 610 58\" width=\"460\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(66,6)\"><polygon points=\"23,6 41,40 5,40\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(126,6)\"><rect x=\"6\" y=\"6\" width=\"34\" height=\"34\" rx=\"2\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(186,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(246,6)\"><polygon points=\"23,6 41,40 5,40\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(306,6)\"><rect x=\"6\" y=\"6\" width=\"34\" height=\"34\" rx=\"2\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(366,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(426,6)\"><polygon points=\"23,6 41,40 5,40\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(486,6)\"><rect x=\"6\" y=\"6\" width=\"34\" height=\"34\" rx=\"2\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><rect x=\"546\" y=\"6\" width=\"46\" height=\"46\" fill=\"none\" stroke=\"#b3541f\" stroke-width=\"2.4\" stroke-dasharray=\"6 5\"/></svg>",
+       "tier": 3,
+       "family": "pattern_tiles",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 3 + 2 + 3 + 2.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "3 + 2 + 3 + 2 = 10."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": null,
+       "tier": 3,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 9 + 9 = 18\n(2) 12 + 2 = 14\n(3) 4 + 4 = 10\n(4) 5 + 7 = 12",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes : (1), (2), (4) — donc 3 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : 15 − ? = 4.",
+       "solution": [
+        "15 moins le nombre manquant laisse 4.",
+        "Le nombre manquant est 15 − 4 = 11."
+       ],
+       "solution_steps": 2,
+       "answer": "11",
+       "figure": null,
+       "tier": 3,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle forme complète le dessin ? Dessine-la ou nomme-la.",
+       "solution": [
+        "Regarde comment les formes se répètent de gauche à droite.",
+        "L'unité du motif se répète, donc la forme suivante doit être le diamond."
+       ],
+       "solution_steps": 2,
+       "answer": "diamond",
+       "figure": "<svg viewBox=\"0 0 610 58\" width=\"460\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"23,6 41,40 5,40\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(66,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(126,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(186,6)\"><polygon points=\"23,6 41,40 5,40\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(246,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(306,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(366,6)\"><polygon points=\"23,6 41,40 5,40\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(426,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(486,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><rect x=\"546\" y=\"6\" width=\"46\" height=\"46\" fill=\"none\" stroke=\"#b3541f\" stroke-width=\"2.4\" stroke-dasharray=\"6 5\"/></svg>",
+       "tier": 3,
+       "family": "pattern_tiles",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 2 + 4 + 2 + 4.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "2 + 4 + 2 + 4 = 12."
+       ],
+       "solution_steps": 2,
+       "answer": "12",
+       "figure": null,
+       "tier": 3,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 2 + 8 = 13\n(2) 8 + 10 = 18\n(3) 13 + 6 = 19\n(4) 5 + 7 = 12",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes : (2), (3), (4) — donc 3 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : 8 − ? = 1.",
+       "solution": [
+        "8 moins le nombre manquant laisse 1.",
+        "Le nombre manquant est 8 − 1 = 7."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": null,
+       "tier": 3,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle forme complète le dessin ? Dessine-la ou nomme-la.",
+       "solution": [
+        "Regarde comment les formes se répètent de gauche à droite.",
+        "L'unité du motif se répète, donc la forme suivante doit être le hexagon."
+       ],
+       "solution_steps": 2,
+       "answer": "hexagon",
+       "figure": "<svg viewBox=\"0 0 610 58\" width=\"460\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(66,6)\"><polygon points=\"23,5 28,18 42,18 31,27 35,41 23,32 11,41 15,27 4,18 18,18\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(126,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(186,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(246,6)\"><polygon points=\"23,5 28,18 42,18 31,27 35,41 23,32 11,41 15,27 4,18 18,18\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(306,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(366,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(426,6)\"><polygon points=\"23,5 28,18 42,18 31,27 35,41 23,32 11,41 15,27 4,18 18,18\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(486,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><rect x=\"546\" y=\"6\" width=\"46\" height=\"46\" fill=\"none\" stroke=\"#b3541f\" stroke-width=\"2.4\" stroke-dasharray=\"6 5\"/></svg>",
+       "tier": 3,
+       "family": "pattern_tiles",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 2 + 4 + 4 + 3.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "2 + 4 + 4 + 3 = 13."
+       ],
+       "solution_steps": 2,
+       "answer": "13",
+       "figure": null,
+       "tier": 3,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 19 + 1 = 20\n(2) 10 + 2 = 12\n(3) 8 + 1 = 9\n(4) 12 + 2 = 14",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes : (1), (2), (3), (4) — donc 4 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : □ − 12 = 3.",
+       "solution": [
+        "Le nombre manquant moins 12 doit laisser 3.",
+        "Donc le nombre manquant est 3 + 12 = 15."
+       ],
+       "solution_steps": 2,
+       "answer": "15",
+       "figure": null,
+       "tier": 3,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle forme complète le dessin ? Dessine-la ou nomme-la.",
+       "solution": [
+        "Regarde comment les formes se répètent de gauche à droite.",
+        "L'unité du motif se répète, donc la forme suivante doit être le oval."
+       ],
+       "solution_steps": 2,
+       "answer": "oval",
+       "figure": "<svg viewBox=\"0 0 610 58\" width=\"460\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(66,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(126,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(186,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(246,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(306,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(366,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(426,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(486,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><rect x=\"546\" y=\"6\" width=\"46\" height=\"46\" fill=\"none\" stroke=\"#b3541f\" stroke-width=\"2.4\" stroke-dasharray=\"6 5\"/></svg>",
+       "tier": 3,
+       "family": "pattern_tiles",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 4 + 4 + 2 + 4.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "4 + 4 + 2 + 4 = 14."
+       ],
+       "solution_steps": 2,
+       "answer": "14",
+       "figure": null,
+       "tier": 3,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 8 + 7 = 15\n(2) 4 + 2 = 4\n(3) 3 + 5 = 6\n(4) 12 + 3 = 18",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes : (1) — donc 1 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : 11 + □ = 12.",
+       "solution": [
+        "11 plus le nombre manquant doit donner 12.",
+        "Donc le nombre manquant est 12 − 11 = 1."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 3,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle forme complète le dessin ? Dessine-la ou nomme-la.",
+       "solution": [
+        "Regarde comment les formes se répètent de gauche à droite.",
+        "L'unité du motif se répète, donc la forme suivante doit être le diamond."
+       ],
+       "solution_steps": 2,
+       "answer": "diamond",
+       "figure": "<svg viewBox=\"0 0 610 58\" width=\"460\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(66,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(126,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(186,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(246,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(306,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(366,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(426,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(486,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><rect x=\"546\" y=\"6\" width=\"46\" height=\"46\" fill=\"none\" stroke=\"#b3541f\" stroke-width=\"2.4\" stroke-dasharray=\"6 5\"/></svg>",
+       "tier": 3,
+       "family": "pattern_tiles",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 3 + 4 + 3 + 3.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "3 + 4 + 3 + 3 = 13."
+       ],
+       "solution_steps": 2,
+       "answer": "13",
+       "figure": null,
+       "tier": 3,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 13 + 7 = 20\n(2) 16 + 4 = 20\n(3) 8 + 5 = 13\n(4) 16 + 4 = 23",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes : (1), (2), (3) — donc 3 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : ? + 4 = 10.",
+       "solution": [
+        "Le nombre manquant plus 4 doit donner 10.",
+        "Donc le nombre manquant est 10 − 4 = 6."
+       ],
+       "solution_steps": 2,
+       "answer": "6",
+       "figure": null,
+       "tier": 3,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle forme complète le dessin ? Dessine-la ou nomme-la.",
+       "solution": [
+        "Regarde comment les formes se répètent de gauche à droite.",
+        "L'unité du motif se répète, donc la forme suivante doit être le star."
+       ],
+       "solution_steps": 2,
+       "answer": "star",
+       "figure": "<svg viewBox=\"0 0 610 58\" width=\"460\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(66,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(126,6)\"><polygon points=\"23,5 28,18 42,18 31,27 35,41 23,32 11,41 15,27 4,18 18,18\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(186,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(246,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(306,6)\"><polygon points=\"23,5 28,18 42,18 31,27 35,41 23,32 11,41 15,27 4,18 18,18\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(366,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(426,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(486,6)\"><polygon points=\"23,5 28,18 42,18 31,27 35,41 23,32 11,41 15,27 4,18 18,18\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><rect x=\"546\" y=\"6\" width=\"46\" height=\"46\" fill=\"none\" stroke=\"#b3541f\" stroke-width=\"2.4\" stroke-dasharray=\"6 5\"/></svg>",
+       "tier": 3,
+       "family": "pattern_tiles",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 3 + 2 + 4 + 3.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "3 + 2 + 4 + 3 = 12."
+       ],
+       "solution_steps": 2,
+       "answer": "12",
+       "figure": null,
+       "tier": 3,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 9 + 10 = 19\n(2) 7 + 4 = 11\n(3) 13 + 7 = 22\n(4) 16 + 4 = 20",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes : (1), (2), (4) — donc 3 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : 15 − ? = 11.",
+       "solution": [
+        "15 moins le nombre manquant laisse 11.",
+        "Le nombre manquant est 15 − 11 = 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 3,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle forme complète le dessin ? Dessine-la ou nomme-la.",
+       "solution": [
+        "Regarde comment les formes se répètent de gauche à droite.",
+        "L'unité du motif se répète, donc la forme suivante doit être le diamond."
+       ],
+       "solution_steps": 2,
+       "answer": "diamond",
+       "figure": "<svg viewBox=\"0 0 610 58\" width=\"460\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"23,6 41,40 5,40\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(66,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(126,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(186,6)\"><polygon points=\"23,6 41,40 5,40\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(246,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(306,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(366,6)\"><polygon points=\"23,6 41,40 5,40\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(426,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(486,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><rect x=\"546\" y=\"6\" width=\"46\" height=\"46\" fill=\"none\" stroke=\"#b3541f\" stroke-width=\"2.4\" stroke-dasharray=\"6 5\"/></svg>",
+       "tier": 3,
+       "family": "pattern_tiles",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 4 + 3 + 4 + 3.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "4 + 3 + 4 + 3 = 14."
+       ],
+       "solution_steps": 2,
+       "answer": "14",
+       "figure": null,
+       "tier": 3,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 7 + 8 = 13\n(2) 16 + 4 = 20\n(3) 6 + 7 = 12\n(4) 13 + 4 = 17",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes : (2), (4) — donc 2 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : 2 + ? = 11.",
+       "solution": [
+        "2 plus le nombre manquant doit donner 11.",
+        "Donc le nombre manquant est 11 − 2 = 9."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 3,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle forme complète le dessin ? Dessine-la ou nomme-la.",
+       "solution": [
+        "Regarde comment les formes se répètent de gauche à droite.",
+        "L'unité du motif se répète, donc la forme suivante doit être le star."
+       ],
+       "solution_steps": 2,
+       "answer": "star",
+       "figure": "<svg viewBox=\"0 0 610 58\" width=\"460\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(66,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(126,6)\"><polygon points=\"23,5 28,18 42,18 31,27 35,41 23,32 11,41 15,27 4,18 18,18\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(186,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(246,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(306,6)\"><polygon points=\"23,5 28,18 42,18 31,27 35,41 23,32 11,41 15,27 4,18 18,18\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(366,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(426,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(486,6)\"><polygon points=\"23,5 28,18 42,18 31,27 35,41 23,32 11,41 15,27 4,18 18,18\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><rect x=\"546\" y=\"6\" width=\"46\" height=\"46\" fill=\"none\" stroke=\"#b3541f\" stroke-width=\"2.4\" stroke-dasharray=\"6 5\"/></svg>",
+       "tier": 3,
+       "family": "pattern_tiles",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 2 + 4 + 4 + 2.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "2 + 4 + 4 + 2 = 12."
+       ],
+       "solution_steps": 2,
+       "answer": "12",
+       "figure": null,
+       "tier": 3,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 18 + 1 = 19\n(2) 11 + 1 = 11\n(3) 5 + 7 = 12\n(4) 5 + 8 = 14",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes : (1), (3) — donc 2 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : □ + 4 = 12.",
+       "solution": [
+        "Le nombre manquant plus 4 doit donner 12.",
+        "Donc le nombre manquant est 12 − 4 = 8."
+       ],
+       "solution_steps": 2,
+       "answer": "8",
+       "figure": null,
+       "tier": 3,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle forme complète le dessin ? Dessine-la ou nomme-la.",
+       "solution": [
+        "Regarde comment les formes se répètent de gauche à droite.",
+        "L'unité du motif se répète, donc la forme suivante doit être le star."
+       ],
+       "solution_steps": 2,
+       "answer": "star",
+       "figure": "<svg viewBox=\"0 0 610 58\" width=\"460\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(66,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(126,6)\"><polygon points=\"23,5 28,18 42,18 31,27 35,41 23,32 11,41 15,27 4,18 18,18\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(186,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(246,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(306,6)\"><polygon points=\"23,5 28,18 42,18 31,27 35,41 23,32 11,41 15,27 4,18 18,18\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(366,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(426,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(486,6)\"><polygon points=\"23,5 28,18 42,18 31,27 35,41 23,32 11,41 15,27 4,18 18,18\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><rect x=\"546\" y=\"6\" width=\"46\" height=\"46\" fill=\"none\" stroke=\"#b3541f\" stroke-width=\"2.4\" stroke-dasharray=\"6 5\"/></svg>",
+       "tier": 3,
+       "family": "pattern_tiles",
+       "lang": "fr"
+      },
+      {
+       "stem": "Additionne : 4 + 3 + 2 + 2.",
+       "solution": [
+        "Additionne les nombres de gauche à droite.",
+        "4 + 3 + 2 + 2 = 11."
+       ],
+       "solution_steps": 2,
+       "answer": "11",
+       "figure": null,
+       "tier": 3,
+       "family": "add_chain_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Combien de ces quatre affirmations sont correctes ?\n(1) 18 + 1 = 17\n(2) 12 + 1 = 11\n(3) 2 + 7 = 7\n(4) 18 + 2 = 18",
+       "solution": [
+        "Vérifie chaque affirmation une par une.",
+        "Correctes :  — donc 0 affirmation(s) correcte(s)."
+       ],
+       "solution_steps": 2,
+       "answer": "0",
+       "figure": null,
+       "tier": 3,
+       "family": "true_false_math",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : ? − 8 = 3.",
+       "solution": [
+        "Le nombre manquant moins 8 doit laisser 3.",
+        "Donc le nombre manquant est 3 + 8 = 11."
+       ],
+       "solution_steps": 2,
+       "answer": "11",
+       "figure": null,
+       "tier": 3,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle forme complète le dessin ? Dessine-la ou nomme-la.",
+       "solution": [
+        "Regarde comment les formes se répètent de gauche à droite.",
+        "L'unité du motif se répète, donc la forme suivante doit être le square."
+       ],
+       "solution_steps": 2,
+       "answer": "square",
+       "figure": "<svg viewBox=\"0 0 610 58\" width=\"460\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(66,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(126,6)\"><rect x=\"6\" y=\"6\" width=\"34\" height=\"34\" rx=\"2\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(186,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(246,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(306,6)\"><rect x=\"6\" y=\"6\" width=\"34\" height=\"34\" rx=\"2\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(366,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(426,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(486,6)\"><rect x=\"6\" y=\"6\" width=\"34\" height=\"34\" rx=\"2\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><rect x=\"546\" y=\"6\" width=\"46\" height=\"46\" fill=\"none\" stroke=\"#b3541f\" stroke-width=\"2.4\" stroke-dasharray=\"6 5\"/></svg>",
+       "tier": 3,
+       "family": "pattern_tiles",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : □ − 4 = 1.",
+       "solution": [
+        "Le nombre manquant moins 4 doit laisser 1.",
+        "Donc le nombre manquant est 1 + 4 = 5."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 3,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : □ + 5 = 15.",
+       "solution": [
+        "Le nombre manquant plus 5 doit donner 15.",
+        "Donc le nombre manquant est 15 − 5 = 10."
+       ],
+       "solution_steps": 2,
+       "answer": "10",
+       "figure": null,
+       "tier": 3,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : 7 − □ = 3.",
+       "solution": [
+        "7 moins le nombre manquant laisse 3.",
+        "Le nombre manquant est 7 − 3 = 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 3,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle forme complète le dessin ? Dessine-la ou nomme-la.",
+       "solution": [
+        "Regarde comment les formes se répètent de gauche à droite.",
+        "L'unité du motif se répète, donc la forme suivante doit être le diamond."
+       ],
+       "solution_steps": 2,
+       "answer": "diamond",
+       "figure": "<svg viewBox=\"0 0 610 58\" width=\"460\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(66,6)\"><polygon points=\"23,6 41,40 5,40\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(126,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(186,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(246,6)\"><polygon points=\"23,6 41,40 5,40\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(306,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(366,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(426,6)\"><polygon points=\"23,6 41,40 5,40\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(486,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><rect x=\"546\" y=\"6\" width=\"46\" height=\"46\" fill=\"none\" stroke=\"#b3541f\" stroke-width=\"2.4\" stroke-dasharray=\"6 5\"/></svg>",
+       "tier": 3,
+       "family": "pattern_tiles",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : 13 − □ = 9.",
+       "solution": [
+        "13 moins le nombre manquant laisse 9.",
+        "Le nombre manquant est 13 − 9 = 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 3,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : 14 + □ = 15.",
+       "solution": [
+        "14 plus le nombre manquant doit donner 15.",
+        "Donc le nombre manquant est 15 − 14 = 1."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 3,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Complète l'égalité : 7 − □ = 5.",
+       "solution": [
+        "7 moins le nombre manquant laisse 5.",
+        "Le nombre manquant est 7 − 5 = 2."
+       ],
+       "solution_steps": 2,
+       "answer": "2",
+       "figure": null,
+       "tier": 3,
+       "family": "missing_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quelle forme complète le dessin ? Dessine-la ou nomme-la.",
+       "solution": [
+        "Regarde comment les formes se répètent de gauche à droite.",
+        "L'unité du motif se répète, donc la forme suivante doit être le circle."
+       ],
+       "solution_steps": 2,
+       "answer": "circle",
+       "figure": "<svg viewBox=\"0 0 610 58\" width=\"460\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(66,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(126,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(186,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(246,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(306,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(366,6)\"><polygon points=\"23,5 41,23 23,41 5,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(426,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#fdf1dc\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><g transform=\"translate(486,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g><rect x=\"546\" y=\"6\" width=\"46\" height=\"46\" fill=\"none\" stroke=\"#b3541f\" stroke-width=\"2.4\" stroke-dasharray=\"6 5\"/></svg>",
+       "tier": 3,
+       "family": "pattern_tiles",
+       "lang": "fr"
+      }
+     ]
+    },
+    {
+     "stage_index": 4,
+     "title": "Palier 4 — Préparation à la finale",
+     "questions": [
+      {
+       "stem": "On part d'un nombre, on le multiplie par 2, puis on ajoute 1. Le résultat est 17. Quel était ce nombre ?",
+       "solution": [
+        "On revient en arrière : d'abord on retire 1 : 17 − 1 = 16.",
+        "Puis on divise par 2 : 16 ÷ 2 = 8."
+       ],
+       "solution_steps": 2,
+       "answer": "8",
+       "figure": null,
+       "tier": 4,
+       "family": "number_riddle_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : carré ou cercle, ovale ?",
+       "solution": [
+        "Un carré est une forme plane avec son apparence propre.",
+        "La figure montre exactement un carré."
+       ],
+       "solution_steps": 2,
+       "answer": "carré",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><rect x=\"6\" y=\"6\" width=\"34\" height=\"34\" rx=\"2\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 4,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 4 fleurs dans la boîte. 1 d'entre eux ont été utilisés pour un projet. Combien de fleurs restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "4 − 1 = 3 fleurs restent."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre se trouve entre 4 et 6 ?",
+       "solution": [
+        "Les deux voisins sont 4 et 6.",
+        "Le nombre exactement au milieu est 4 + 1."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 4,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "On part d'un nombre, on le multiplie par 2, puis on ajoute 1. Le résultat est 11. Quel était ce nombre ?",
+       "solution": [
+        "On revient en arrière : d'abord on retire 1 : 11 − 1 = 10.",
+        "Puis on divise par 2 : 10 ÷ 2 = 5."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 4,
+       "family": "number_riddle_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : cercle ou hexagone, triangle ?",
+       "solution": [
+        "Un cercle est une forme plane avec son apparence propre.",
+        "La figure montre exactement un cercle."
+       ],
+       "solution_steps": 2,
+       "answer": "cercle",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><circle cx=\"23\" cy=\"23\" r=\"17\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 4,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 2 perles dans la boîte. 1 d'entre eux ont été utilisés pour un projet. Combien de perles restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "2 − 1 = 1 perles restent."
+       ],
+       "solution_steps": 2,
+       "answer": "1",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre vient immédiatement après 18 ?",
+       "solution": [
+        "On compte un pas en avant à partir de 18 :",
+        "18 + 1 donne le nombre suivant."
+       ],
+       "solution_steps": 2,
+       "answer": "19",
+       "figure": null,
+       "tier": 4,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Je suis un nombre. Je suis plus grand que 3 et plus petit que 5. Quel suis-je ?",
+       "solution": [
+        "On regarde les entiers entre 3 et 5.",
+        "Le seul nombre strictement entre eux est 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 4,
+       "family": "number_riddle_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : carré ou ovale, étoile ?",
+       "solution": [
+        "Un carré est une forme plane avec son apparence propre.",
+        "La figure montre exactement un carré."
+       ],
+       "solution_steps": 2,
+       "answer": "carré",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><rect x=\"6\" y=\"6\" width=\"34\" height=\"34\" rx=\"2\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 4,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 2 dessins ; sur l'étagère du bas il y en a 15 de plus. Combien de dessins y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "2 + 15 = 17 dessins."
+       ],
+       "solution_steps": 2,
+       "answer": "17",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre vient immédiatement avant 16 ?",
+       "solution": [
+        "On recule d'un pas à partir de 16 :",
+        "16 − 1 donne le nombre précédent."
+       ],
+       "solution_steps": 2,
+       "answer": "15",
+       "figure": null,
+       "tier": 4,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Je suis un nombre. Je suis plus grand que 14 et plus petit que 16. Quel suis-je ?",
+       "solution": [
+        "On regarde les entiers entre 14 et 16.",
+        "Le seul nombre strictement entre eux est 15."
+       ],
+       "solution_steps": 2,
+       "answer": "15",
+       "figure": null,
+       "tier": 4,
+       "family": "number_riddle_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : rectangle ou triangle, carré ?",
+       "solution": [
+        "Un rectangle est une forme plane avec son apparence propre.",
+        "La figure montre exactement un rectangle."
+       ],
+       "solution_steps": 2,
+       "answer": "rectangle",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><rect x=\"2\" y=\"10\" width=\"42\" height=\"26\" rx=\"2\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 4,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 9 noix dans la boîte. 2 d'entre eux ont été utilisés pour un projet. Combien de noix restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "9 − 2 = 7 noix restent."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre vient immédiatement avant 15 ?",
+       "solution": [
+        "On recule d'un pas à partir de 15 :",
+        "15 − 1 donne le nombre précédent."
+       ],
+       "solution_steps": 2,
+       "answer": "14",
+       "figure": null,
+       "tier": 4,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Si tu doubles mon nombre, tu obtiens 30. Quel est mon nombre ?",
+       "solution": [
+        "Doubler, c'est multiplier par 2 : 2 × ? = 30.",
+        "Donc mon nombre est 30 ÷ 2 = 15."
+       ],
+       "solution_steps": 2,
+       "answer": "15",
+       "figure": null,
+       "tier": 4,
+       "family": "number_riddle_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : hexagone ou rectangle, étoile ?",
+       "solution": [
+        "Un hexagone est une forme plane avec son apparence propre.",
+        "La figure montre exactement un hexagone."
+       ],
+       "solution_steps": 2,
+       "answer": "hexagone",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"13,7 33,7 42,23 33,39 13,39 4,23\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 4,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 13 jetons ; sur l'étagère du bas il y en a 3 de plus. Combien de jetons y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "13 + 3 = 16 jetons."
+       ],
+       "solution_steps": 2,
+       "answer": "16",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : carré ou rectangle, ovale ?",
+       "solution": [
+        "Un carré est une forme plane avec son apparence propre.",
+        "La figure montre exactement un carré."
+       ],
+       "solution_steps": 2,
+       "answer": "carré",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><rect x=\"6\" y=\"6\" width=\"34\" height=\"34\" rx=\"2\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 4,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Je suis un nombre. Je suis plus grand que 17 et plus petit que 19. Quel suis-je ?",
+       "solution": [
+        "On regarde les entiers entre 17 et 19.",
+        "Le seul nombre strictement entre eux est 18."
+       ],
+       "solution_steps": 2,
+       "answer": "18",
+       "figure": null,
+       "tier": 4,
+       "family": "number_riddle_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : triangle ou cercle, étoile ?",
+       "solution": [
+        "Un triangle est une forme plane avec son apparence propre.",
+        "La figure montre exactement un triangle."
+       ],
+       "solution_steps": 2,
+       "answer": "triangle",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"23,6 41,40 5,40\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 4,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 14 cailloux ; sur l'étagère du bas il y en a 3 de plus. Combien de cailloux y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "14 + 3 = 17 cailloux."
+       ],
+       "solution_steps": 2,
+       "answer": "17",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre vient immédiatement avant 13 ?",
+       "solution": [
+        "On recule d'un pas à partir de 13 :",
+        "13 − 1 donne le nombre précédent."
+       ],
+       "solution_steps": 2,
+       "answer": "12",
+       "figure": null,
+       "tier": 4,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Si tu doubles mon nombre, tu obtiens 22. Quel est mon nombre ?",
+       "solution": [
+        "Doubler, c'est multiplier par 2 : 2 × ? = 22.",
+        "Donc mon nombre est 22 ÷ 2 = 11."
+       ],
+       "solution_steps": 2,
+       "answer": "11",
+       "figure": null,
+       "tier": 4,
+       "family": "number_riddle_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : étoile ou ovale, rectangle ?",
+       "solution": [
+        "Un étoile est une forme plane avec son apparence propre.",
+        "La figure montre exactement un étoile."
+       ],
+       "solution_steps": 2,
+       "answer": "étoile",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"23,5 28,18 42,18 31,27 35,41 23,32 11,41 15,27 4,18 18,18\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 4,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 9 cailloux dans la boîte. 4 d'entre eux ont été utilisés pour un projet. Combien de cailloux restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "9 − 4 = 5 cailloux restent."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre vient immédiatement après 16 ?",
+       "solution": [
+        "On compte un pas en avant à partir de 16 :",
+        "16 + 1 donne le nombre suivant."
+       ],
+       "solution_steps": 2,
+       "answer": "17",
+       "figure": null,
+       "tier": 4,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Si tu doubles mon nombre, tu obtiens 36. Quel est mon nombre ?",
+       "solution": [
+        "Doubler, c'est multiplier par 2 : 2 × ? = 36.",
+        "Donc mon nombre est 36 ÷ 2 = 18."
+       ],
+       "solution_steps": 2,
+       "answer": "18",
+       "figure": null,
+       "tier": 4,
+       "family": "number_riddle_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 15 pieces ; sur l'étagère du bas il y en a 3 de plus. Combien de pieces y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "15 + 3 = 18 pieces."
+       ],
+       "solution_steps": 2,
+       "answer": "18",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 6 timbres dans la boîte. 3 d'entre eux ont été utilisés pour un projet. Combien de timbres restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "6 − 3 = 3 timbres restent."
+       ],
+       "solution_steps": 2,
+       "answer": "3",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre vient immédiatement après 19 ?",
+       "solution": [
+        "On compte un pas en avant à partir de 19 :",
+        "19 + 1 donne le nombre suivant."
+       ],
+       "solution_steps": 2,
+       "answer": "20",
+       "figure": null,
+       "tier": 4,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : carré ou ovale, rectangle ?",
+       "solution": [
+        "Un carré est une forme plane avec son apparence propre.",
+        "La figure montre exactement un carré."
+       ],
+       "solution_steps": 2,
+       "answer": "carré",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><rect x=\"6\" y=\"6\" width=\"34\" height=\"34\" rx=\"2\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 4,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : étoile ou rectangle, ovale ?",
+       "solution": [
+        "Un étoile est une forme plane avec son apparence propre.",
+        "La figure montre exactement un étoile."
+       ],
+       "solution_steps": 2,
+       "answer": "étoile",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"23,5 28,18 42,18 31,27 35,41 23,32 11,41 15,27 4,18 18,18\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 4,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 15 pastilles ; sur l'étagère du bas il y en a 3 de plus. Combien de pastilles y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "15 + 3 = 18 pastilles."
+       ],
+       "solution_steps": 2,
+       "answer": "18",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : ovale ou rectangle, étoile ?",
+       "solution": [
+        "Un ovale est une forme plane avec son apparence propre.",
+        "La figure montre exactement un ovale."
+       ],
+       "solution_steps": 2,
+       "answer": "ovale",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><ellipse cx=\"23\" cy=\"23\" rx=\"19\" ry=\"13\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 4,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "On part d'un nombre, on le multiplie par 2, puis on ajoute 1. Le résultat est 9. Quel était ce nombre ?",
+       "solution": [
+        "On revient en arrière : d'abord on retire 1 : 9 − 1 = 8.",
+        "Puis on divise par 2 : 8 ÷ 2 = 4."
+       ],
+       "solution_steps": 2,
+       "answer": "4",
+       "figure": null,
+       "tier": 4,
+       "family": "number_riddle_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 14 cailloux dans la boîte. 3 d'entre eux ont été utilisés pour un projet. Combien de cailloux restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "14 − 3 = 11 cailloux restent."
+       ],
+       "solution_steps": 2,
+       "answer": "11",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 4 pastilles ; sur l'étagère du bas il y en a 10 de plus. Combien de pastilles y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "4 + 10 = 14 pastilles."
+       ],
+       "solution_steps": 2,
+       "answer": "14",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre vient immédiatement avant 6 ?",
+       "solution": [
+        "On recule d'un pas à partir de 6 :",
+        "6 − 1 donne le nombre précédent."
+       ],
+       "solution_steps": 2,
+       "answer": "5",
+       "figure": null,
+       "tier": 4,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Je suis un nombre. Je suis plus grand que 8 et plus petit que 10. Quel suis-je ?",
+       "solution": [
+        "On regarde les entiers entre 8 et 10.",
+        "Le seul nombre strictement entre eux est 9."
+       ],
+       "solution_steps": 2,
+       "answer": "9",
+       "figure": null,
+       "tier": 4,
+       "family": "number_riddle_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : étoile ou hexagone, ovale ?",
+       "solution": [
+        "Un étoile est une forme plane avec son apparence propre.",
+        "La figure montre exactement un étoile."
+       ],
+       "solution_steps": 2,
+       "answer": "étoile",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"23,5 28,18 42,18 31,27 35,41 23,32 11,41 15,27 4,18 18,18\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 4,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Il y avait 19 pieces dans la boîte. 8 d'entre eux ont été utilisés pour un projet. Combien de pieces restent-ils dans la boîte ?",
+       "solution": [
+        "Utiliser une partie, c'est soustraire.",
+        "19 − 8 = 11 pieces restent."
+       ],
+       "solution_steps": 2,
+       "answer": "11",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre se trouve entre 6 et 8 ?",
+       "solution": [
+        "Les deux voisins sont 6 et 8.",
+        "Le nombre exactement au milieu est 6 + 1."
+       ],
+       "solution_steps": 2,
+       "answer": "7",
+       "figure": null,
+       "tier": 4,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Je suis un nombre. Je suis plus grand que 13 et plus petit que 15. Quel suis-je ?",
+       "solution": [
+        "On regarde les entiers entre 13 et 15.",
+        "Le seul nombre strictement entre eux est 14."
+       ],
+       "solution_steps": 2,
+       "answer": "14",
+       "figure": null,
+       "tier": 4,
+       "family": "number_riddle_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : triangle ou hexagone, étoile ?",
+       "solution": [
+        "Un triangle est une forme plane avec son apparence propre.",
+        "La figure montre exactement un triangle."
+       ],
+       "solution_steps": 2,
+       "answer": "triangle",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><polygon points=\"23,6 41,40 5,40\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 4,
+       "family": "shape_solid",
+       "lang": "fr"
+      },
+      {
+       "stem": "Sur l'étagère du haut il y a 12 cailloux ; sur l'étagère du bas il y en a 1 de plus. Combien de cailloux y a-t-il sur les deux étagères en tout ?",
+       "solution": [
+        "« En tout », c'est additionner les deux quantités.",
+        "12 + 1 = 13 cailloux."
+       ],
+       "solution_steps": 2,
+       "answer": "13",
+       "figure": null,
+       "tier": 4,
+       "family": "story_small",
+       "lang": "fr"
+      },
+      {
+       "stem": "Quel nombre se trouve entre 18 et 20 ?",
+       "solution": [
+        "Les deux voisins sont 18 et 20.",
+        "Le nombre exactement au milieu est 18 + 1."
+       ],
+       "solution_steps": 2,
+       "answer": "19",
+       "figure": null,
+       "tier": 4,
+       "family": "before_after",
+       "lang": "fr"
+      },
+      {
+       "stem": "Je suis un nombre. Je suis plus grand que 10 et plus petit que 12. Quel suis-je ?",
+       "solution": [
+        "On regarde les entiers entre 10 et 12.",
+        "Le seul nombre strictement entre eux est 11."
+       ],
+       "solution_steps": 2,
+       "answer": "11",
+       "figure": null,
+       "tier": 4,
+       "family": "number_riddle_kg",
+       "lang": "fr"
+      },
+      {
+       "stem": "Nomme la forme montrée : carré ou triangle, hexagone ?",
+       "solution": [
+        "Un carré est une forme plane avec son apparence propre.",
+        "La figure montre exactement un carré."
+       ],
+       "solution_steps": 2,
+       "answer": "carré",
+       "figure": "<svg viewBox=\"0 0 70 58\" width=\"70\" xmlns=\"http://www.w3.org/2000/svg\"><g transform=\"translate(6,6)\"><rect x=\"6\" y=\"6\" width=\"34\" height=\"34\" rx=\"2\" fill=\"#dff3e8\" stroke=\"#0b5c3e\" stroke-width=\"2.2\"/></g></svg>",
+       "tier": 4,
+       "family": "shape_solid",
+       "lang": "fr"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "questions_total": 200
+}
