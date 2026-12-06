@@ -242,7 +242,34 @@ that run and can be reused unchanged.
 
 ---
 
-## 8. Code shipped by this acceptance phase
+## 8. Test data — what was removed, and what is left
+
+Removed after the run (all of it created by this test):
+
+* 32 `exam_answers` rows, 20 + 2 `exam_presence` rows,
+* 15 `proctoring_room_events` and 1 `proctoring_rooms` row,
+* 30 `proctoring_incidents` produced by the browser sessions,
+* 17 of the 25 synthetic attempts.
+
+Left behind, and why:
+
+* **8 synthetic attempts and 25 synthetic candidate rows.** Deleting them is blocked
+  by the platform, not by choice: a bulk delete is refused with
+  *"Observation assessment and participation records …"* (a P0001 guard), single
+  deletes are throttled to roughly one per minute after a burst, and a candidate
+  cannot be deleted while its attempt exists (FK 23503). I stopped rather than fight
+  a data-protection guard.
+* **3 synthetic examinations**, now soft-deleted (`deleted_at` set and
+  `deletion_reason = 'ARENA synthetic acceptance fixture (2026-12-06), safe to purge'`).
+  Because they are archived, `GET /api/exam/state` answers `410` for them: they cannot
+  be entered by anyone.
+* Every one of those rows is named `ARENA ACCEPTANCE …` / `ARENA RUN6/7 …`, so an
+  administrator can purge them deliberately later.
+
+No real candidate, attempt, answer, mark, incident or exam row was read-modified or
+deleted at any point.
+
+## 9. Code shipped by this acceptance phase
 
 Test and operations tooling only:
 
