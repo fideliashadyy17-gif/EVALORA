@@ -414,7 +414,16 @@ async function scenarioVideo(page) {
 
 // ── run ─────────────────────────────────────────────────────────────────────
 
-const browser = await launch();
+let browser;
+try {
+  browser = await launch();
+} catch (error) {
+  console.log(`LAUNCH_FAIL ${String(error?.stack ?? error).slice(0, 1500)}`);
+  line("browser launches", "FAIL", String(error?.message ?? error).slice(0, 300));
+  mkdirSync(OUT_DIR, { recursive: true });
+  writeFileSync(`${OUT_DIR}/${BROWSER}-${MODE}.json`, JSON.stringify({ base: BASE, browser: BROWSER, mode: MODE, results, fatal: String(error) }, null, 2));
+  process.exit(1);
+}
 const { context, page } = await newPage(browser);
 try {
   if (MODE === "video") await scenarioVideo(page);
