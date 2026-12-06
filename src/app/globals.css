@@ -3208,3 +3208,17 @@ body:has(.messenger-panel) .exam-workspace {
   background: rgb(7 11 16 / 0.52);
   backdrop-filter: blur(4px);
 }
+
+/* A question figure whose asset is missing from the deployment. The message is
+   deliberately visible: an absent diagram silently invalidates a question, so a
+   candidate must be able to report it instead of guessing. */
+.question-figure-missing__notice {
+  border: 1px dashed rgb(180 38 38 / 0.55);
+  border-radius: 0.6rem;
+  background: rgb(254 242 242);
+  color: rgb(127 29 29);
+  padding: 0.9rem 1rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  text-align: left;
+}

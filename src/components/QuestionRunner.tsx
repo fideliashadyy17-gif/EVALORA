@@ -6,6 +6,7 @@ import { mathWorkspaceAnswerHasWork, type MathWorkspaceAnswer } from "@/lib/math
 import { dragDropAnswerHasWork, type DragDropAnswer, type PublicDragDrop } from "@/lib/dragDrop";
 import { MathText } from "./MathText";
 import { RichContent } from "./RichContent";
+import { QuestionFigure } from "./QuestionFigure";
 import type { RichDoc } from "@/lib/content";
 import { Button } from "./ui";
 import { cn } from "@/lib/utils";
@@ -389,8 +390,7 @@ export function QuestionRunner({
       {(question.media_url || question.prompt_doc || question.prompt) && <div className="question-prompt-panel">
         {question.media_url && question.media_type === "image" && (
           <div className="question-media-frame">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={question.media_url} alt="" className="question-image max-h-[34rem] w-full rounded-xl object-contain" />
+            <QuestionFigure src={question.media_url} alt="" eager className="rich-figure" />
           </div>
         )}
         {question.media_url && question.media_type === "audio" && (

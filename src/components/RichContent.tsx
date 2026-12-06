@@ -12,6 +12,7 @@ import { normaliseAssessDiagram } from "@/lib/assessDiagram";
 import { VideoEmbedPlayer } from "./VideoEmbedPlayer";
 import { MathOpGrid } from "./editor/mathOpNode";
 import { AssessDiagram } from "./AssessDiagram";
+import { QuestionFigure } from "./QuestionFigure";
 import { docHasCorruptedMath, renderMathAndFormatting } from "@/lib/mathRender";
 
 /**
@@ -116,12 +117,10 @@ function renderNode(node: RichNode, key: string): React.ReactNode {
       const width = Number(node.attrs?.width ?? 100);
       const alt = String(node.attrs?.alt ?? "");
       const caption = String(node.attrs?.title ?? "");
+      // A missing figure must be visible, not silently absent: the shared
+      // component reports the failure and names the asset.
       return (
-        <figure key={key} className="rich-figure" style={{ maxWidth: `${Math.min(Math.max(width, 10), 100)}%` }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={src} alt={alt} loading="lazy" />
-          {caption ? <figcaption>{caption}</figcaption> : null}
-        </figure>
+        <QuestionFigure key={key} src={src} alt={alt} caption={caption} width={width} />
       );
     }
     case "table":
