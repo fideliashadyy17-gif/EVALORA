@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   BASE: https://ois.evalora-edu.online
@@ -42,6 +42,7 @@ jobs:
       - name: State, save, re-save (change), reload, submit
         run: |
           set -uo pipefail
+          exec > >(tee -a probe-results.txt) 2>&1
           req() {
             local label="$1"; local method="$2"; local path="$3"; local body="${4:-}"
             local out status
@@ -84,3 +85,13 @@ jobs:
           echo "== 6. candidate LiveKit grant =="
           req "POST /api/livekit/token (candidate)" POST "/api/livekit/token" \
             "{\"exam_id\":\"$EXAM\",\"attempt_id\":\"$ATTEMPT\",\"token\":\"$TOKEN\",\"role\":\"candidate\"}"
+
+      - name: Publish probe evidence to the branch
+        if: always()
+        run: |
+          set -euo pipefail
+          git config user.email "arena-agent@users.noreply.github.com"
+          git config user.name "arena-agent"
+          git add probe-results.txt
+          git commit -m "chore(ops): production autosave probe evidence [skip ci]" || true
+          git push origin HEAD:arena/328f1b9d-evalora
