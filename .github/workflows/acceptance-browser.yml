@@ -1,0 +1,147 @@
+name: Candidate acceptance — real browsers against production
+
+# Drives the deployed candidate examination UI in Firefox and Chromium from a
+# runner (the coding sandbox has no network path to production). The fake capture
+# device is used only because a runner has no camera: it makes the browser encode
+# and publish a real WebRTC track, but it is NOT accepted as proof that a
+# supervisor can see a candidate — that needs physical devices and a supervisor
+# account, and is reported separately.
+
+on:
+  push:
+    paths:
+      - ".github/workflows/acceptance-browser.yml"
+      - "scripts/acceptance/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  BASE: https://ois.evalora-edu.online
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, chromium]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Playwright and the browsers
+        run: |
+          npm i --no-save playwright@1.49.1
+          npx playwright install --with-deps firefox chromium
+
+      - name: Load this browser's synthetic attempts
+        run: |
+          set -euo pipefail
+          for mode in regular competition video network expired; do
+            entry=$(jq -c --arg b "${{ matrix.browser }}" --arg m "$mode" '.[$b][$m]' scripts/acceptance/attempts.json)
+            upper=$(echo "$mode" | tr '[:lower:]' '[:upper:]')
+            echo "${upper}_ATTEMPT=$(echo "$entry" | jq -r .attempt)" >> "$GITHUB_ENV"
+            echo "${upper}_TOKEN=$(echo "$entry" | jq -r .token)" >> "$GITHUB_ENV"
+            echo "${upper}_EXAM=$(echo "$entry" | jq -r .exam)" >> "$GITHUB_ENV"
+          done
+
+      - name: Regular examination — autosave, change, reload, submit
+        id: regular
+        continue-on-error: true
+        env:
+          BROWSER: ${{ matrix.browser }}
+          MODE: regular
+          ATTEMPT: ${{ env.REGULAR_ATTEMPT }}
+          TOKEN: ${{ env.REGULAR_TOKEN }}
+          EXAM: ${{ env.REGULAR_EXAM }}
+        run: node scripts/acceptance/candidate-acceptance.mjs
+
+      - name: Competition examination — autosave, change, reload, submit
+        id: competition
+        continue-on-error: true
+        env:
+          BROWSER: ${{ matrix.browser }}
+          MODE: competition
+          ATTEMPT: ${{ env.COMPETITION_ATTEMPT }}
+          TOKEN: ${{ env.COMPETITION_TOKEN }}
+          EXAM: ${{ env.COMPETITION_EXAM }}
+        run: node scripts/acceptance/candidate-acceptance.mjs
+
+      - name: Network interruption and recovery
+        id: network
+        continue-on-error: true
+        env:
+          BROWSER: ${{ matrix.browser }}
+          MODE: network
+          ATTEMPT: ${{ env.NETWORK_ATTEMPT }}
+          TOKEN: ${{ env.NETWORK_TOKEN }}
+          EXAM: ${{ env.NETWORK_EXAM }}
+        run: node scripts/acceptance/candidate-acceptance.mjs
+
+      - name: Expired session
+        id: expired
+        continue-on-error: true
+        env:
+          BROWSER: ${{ matrix.browser }}
+          MODE: expired
+          ATTEMPT: ${{ env.EXPIRED_ATTEMPT }}
+          TOKEN: ${{ env.EXPIRED_TOKEN }}
+          EXAM: ${{ env.EXPIRED_EXAM }}
+        run: node scripts/acceptance/candidate-acceptance.mjs
+
+      - name: Video supervision — capture, publish, moving picture
+        id: video
+        continue-on-error: true
+        env:
+          BROWSER: ${{ matrix.browser }}
+          MODE: video
+          ATTEMPT: ${{ env.VIDEO_ATTEMPT }}
+          TOKEN: ${{ env.VIDEO_TOKEN }}
+          EXAM: ${{ env.VIDEO_EXAM }}
+        run: node scripts/acceptance/candidate-acceptance.mjs
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-${{ matrix.browser }}
+          path: artifacts/acceptance/
+          if-no-files-found: warn
+
+      - name: Summarise
+        if: always()
+        run: |
+          {
+            echo "### ${{ matrix.browser }}"
+            echo "| scenario | outcome |"
+            echo "| --- | --- |"
+            echo "| regular | ${{ steps.regular.outcome }} |"
+            echo "| competition | ${{ steps.competition.outcome }} |"
+            echo "| network | ${{ steps.network.outcome }} |"
+            echo "| expired | ${{ steps.expired.outcome }} |"
+            echo "| video | ${{ steps.video.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish the outcome as a commit comment
+        if: always()
+        run: |
+          set -euo pipefail
+          body=$(printf 'Browser acceptance — %s\n\nregular: %s\ncompetition: %s\nnetwork: %s\nexpired: %s\nvideo: %s\n' \
+            '${{ matrix.browser }}' \
+            '${{ steps.regular.outcome }}' \
+            '${{ steps.competition.outcome }}' \
+            '${{ steps.network.outcome }}' \
+            '${{ steps.expired.outcome }}' \
+            '${{ steps.video.outcome }}')
+          jq -n --arg body "$body" '{body: $body}' > payload.json
+          curl -sS -X POST \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            --data-binary @payload.json | head -c 200

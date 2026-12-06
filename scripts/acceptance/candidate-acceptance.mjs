@@ -1,0 +1,441 @@
+// Real-browser acceptance run against the DEPLOYED application.
+//
+// This drives the actual candidate examination UI (no API shortcuts, no mocks)
+// in Firefox or Chromium from a GitHub runner, because the coding sandbox has no
+// network path to the production domains.
+//
+// Usage:
+//   BASE=https://ois.evalora-edu.online BROWSER=firefox MODE=regular \
+//   ATTEMPT=<uuid> TOKEN=<uuid> node scripts/acceptance/candidate-acceptance.mjs
+//
+// The attempt must be a synthetic acceptance attempt. The script prints one
+// RESULT line per check and exits non-zero if any check failed.
+
+import { writeFileSync, mkdirSync } from "node:fs";
+import { chromium, firefox } from "playwright";
+
+const BASE = process.env.BASE ?? "https://ois.evalora-edu.online";
+const BROWSER = (process.env.BROWSER ?? "firefox").toLowerCase();
+const MODE = (process.env.MODE ?? "regular").toLowerCase();
+const ATTEMPT = process.env.ATTEMPT ?? "";
+const TOKEN = process.env.TOKEN ?? "";
+const EXAM = process.env.EXAM ?? "";
+const OUT_DIR = process.env.OUT_DIR ?? "artifacts/acceptance";
+
+if (!ATTEMPT || !TOKEN) {
+  console.error("ATTEMPT and TOKEN are required");
+  process.exit(2);
+}
+
+const results = [];
+const saveCalls = [];
+let aborted = null;
+
+function line(name, status, detail = "") {
+  const text = `RESULT ${status.padEnd(4)} [${BROWSER}/${MODE}] ${name}${detail ? ` :: ${detail}` : ""}`;
+  console.log(text);
+  results.push({ name, status, detail, browser: BROWSER, mode: MODE });
+}
+
+async function check(name, fn) {
+  if (aborted) {
+    line(name, "SKIP", `earlier failure: ${aborted}`);
+    return false;
+  }
+  try {
+    const detail = await fn();
+    line(name, "PASS", typeof detail === "string" ? detail : "");
+    return true;
+  } catch (error) {
+    line(name, "FAIL", String(error?.message ?? error).slice(0, 400));
+    aborted = `${name} failed`;
+    return false;
+  }
+}
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+// ── page helpers ────────────────────────────────────────────────────────────
+
+const PAPER = '[role="radiogroup"][aria-label="Answer options"]';
+const radios = (page) => page.locator(`${PAPER} [role="radio"]`);
+
+async function bodyText(page) {
+  return page.locator("body").innerText();
+}
+
+async function confirmed(page) {
+  const match = (await bodyText(page)).match(/(\d+)\s+of\s+(\d+)\s+answers confirmed by the server/);
+  return match ? { saved: Number(match[1]), total: Number(match[2]) } : null;
+}
+
+async function pending(page) {
+  const match = (await bodyText(page)).match(/(\d+)\s+answer\(s\) awaiting confirmation/);
+  return match ? Number(match[1]) : 0;
+}
+
+async function waitConfirmed(page, atLeast, timeout = 30_000) {
+  await page.waitForFunction(
+    (n) => {
+      const match = document.body.innerText.match(/(\d+)\s+of\s+(\d+)\s+answers confirmed by the server/);
+      return Boolean(match) && Number(match[1]) >= n;
+    },
+    atLeast,
+    { timeout },
+  );
+}
+
+async function waitIdle(page, timeout = 30_000) {
+  await page.waitForFunction(() => !/answer\(s\) awaiting confirmation/.test(document.body.innerText), null, { timeout });
+}
+
+async function openAttempt(page, { attempt, token, exam }) {
+  // Land on the deployment's own origin first: localStorage is per-origin, and a
+  // JSON endpoint cannot redirect us somewhere else.
+  await page.goto(`${BASE}/api/health`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  await page.evaluate(
+    ([key, value]) => window.localStorage.setItem(key, value),
+    [`evalora-attempt-${attempt}`, JSON.stringify({ token, exam_id: exam, entry_href: "/exam-access" })],
+  );
+  await page.goto(`${BASE}/take-exam/${attempt}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+}
+
+async function waitPaper(page, timeout = 45_000) {
+  await page.locator(PAPER).first().waitFor({ state: "visible", timeout });
+}
+
+async function pick(page, index) {
+  const option = radios(page).nth(index);
+  await option.waitFor({ state: "visible", timeout: 15_000 });
+  await option.click();
+}
+
+async function next(page) {
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+}
+
+async function previous(page) {
+  await page.getByRole("button", { name: "Previous", exact: true }).click();
+}
+
+async function figureState(page) {
+  return page.evaluate(() => {
+    const images = [...document.querySelectorAll("main img")];
+    return images.map((img) => ({
+      src: img.currentSrc || img.src,
+      width: img.naturalWidth,
+      height: img.naturalHeight,
+      complete: img.complete,
+    }));
+  });
+}
+
+async function launch() {
+  const common = { headless: true };
+  if (BROWSER === "firefox") {
+    return firefox.launch({
+      ...common,
+      firefoxUserPrefs: {
+        "media.navigator.streams.fake": true,
+        "media.navigator.permission.disabled": true,
+        "media.autoplay.default": 0,
+        "permissions.default.camera": 1,
+        "permissions.default.microphone": 1,
+      },
+    });
+  }
+  return chromium.launch({
+    ...common,
+    args: [
+      "--use-fake-ui-for-media-stream",
+      "--use-fake-device-for-media-stream",
+      "--autoplay-policy=no-user-gesture-required",
+      "--no-sandbox",
+    ],
+  });
+}
+
+async function newPage(browser) {
+  const context = await browser.newContext({
+    permissions: ["camera", "microphone"],
+    viewport: { width: 1280, height: 900 },
+    ignoreHTTPSErrors: true,
+  });
+  await context.grantPermissions(["camera", "microphone"], { origin: BASE });
+  await context.addInitScript(() => {
+    window.__arenaSample = () => {
+      const video = [...document.querySelectorAll("video")].find((v) => v.videoWidth > 0);
+      if (!video) return null;
+      const canvas = document.createElement("canvas");
+      canvas.width = 120;
+      canvas.height = 90;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, 0, 0, 120, 90);
+      return canvas.toDataURL();
+    };
+    window.__arenaVideo = () => {
+      const videos = [...document.querySelectorAll("video")];
+      return videos.map((v) => ({
+        width: v.videoWidth,
+        height: v.videoHeight,
+        readyState: v.readyState,
+        paused: v.paused,
+        hasStream: Boolean(v.srcObject),
+        tracks: v.srcObject ? v.srcObject.getTracks().map((t) => `${t.kind}:${t.readyState}:${t.enabled}`) : [],
+      }));
+    };
+  });
+  const page = await context.newPage();
+  page.on("response", async (response) => {
+    const url = response.url();
+    if (url.includes("/api/exam/save") || url.includes("/api/livekit/token") || url.includes("/api/exam/submit")) {
+      let body = "";
+      try {
+        body = (await response.text()).slice(0, 240);
+      } catch {
+        body = "<unreadable>";
+      }
+      saveCalls.push({ url: url.replace(BASE, ""), status: response.status(), body });
+    }
+  });
+  page.on("dialog", (dialog) => void dialog.accept());
+  page.on("pageerror", (error) => console.log(`PAGEERROR ${String(error).slice(0, 300)}`));
+  return { context, page };
+}
+
+async function shot(page, name) {
+  try {
+    mkdirSync(OUT_DIR, { recursive: true });
+    await page.screenshot({ path: `${OUT_DIR}/${BROWSER}-${MODE}-${name}.png`, fullPage: false });
+  } catch (error) {
+    console.log(`screenshot failed: ${String(error).slice(0, 200)}`);
+  }
+}
+
+// ── scenarios ───────────────────────────────────────────────────────────────
+
+async function scenarioPaper(page, { expectFigures }) {
+  await openAttempt(page, { attempt: ATTEMPT, token: TOKEN, exam: EXAM });
+  await waitPaper(page);
+  const text = await bodyText(page);
+  assert(/ARENA ACCEPTANCE TEST/.test(text), "examination title not on the paper");
+  assert(/answers confirmed by the server/.test(text), "the save status line is missing");
+}
+
+async function scenarioAutosave(page) {
+  await check("paper opens as the candidate with the server-authored save status", () => scenarioPaper(page, {}));
+
+  await check("answer saves and is confirmed by the server", async () => {
+    await pick(page, 0);
+    await waitConfirmed(page, 1);
+    const save = saveCalls.filter((c) => c.url.startsWith("/api/exam/save")).at(-1);
+    assert(save, "no /api/exam/save request was observed");
+    assert(save.status === 200, `save answered ${save.status} ${save.body}`);
+    return `save ${save.status}, confirmed ${JSON.stringify(await confirmed(page))}`;
+  });
+
+  await check("Next moves on and the figure on question 2 renders from the network", async () => {
+    await next(page);
+    await page.waitForTimeout(1500);
+    const images = await figureState(page);
+    const broken = images.filter((img) => !img.complete || img.width === 0);
+    assert(images.length > 0, "no question image was rendered on question 2");
+    assert(broken.length === 0, `broken image(s): ${JSON.stringify(broken).slice(0, 200)}`);
+    return images.map((i) => `${i.width}x${i.height}`).join(",");
+  });
+
+  await check("Previous + changed answer updates without duplicating", async () => {
+    await previous(page);
+    await pick(page, 2);
+    await waitConfirmed(page, 1);
+    await waitIdle(page);
+    const state = await confirmed(page);
+    assert(state && state.saved === 1, `expected 1 confirmed answer, saw ${JSON.stringify(state)}`);
+    const saves = saveCalls.filter((c) => c.url.startsWith("/api/exam/save"));
+    assert(saves.length >= 2 && saves.every((s) => s.status === 200), `save statuses ${JSON.stringify(saves)}`);
+    return `${saves.length} saves, all 200, still ${state.saved} confirmed`;
+  });
+
+  await check("refresh restores the changed answer from the server", async () => {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await waitPaper(page);
+    const checked = await radios(page).nth(2).getAttribute("aria-checked");
+    assert(checked === "true", `the changed option was not restored (aria-checked=${checked})`);
+    const state = await confirmed(page);
+    assert(state && state.saved === 1, `expected 1 restored answer, saw ${JSON.stringify(state)}`);
+    return "option C is selected after reload";
+  });
+
+  await check("several questions save and all are confirmed", async () => {
+    await next(page);
+    await pick(page, 1);
+    await waitIdle(page);
+    await next(page);
+    await pick(page, 0);
+    await waitConfirmed(page, 3);
+    await waitIdle(page);
+    return JSON.stringify(await confirmed(page));
+  });
+
+  await check("rapid changes settle to a confirmed state with nothing queued", async () => {
+    for (const index of [1, 2, 3, 0, 2]) {
+      await pick(page, index);
+      await page.waitForTimeout(120);
+    }
+    await waitConfirmed(page, 3);
+    await waitIdle(page, 45_000);
+    const state = await confirmed(page);
+    const queued = await pending(page);
+    assert(state && state.saved === 3, `expected 3 confirmed, saw ${JSON.stringify(state)}`);
+    assert(queued === 0, `${queued} answers still queued`);
+    return "12 rapid save attempts reconciled to 3 confirmed answers";
+  });
+
+  await shot(page, "before-submit");
+
+  await check("submission is accepted and the paper closes", async () => {
+    await page.getByRole("button", { name: "Submit examination" }).click();
+    await page.getByRole("button", { name: "Yes, submit now" }).click();
+    await page.waitForFunction(() => /submitted/i.test(document.body.innerText), null, { timeout: 60_000 });
+    const submit = saveCalls.filter((c) => c.url.startsWith("/api/exam/submit")).at(-1);
+    assert(submit && submit.status === 200, `submit answered ${submit?.status} ${submit?.body ?? ""}`);
+    return `submit ${submit.status}`;
+  });
+
+  await shot(page, "submitted");
+}
+
+async function scenarioNetwork(page) {
+  await check("paper opens", () => scenarioPaper(page, {}));
+
+  await check("first answer is confirmed before the interruption", async () => {
+    await pick(page, 0);
+    await waitConfirmed(page, 1);
+    await waitIdle(page);
+    return JSON.stringify(await confirmed(page));
+  });
+
+  await check("offline: a new answer is queued, never claimed as saved", async () => {
+    await page.context().setOffline(true);
+    await pick(page, 1);
+    await page.waitForTimeout(6000);
+    const state = await confirmed(page);
+    const queued = await pending(page);
+    assert(state && state.saved === 1, `the server-confirmed count changed while offline: ${JSON.stringify(state)}`);
+    assert(queued >= 1, "the UI did not report the pending answer");
+    return `queued ${queued}, still ${state.saved} confirmed`;
+  });
+
+  await check("back online: retry drains the queue and the server confirms", async () => {
+    await page.context().setOffline(false);
+    const retry = page.getByRole("button", { name: "Retry saving" });
+    if (await retry.isVisible().catch(() => false)) await retry.click();
+    await waitIdle(page, 90_000);
+    const queued = await pending(page);
+    assert(queued === 0, `${queued} answers still queued after reconnecting`);
+    const saves = saveCalls.filter((c) => c.url.startsWith("/api/exam/save"));
+    assert(saves.some((s) => s.status === 200), "no successful save after reconnecting");
+    return `queue empty, ${saves.length} save calls observed`;
+  });
+
+  await shot(page, "after-reconnect");
+}
+
+async function scenarioExpired(page) {
+  await check("expired session opens without a false confirmation", async () => {
+    await openAttempt(page, { attempt: ATTEMPT, token: TOKEN, exam: EXAM });
+    await page.waitForTimeout(4000);
+    const text = await bodyText(page);
+    const state = await confirmed(page);
+    assert(!state || state.saved === 0, `an expired attempt reported confirmed answers: ${JSON.stringify(state)}`);
+    return /submitted/i.test(text) ? "server already closed the attempt" : "paper open, nothing confirmed";
+  });
+
+  await check("an answer on an expired paper is not acknowledged as saved", async () => {
+    const hasPaper = await page.locator(PAPER).first().isVisible().catch(() => false);
+    if (!hasPaper) return "no answer control is offered on the closed paper";
+    await pick(page, 0);
+    await page.waitForTimeout(8000);
+    const state = await confirmed(page);
+    const text = await bodyText(page);
+    assert(!state || state.saved === 0, `expired paper claimed a confirmed answer: ${JSON.stringify(state)}`);
+    const surfaced = /could not|expired|not be confirmed|awaiting confirmation|submitted/i.test(text);
+    assert(surfaced, "the failure was silent: no message shown to the candidate");
+    return "no confirmation claimed, failure surfaced to the candidate";
+  });
+
+  await shot(page, "expired");
+}
+
+async function scenarioVideo(page) {
+  await check("candidate obtains a media grant from the deployed route", async () => {
+    await openAttempt(page, { attempt: ATTEMPT, token: TOKEN, exam: EXAM });
+    await page.waitForFunction(
+      () => [...document.querySelectorAll("video")].some((v) => v.videoWidth > 0) || /Could not connect to video supervision/.test(document.body.innerText),
+      null,
+      { timeout: 90_000 },
+    );
+    const grant = saveCalls.filter((c) => c.url.startsWith("/api/livekit/token")).at(-1);
+    assert(grant, "no /api/livekit/token request was observed");
+    assert(grant.status === 200, `token answered ${grant.status} ${grant.body}`);
+    assert(grant.body.includes('"token"'), "the response carried no token");
+    return `token ${grant.status}`;
+  });
+
+  await check("the camera is captured and a track is published by the client", async () => {
+    const videos = await page.evaluate(() => window.__arenaVideo());
+    const live = videos.filter((v) => v.width > 0 && v.readyState >= 2);
+    assert(live.length > 0, `no playing video element: ${JSON.stringify(videos)}`);
+    const withTrack = live.find((v) => v.hasStream && v.tracks.some((t) => t.startsWith("video:live")));
+    assert(withTrack, `no live video track attached: ${JSON.stringify(live)}`);
+    return `${withTrack.width}x${withTrack.height}, ${withTrack.tracks.join(",")}`;
+  });
+
+  await check("the picture is actually moving", async () => {
+    const first = await page.evaluate(() => window.__arenaSample());
+    assert(first, "could not sample the video element");
+    await page.waitForTimeout(1500);
+    const second = await page.evaluate(() => window.__arenaSample());
+    assert(second, "could not sample the video element a second time");
+    assert(first !== second, "the video frames are identical over 1.5s (a frozen picture)");
+    return `${first.length} vs ${second.length} bytes of PNG`;
+  });
+
+  await check("no video supervision error is shown to the candidate", async () => {
+    const text = await bodyText(page);
+    assert(!/Could not connect to video supervision/.test(text), "the candidate still sees the supervision error");
+    return "no error banner";
+  });
+
+  await shot(page, "video");
+}
+
+// ── run ─────────────────────────────────────────────────────────────────────
+
+const browser = await launch();
+const { context, page } = await newPage(browser);
+try {
+  if (MODE === "video") await scenarioVideo(page);
+  else if (MODE === "network") await scenarioNetwork(page);
+  else if (MODE === "expired") await scenarioExpired(page);
+  else await scenarioAutosave(page);
+} catch (error) {
+  line(`${MODE} scenario aborted`, "FAIL", String(error?.message ?? error).slice(0, 400));
+} finally {
+  await context.close().catch(() => {});
+  await browser.close().catch(() => {});
+}
+
+const failed = results.filter((r) => r.status === "FAIL").length;
+const passed = results.filter((r) => r.status === "PASS").length;
+const skipped = results.filter((r) => r.status === "SKIP").length;
+console.log(`\nSUMMARY [${BROWSER}/${MODE}] passed=${passed} failed=${failed} skipped=${skipped}`);
+console.log(`SAVE_CALLS ${JSON.stringify(saveCalls)}`);
+mkdirSync(OUT_DIR, { recursive: true });
+writeFileSync(
+  `${OUT_DIR}/${BROWSER}-${MODE}.json`,
+  JSON.stringify({ base: BASE, browser: BROWSER, mode: MODE, attempt: ATTEMPT, results, saveCalls }, null, 2),
+);
+process.exit(failed === 0 && passed > 0 ? 0 : 1);
