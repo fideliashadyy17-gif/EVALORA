@@ -169,14 +169,33 @@ nulled, three saves, then `ROLLBACK`:
 
 Production was left byte-for-byte unchanged.
 
-### 3.5 Repository checks
+### 3.5 Every recovered asset serves over HTTP
+
+Each of the 349 paths in the inventory was requested from the built
+application:
+
+```
+served_200=349 failed=0
+```
+
+Not merely present on disk — served. (This is the check that caught §2.2: before
+the rebuild the same loop returned 404 for all 320 Abacus paths.)
+
+On production storage: the figures are **not** kept in Supabase Storage and
+never were — every bucket holds 0 objects, which is expected, not a second bug.
+They ship inside the deployment bundle from `public/`. So "production storage
+holds every asset" is satisfied by the bundle, and the candidate-facing request
+test above is the meaningful one. Confirming it against the live domain requires
+a deployment, which is blocked (§5.4).
+
+### 3.6 Repository checks
 
 - `npx tsc --noEmit` → 0 errors.
 - `eslint` → 0 errors (warnings only, pre-existing unused symbols).
 - `next build` succeeds.
-- `npm test` → **255 suites passed, 5 failed, 17 skipped, 6671 checks**.
-  The 5 failures are pre-existing and unrelated: `test-formatting-rollout`,
-  `test-i18n`, `test-internal-pages-elevation` (see §5), `test-notification-templates`,
+- `npm test` → **256 suites passed, 4 failed, 17 skipped, 6671 checks** — the
+  same four pre-existing failures as before this work, none in an area touched
+  here: `test-formatting-rollout`, `test-i18n`, `test-notification-templates`,
   `test-report-templates` (check H).
 - `node scripts/audit-question-assets.mjs` → exit 0; 577 servable assets, 214
   repository references, all resolve.
