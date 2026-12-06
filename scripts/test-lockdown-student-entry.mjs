@@ -54,7 +54,7 @@ console.log("Running EVALORA Lockdown Student Entry Form Verification Suite...\n
   const routeSrc = fs.readFileSync("src/app/api/exam/link-access/route.ts", "utf8");
 
   assert.ok(
-    routeSrc.includes("invite_token: z.string().uuid().optional()"),
+    routeSrc.includes("invite_token: uuidSchema.optional()"),
     "link-access Body schema must allow optional invite_token",
   );
   assert.ok(

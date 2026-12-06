@@ -8,6 +8,18 @@ import path from "node:path";
 import ts from "typescript";
 
 const require = createRequire(import.meta.url);
+const __idsRequire = createRequire(import.meta.url);
+// The shared identifier rule is real code, so load the shipped module rather
+// than stubbing it: these suites assert the route's actual validation.
+const __idsModule = (() => {
+  const out = {};
+  const src = ts.transpileModule(readFileSync("src/lib/ids.ts", "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  new Function("exports", "require", src)(out, __idsRequire);
+  return out;
+})();
+
 const filename = path.resolve("scripts/__virtual_exam_save_handler.cjs");
 const compiled = ts.transpileModule(readFileSync("src/app/api/exam/save/route.ts", "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
@@ -72,6 +84,7 @@ const virtual = new Module(filename);
 virtual.filename = filename;
 virtual.paths = Module._nodeModulePaths(path.dirname(filename));
 virtual.require = (id) => {
+ if (id === "@/lib/ids") return __idsModule;
   if (id === "@/lib/exam") return exam;
   if (id === "@/lib/examSecurity") return { authoritativeAttemptDeadline: (_exam, attempt) => attempt.security_deadline_at ? new Date(attempt.security_deadline_at) : exam.attemptDeadline(_exam, attempt.started_at, attempt.extension_minutes, 0) };
   if (id === "@/lib/supabase/server") return { createAdminClient: () => admin };
