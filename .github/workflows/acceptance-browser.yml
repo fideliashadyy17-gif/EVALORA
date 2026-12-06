@@ -7,11 +7,11 @@ name: Candidate acceptance — real browsers against production
 # supervisor can see a candidate — that needs physical devices and a supervisor
 # account, and is reported separately.
 
+# Dispatch only. The synthetic attempts this suite drives were purged after the
+# 2026-12-06 acceptance run (see docs/PRODUCTION_ACCEPTANCE_2026-12-06.md §8), so
+# a push trigger would only produce a run against ids that no longer exist. Seed
+# new fixtures and pass them in attempts.json before dispatching.
 on:
-  push:
-    paths:
-      - ".github/workflows/acceptance-browser.yml"
-      - "scripts/acceptance/**"
   workflow_dispatch:
 
 permissions:

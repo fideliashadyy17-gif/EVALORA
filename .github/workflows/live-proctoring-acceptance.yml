@@ -1,0 +1,129 @@
+name: Live proctoring acceptance — candidate to supervisor video
+
+# Drives the deployed application in two independent browser sessions: a
+# candidate that publishes camera video, and a real staff/supervisor session
+# that subscribes to it through the supervision UI. The camera is Chromium's
+# synthetic capture device (a runner has no physical camera); everything else —
+# sign-in, grants, the LiveKit room, the subscriptions — is production.
+#
+# The fixture (paper, examination, candidate, attempt) was removed with the
+# 2026-12-06 phase; the ids below are therefore dead until it is recreated —
+# see docs/PRODUCTION_ACCEPTANCE_LIVE_PROCTORING_FINAL.md §7 for its shape.
+#
+# The script provisions two temporary staff accounts (the institution's
+# supervisor, and a supervisor of a second institution, to prove the tenant
+# boundary) through the same identity store the application signs in against,
+# and removes them again even when the run fails.
+
+on:
+  push:
+    paths:
+      - ".github/workflows/live-proctoring-acceptance.yml"
+      - "scripts/acceptance/live-proctoring.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # The fixture lives in the DEMO tenant and touches no real examination data.
+  # The apex domain is used because the tenant is resolved from the hostname.
+  BASE: https://evalora-edu.online
+  EXAM: a11cea01-0000-4000-8000-000000000001
+  ATTEMPT: a11ceaa1-0000-4000-8000-0000000000a1
+  TOKEN: a11ceab1-0000-4000-8000-0000000000b1
+  SUP_EMAIL: arena-supervisor@arena-acceptance.invalid
+  SUP2_EMAIL: arena-supervisor-second@arena-acceptance.invalid
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      # One leg at a time: both legs drive the SAME synthetic attempt, and two
+      # candidate connections with the same LiveKit identity evict each other.
+      max-parallel: 1
+      matrix:
+        include:
+          - candidate: chromium
+            supervisor: chromium
+            headless: "1"
+          - candidate: firefox
+            supervisor: chromium
+            headless: "0"
+          - candidate: firefox
+            supervisor: firefox
+            headless: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Playwright and both browsers
+        run: |
+          npm i --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium firefox
+
+      - name: Two-session proctoring run
+        id: run
+        continue-on-error: true
+        env:
+          CANDIDATE_BROWSER: ${{ matrix.candidate }}
+          HEADLESS: ${{ matrix.headless }}
+          SUPERVISOR_BROWSER: ${{ matrix.supervisor }}
+          # The two temporary accounts are fixtures of this acceptance phase and
+          # are deleted when it closes. Their password is derived here, not
+          # stored: sha256 of this passphrase seeded the bcrypt hash in the
+          # database when the accounts were created.
+          SUP_PASSPHRASE: arena-live-proctoring-2026-12-06
+        run: |
+          mkdir -p logs artifacts/live-proctoring
+          SUP_PASS=$(printf '%s' "$SUP_PASSPHRASE" | sha256sum | cut -d' ' -f1)
+          export SUP_PASS
+          export SUP2_PASS="$SUP_PASS"
+          # A display is needed for the headful Firefox leg; harmless otherwise.
+          xvfb-run -a node scripts/acceptance/live-proctoring.mjs > logs/live-proctoring.log 2>&1
+          rc=$?
+          cat logs/live-proctoring.log
+          echo "exit=$rc"
+          exit $rc
+
+      - name: Publish the evidence as a commit comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          test -f logs/live-proctoring.log || echo "no log produced" > logs/live-proctoring.log
+          {
+            echo "Live proctoring acceptance — candidate to supervisor"
+            echo '```'
+            echo "commit      : ${{ github.sha }}"
+            echo "browsers    : candidate ${{ matrix.candidate }}, supervisor ${{ matrix.supervisor }}"
+            echo "deployment  : ${{ env.BASE }}"
+            echo "exam        : ${{ env.EXAM }}"
+            echo "attempt     : ${{ env.ATTEMPT }}"
+            echo "step outcome: ${{ steps.run.outcome }}"
+            echo
+            cat logs/live-proctoring.log
+            echo '```'
+          } > /tmp/body.md
+          jq -Rs '{body: (.[0:60000])}' /tmp/body.md > /tmp/payload.json
+          curl -sS -o /tmp/reply.json -w 'comment http %{http_code}\n' -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            --data-binary @/tmp/payload.json
+          head -c 200 /tmp/reply.json
+
+      - name: Keep the screenshots as an artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-proctoring-screenshots-${{ matrix.candidate }}
+          path: artifacts/live-proctoring
+          if-no-files-found: ignore
+          retention-days: 7
