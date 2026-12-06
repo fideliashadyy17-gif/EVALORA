@@ -9,7 +9,13 @@ name: Live proctoring acceptance — candidate to supervisor video
 # This workflow creates two temporary accounts (the institution supervisor and a
 # second institution, to prove the tenant boundary) and deletes them again.
 
+# A branch push is the only way to start this before it exists on the default
+# branch (GitHub refuses workflow_dispatch for a workflow absent from main).
 on:
+  push:
+    paths:
+      - ".github/workflows/live-proctoring-acceptance.yml"
+      - "scripts/acceptance/live-proctoring.mjs"
   workflow_dispatch:
 
 permissions:
