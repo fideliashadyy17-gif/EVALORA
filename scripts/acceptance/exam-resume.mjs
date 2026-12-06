@@ -65,6 +65,21 @@ async function check(name, fn) {
   }
 }
 
+async function checkSoft(name, fn) {
+  if (aborted) {
+    line(name, "SKIP", `earlier failure: ${aborted}`);
+    return false;
+  }
+  try {
+    const detail = await fn();
+    line(name, "PASS", typeof detail === "string" ? detail : "");
+    return true;
+  } catch (error) {
+    line(name, "FAIL", String(error?.message ?? error).slice(0, 500));
+    return false;
+  }
+}
+
 function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
@@ -383,10 +398,15 @@ try {
   });
 
   // ── 4. a second device: the identity confirmation path ───────────────────
-  await check("the same device reaches the paper from the entry form's recovery block", async () => {
+  await checkSoft("the same device reaches the paper from the entry form's recovery block", async () => {
     await page.goto(`${BASE}/exam-access`, { waitUntil: "domcontentloaded", timeout: 90_000 });
     const recovery = page.locator('[data-testid="active-attempt-recovery-banner"]');
-    await recovery.waitFor({ state: "visible", timeout: 45_000 });
+    try {
+      await recovery.waitFor({ state: "visible", timeout: 45_000 });
+    } catch (error) {
+      await dump(page, "no-recovery-block");
+      throw error;
+    }
     const before = (await confirmed(page).catch(() => null))?.saved ?? null;
     await recovery.getByRole("button", { name: /Resume/i }).first().click();
     await page.waitForURL(new RegExp(`/take-exam/${state.attemptId}`), { timeout: 60_000 });
@@ -399,7 +419,7 @@ try {
     return `recovery block reopened attempt ${state.attemptId.slice(0, 8)}, ${restored?.saved ?? 0}/${restored?.total ?? "?"} answers, ${enabledCount}/${count} enabled${before === null ? "" : ""}`;
   });
 
-  await check("a second device is refused by the entry form, and says why", async () => {
+  await checkSoft("a second device is refused by the entry form, and says why", async () => {
     const second = await newContext(browser);
     const secondPage = await newPage(second, "candidate-second-device");
     await secondPage.goto(`${BASE}/exam-access`, { waitUntil: "domcontentloaded", timeout: 90_000 });
