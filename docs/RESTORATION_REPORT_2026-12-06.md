@@ -200,6 +200,17 @@ a deployment, which is blocked (§5.4).
 - `node scripts/audit-question-assets.mjs` → exit 0; 577 servable assets, 214
   repository references, all resolve.
 
+### 3.7 CI on this branch
+
+| Workflow | Result |
+|---|---|
+| Exam browser suites (`workflow_dispatch`, run `47603798469`) | **success** — the eight real browser suites against the branch |
+| Landing page visual verification (run `47603703704`) | **success** |
+| Build and Publish Secure Browser (Windows x64) (run `47603706781`) | **success** on re-run — the first attempt failed in "Real Windows Installation & E2E Validation Suite", an installer step a docs-only commit cannot influence (the substantive commit `91cf5c7` passed it first time) |
+
+The browser-suite run is the useful one: it exercises the examination surface in
+Chromium on a clean runner, independently of the local harness.
+
 New guards added so this cannot silently recur:
 
 1. every path in the recovery inventory must exist in `public/`;
