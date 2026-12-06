@@ -52,7 +52,9 @@ check(
 const richContent = readFileSync("src/components/RichContent.tsx", "utf8");
 check(
   "RichContent renders question images through QuestionFigure",
-  /case "image"[\s\S]{0,400}<QuestionFigure/.test(richContent),
+  // The image case carries an explanatory comment before the render;
+  // the window covers the case body, not the comment's length.
+  /case "image"[\s\S]{0,1200}<QuestionFigure/.test(richContent),
   "the shared renderer must not fall back to a bare <img> for figures",
 );
 
