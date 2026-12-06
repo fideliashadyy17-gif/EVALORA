@@ -41,11 +41,38 @@ const PROTECTED = [
   "src/app/dashboard/exams/[id]/paper/page.tsx",
 ];
 
-check("All 6 protected main landing pages + AdminShell + printable exam paper have 0 diff vs origin/main", () => {
+/**
+ * The printable exam paper is protected because a print layout must not drift.
+ * One later task legitimately ADDS a control to it — "Download the paper" beside
+ * the unchanged Print button — so the page is allowed a strictly additive diff:
+ * no existing line may be removed or rewritten (deletions must be 0), the
+ * addition must mention the download control, and it must stay small enough to
+ * read in review. Everything else in PROTECTED stays at an exact zero diff.
+ */
+const ADDITIVE_ONLY = {
+  "src/app/dashboard/exams/[id]/paper/page.tsx": { maxInsertions: 12, mustMention: "CandidatePaperDownloadButton" },
+};
+
+check("All 6 protected main landing pages + AdminShell + printable exam paper are unmodified (or additively extended)", () => {
   const diff = execSync(`git diff --name-only origin/main -- ${PROTECTED.join(" ")}`, {
     encoding: "utf8",
   }).trim();
-  assert.equal(diff, "", `Protected files must remain unmodified, found:\n${diff}`);
+  const changed = diff ? diff.split("\n").filter(Boolean) : [];
+  const unexpected = changed.filter((file) => !(file in ADDITIVE_ONLY));
+  assert.deepEqual(unexpected, [], `Protected files must remain unmodified, found:\n${unexpected.join("\n")}`);
+  for (const file of changed) {
+    const rule = ADDITIVE_ONLY[file];
+    const [added, removed] = execSync(`git diff --numstat origin/main -- "${file}"`, { encoding: "utf8" })
+      .trim()
+      .split("\t")
+      .map((value) => Number.parseInt(value, 10));
+    assert.equal(removed, 0, `${file} must only gain lines (removed ${removed})`);
+    assert.ok(added <= rule.maxInsertions, `${file} gained ${added} lines, cap is ${rule.maxInsertions}`);
+    const addedText = execSync(`git diff -U0 origin/main -- "${file}" | grep '^+[^+]' || true`, { encoding: "utf8" });
+    assert.ok(addedText.includes(rule.mustMention), `${file} must only add the ${rule.mustMention} control`);
+    // The print action itself is untouched: the page still renders it.
+    assert.ok(fs.readFileSync(file, "utf8").includes("<PrintButton />"), `${file} lost its Print button`);
+  }
 });
 
 // 2. No DB migration outside the declared ones

@@ -20,11 +20,21 @@ type CandidatePaperDownloadProps = (
       examId: string;
       attemptId: string;
     }
+  | {
+      /**
+       * The blank examination paper itself (the printable paper), not a
+       * candidate's script. Same download machinery, different endpoint.
+       */
+      mode: "paper";
+      examId: string;
+    }
 ) & {
   label?: string;
   variant?: "primary" | "gold" | "outline" | "ghost" | "danger" | "dark";
   className?: string;
   compact?: boolean;
+  /** A real Button at the size of the other header actions (12px, tight padding). */
+  dense?: boolean;
 };
 
 function filenameFromDisposition(header: string | null): string | null {
@@ -80,10 +90,16 @@ function DownloadIcon({ className = "h-4 w-4" }: { className?: string }) {
  */
 export function CandidatePaperDownloadButton(props: CandidatePaperDownloadProps) {
   const {
-    label = props.mode === "staff" ? "Download Candidate Paper (PDF)" : "Download My Exam (PDF)",
-    variant = props.mode === "staff" ? "outline" : "primary",
+    label =
+      props.mode === "staff"
+        ? "Download Candidate Paper (PDF)"
+        : props.mode === "paper"
+          ? "Download the paper"
+          : "Download My Exam (PDF)",
+    variant = props.mode === "staff" || props.mode === "paper" ? "outline" : "primary",
     className,
     compact = false,
+    dense = false,
   } = props;
 
   const [state, setState] = useState<DownloadState>("idle");
@@ -106,8 +122,10 @@ export function CandidatePaperDownloadButton(props: CandidatePaperDownloadProps)
         headers.Authorization = `Bearer ${props.token}`;
       } else if (props.mode === "student") {
         url = `/api/exam/candidate-paper?attempt_id=${encodeURIComponent(props.attemptId)}`;
-      } else {
+      } else if (props.mode === "staff") {
         url = `/api/dashboard/exams/${encodeURIComponent(props.examId)}/attempts/${encodeURIComponent(props.attemptId)}/paper-pdf`;
+      } else {
+        url = `/api/dashboard/exams/${encodeURIComponent(props.examId)}/paper-pdf`;
       }
 
       const response = await fetch(url, {
@@ -140,7 +158,7 @@ export function CandidatePaperDownloadButton(props: CandidatePaperDownloadProps)
 
       const filename =
         filenameFromDisposition(response.headers.get("content-disposition")) ??
-        "EVALORA_Candidate_Exam.pdf";
+        (props.mode === "paper" ? "EVALORA_Question_Paper.pdf" : "EVALORA_Candidate_Exam.pdf");
       saveBlob(blob, filename);
       setState("done");
       setMessage("PDF download started.");
@@ -165,7 +183,7 @@ export function CandidatePaperDownloadButton(props: CandidatePaperDownloadProps)
           className="inline-flex items-center gap-1 rounded-md border border-evergreen-800/20 bg-white px-2 py-1 text-[11px] font-semibold text-evergreen-900 transition hover:bg-evergreen-50 disabled:opacity-60 touch-manipulation"
         >
           <DownloadIcon className="h-3 w-3 shrink-0" />
-          <span>{state === "working" ? "Preparing…" : "Paper PDF"}</span>
+          <span>{state === "working" ? "Preparing…" : props.mode === "paper" ? "Download paper" : "Paper PDF"}</span>
         </button>
         <span
           role="status"
@@ -186,7 +204,7 @@ export function CandidatePaperDownloadButton(props: CandidatePaperDownloadProps)
         onClick={handleDownload}
         disabled={state === "working"}
         aria-busy={state === "working"}
-        className="w-full sm:w-auto min-h-[42px] gap-2 touch-manipulation"
+        className={`w-full sm:w-auto gap-2 touch-manipulation ${dense ? "min-h-0 px-3 py-2 text-xs" : "min-h-[42px]"}`}
       >
         <DownloadIcon className="h-4 w-4 shrink-0" />
         <span>{state === "working" ? "Preparing PDF…" : label}</span>

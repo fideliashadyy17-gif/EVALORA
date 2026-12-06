@@ -1,4 +1,5 @@
 import { PrintButton } from "@/components/ExportTools";
+import { CandidatePaperDownloadButton } from "@/components/CandidatePaperDownloadButton";
 import { RichContent } from "@/components/RichContent";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
@@ -129,6 +130,11 @@ export default async function PrintableExam({
       <div className="mb-6 flex flex-wrap items-center gap-3 print:hidden">
         <Link href={`/dashboard/exams/${id}`} className="font-medium text-evergreen-700 underline">← Back to examination</Link>
         {!problem && <PrintButton />}
+        {/* Printing and downloading are two different intents: the print dialog
+            for paper on a desk, a real PDF file for saving or sending. */}
+        {!problem && mode === "paper" && (
+          <CandidatePaperDownloadButton mode="paper" examId={id} variant="outline" compact />
+        )}
         <nav aria-label="Paper view" className="flex flex-wrap gap-2">
           {([["paper", "Question paper"], ["sheet", "Answer sheet"], ["packets", "Candidate packets"], ["markers", "Marker grid"]] as const).map(([value, label]) => (
             <Link
