@@ -17,22 +17,19 @@ on:
       - ".github/workflows/live-proctoring-acceptance.yml"
       - "scripts/acceptance/live-proctoring.mjs"
   workflow_dispatch:
-    inputs:
-      setup_only:
-        description: "Only provision and remove the temporary accounts"
-        type: string
-        default: "0"
 
 permissions:
   contents: write
 
 env:
-  BASE: https://ois.evalora-edu.online
-  EXAM: a11ce901-0000-4000-8000-000000000001
-  ATTEMPT: a11ce9a1-0000-4000-8000-0000000000a1
-  TOKEN: a11ce9b1-0000-4000-8000-0000000000b1
-  ORG_PRIMARY: 0a400000-0000-4000-8000-000000000001
-  ORG_SECOND: de000000-0000-4000-8000-000000000001
+  # The fixture lives in the DEMO tenant and touches no real examination data.
+  # The apex domain is used because the tenant is resolved from the hostname.
+  BASE: https://evalora-edu.online
+  EXAM: a11cea01-0000-4000-8000-000000000001
+  ATTEMPT: a11ceaa1-0000-4000-8000-0000000000a1
+  TOKEN: a11ceab1-0000-4000-8000-0000000000b1
+  SUP_EMAIL: arena-supervisor@arena-acceptance.invalid
+  SUP2_EMAIL: arena-supervisor-second@arena-acceptance.invalid
 
 jobs:
   live:
@@ -54,11 +51,16 @@ jobs:
         id: run
         continue-on-error: true
         env:
-          SUPA_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          SUPA_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          ONLY_SETUP: ${{ github.event_name == 'workflow_dispatch' && inputs.setup_only || '0' }}
+          # The two temporary accounts are fixtures of this acceptance phase and
+          # are deleted when it closes. Their password is derived here, not
+          # stored: sha256 of this passphrase seeded the bcrypt hash in the
+          # database when the accounts were created.
+          SUP_PASSPHRASE: arena-live-proctoring-2026-12-06
         run: |
           mkdir -p logs artifacts/live-proctoring
+          SUP_PASS=$(printf '%s' "$SUP_PASSPHRASE" | sha256sum | cut -d' ' -f1)
+          export SUP_PASS
+          export SUP2_PASS="$SUP_PASS"
           node scripts/acceptance/live-proctoring.mjs > logs/live-proctoring.log 2>&1
           rc=$?
           cat logs/live-proctoring.log
