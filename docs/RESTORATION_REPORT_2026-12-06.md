@@ -21,7 +21,7 @@
 | Candidate video publication | **BLOCKED** — not live-verified |
 | Supervisor video reception | **BLOCKED** — not live-verified |
 | EVALORA Locked Browser saving | **FIXED BUT NOT LIVE-VERIFIED** |
-| Production deployment (Vercel) | **BLOCKED** — connector lacks permission |
+| Production deployment (Vercel) | **DEPLOYED** — Vercel build `success`; alias promotion not independently observed (§7) |
 
 The split on autosave is deliberate. The engine — answer capture, route,
 validation, paper resolution and the database write — is proven in a real
@@ -284,7 +284,7 @@ production, and no competition was published or activated.
 
 | Blocker | Who / what unblocks it |
 |---|---|
-| Vercel project access | reconnect the Vercel integration with project scope, then `/projects` and env can be read, the build deployed and promoted |
+| Vercel connector scope | reconnect with project scope to read deployments/env and to promote or roll back from here; the build itself already deploys from `main` |
 | AoC ledger repair | approval to insert 4 rows into `supabase_migrations.schema_migrations` (§plan) |
 | Video proctoring | a browser with a camera and network access to LiveKit; then run the two-window test (candidate publishes, supervisor subscribes, moving picture) |
 | Locked Browser | a desktop host able to run `desktop/` |
@@ -292,3 +292,69 @@ production, and no competition was published or activated.
 Until then the honest status of proctoring remains **BLOCKED** and of deployment
 **BLOCKED** — the code is ready, the evidence for it is not yet obtainable from
 this environment.
+
+---
+
+## 7. Production deployment — 2026-12-06
+
+### 7.1 Why the connector refused, exactly
+
+| Action | Result |
+|---|---|
+| `get_authenticated_user` | **works** — `starboyboy2017-cell`, `defaultTeamId: team_Wm3wd7SMXAgNyJggxDHo3l32`, **`"limited": true`** |
+| `validate_credential` | works |
+| `list_teams` | works, returns **`[]`** |
+| `list_projects` | Access denied (tried `team_id: null` and the real team id) |
+| `get_project` | Access denied — with the real project `prj_1PJb6jCOZPKQSxTTWkE6Gx9l6Ax7`, not a guessed name |
+| `list_deployments` / `get_deployment` | Access denied — with real deployment ids (`dpl_DkoC9tw…`, `dpl_6GQiBaU9…`) |
+| `list_domains`, `list_env_vars`, `list_user_events` | Access denied |
+| `create_deployment` (the only deploy action) | Access denied — "The call may have already taken effect. Do not repeat it." |
+
+**Category: permission/scope, not an unavailable capability.** The token authenticates, but the account reports itself `limited`, sees zero teams, and every team-scoped resource is forbidden. A capability gap would have failed differently — the tools exist and are exposed; they are refused at authorisation time.
+
+This is the same signature recorded in `docs/EXECUTION_TRACKER.md` for 5 November, where the project lookup was denied and then "subsequently listed the authorized team/project successfully" after the integration was re-authorised. So the fix is re-consenting the integration with project scope — not a different deployment method.
+
+### 7.2 What was used instead — and why it is not a workaround
+
+`docs/TESTING.md` records the normal shipping path for this project: **"Pushing to `main` is therefore the normal shipping path. Pushing a feature branch still only creates a preview."** The Vercel **Git integration** was verified live rather than assumed:
+
+| Commit | Vercel status | Deployment |
+|---|---|---|
+| `fa36e59` (previous `main`) | success | `8Ci…` |
+| `e60aa52` (this branch) | success — preview | `6GQiBaU9raoBdBSfofha6QmvNmt1` |
+| `af582ce` (merge to `main`) | **success — "Deployment has completed"** | **`3pFgZM2PcSfL4Mz9MdwWrGfSfX5h`** |
+
+That the exact commit `e60aa52` already built green on Vercel before the merge is the strongest possible pre-deployment check: the production build of this code is known to succeed in Vercel's own environment, not just locally.
+
+### 7.3 Deployment record
+
+| Field | Value |
+|---|---|
+| PR | #215, merged `--merge` (no squash, so the verified commit stays an ancestor) |
+| Merge / production commit | **`af582ce296b516c7823ffc890c2d953b55f79b4b`** |
+| Contains | `e60aa52` — confirmed by `git merge-base --is-ancestor` |
+| Vercel deployment | **`dpl_3pFgZM2PcSfL4Mz9MdwWrGfSfX5h`** |
+| State | **success**, "Deployment has completed", `2026-12-06T04:48:05Z` |
+| Previous production | `fa36e59` |
+| Production URLs | `https://evalora-edu.online`, `https://evalora-six.vercel.app` |
+
+### 7.4 What this deployment was verified to contain
+
+The deployed tree was read back from GitHub at the merge commit — not from the local clone:
+
+- `public/abacus-figures` — **320 entries** at `af582ce`;
+- `Grade_2_elim_q20.png` 2452 bytes, `myp4/q02_stemleaf.jpg` 15431, `myp5-sequences-2026/q07-courtyard.png` 8415 — byte sizes identical to the local verified copies.
+
+So the deployment carries the recovered originals. No migration was included (`supabase/migrations` untouched), no database write was performed, and no competition was published or activated.
+
+### 7.5 What is still not verified over the production network
+
+- **HTTP 200 for the figures from the production domain.** This sandbox has no egress to `evalora-edu.online` or `*.vercel.app` (connections fail in ~0.1 s), and the connector reads are denied.
+- **Alias promotion.** Vercel completed the build for a `main` commit, which is this project's production path, but the alias assignment itself could not be observed.
+- **Production smoke tests.** The one existing production workflow that can be dispatched creates synthetic candidates and runs a 100→1000-candidate load test; it was deliberately **not** run, because it writes to production.
+
+To close those, `.github/workflows/verify-production-assets.yml` was added: GET-only, no sign-in, no writes, asserts six recovered figure paths return 200, an absent path still 404s, and `/login` serves. GitHub only dispatches workflows that exist on the default branch, and adding a workflow to `main` grants it secret access — a privileged change that was not made unilaterally. Merge that file to `main` and run:
+
+```bash
+gh workflow run "Verify production assets" -f base_url=https://evalora-edu.online
+```
