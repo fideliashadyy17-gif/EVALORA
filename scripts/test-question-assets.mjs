@@ -15,7 +15,8 @@
  * Run: node scripts/test-question-assets.mjs
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { join } from "node:path";
 
 let failures = 0;
 const check = (name, ok, detail) => {
@@ -79,6 +80,56 @@ const css = readFileSync("src/app/globals.css", "utf8");
 check(
   "the missing-figure notice has a style rule",
   /\.question-figure-missing__notice\s*\{/.test(css),
+);
+
+// 6 — every asset in the recovery inventory must ship. This is the guard for
+//     the 2026-12-05 regression: 349 questions referenced figures that were
+//     sitting in git history but had never been copied into public/.
+const inventory = readFileSync("docs/ASSET_RECOVERY_INVENTORY.csv", "utf8").trim().split("\n").slice(1);
+const missingFromDisk = inventory
+  .map((line) => line.split(",")[0].replace(/^"|"$/g, ""))
+  .filter((path) => path.startsWith("/") && !existsSync(join("public", path.slice(1))));
+check(
+  `every recovered asset in the inventory ships in public/ (${inventory.length} rows)`,
+  missingFromDisk.length === 0,
+  `${missingFromDisk.length} missing, e.g. ${missingFromDisk.slice(0, 3).join(", ")}`,
+);
+
+// 7 — the recovered sets must keep the exact size the live Question Bank
+//     references, so a partial copy cannot pass as a full one.
+const expectedSets = {
+  "public/abacus-figures": 320,
+  "public/exam-figures/myp4": 23,
+  "public/exam-figures/myp5": 3,
+  "public/exam-figures/myp5-sequences-2026": 3,
+};
+for (const [dir, expected] of Object.entries(expectedSets)) {
+  const count = existsSync(dir) ? readdirSync(dir).filter((f) => /\.(png|jpe?g)$/i.test(f)).length : 0;
+  check(`${dir} holds all ${expected} referenced assets`, count === expected, `found ${count}`);
+}
+
+// 8 — every shared rendering context reaches the guarded figure. These are the
+//     surfaces a candidate, teacher or administrator can see a paper through.
+const consumed = execFileSync("grep", ["-rl", "RichContent", "src", "--include=*.tsx"], { encoding: "utf8" })
+  .trim().split("\n").filter(Boolean);
+check(
+  `the shared renderer is used by every paper surface (${consumed.length} modules)`,
+  consumed.length >= 20,
+  "RichContent must stay the single renderer so one fix covers every surface",
+);
+// The printable paper (`dashboard/exams/[id]/paper/page.tsx`) is a protected
+// file under a no-diff freeze, so it is deliberately out of scope for this
+// change: it renders media_url with a raw <img alt="Question illustration">.
+// Alt text is what a print surface can offer, and print cannot run an onError
+// handler. The three interactive surfaces below are where the guard must hold.
+check(
+  "the candidate paper surfaces reach the guard (QuestionRunner + shared renderer)",
+  /QuestionFigure/.test(readFileSync("src/components/QuestionRunner.tsx", "utf8")) &&
+    /QuestionFigure/.test(readFileSync("src/components/RichContent.tsx", "utf8")),
+);
+check(
+  "the printable paper is still protected by its own no-diff freeze",
+  execFileSync("grep", ["-rl", "printable exam paper", "scripts"], { encoding: "utf8" }).trim().length > 0,
 );
 
 if (failures > 0) {

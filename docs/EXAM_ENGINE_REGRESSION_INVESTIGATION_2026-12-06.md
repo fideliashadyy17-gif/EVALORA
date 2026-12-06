@@ -97,10 +97,12 @@ deployment path. Production references **556 distinct figure paths**:
   - `exam-figures/myp5/*` — 3 files
   - `exam-figures/myp5-sequences-2026/*` — 3 files
 
-**349 referenced figures ship with no file.** `public/abacus-figures` has never
-existed in any commit (`git log --diff-filter=D` is empty for it); git history
-shows the directory was never added, not deleted. Supabase Storage is empty
-(0 objects in every bucket), so there is no fallback copy.
+**349 referenced figures ship with no file.** As of this audit,
+`public/abacus-figures` had never existed in any commit (`git log
+--diff-filter=D` is empty for it): the directory was never added, not deleted.
+Supabase Storage is empty (0 objects in every bucket), so there was no fallback
+copy. The *sources* did exist elsewhere in history — that is how they were
+recovered (§3.1).
 
 These are load-bearing, not decorative. Example — Abacus Grade 2, Elimination
 Q20, "In the number 704, what does the digit 7 stand for?":
@@ -140,10 +142,19 @@ layout bug and produced no error anywhere.
    same component.
 4. **`src/app/globals.css`** — styled failure notice.
 
-The missing files themselves are **not** created here. Fabricating 349 diagrams
+The missing files themselves were **not** created here. Fabricating 349 diagrams
 would place invented mathematical content in front of candidates, which is worse
-than an honest error. They must be supplied from the original competition
-sources.
+than an honest error.
+
+**Resolved later the same day.** All 349 were recovered as genuine originals
+from git history — they had been committed under
+`ABACUS_MENTAL_MATH_COMPETITION/PLATFORM_IMPORT/figures` and inside unmerged
+branches, but were never copied into `public/`. They now ship, verified by
+exact name-set hash against the live Question Bank, and a rendered proof is in
+`artifacts/exam-autosave/competition-abacus-round-figure-rendered.png`. The full
+path → question → source mapping is
+[`ASSET_RECOVERY_INVENTORY.csv`](./ASSET_RECOVERY_INVENTORY.csv); nothing was
+recreated or substituted.
 
 ### 3.2 Regression guard
 
@@ -208,15 +219,29 @@ the evidence available.
 **Last known good:** `fa36e59` (2026-12-04) is the current HEAD and is not
 implicated by the save/proctoring evidence.
 
-**Code/database drift (production safety issue):** the production migration
-ledger stops at `exam_security_interruptions`, and `areas_of_concentration` does
-not exist in production, while `main` contains
-`20261202120000_areas_of_concentration`, `20261202130000_aoc_token_access`,
-`20261203090000_aoc_org_management` and pages that read those tables. The
-deployed app therefore cannot be exactly `main`. This drift is unrelated to
-answer saving (AoC is referenced in 4 places, none on the exam path) but it must
-be closed before the next production deploy, and it is why a blind rollback or
-"just redeploy main" is unsafe.
+**Code/database drift — corrected on 2026-12-06 after re-verification.**
+An earlier version of this section claimed the AoC schema was absent from
+production. That was wrong. Re-querying the live database showed all five
+`competition_submission_*` tables present, RLS enabled, all nine policies in
+place, `teacher_user_id` nullable, `round_key` plus `aoc_round_key_default()`
+present, and the plan flags set to `free=false, premium=false, institution=true`
+— with **live data** in them (1 round, 26 invites, 12 submissions, 40 topics, 27
+revisions).
+
+Two lookups had been conflated: `areas_of_concentration` is only a *migration
+filename*, and `competition_areas_of_concentration` is a *plan module key* in
+`plans.modules` (present, Institution-only), not a table.
+
+The real drift is therefore **bookkeeping only**: the four AoC versions are
+missing from `supabase_migrations.schema_migrations`, whose recorded head is
+`20261203094354`. The schema and the code agree; only the ledger disagrees, so a
+future `db push` would try to re-run four migrations over tables serving live
+data. Full analysis, idempotency audit and the safe repair are in
+[`AOC_MIGRATION_DRIFT_PLAN_2026-12-06.md`](./AOC_MIGRATION_DRIFT_PLAN_2026-12-06.md).
+This remains unrelated to answer saving (AoC is referenced in 4 places, none on
+the exam path), and it is why a blind rollback or "just redeploy main" is
+unsafe — but it is **not** a blocker for deploying the code: the objects the
+code needs are already there.
 
 ---
 

@@ -83,6 +83,13 @@ function walkFiles(dir, exts, out = []) {
 function repositoryReferences() {
   const refs = new Map(); // path -> Set(source)
   const pattern = /\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*\.(?:png|jpe?g|gif|webp|svg|mp4|mp3|wav|ogg|webm)/g;
+  // Negative controls. A test that proves the missing-asset diagnostic works
+  // must reference a path that is absent on purpose, so it is exempt from the
+  // "must exist" rule — nothing else is. Keep this list named and explicit so
+  // the exemption can never quietly cover real content.
+  const INTENTIONAL_ABSENT = new Set([
+    "/abacus-figures/__purposely-absent__.png", // scripts/verify-exam-autosave-e2e.mjs
+  ]);
   // Only content that a deployment must be able to serve: applied migrations,
   // source that seeds or authors questions, and seed scripts. Documentation and
   // incident reports quote paths as examples and are deliberately excluded —
@@ -103,6 +110,7 @@ function repositoryReferences() {
         const path = match[0];
         // Only deployment-served paths, not arbitrary URLs or node_modules refs.
         if (!/^\/(?:exam-figures|abacus-figures|brand|downloads|figures|mathlive|media|uploads)\//.test(path)) continue;
+        if (INTENTIONAL_ABSENT.has(path)) continue;
         if (!refs.has(path)) refs.set(path, new Set());
         refs.get(path).add(rel === "src" ? file.slice(ROOT.length + 1) : file.slice(ROOT.length + 1));
       }
