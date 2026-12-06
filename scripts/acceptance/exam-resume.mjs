@@ -452,7 +452,11 @@ try {
     }
     const consent = secondPage.getByRole("checkbox");
     if (!(await consent.isChecked().catch(() => false))) await consent.check();
-    await secondPage.getByRole("button", { name: /Begin|Verify|Start|Acknowledge|Commencer|Vérifier/i }).first().click();
+    const secondSubmit = secondPage
+      .getByRole("button", { name: /Begin|Verify|Start|Acknowledge|Commencer|Vérifier/i })
+      .first();
+    const submitWasDisabled = await secondSubmit.isDisabled().catch(() => null);
+    await secondSubmit.click({ timeout: 20_000 }).catch(() => {});
     await sleep(8000);
     await shot(secondPage, "07-second-device");
     const landed = secondPage.url().match(/\/take-exam\/([0-9a-f-]{36})/);
@@ -471,7 +475,7 @@ try {
     await second.close();
     assert(
       /already been used|déjà été utilis|resume your existing attempt|reopen the examination/i.test(text),
-      `the second device was neither admitted nor explained: ${text.slice(0, 300)}`,
+      `the second device was neither admitted nor explained (submit disabled before the click: ${submitWasDisabled}): ${text.slice(0, 300)}`,
     );
     return `refused with an explanation: ${message.replace(/\s+/g, " ").slice(0, 200)}`;
   });
@@ -552,7 +556,7 @@ try {
     await ensureUnanswered(page);
     await candidateContext.setOffline(true);
     const before = (await confirmed(page))?.saved ?? 0;
-    await pick(page, 4);
+    await pick(page, 3);
     await sleep(7000);
     const text = await bodyText(page);
     const after = (await confirmed(page))?.saved ?? 0;
@@ -583,7 +587,7 @@ try {
     assert(enabledCount === count, `${count - enabledCount} of ${count} options are disabled after the outage`);
     const restored = await confirmed(page);
     assert((restored?.saved ?? 0) >= before, `the outage lost answers: ${before} before, ${restored?.saved ?? 0} now`);
-    const saved = await answerOne(page, 5, before + 1);
+    const saved = await answerOne(page, 1, before + 1);
     await shot(page, "13-after-outage");
     return `${restored?.saved ?? 0} restored then ${saved.saved}/${saved.total} confirmed, ${enabledCount}/${count} enabled`;
   });
