@@ -59,6 +59,12 @@ jobs:
           probe "media grant without a session is refused" "^(400|401|403|404|422)$" POST "/api/livekit/token" \
             "{\"exam_id\":\"$Z\",\"attempt_id\":\"$Z\",\"token\":\"$Z\",\"role\":\"candidate\"}"
           probe "state without a session is refused" "^(400|401|403|422)$" GET "/api/exam/state?attempt_id=$Z"
+          # Download the paper (examination paper PDF). The route must exist in the
+          # deployed bundle and must refuse before reading anything: an
+          # unauthenticated caller gets 401, and a malformed identifier gets 404
+          # (the identifier is validated before the session lookup).
+          probe "paper download without a session is refused" "^401$" GET "/api/dashboard/exams/$Z/paper-pdf"
+          probe "paper download rejects a malformed examination id" "^404$" GET "/api/dashboard/exams/not-an-identifier/paper-pdf"
 
           exit $fail
 
