@@ -176,12 +176,15 @@ async function launch() {
 }
 
 async function newPage(browser) {
+  // Playwright only accepts camera/microphone grants for Chromium; Firefox gets
+  // the equivalent through media.navigator.permission.disabled in its prefs.
+  const isFirefox = BROWSER === "firefox";
   const context = await browser.newContext({
-    permissions: ["camera", "microphone"],
+    ...(isFirefox ? {} : { permissions: ["camera", "microphone"] }),
     viewport: { width: 1280, height: 900 },
     ignoreHTTPSErrors: true,
   });
-  await context.grantPermissions(["camera", "microphone"], { origin: BASE });
+  if (!isFirefox) await context.grantPermissions(["camera", "microphone"], { origin: BASE });
   await context.addInitScript(() => {
     window.__arenaSample = () => {
       const video = [...document.querySelectorAll("video")].find((v) => v.videoWidth > 0);
