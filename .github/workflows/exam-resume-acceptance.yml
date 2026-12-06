@@ -1,0 +1,112 @@
+name: Examination resume acceptance — real browser matrix
+
+# Drives the DEPLOYED application in a real browser (Chromium and Firefox) from a
+# GitHub runner, because the coding sandbox has no network path to production.
+#
+# Every scenario is the candidate's own path: the public entry form, the paper,
+# a reload, a full browser close and reopen, a second device that re-confirms
+# identity, an organizer pause and resume applied by a real signed-in supervisor
+# through the supervision API, the network going away and coming back, and the
+# final submission.
+#
+# Fixture: one synthetic examination ("ARENA ACCEPTANCE TEST — RESUME"), its quiz
+# and six synthetic questions, plus one temporary supervisor account. The
+# candidate, the attempt and the answers are created by the application itself.
+# All of it is deleted after the run (see docs/EXAM_RESUME_ACCEPTANCE_2026-12-07.md).
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/exam-resume-acceptance.yml"
+      - "scripts/acceptance/exam-resume.mjs"
+
+permissions:
+  contents: write
+
+env:
+  BASE: https://ois.evalora-edu.online
+  EXAM_ID: a11ce9e0-0000-4000-8000-0000000000e1
+  EXAM_CODE: RESUM26
+  SUP_EMAIL: arena-resume-supervisor@arena-acceptance.invalid
+
+jobs:
+  resume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      # One leg at a time: the two legs must not fight over the same fixture.
+      max-parallel: 1
+      matrix:
+        include:
+          - browser: chromium
+            first: Chromium
+          - browser: firefox
+            first: Firefox
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Playwright and the browser under test
+        run: |
+          npm i --no-save playwright@1.49.1
+          npx playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Resume matrix
+        id: run
+        continue-on-error: true
+        env:
+          BROWSER: ${{ matrix.browser }}
+          FIRST_NAME: ${{ matrix.first }}
+          LAST_NAME: Acceptance
+          CLASS_NAME: Grade 10 — MYP 5
+          SUP_PASSPHRASE: arena-resume-acceptance-2026-12-07
+        run: |
+          mkdir -p logs artifacts/exam-resume
+          SUP_PASS=$(printf '%s' "$SUP_PASSPHRASE" | sha256sum | cut -d' ' -f1)
+          export SUP_PASS
+          xvfb-run -a node scripts/acceptance/exam-resume.mjs > logs/exam-resume-${{ matrix.browser }}.log 2>&1
+          rc=$?
+          cat logs/exam-resume-${{ matrix.browser }}.log
+          echo "exit=$rc"
+          exit $rc
+
+      - name: Publish the evidence as a commit comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          LOG="logs/exam-resume-${{ matrix.browser }}.log"
+          test -f "$LOG" || echo "no log produced" > "$LOG"
+          {
+            echo "Examination resume acceptance — ${{ matrix.browser }}"
+            echo '```'
+            echo "commit      : ${{ github.sha }}"
+            echo "deployment  : ${{ env.BASE }}"
+            echo "examination : ${{ env.EXAM_ID }} (${{ env.EXAM_CODE }})"
+            echo "step outcome: ${{ steps.run.outcome }}"
+            echo
+            cat "$LOG"
+            echo '```'
+          } > /tmp/body.md
+          jq -Rs '{body: (.[0:60000])}' /tmp/body.md > /tmp/payload.json
+          curl -sS -o /tmp/reply.json -w 'comment http %{http_code}\n' -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            --data-binary @/tmp/payload.json
+          head -c 200 /tmp/reply.json
+
+      - name: Keep the screenshots and the summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exam-resume-${{ matrix.browser }}
+          path: artifacts/exam-resume
+          if-no-files-found: ignore
+          retention-days: 7
