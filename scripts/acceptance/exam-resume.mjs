@@ -255,10 +255,16 @@ async function enterThroughForm(page) {
   await page.getByLabel("Examination Code").fill(EXAM_CODE);
   const select = page.locator("select").last();
   if (await select.count()) {
-    const values = await select
-      .locator("option")
-      .evaluateAll((options) => options.map((option) => option.value).filter(Boolean));
-    assert(values.length > 0, "the class list is empty");
+    // The class list is fetched after the page mounts; wait for it rather than
+    // selecting from an empty list.
+    let values = [];
+    for (let attempt = 0; attempt < 30 && values.length === 0; attempt += 1) {
+      values = await select
+        .locator("option")
+        .evaluateAll((options) => options.map((option) => option.value).filter(Boolean));
+      if (values.length === 0) await sleep(1000);
+    }
+    assert(values.length > 0, "the class list stayed empty");
     await select.selectOption(values[0]);
     const chosen = await select.inputValue();
     assert(chosen, "the class could not be selected");
@@ -277,6 +283,12 @@ async function enterThroughForm(page) {
     throw new Error("the entry form's submit button never became enabled (device check or consent)");
   }
   await submit.click();
+  // One retry: an early click can land before the form's own state is ready and
+  // produce neither a request nor a message.
+  await sleep(8000);
+  if (!/\/take-exam\//.test(page.url()) && !(await page.locator('[role="alert"]').count())) {
+    await submit.click().catch(() => {});
+  }
   await page.waitForURL(/\/take-exam\/[0-9a-f-]{36}/, { timeout: 90_000 }).catch(async (error) => {
     await dump(page, "no-redirect");
     const alert = await page.locator('[role="alert"]').first().innerText().catch(() => "");
