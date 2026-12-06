@@ -140,6 +140,39 @@ async function supervisorBadge(page) {
   });
 }
 
+
+/** Signs a staff account in through the real form, once it is hydrated. */
+async function signIn(page, email, password, tag = "supervisor") {
+  await page.goto(`${BASE}/login`, { waitUntil: "networkidle", timeout: 60_000 });
+  await page.waitForFunction(
+    () => {
+      const form = document.querySelector("form");
+      return Boolean(form && Object.keys(form).some((key) => key.startsWith("__reactProps$")));
+    },
+    null,
+    { timeout: 30_000 },
+  );
+  const posts = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/auth/v1/token")) posts.push(request.method());
+  });
+  await page.fill('input[name="email"]', email);
+  await page.fill('input[name="password"]', password);
+  await page.click('button[type="submit"]');
+  await sleep(1500);
+  if (/password=/.test(page.url())) throw new Error("the sign-in form submitted natively (GET) — a password must never reach a URL");
+  const landed = await waitFor(async () => {
+    if (/\/login/.test(page.url())) return null;
+    await page.waitForLoadState("domcontentloaded").catch(() => {});
+    return { url: page.url() };
+  }, 60_000);
+  if (!landed) {
+    const text = await page.evaluate(() => document.body.innerText.replace(/\s+/g, " ").slice(0, 300)).catch(() => "?");
+    throw new Error(`${tag} sign-in did not complete at ${page.url()} :: ${text}`);
+  }
+  return { url: landed.url, posts: posts.join(",") || "none observed" };
+}
+
 async function waitFor(predicate, timeoutMs, intervalMs = 1000) {
   const deadline = Date.now() + timeoutMs;
   let last = null;
@@ -326,45 +359,16 @@ try {
       const video = claims?.video ?? {};
       assert(video.room === `exam-${EXAM}`, `token room is ${video.room}, expected exam-${EXAM}`);
       assert(video.canPublish === true, "candidate grant cannot publish");
-      return `token 200, room ${video.room}, canPublish ${video.canPublish}, identity ${claims?.identity}`;
+      return `token 200, room ${video.room}, canPublish ${video.canPublish}, sub ${claims?.sub}`;
     });
   }
 
   // ── B. supervisor ─────────────────────────────────────────────────────────
+  let signInDetail = "";
   const signedIn = await check("supervisor signs in with the institution account", async () => {
-    await supervisorPage.goto(`${BASE}/login`, { waitUntil: "networkidle", timeout: 60_000 });
-    // The form is a client component: clicking before hydration falls back to a
-    // native GET, which would put the password in the URL. Wait until React has
-    // attached, and verify the click actually produced a POST to the auth API.
-    await supervisorPage.waitForFunction(
-      () => {
-        const form = document.querySelector("form");
-        return Boolean(form && Object.keys(form).some((key) => key.startsWith("__reactProps$")));
-      },
-      null,
-      { timeout: 30_000 },
-    );
-    const authCalls = [];
-    supervisorPage.on("request", (request) => {
-      if (request.url().includes("/auth/v1/token")) authCalls.push(request.method());
-    });
-    await supervisorPage.fill('input[name="email"]', supEmail);
-    await supervisorPage.fill('input[name="password"]', supPass);
-    await supervisorPage.click('button[type="submit"]');
-    await sleep(1500);
-    if (/password=/.test(supervisorPage.url())) throw new Error("the sign-in form submitted natively (GET) — the password must never reach a URL");
-    const landed = await waitFor(async () => {
-      const url = supervisorPage.url();
-      if (/\/login/.test(url)) return null;
-      await supervisorPage.waitForLoadState("domcontentloaded").catch(() => {});
-      const text = await supervisorPage.evaluate(() => document.body.innerText).catch(() => "");
-      return /dashboard|workspace|examinations/i.test(text) || /dashboard/.test(url) ? { url, text: text.slice(0, 120) } : null;
-    }, 60_000);
-    if (!landed) {
-      const diagnosis = await supervisorPage.evaluate(() => document.body.innerText.replace(/\s+/g, " ").slice(0, 400)).catch(() => "?");
-      assert(false, `still on ${supervisorPage.url()} — sign-in did not complete :: ${diagnosis}`);
-    }
-    return `signed in, now at ${landed.url} (auth POSTs: ${authCalls.join(",") || "none observed"})`;
+    const result = await signIn(supervisorPage, supEmail, supPass);
+    signInDetail = `signed in, now at ${result.url} (auth POSTs: ${result.posts})`;
+    return signInDetail;
   });
 
   if (signedIn) {
@@ -384,7 +388,7 @@ try {
       assert(video.room === `exam-${EXAM}`, `supervisor grant room ${video.room}`);
       assert(video.canPublish === false, "supervisor grant can publish — it must not");
       assert(video.canSubscribe === true, "supervisor grant cannot subscribe");
-      return `token 200, room ${video.room}, canPublish ${video.canPublish}, canSubscribe ${video.canSubscribe}, identity ${claims?.identity}`;
+      return `token 200, room ${video.room}, canPublish ${video.canPublish}, canSubscribe ${video.canSubscribe}, sub ${claims?.sub}`;
     });
 
     await check("supervision UI connects to the room", async () => {
@@ -419,6 +423,16 @@ try {
       assert(signature(first) !== signature(second), "supervisor frames are identical over 2.5s — a frozen picture or placeholder");
       await shot(supervisorPage, "supervisor-watching");
       return `${first.width}x${first.height} rendered, frames change over 2.5s`;
+    });
+
+    await check("the tile is a decoding element, not a placeholder or static frame", async () => {
+      const info = await supervisorPage.evaluate(() => {
+        const videos = [...document.querySelectorAll("video")];
+        return videos.map((v) => ({ w: v.videoWidth, h: v.videoHeight, paused: v.paused, ready: v.readyState }));
+      });
+      const playing = info.filter((v) => v.w > 0 && v.ready >= 2 && !v.paused);
+      assert(playing.length >= 1, `no decoding, unpaused video element: ${JSON.stringify(info)}`);
+      return `${playing.length} decoding element(s): ${JSON.stringify(playing)}`;
     });
 
     // ── C. reconnection ─────────────────────────────────────────────────────
@@ -477,6 +491,7 @@ try {
 
     // ── D. security ─────────────────────────────────────────────────────────
     await check("an unauthenticated caller cannot obtain a supervisor grant", async () => {
+      await anonPage.goto(`${BASE}/api/health`, { waitUntil: "domcontentloaded", timeout: 60_000 });
       const reply = await anonPage.evaluate(async (exam) => {
         const response = await fetch("/api/livekit/token", {
           method: "POST",
@@ -489,7 +504,7 @@ try {
       return `${reply.status} ${reply.body}`;
     });
 
-    await check("a candidate session cannot obtain a supervisor grant", async () => {
+    await check("a candidate browser session cannot obtain a supervisor grant", async () => {
       const reply = await candidatePage.evaluate(async (exam) => {
         const response = await fetch("/api/livekit/token", {
           method: "POST",
@@ -519,12 +534,8 @@ try {
     });
 
     if (sup2Email && sup2Pass) {
-      await check("a supervisor of another institution is refused", async () => {
-        await otherPage.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-        await otherPage.fill('input[name="email"]', sup2Email);
-        await otherPage.fill('input[name="password"]', sup2Pass);
-        await otherPage.click('button[type="submit"]');
-        await waitFor(async () => (!/\/login/.test(otherPage.url()) ? true : null), 60_000);
+      await check("a signed-in supervisor of another institution is refused", async () => {
+        const session = await signIn(otherPage, sup2Email, sup2Pass, "second institution");
         const reply = await otherPage.evaluate(async (exam) => {
           const response = await fetch("/api/livekit/token", {
             method: "POST",
@@ -533,22 +544,13 @@ try {
           });
           return { status: response.status, body: (await response.text()).slice(0, 200) };
         }, EXAM);
-        assert(reply.status === 403, `cross-institution request answered ${reply.status} ${reply.body}`);
+        assert(reply.status === 403, `cross-institution request answered ${reply.status} ${reply.body} (signed in at ${session.url})`);
         return `${reply.status} ${reply.body}`;
       });
     } else {
-      line("a supervisor of another institution is refused", "SKIP", "no second institution account supplied");
+      line("a signed-in supervisor of another institution is refused", "SKIP", "no second institution account supplied");
     }
 
-    await check("the supervisor page never renders a placeholder as proof", async () => {
-      const info = await supervisorPage.evaluate(() => {
-        const videos = [...document.querySelectorAll("video")];
-        return videos.map((v) => ({ w: v.videoWidth, h: v.videoHeight, paused: v.paused, ready: v.readyState }));
-      });
-      const playing = info.filter((v) => v.w > 0 && v.ready >= 2);
-      assert(playing.length > 0 || info.length === 0, `video elements present but none decoding: ${JSON.stringify(info)}`);
-      return `${playing.length} decoding element(s) of ${info.length}`;
-    });
   }
 } catch (error) {
   const sentinel = ONLY_SETUP && String(error?.message ?? "") === "ONLY_SETUP";
