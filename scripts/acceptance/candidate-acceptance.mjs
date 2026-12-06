@@ -372,35 +372,61 @@ async function scenarioNetwork(page) {
   await shot(page, "after-reconnect");
 }
 
-async function scenarioExpired(page) {
-  await check("a closed session reports itself closed and claims nothing", async () => {
+async function scenarioClosed(page) {
+  await check("the candidate submits the paper in this browser", async () => {
     await openAttempt(page, { attempt: ATTEMPT, token: TOKEN, exam: EXAM });
+    await waitPaper(page);
+    await pick(page, 0);
+    await waitConfirmed(page, 1);
+    await waitIdle(page);
+    await page.getByRole("button", { name: "Submit examination" }).click();
+    await page.getByRole("button", { name: "Yes, submit now" }).click();
+    await page.waitForFunction(() => /submitted/i.test(document.body.innerText), null, { timeout: 60_000 });
+    const submit = saveCalls.filter((c) => c.url.startsWith("/api/exam/submit")).at(-1);
+    assert(submit && submit.status === 200, `submit answered ${submit?.status}`);
+    return `submit ${submit.status}`;
+  });
+
+  await check("reopening the closed session reports it closed and claims nothing", async () => {
+    await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForTimeout(6000);
     const stateCall = saveCalls.filter((c) => c.url.startsWith("/api/exam/state")).at(-1);
     assert(stateCall, "the paper state was never requested");
     assert(stateCall.status === 200, `state answered ${stateCall.status}`);
     assert(
       /"status":"(submitted|auto_submitted)"/.test(stateCall.body),
-      `the server did not report the attempt as closed: ${stateCall.body.slice(0, 200)}`,
+      `the server did not report the attempt as closed: ${stateCall.body.slice(0, 300)}`,
     );
     const state = await confirmed(page);
     assert(!state || state.saved === 0, `a closed attempt reported confirmed answers: ${JSON.stringify(state)}`);
-    return "server reports the attempt closed; nothing is claimed as saved";
+    const paperVisible = await page.locator(PAPER).first().isVisible().catch(() => false);
+    assert(!paperVisible, "the answer controls are still offered on a closed paper");
+    return "server reports the attempt closed; no answer controls; nothing claimed as saved";
   });
 
-  await check("a closed session cannot save an answer", async () => {
-    const hasPaper = await page.locator(PAPER).first().isVisible().catch(() => false);
-    if (!hasPaper) return "no answer control is offered on the closed paper";
-    await pick(page, 0);
-    await page.waitForTimeout(8000);
-    const state = await confirmed(page);
-    assert(!state || state.saved === 0, `a closed attempt claimed a confirmed answer: ${JSON.stringify(state)}`);
-    const saves = saveCalls.filter((c) => c.url.startsWith("/api/exam/save"));
-    assert(saves.every((s) => s.status !== 200), `a closed attempt accepted a save: ${JSON.stringify(saves)}`);
-    return `no save was acknowledged (${saves.map((s) => s.status).join(",") || "no attempt made"})`;
+  await check("the server refuses a write from the closed browser session", async () => {
+    const reply = await page.evaluate(async ([attempt, exam, question]) => {
+      const raw = window.localStorage.getItem(`evalora-attempt-${attempt}`);
+      const token = raw ? JSON.parse(raw).token : null;
+      if (!token) return { status: 0, body: "no token in the browser" };
+      const response = await fetch("/api/exam/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          attempt_id: attempt,
+          token,
+          question_id: question,
+          answer: { option_id: "00000000-0000-4000-8000-000000000000" },
+          idempotency_key: "closed-session-probe",
+        }),
+      });
+      return { status: response.status, body: (await response.text()).slice(0, 200) };
+    }, [ATTEMPT, EXAM, "e4000000-0000-4000-8000-000000000101"]);
+    assert(reply.status !== 200, `a closed attempt accepted a write: ${JSON.stringify(reply)}`);
+    return `save refused with ${reply.status} ${reply.body}`;
   });
 
-  await shot(page, "expired");
+  await shot(page, "closed");
 }
 
 async function scenarioVideo(page) {
@@ -462,7 +488,7 @@ const { context, page } = await newPage(browser);
 try {
   if (MODE === "video") await scenarioVideo(page);
   else if (MODE === "network") await scenarioNetwork(page);
-  else if (MODE === "expired") await scenarioExpired(page);
+  else if (MODE === "closed") await scenarioClosed(page);
   else await scenarioAutosave(page);
 } catch (error) {
   line(`${MODE} scenario aborted`, "FAIL", String(error?.message ?? error).slice(0, 400));

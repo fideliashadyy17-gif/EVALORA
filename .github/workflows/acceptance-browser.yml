@@ -43,7 +43,7 @@ jobs:
       - name: Load this browser's synthetic attempts
         run: |
           set -euo pipefail
-          for mode in regular competition video network expired; do
+          for mode in regular competition video network closed; do
             entry=$(jq -c --arg b "${{ matrix.browser }}" --arg m "$mode" '.[$b][$m]' scripts/acceptance/attempts.json)
             upper=$(echo "$mode" | tr '[:lower:]' '[:upper:]')
             echo "${upper}_ATTEMPT=$(echo "$entry" | jq -r .attempt)" >> "$GITHUB_ENV"
@@ -102,15 +102,15 @@ jobs:
           echo "exit=$rc" >> "logs/${MODE}.log"
           exit $rc
 
-      - name: Expired session
-        id: expired
+      - name: Closed session — the paper refuses further writes
+        id: closed
         continue-on-error: true
         env:
           BROWSER: ${{ matrix.browser }}
-          MODE: expired
-          ATTEMPT: ${{ env.EXPIRED_ATTEMPT }}
-          TOKEN: ${{ env.EXPIRED_TOKEN }}
-          EXAM: ${{ env.EXPIRED_EXAM }}
+          MODE: closed
+          ATTEMPT: ${{ env.CLOSED_ATTEMPT }}
+          TOKEN: ${{ env.CLOSED_TOKEN }}
+          EXAM: ${{ env.CLOSED_EXAM }}
         run: |
           set +e
           mkdir -p logs artifacts/acceptance
@@ -152,7 +152,7 @@ jobs:
           set -euo pipefail
           {
             echo "Browser acceptance log — ${{ matrix.browser }}"
-            for mode in regular competition network expired video; do
+            for mode in regular competition network closed video; do
               echo "===== $mode ====="
               cat "logs/$mode.log" 2>/dev/null | tail -n 60 || echo "(no log)"
             done
@@ -175,7 +175,7 @@ jobs:
             echo "| regular | ${{ steps.regular.outcome }} |"
             echo "| competition | ${{ steps.competition.outcome }} |"
             echo "| network | ${{ steps.network.outcome }} |"
-            echo "| expired | ${{ steps.expired.outcome }} |"
+            echo "| closed | ${{ steps.closed.outcome }} |"
             echo "| video | ${{ steps.video.outcome }} |"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -183,12 +183,12 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
-          body=$(printf 'Browser acceptance — %s\n\nregular: %s\ncompetition: %s\nnetwork: %s\nexpired: %s\nvideo: %s\n' \
+          body=$(printf 'Browser acceptance — %s\n\nregular: %s\ncompetition: %s\nnetwork: %s\nclosed: %s\nvideo: %s\n' \
             '${{ matrix.browser }}' \
             '${{ steps.regular.outcome }}' \
             '${{ steps.competition.outcome }}' \
             '${{ steps.network.outcome }}' \
-            '${{ steps.expired.outcome }}' \
+            '${{ steps.closed.outcome }}' \
             '${{ steps.video.outcome }}')
           jq -n --arg body "$body" '{body: $body}' > payload.json
           curl -sS -X POST \
