@@ -277,6 +277,10 @@ DIFFICULTY = {"easy", "medium", "hard", "competition"}
 # Answer-position plan: balanced within a phase and never a run of the same letter.
 SLOT_PLAN = [2, 0, 3, 1, 1, 3, 0, 2, 3, 1, 2, 0, 0, 2, 1, 3, 1, 3, 2, 0]
 
+# Dollar-quote tag for the generated blocks. Long and clearly ours, so no item
+# text, formula or table name can ever contain it.
+DOLLAR_TAG = "$evalora_abacus_rebuild_block$"
+
 FILLER_FRAGMENTS = (
     "none of these", "none of the above", "we cannot know", "cannot be determined",
     "aucune de ces réponses", "on ne peut pas savoir", "not enough information",
@@ -463,6 +467,12 @@ def validate(phase: Phase) -> list[str]:
         for token in re.findall(r"\\[a-zA-Z]+", item.stem + "".join(options) + item.explanation):
             if token not in SUPPORTED_TEX:
                 errors.append(f"{tag}: unsupported LaTeX command {token}")
+        # The emitted SQL wraps each item in a dollar-quoted block. Inline maths
+        # must never be able to close that block early, and there is no reason
+        # for an item to use the bare `$b$` tag at all.
+        for field_name, text in (("stem", item.stem), ("explanation", item.explanation)):
+            if DOLLAR_TAG in text:
+                errors.append(f"{tag}: {field_name} contains the generated SQL delimiter")
     return errors
 
 
@@ -531,7 +541,10 @@ def emit_phase(phase: Phase) -> list[str]:
     slot = "md5('evalora:abacus:rebuild:paper:' || pc.id)::uuid"
     out: list[str] = []
     out.append(f"-- ── {cls} · {phase_key}: {len(phase.items)} items ──")
-    out.append("do $b$")
+    # The dollar-quote tag must not be able to occur inside a question: item
+    # text is full of inline maths like "$a$ et $b$ vaut ...", which closed a
+    # shorter tag early and split the block mid-statement.
+    out.append("do " + DOLLAR_TAG)
     out.append("declare")
     out.append("  v_paper uuid;")
     out.append("  v_rebuild constant text := 'evalora:abacus:rebuild';")
@@ -601,5 +614,5 @@ def emit_phase(phase: Phase) -> list[str]:
     out.append("      where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'")
     out.append("    );")
     out.append("end")
-    out.append("$b$;")
+    out.append(DOLLAR_TAG + ";")
     return out

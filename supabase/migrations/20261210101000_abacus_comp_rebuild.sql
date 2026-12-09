@@ -14,7 +14,7 @@
 -- so historical papers keep showing exactly what they showed before.
 
 -- ── CP · elimination: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -495,9 +495,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── CP · quarter_final: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -978,9 +978,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── CP · semi_final: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -1461,9 +1461,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── CP · final: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -1944,9 +1944,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── CP · tie_breaker: 10 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -2197,9 +2197,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── CE1 · elimination: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -2680,9 +2680,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── CE1 · quarter_final: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -3163,9 +3163,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── CE1 · semi_final: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -3646,9 +3646,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── CE1 · final: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -4129,9 +4129,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── CE1 · tie_breaker: 10 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -4382,9 +4382,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── Grade 7 — MYP 2 · elimination: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -4865,9 +4865,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── Grade 7 — MYP 2 · quarter_final: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -5348,9 +5348,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── Grade 7 — MYP 2 · semi_final: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -5831,9 +5831,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── Grade 7 — MYP 2 · final: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -6314,9 +6314,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── Grade 7 — MYP 2 · tie_breaker: 10 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -6567,9 +6567,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── Grade 9 — MYP 4 · elimination: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -7050,9 +7050,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── Grade 9 — MYP 4 · quarter_final: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -7533,9 +7533,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── Grade 9 — MYP 4 · semi_final: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -8016,9 +8016,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── Grade 9 — MYP 4 · final: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -8499,9 +8499,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── Grade 9 — MYP 4 · tie_breaker: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -8982,9 +8982,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── Grade 10 — MYP 5 · elimination: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -9465,9 +9465,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── Grade 10 — MYP 5 · quarter_final: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -9948,9 +9948,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── Grade 10 — MYP 5 · semi_final: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -10431,9 +10431,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── Grade 10 — MYP 5 · final: 20 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -10914,9 +10914,9 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;
 -- ── Grade 10 — MYP 5 · tie_breaker: 10 items ──
-do $b$
+do $evalora_abacus_rebuild_block$
 declare
   v_paper uuid;
   v_rebuild constant text := 'evalora:abacus:rebuild';
@@ -11167,4 +11167,4 @@ begin
       where q.id = qq.question_id and q.source_reference like 'ABACUS REBUILD ·%'
     );
 end
-$b$;
+$evalora_abacus_rebuild_block$;

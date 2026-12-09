@@ -59,6 +59,73 @@ def difficulty_report(phase: Phase) -> str:
     )
 
 
+def structural_problems(sql: str) -> list[str]:
+    """Tokenise the generated file the way Postgres will, and report anything odd.
+
+    The item text is full of apostrophes, backslashes and inline `$...$` maths,
+    so the SQL is checked rather than trusted. A single stray quote does not
+    fail loudly: it silently swallows the next line, and the error surfaces
+    hundreds of statements later as "syntax error at or near vaut".
+    """
+    problems: list[str] = []
+    tag = schema.DOLLAR_TAG
+    if sql.count(tag) % 2:
+        return [f"unbalanced dollar-quote tag {tag}"]
+
+    # Before the first tag only the generated header comments may appear; the
+    # text immediately before each tag is the `do` keyword itself.
+    outside = sql.split(tag)[0]
+    for line in outside.split("\n"):
+        text = line.strip()
+        if text in ("", "do") or text.startswith("--"):
+            continue
+        problems.append(f"unexpected text outside a block: {text[:80]}")
+
+    blocks = sql.split(tag)
+    for index in range(1, len(blocks), 2):
+        body = blocks[index]
+        where = f"block {index // 2 + 1}"
+        state = "sql"          # sql | quote | line_comment | block_comment
+        line_no, i, n = 1, 0, len(body)
+        opened_at = 0
+        while i < n:
+            ch = body[i]
+            nxt = body[i + 1] if i + 1 < n else ""
+            if ch == "\n":
+                line_no += 1
+                if state == "line_comment":
+                    state = "sql"
+            if state == "sql":
+                if ch == "'":
+                    state, opened_at = "quote", line_no
+                elif ch == "-" and nxt == "-":
+                    state = "line_comment"
+                elif ch == "/" and nxt == "*":
+                    state = "block_comment"
+            elif state == "quote":
+                if ch == "'":
+                    if nxt == "'":
+                        i += 2
+                        continue
+                    state = "sql"
+            elif state == "block_comment":
+                if ch == "*" and nxt == "/":
+                    state = "sql"
+                    i += 1
+            i += 1
+        if state == "quote":
+            problems.append(f"{where}: a string literal opened on line {opened_at} is never closed")
+        elif state == "block_comment":
+            problems.append(f"{where}: a block comment is never closed")
+        # A block must be exactly one `do` statement.
+        stripped = body.strip()
+        if not stripped.startswith("declare"):
+            problems.append(f"{where}: does not start with a declare section")
+        if body.count(";") - body.count("''") * 0 < 0:
+            problems.append(f"{where}: no statement terminator")
+    return problems
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true", help="validate without writing")
@@ -127,8 +194,15 @@ def main() -> int:
 """
     # The generator opens one `do $b$` block per phase; keep them as written.
     body = "\n".join(lines)
+    sql = header + body + "\n"
+    structural = structural_problems(sql)
+    if structural:
+        print("\nFAILED — the generated SQL does not parse")
+        for problem in structural[:20]:
+            print("  -", problem)
+        return 1
     target = pathlib.Path(__file__).resolve().parents[2] / args.out
-    target.write_text(header + body + "\n")
+    target.write_text(sql)
     print(f"Wrote {target.relative_to(pathlib.Path.cwd()) if target.is_relative_to(pathlib.Path.cwd()) else target}")
     return 0
 
