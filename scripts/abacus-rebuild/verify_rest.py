@@ -68,21 +68,24 @@ def main() -> int:
     events = {r["id"]: r["name"] for r in rest.get("competition_events?select=id,name")}
 
     checked = 0
+    repointed = 0
     for slot in slots:
         phase = phases.get(slot["phase_id"])
         if not phase or events.get(phase["event_id"]) not in EVENTS:
             continue
         checked += 1
         cls = next(k for k, v in CLASS_IDS.items() if v == slot["class_id"])
+        # The rebuilt paper is derived from the slot id, not read from the slot:
+        # the last migration repoints the slots afterwards, so this check is
+        # meaningful both before and after it runs.
         expected_paper = md5_uuid(f"evalora:abacus:rebuild:paper:{slot['id']}")
         if slot["quiz_id"] != expected_paper:
-            problems.append(f"{cls}/{phase['phase_key']}: slot points at {slot['quiz_id']}, not the rebuilt paper")
-            continue
-        quiz = rest.get(f"quizzes?select=id,status,title&id=eq.{slot['quiz_id']}")
+            repointed += 1
+        quiz = rest.get(f"quizzes?select=id,status,title&id=eq.{expected_paper}")
         if not quiz or quiz[0]["status"] != "published":
             problems.append(f"{cls}/{phase['phase_key']}: paper is not published")
             continue
-        links = rest.get(f"quiz_questions?select=question_id,position&quiz_id=eq.{slot['quiz_id']}")
+        links = rest.get(f"quiz_questions?select=question_id,position&quiz_id=eq.{expected_paper}")
         want = SIZES[(cls, phase["phase_key"])]
         if len(links) != want:
             problems.append(f"{cls}/{phase['phase_key']}: paper holds {len(links)} items, expected {want}")
@@ -112,6 +115,7 @@ def main() -> int:
                 problems.append(f"{cls}/{phase['phase_key']}: answer letter {letter} is {letters[letter]}/{total}")
         print(f"  {cls:20s} {phase['phase_key']:14s} {len(links):2d} items  key {dict(sorted(letters.items()))}")
 
+    print(f"\n  slots already repointed to their rebuilt paper: {repointed}/25")
     if checked != 25:
         problems.append(f"checked {checked} abacus slots, expected 25")
 

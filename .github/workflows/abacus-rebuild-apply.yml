@@ -56,6 +56,16 @@ jobs:
         if: ${{ !inputs.dry_run }}
         run: python3 scripts/abacus-rebuild/apply.py
 
-      - name: Verify — 25 papers, 460 items, balanced key, nothing archived with history
+      - name: Verify — 25 papers, 460 items, balanced key, history intact
         if: ${{ !inputs.dry_run }}
         run: python3 scripts/abacus-rebuild/verify_rest.py
+
+      - name: Next step — apply 20261210102000_abacus_rebuild_exams.sql
+        if: ${{ !inputs.dry_run }}
+        run: |
+          cat <<'NOTE'
+          The questions are in place. The last migration, which repoints the 24
+          zero-attempt examinations and creates one new examination beside the
+          Grade 2 elimination history, still has to be applied once — it is not
+          applied by this workflow because it alters trigger state.
+          NOTE
