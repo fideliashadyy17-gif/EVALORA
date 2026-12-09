@@ -1,0 +1,131 @@
+{
+  "generated": "repo-local build",
+  "banks": [
+    {
+      "class": "Grade 11",
+      "language": "fr",
+      "items": 204,
+      "errors": [],
+      "checksum": "2b3e1250e9773fd1892652aa1d2f296c94a3494d4dba1abf80decb550effe778",
+      "difficulties": {
+        "easy": 49,
+        "medium": 83,
+        "hard": 72
+      },
+      "answers": {
+        "A": 55,
+        "B": 43,
+        "C": 47,
+        "D": 59
+      }
+    },
+    {
+      "class": "Grade 12",
+      "language": "fr",
+      "items": 200,
+      "errors": [],
+      "checksum": "1bf8fdabecf405c0bcab04b28f1d5f2129971666c6df86419ef2265a35e4d084",
+      "difficulties": {
+        "easy": 40,
+        "medium": 87,
+        "hard": 73
+      },
+      "answers": {
+        "A": 41,
+        "B": 53,
+        "C": 53,
+        "D": 53
+      }
+    },
+    {
+      "class": "Grade 2",
+      "language": "en",
+      "items": 214,
+      "errors": [],
+      "checksum": "e41cfd7a259ace5d94083aee3cb7c42c2c326d41375bec7c28d0bc2c3e0593fd",
+      "difficulties": {
+        "easy": 68,
+        "medium": 92,
+        "hard": 54
+      },
+      "answers": {
+        "A": 48,
+        "B": 58,
+        "C": 54,
+        "D": 54
+      }
+    },
+    {
+      "class": "Grade 2",
+      "language": "fr",
+      "items": 200,
+      "errors": [],
+      "checksum": "bc56d0832fe14b9bd8ed12b358485fcb0e70da732e89280032bb299749ffbb56",
+      "difficulties": {
+        "easy": 37,
+        "medium": 113,
+        "hard": 50
+      },
+      "answers": {
+        "A": 52,
+        "B": 43,
+        "C": 54,
+        "D": 51
+      }
+    },
+    {
+      "class": "Grade 5",
+      "language": "en",
+      "items": 203,
+      "errors": [],
+      "checksum": "c1f7f0348ee551abd84d4d56315e36599248f19138a6c95485f0d419398eb978",
+      "difficulties": {
+        "easy": 40,
+        "medium": 86,
+        "hard": 77
+      },
+      "answers": {
+        "A": 52,
+        "B": 60,
+        "C": 46,
+        "D": 45
+      }
+    },
+    {
+      "class": "Grade 6",
+      "language": "en",
+      "items": 213,
+      "errors": [],
+      "checksum": "ad6a58104d62df666c5834018d10b64cb8012d60490c781621fbe797ee79ba18",
+      "difficulties": {
+        "medium": 109,
+        "hard": 90,
+        "easy": 14
+      },
+      "answers": {
+        "A": 54,
+        "B": 49,
+        "C": 53,
+        "D": 57
+      }
+    },
+    {
+      "class": "KG",
+      "language": "fr",
+      "items": 227,
+      "errors": [],
+      "checksum": "90fccc59c0048fa55f904ac090f7d59cbf5c04a79f34e0e47f9701337a6c49ac",
+      "difficulties": {
+        "easy": 86,
+        "medium": 133,
+        "hard": 8
+      },
+      "answers": {
+        "A": 56,
+        "B": 45,
+        "C": 62,
+        "D": 64
+      }
+    }
+  ]
+}
