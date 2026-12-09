@@ -95,6 +95,8 @@ const APPROVED_MIGRATIONS = [
   "supabase/migrations/20261209090000_grade9_unified_competition.sql",
   "supabase/migrations/20261209091000_grade10_elim_q3_q4_corrected_figures.sql",
   "supabase/migrations/20261209092000_abacus_figure_solution_state_corrections.sql",
+  "supabase/migrations/20261210100000_abacus_rebuild_infra.sql",
+  "supabase/migrations/20261210101000_abacus_comp_rebuild.sql",
 ];
 
 check("Zero undeclared database migrations introduced", () => {
