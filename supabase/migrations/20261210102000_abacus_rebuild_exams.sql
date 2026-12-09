@@ -6,7 +6,7 @@
 --
 -- WHY THE TRIGGER IS DISABLED FOR THE ZERO-ATTEMPT SLOTS
 --
--- `lock_exam_paper_on_attach` raises `EXAM_PAPER_IMMUTABLE` when an examination
+-- `exams_lock_paper_on_attach` raises `EXAM_PAPER_IMMUTABLE` when an examination
 -- is moved to a different paper. It exists so a paper that already carries
 -- attempts can never be swapped underneath them. For the 24 slots that have
 -- **zero** attempts there is nothing to protect, and repointing the existing
@@ -75,9 +75,20 @@ begin
     if r.attempts = 0 then
       -- Nothing to protect: repoint the existing examination, keeping its
       -- identity, invitation token, access code and links.
-      alter table public.exams disable trigger lock_exam_paper_on_attach;
+      -- Guarded: if the trigger is ever renamed, fail loudly instead of
+      -- silently leaving it enabled and breaking the update below.
+      if not exists (
+        select 1 from pg_trigger
+        where tgrelid = 'public.exams'::regclass
+          and tgname = 'exams_lock_paper_on_attach'
+          and not tgisinternal
+      ) then
+        raise exception 'trigger exams_lock_paper_on_attach not found on public.exams';
+      end if;
+
+      alter table public.exams disable trigger exams_lock_paper_on_attach;
       update public.exams set quiz_id = v_paper where id = r.old_exam;
-      alter table public.exams enable trigger lock_exam_paper_on_attach;
+      alter table public.exams enable trigger exams_lock_paper_on_attach;
 
       update public.competition_phase_classes
          set quiz_id = v_paper
