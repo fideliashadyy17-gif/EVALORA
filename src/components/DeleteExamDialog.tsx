@@ -1,8 +1,32 @@
 "use client";
 
 import { Button } from "@/components/ui";
-import { AlertTriangle, Archive, Trash2, X } from "lucide-react";
+import { AlertTriangle, Archive, Loader2, Trash2, X } from "lucide-react";
 import { useState } from "react";
+
+/**
+ * A redirect thrown by a server action is not a failure. Next.js signals it by
+ * throwing an error carrying a `NEXT_REDIRECT` digest, and that throw must reach
+ * the framework so the navigation happens. Anything else thrown while the form
+ * is submitting is a real failure the user has to be told about — previously it
+ * was swallowed.
+ */
+function isRedirectSignal(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const digest = (error as { digest?: unknown }).digest;
+  return typeof digest === "string" && digest.startsWith("NEXT_REDIRECT");
+}
+
+/** A message that helps without leaking internals. */
+function describeFailure(error: unknown): string {
+  if (error instanceof Error && error.message) {
+    // Framework error objects can carry digests / stack fragments; keep the
+    // first sentence of a human message only.
+    const firstLine = error.message.split("\n")[0].trim();
+    if (firstLine && firstLine.length <= 200 && !firstLine.startsWith("NEXT_")) return firstLine;
+  }
+  return "The server did not confirm the deletion.";
+}
 
 interface DeleteExamDialogProps {
   examId: string;
@@ -11,6 +35,13 @@ interface DeleteExamDialogProps {
   attemptCount: number;
   candidateCount?: number;
   action: (formData: FormData) => Promise<void> | void;
+  /**
+   * Where the server action should return to. Super Admin actions read `back`
+   * to build their redirect target; without it every message landed on the
+   * console's default href instead of the list the user was looking at.
+   * Ignored by the workspace action, whose target is fixed.
+   */
+  back?: string;
   triggerVariant?: "danger" | "ghost" | "outline";
   triggerLabel?: string;
   className?: string;
@@ -23,27 +54,46 @@ export function DeleteExamDialog({
   attemptCount,
   candidateCount = 0,
   action,
+  back,
   triggerVariant = "ghost",
   triggerLabel,
   className,
 }: DeleteExamDialogProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
 
   const hasHistoricalData = attemptCount > 0;
   const isProtectedBenchmark =
     examId === "cd000000-0000-4000-8000-000000000002" ||
     examId === "ce000000-0000-4000-8000-000000000002";
 
+  function close() {
+    if (busy) return;
+    setOpen(false);
+    setFailure(null);
+  }
+
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (isProtectedBenchmark) return;
+    if (isProtectedBenchmark || busy) return;
     setBusy(true);
+    setFailure(null);
     try {
-      const formData = new FormData(e.currentTarget);
-      await action(formData);
-    } catch {
+      // A successful action redirects, which throws NEXT_REDIRECT and unmounts
+      // this dialog. Reaching the next line means the server returned without
+      // confirming anything, so treat it as an unconfirmed outcome rather than
+      // leaving the dialog spinning forever.
+      await action(new FormData(e.currentTarget));
       setBusy(false);
+      setFailure(
+        "The server did not confirm the deletion. The examination has been left in place — reload the page to see its current state.",
+      );
+    } catch (error) {
+      // Let a redirect through untouched: it is the success path.
+      if (isRedirectSignal(error)) throw error;
+      setBusy(false);
+      setFailure(`${describeFailure(error)} The examination has been left in place.`);
     }
   }
 
@@ -76,8 +126,9 @@ export function DeleteExamDialog({
           <div className="relative w-full max-w-lg rounded-2xl border border-evergreen-900/20 bg-paper p-6 shadow-2xl sm:p-7">
             <button
               type="button"
-              onClick={() => setOpen(false)}
-              className="absolute right-4 top-4 rounded-lg p-1.5 text-ink-soft hover:bg-cream"
+              onClick={close}
+              disabled={busy}
+              className="absolute right-4 top-4 rounded-lg p-1.5 text-ink-soft hover:bg-cream disabled:opacity-50"
               aria-label="Close dialog"
             >
               <X className="h-5 w-5" />
@@ -109,6 +160,16 @@ export function DeleteExamDialog({
                 </p>
               </div>
             </div>
+
+            {failure && (
+              <div
+                role="alert"
+                className="mt-5 rounded-xl border border-red-300 bg-red-50 p-4 text-xs leading-relaxed text-red-900"
+              >
+                <p className="font-bold text-red-900">Deletion not confirmed</p>
+                <p className="mt-1">{failure}</p>
+              </div>
+            )}
 
             {isProtectedBenchmark ? (
               <div className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900">
@@ -161,11 +222,12 @@ export function DeleteExamDialog({
             <form onSubmit={handleSubmit} className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-evergreen-900/10 pt-4">
               <input type="hidden" name="id" value={examId} />
               <input type="hidden" name="exam_id" value={examId} />
+              {back && <input type="hidden" name="back" value={back} />}
               <Button
                 type="button"
                 variant="outline"
                 className="text-xs"
-                onClick={() => setOpen(false)}
+                onClick={close}
                 disabled={busy}
               >
                 Cancel
@@ -177,7 +239,9 @@ export function DeleteExamDialog({
                   variant={hasHistoricalData ? "primary" : "danger"}
                   className="text-xs"
                   disabled={busy}
+                  aria-busy={busy}
                 >
+                  {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
                   {busy
                     ? hasHistoricalData
                       ? "Archiving exam…"

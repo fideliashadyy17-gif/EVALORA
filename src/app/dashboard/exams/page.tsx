@@ -173,6 +173,16 @@ export default async function ExamsPage({
           Official platform benchmark examinations cannot be deleted.
         </p>
       )}
+      {sp.e === "delete_forbidden" && (
+        <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          You do not have permission to delete examinations in this workspace, or the workspace is not active. Nothing was deleted.
+        </p>
+      )}
+      {sp.e === "delete_notfound" && (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          That examination could not be found in this workspace. It may already have been removed — reload the list to confirm.
+        </p>
+      )}
       {(sp.e === "delete" || sp.e === "status" || sp.e === "candidate" || sp.e === "incident") && (
         <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           {sp.e === "delete"

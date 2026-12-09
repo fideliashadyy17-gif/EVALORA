@@ -99,6 +99,9 @@ export default async function AdminExaminations({
       {sp.ok === "archived" && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Examination safely archived. Historical student attempts, answers, and scores are preserved.</p>}
       {sp.ok === "lockdown" && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Lockdown environment settings updated.</p>}
       {sp.e === "protected_benchmark" && <p className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">Official platform benchmark examinations cannot be deleted.</p>}
+      {sp.e === "not_found" && <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">That examination could not be found. It may already have been removed — reload the list to confirm.</p>}
+      {sp.e === "delete_failed" && <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">The examination could not be permanently deleted. Nothing was removed. Please try again.</p>}
+      {sp.e === "archive_failed" && <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">The examination could not be archived. Nothing was changed. Please try again.</p>}
       {sp.saved && <p className="mb-4 rounded-lg bg-evergreen-50 px-4 py-3 text-sm text-evergreen-900">Done — the change is in the audit log.</p>}
 
       <AdminMetricStrip
@@ -244,6 +247,7 @@ export default async function AdminExaminations({
                     attemptCount={attemptCount}
                     candidateCount={candidateCount}
                     action={deleteExamAsAdmin}
+                    back="/admin/examinations"
                     triggerVariant="outline"
                   />
                 </div>
