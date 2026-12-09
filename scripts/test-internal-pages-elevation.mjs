@@ -97,13 +97,17 @@ const APPROVED_MIGRATIONS = [
   "supabase/migrations/20261209092000_abacus_figure_solution_state_corrections.sql",
   "supabase/migrations/20261210100000_abacus_rebuild_infra.sql",
   "supabase/migrations/20261210101000_abacus_comp_rebuild.sql",
+  "supabase/migrations/20261210102000_abacus_rebuild_exams.sql",
 ];
 
 check("Zero undeclared database migrations introduced", () => {
   const diff = execSync("git status --porcelain -- supabase/migrations", { encoding: "utf8" }).trim();
   const undeclared = diff
     .split("\n")
-    .map((line) => line.slice(3).trim())
+    // Porcelain is `XY<space>path`. A modified file starts `" M "` (space, M,
+    // space), so a fixed `slice(3)` eats the first letter of its path; strip the
+    // status field and the padding instead.
+    .map((line) => line.replace(/^[\sA-Z?]{1,3}\s+/, "").trim())
     .filter(Boolean)
     .filter((file) => !APPROVED_MIGRATIONS.includes(file));
   assert.deepEqual(undeclared, [], `Undeclared DB migrations were added:\n${undeclared.join("\n")}`);

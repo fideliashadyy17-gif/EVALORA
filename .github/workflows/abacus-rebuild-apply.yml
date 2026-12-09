@@ -1,0 +1,61 @@
+name: ABACUS rebuild — apply to the database
+
+# Applies the three migration steps for the rebuilt Abacus papers, then verifies
+# what the database actually holds. Manual only: this writes to production
+# content, so it never runs on push.
+#
+# Order matters and is enforced by the database itself:
+#   1. 20261210100000  fresh empty papers (created already; idempotent)
+#   2. scripts/abacus-rebuild/apply.py  questions + options + paper links
+#   3. 20261210102000  new examinations + slot repointing
+#
+# The questions are written through PostgREST because they are ~1.9 MB of SQL;
+# the script reads the same item bank the migration was generated from.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print what would be written, change nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUPABASE_URL: https://nqxqisjtbfsratgztmch.supabase.co
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      PYTHONPATH: scripts/abacus-rebuild
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Refuse to run without a service role key
+        run: |
+          if [ -z "${SUPABASE_SERVICE_ROLE_KEY}" ]; then
+            echo "::error::SUPABASE_SERVICE_ROLE_KEY is not configured for this repository."
+            exit 1
+          fi
+
+      - name: Content check (refuses to write anything that fails validation)
+        run: python3 scripts/abacus-rebuild/build.py --check
+
+      - name: Dry run
+        if: ${{ inputs.dry_run }}
+        run: python3 scripts/abacus-rebuild/apply.py --dry-run
+
+      - name: Apply questions, options and paper links
+        if: ${{ !inputs.dry_run }}
+        run: python3 scripts/abacus-rebuild/apply.py
+
+      - name: Verify — 25 papers, 460 items, balanced key, nothing archived with history
+        if: ${{ !inputs.dry_run }}
+        run: python3 scripts/abacus-rebuild/verify_rest.py
