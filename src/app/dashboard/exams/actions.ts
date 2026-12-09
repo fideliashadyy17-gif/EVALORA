@@ -295,7 +295,10 @@ export async function deleteExam(formData: FormData) {
   const ctx = await requireUser();
   const org = activeOrg(ctx);
   const id = String(formData.get("id") ?? "");
-  if (!org || (org.status !== "active" && ctx.profile.platform_role !== "super_admin") || !(await canOperate(ctx, org.id, "exams.delete", "examinations"))) redirect("/dashboard/exams");
+  // Refusals stay on the list and say why. A bare redirect to /dashboard/exams
+  // left the user looking at an unchanged page with no message at all.
+  if (!org || (org.status !== "active" && ctx.profile.platform_role !== "super_admin")) redirect("/dashboard/exams?e=delete_forbidden");
+  if (!(await canOperate(ctx, org.id, "exams.delete", "examinations"))) redirect("/dashboard/exams?e=delete_forbidden");
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) redirect("/dashboard/exams?e=delete");
 
   // Strictly protect official benchmark examinations
@@ -314,7 +317,13 @@ export async function deleteExam(formData: FormData) {
     .eq("organization_id", org.id)
     .maybeSingle();
 
-  if (examError || !exam) redirect("/dashboard/exams?e=delete");
+  if (examError) {
+    console.error(
+      `[dashboard/exams] could not read examination ${id}: ${examError.code ?? "no-code"} ${examError.message ?? ""}`,
+    );
+    redirect("/dashboard/exams?e=delete");
+  }
+  if (!exam) redirect("/dashboard/exams?e=delete_notfound");
 
   // Check whether candidate attempts or submissions exist
   const { count: attemptCount } = await admin
@@ -325,15 +334,28 @@ export async function deleteExam(formData: FormData) {
   const attempts = attemptCount ?? 0;
 
   if (attempts === 0) {
-    // Empty exam without attempts: perform clean permanent deletion of empty shell & links
-    await admin.from("proctoring_rooms").delete().eq("exam_id", id);
-    await admin.from("exam_rubric_links").delete().eq("exam_id", id);
-    await admin.from("exam_candidates").delete().eq("exam_id", id);
-    await admin.from("exam_messages").delete().eq("exam_id", id);
-    await admin.from("exam_presence").delete().eq("exam_id", id);
+    // Empty exam without attempts: perform clean permanent deletion of empty
+    // shell & links. These are best-effort: several are also removed by the
+    // cascade when the examination row goes, so a failure here must not be
+    // reported as a failed deletion — but it must not vanish silently either.
+    for (const table of ["proctoring_rooms", "exam_rubric_links", "exam_candidates", "exam_messages", "exam_presence"]) {
+      const { error } = await admin.from(table).delete().eq("exam_id", id);
+      if (error) {
+        console.warn(
+          `[dashboard/exams] pre-delete cleanup of ${table} for ${id} failed: ${error.code ?? "no-code"} ${error.message ?? ""}`,
+        );
+      }
+    }
 
     const { error: delError } = await admin.from("exams").delete().eq("id", id).eq("organization_id", org.id);
-    if (delError) redirect("/dashboard/exams?e=delete");
+    // A refused delete must never read as a completed one: the row is still
+    // present, so record why and tell the user, rather than redirecting quietly.
+    if (delError) {
+      console.error(
+        `[dashboard/exams] permanent delete refused for ${id}: ${delError.code ?? "no-code"} ${delError.message ?? ""}`,
+      );
+      redirect("/dashboard/exams?e=delete");
+    }
 
     revalidatePath("/dashboard/exams");
     redirect("/dashboard/exams?ok=deleted");

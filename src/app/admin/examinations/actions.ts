@@ -801,15 +801,27 @@ export async function deleteExamAsAdmin(formData: FormData) {
   const attempts = attemptCount ?? 0;
 
   if (attempts === 0) {
-    // Empty exam without attempts: perform clean permanent deletion of empty shell & links
-    await admin.from("proctoring_rooms").delete().eq("exam_id", examId);
-    await admin.from("exam_rubric_links").delete().eq("exam_id", examId);
-    await admin.from("exam_candidates").delete().eq("exam_id", examId);
-    await admin.from("exam_messages").delete().eq("exam_id", examId);
-    await admin.from("exam_presence").delete().eq("exam_id", examId);
+    // Empty exam without attempts: perform clean permanent deletion of empty
+    // shell & links. Best-effort, and never silent: the migration cascade would
+    // remove most of these anyway, so a failure is logged, not fatal.
+    for (const table of ["proctoring_rooms", "exam_rubric_links", "exam_candidates", "exam_messages", "exam_presence"]) {
+      const { error } = await admin.from(table).delete().eq("exam_id", examId);
+      if (error) {
+        console.warn(
+          `[admin/examinations] pre-delete cleanup of ${table} for ${examId} failed: ${error.code ?? "no-code"} ${error.message ?? ""}`,
+        );
+      }
+    }
 
     const { error: delError } = await admin.from("exams").delete().eq("id", examId);
-    if (delError) go(back, "e=delete_failed");
+    // Never let a refused delete look like a completed one: the row is still
+    // there, so say which failure it was instead of redirecting silently.
+    if (delError) {
+      console.error(
+        `[admin/examinations] permanent delete refused for ${examId}: ${delError.code ?? "no-code"} ${delError.message ?? ""}`,
+      );
+      go(back, "e=delete_failed");
+    }
 
     await audit(ctx, "exam.deleted_permanent_by_admin", "exams", examId, exam.organization_id, {
       title: exam.title,
@@ -842,7 +854,12 @@ export async function deleteExamAsAdmin(formData: FormData) {
       })
       .eq("id", examId);
 
-    if (archiveError) go(back, "e=archive_failed");
+    if (archiveError) {
+      console.error(
+        `[admin/examinations] archive refused for ${examId}: ${archiveError.code ?? "no-code"} ${archiveError.message ?? ""}`,
+      );
+      go(back, "e=archive_failed");
+    }
 
     await audit(ctx, "exam.archived_by_admin", "exams", examId, exam.organization_id, {
       title: exam.title,
