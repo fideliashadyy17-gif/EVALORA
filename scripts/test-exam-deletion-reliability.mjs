@@ -1,7 +1,10 @@
 // Examination deletion reliability: both interfaces share DeleteExamDialog,
 // so its failure contract is asserted here. Run by scripts/run-tests.mjs.
-// Proves the shared dialog now reports instead of hanging, and still lets the
-// NEXT_REDIRECT success signal through untouched.
+//
+// Scope, stated plainly: these are STATIC assertions over the component source.
+// They would catch a regression that reintroduces a swallowed exception or a
+// dialog left permanently busy. They do NOT prove rendering, and they are not a
+// substitute for the browser test that drives the real dialog.
 import { readFileSync } from "node:fs";
 const src = readFileSync("src/components/DeleteExamDialog.tsx", "utf8");
 
