@@ -99,8 +99,15 @@ check(
 
 // 7 — the recovered sets must keep the exact size the live Question Bank
 //     references, so a partial copy cannot pass as a full one.
+//
+// public/abacus-figures was 320 at the 2026-12-05 recovery baseline. The
+// 2026-12-09 figure-leak audit added 31 neutral "_corrected.png" replacements
+// (Grade 10 Eliminatory Q3/Q4, plus 29 more confirmed solution-state leaks
+// across Grades 2, 3, 7 and 10 — see
+// docs/EVALORA_COMPETITION_AND_EXAM_RECOVERY_FINAL_REPORT.md §3.3). The
+// originals were kept, not replaced, so the directory now holds 320 + 31 = 351.
 const expectedSets = {
-  "public/abacus-figures": 320,
+  "public/abacus-figures": 351,
   "public/exam-figures/myp4": 23,
   "public/exam-figures/myp5": 3,
   "public/exam-figures/myp5-sequences-2026": 3,

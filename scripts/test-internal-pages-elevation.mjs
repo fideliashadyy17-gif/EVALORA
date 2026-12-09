@@ -82,9 +82,19 @@ check("All 6 protected main landing pages + AdminShell + printable exam paper ar
 // closed `phase_key` vocabulary and inserts its own (inactive) question bank, and
 // both files were reviewed as part of that task. They are named here so the
 // exception is explicit and reviewable; anything else still fails this check.
+//
+// 2026-12-09: three more migrations were reviewed and declared for the Grade 9
+// competition build-out (unified bilingual event, 5 phases x 20 questions,
+// reusing the approved Grade 9 question bank) and the Grade 10 / cross-grade
+// figure-leak corrections (repointing `prompt_doc` image `src`/`title` to the
+// neutral `_corrected.png` assets; no question, option, score or attempt row
+// touched).
 const APPROVED_MIGRATIONS = [
   "supabase/migrations/20261206090000_tie_breaker_phase_key.sql",
   "supabase/migrations/20261206091000_tie_breaker_question_bank.sql",
+  "supabase/migrations/20261209090000_grade9_unified_competition.sql",
+  "supabase/migrations/20261209091000_grade10_elim_q3_q4_corrected_figures.sql",
+  "supabase/migrations/20261209092000_abacus_figure_solution_state_corrections.sql",
 ];
 
 check("Zero undeclared database migrations introduced", () => {
