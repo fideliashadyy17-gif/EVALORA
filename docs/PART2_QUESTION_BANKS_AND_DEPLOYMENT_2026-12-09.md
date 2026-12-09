@@ -73,15 +73,33 @@ Grade 12) and inspected page by page.
 
 | Step | Evidence |
 | --- | --- |
-| Commit | `8a79b5c` — "Add Part 2 preparation question banks and PDFs" |
+| Commit | `8a79b5c` — "Add Part 2 preparation question banks and PDFs" (this document added in `0ef5666`) |
 | Branch | `arena/83c6b25b-evalora`, pushed to `origin` |
-| PR | #242 |
-| CI | `Vercel` pass, `Vercel Preview Comments` pass, `build-windows` pass |
-| Production probe (`production-version.yml`, run 48329584721) | `evalora-edu.online` and `ois.evalora-edu.online` both answer `/api/health` with `{"ok":true,"status":"healthy"}` and serve chunk `0314a5f654f2ee80.js` |
-| Production smoke (`production-exam-smoke.yml`, run 48330084346) | 7/7 probes PASS — health 200, unauthenticated saves refused, paper download refused without a session |
-| Application code changed by this PR | none — `scripts/question-banks/**` and `question-banks/**` only, so production behaviour is unchanged and the PDFs stay GitHub-only |
+| PR | #242 — checks on the final head: `Vercel` pass, `Vercel Preview Comments` pass, `build-windows` pass (3m31s) |
+| Merge | Squash-merged to `main` as **`8014a07`**; Vercel status `success` (deployment `HVZAH913gQFKUbcw2jLcwRmaWEms`) |
+| Production probe (`production-version.yml`, run 48332120432, on `8014a07`) | `evalora-edu.online` and `ois.evalora-edu.online` both answer `/api/health` with `{"ok":true,"status":"healthy"}` and serve the same chunk `0314a5f654f2ee80.js` |
+| Production smoke (`production-exam-smoke.yml`, run 48332414457, on `8014a07`) | 7/7 PASS — health 200; save refused without a session (400); malformed id rejected (400); media grant refused (404); state refused (400); paper download refused (401); malformed examination id (404) |
+| Application code affected | none — `scripts/question-banks/**`, `question-banks/**` and one `docs/` file, so the deployed behaviour is unchanged and the PDFs stay in the repository rather than on the CDN |
 
-Competition content itself (Part 1) is data in Supabase and was already verified live:
-Grade 3 CE1 86 questions, Grade 7 329, Grade 9 463, Grade 10 368, with 320 questions
-now pointing at answer-neutral `_corrected.png` figures and 351 assets in
-`public/abacus-figures/`.
+## F. Competition data verified live (Part 1 carry-over)
+
+Read directly from the production Supabase project `nqxqisjtbfsratgztmch` after the
+Part 1 deploy:
+
+| Class | Live competitions | Questions |
+| --- | --- | --- |
+| Grade 3 (CE1) | ABACUS + Oak Grand Final + Semi-Final | 86 |
+| Grade 7 (MYP 2) | ABACUS + Oak Grand Final + Semi-Final | 329 |
+| Grade 9 (MYP 4) | ABACUS EN + ABACUS FR + Oak Grand Final + Semi-Final | 463 |
+| Grade 10 (MYP 5) | ABACUS + Oak Grand Final + Semi-Final | 368 |
+
+- **320** questions across Grades 2, 3, 7 and 10 now point at an
+  `/abacus-figures/*_corrected.png` figure (answer-neutral redraw), and all **31**
+  `_corrected.png` files referenced by those questions exist in
+  `public/abacus-figures/` (351 assets total). Original assets were left untouched, so
+  historical `exam_attempts` still render exactly as they did.
+- Grade 2's Elimination Round figures (`Grade_2_elim_q06`, `Grade_2_elim_q13`) were
+  deliberately **not** repointed — that round has live historical attempts.
+- There is still **no** ABACUS competition row for Grade 5, 6, 11, 12 or KG, which is
+  why no question import was attempted for those classes; their Part 2 deliverable is
+  the PDF bank only.
