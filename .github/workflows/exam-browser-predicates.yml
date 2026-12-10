@@ -41,6 +41,17 @@ jobs:
           node-version: 20
       - name: Install
         run: npm ci --no-audit --no-fund
+      # Fail fast and visibly if the secrets are absent, instead of running a
+      # probe that would silently skip and leave a green check behind.
+      - name: Require credentials
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error title=Predicate probe not configured::NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is unavailable to this workflow, so the PostgREST predicates were NOT verified. Add the secrets or run this on a branch that receives them."
+            exit 1
+          fi
       - name: Probe the live API
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}

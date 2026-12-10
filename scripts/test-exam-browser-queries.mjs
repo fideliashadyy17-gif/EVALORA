@@ -70,7 +70,20 @@ async function countFor(sb, apply) {
 
 async function main() {
   if (!url || !key) {
-    console.log("SKIP  exam browser predicate probe — NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set");
+    // Say this loudly. A silent skip reads as a pass in a green check list, and
+    // this probe is the only place the predicates are proven — a "green" run
+    // that never touched the API would be a false assurance.
+    const missing = [!url && "NEXT_PUBLIC_SUPABASE_URL", !key && "SUPABASE_SERVICE_ROLE_KEY"].filter(Boolean);
+    const message = `SKIPPED — not verified. Missing ${missing.join(" and ")}. This run proves nothing about the PostgREST predicates.`;
+    console.log(message);
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      const { appendFileSync } = await import("node:fs");
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Examination browser predicate probe\n\n**${message}**\n`);
+    }
+    if (process.env.GITHUB_ACTIONS) {
+      // Turn the job yellow in CI rather than green: the check is inconclusive.
+      console.log(`::warning title=Predicate probe did not run::${message}`);
+    }
     return;
   }
 
