@@ -29,6 +29,12 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+// The library is TypeScript; load it through the shared harness hook so the
+// suite works on any Node that has stripTypeScriptTypes, rather than only on
+// whichever version happens to resolve `.ts` natively.
+import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
+await installTypeScriptLoader();
+
 import { classifyExam, EXAM_CATEGORY_KEYS } from "../src/lib/examTaxonomy.ts";
 import { categoryFilter } from "../src/lib/examBrowserQuery.ts";
 
