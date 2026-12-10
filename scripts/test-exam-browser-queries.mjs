@@ -175,6 +175,9 @@ async function main() {
   const summary = [
     "## Examination browser predicate probe",
     "",
+    `Repository under test: **${(process.env.GITHUB_REPOSITORY || "unknown")}**`,
+    `Supabase host: **${(() => { try { return new URL(url).host; } catch { return url; } })()}**`,
+    "",
     `Counts: all ${all}, regular ${totals.regular}, competitions ${totals.competitions}, assessments ${totals.assessments}, archived ${totals.archived}`,
     "",
     `Latency of the five parallel tab counts: ${Math.round(latencyMs)} ms (single round trip, server-side)`,
