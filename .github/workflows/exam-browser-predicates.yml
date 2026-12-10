@@ -10,6 +10,14 @@ name: Examination browser predicate probe
 
 on:
   workflow_dispatch:
+  # Run on the pull request too, before merge: a predicate PostgREST rejects
+  # would otherwise reach main and break both dashboards in production.
+  pull_request:
+    paths:
+      - "src/lib/examBrowserQuery.ts"
+      - "src/lib/examTaxonomy.ts"
+      - "scripts/test-exam-browser-queries.mjs"
+      - ".github/workflows/exam-browser-predicates.yml"
   push:
     branches: [main]
     paths:
@@ -20,6 +28,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   probe:
