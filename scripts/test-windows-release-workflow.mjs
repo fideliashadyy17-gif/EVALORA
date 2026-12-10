@@ -125,3 +125,42 @@ test("the validation suite is not skipped when publishing is skipped", () => {
   const between = ACTIVE.slice(ACTIVE.indexOf("\n", publishLine), validateAt);
   assert.ok(!/will_publish/.test(between), "no step between publish and validation inherits the publish condition");
 });
+
+test("every place a version number is written agrees", () => {
+  // THE RELEASE THIS FIXES: the v1.1.0 tag carried an installer named 1.1.0
+  // AND an installer named 1.1.1, because the version had been bumped in
+  // desktop/package.json without anyone re-cutting the release. Chasing that
+  // by hand found a second, quieter drift underneath it: desktop/package-lock.json
+  // still declared 1.1.0 in both places it records the root version. `npm ci`
+  // reads that file, and electron-builder derives some of its own metadata from
+  // it, so the installer could disagree with the package it was supposedly built
+  // from while every human-readable file said 1.1.2.
+  //
+  // The brief requires one consistent version across package.json, the installer
+  // metadata, the tag and the release notes. This asserts the three places the
+  // repository itself can disagree, before anything is built.
+  const pkg = JSON.parse(readFileSync("desktop/package.json", "utf8"));
+  const lock = JSON.parse(readFileSync("desktop/package-lock.json", "utf8"));
+
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/, "package.json carries a semver version");
+  assert.equal(
+    lock.version,
+    pkg.version,
+    `desktop/package-lock.json's root version (${lock.version}) must equal desktop/package.json (${pkg.version})`,
+  );
+  assert.equal(
+    lock.packages[""].version,
+    pkg.version,
+    `desktop/package-lock.json packages[""].version (${lock.packages[""].version}) must equal desktop/package.json (${pkg.version})`,
+  );
+
+  // The installer is named from package.json, so this is what the release asset
+  // will be called; assert the shape the publish step relies on.
+  const expectedAsset = `EVALORA-Secure-Browser-${pkg.version}-Setup.exe`;
+  assert.match(expectedAsset, /^EVALORA-Secure-Browser-\d+\.\d+\.\d+-Setup\.exe$/);
+
+  // The workflow must refuse to publish when package.json and the tag disagree —
+  // already asserted elsewhere — and the version must never be hardcoded in the
+  // workflow, or the two could drift apart again.
+  assert.ok(!/EVALORA-Secure-Browser-\d+\.\d+\.\d+/.test(ACTIVE), "the workflow must not hardcode an installer version");
+});
