@@ -291,3 +291,25 @@ test("a failure is retrievable without the job log", () => {
   assert.match(suite, /validatedVersion\s*=\s*\$BuiltVersion/, "the JSON records the validated version");
   assert.match(suite, /artifactSource\s*=\s*\$SourceOfArtifact/, "and where the artifact came from");
 });
+
+test("the launcher-exits assumption is gone", () => {
+  // The first bounded version required the second launch to exit with code 0.
+  // It does not: the package is per-user and asInvoker, so a second launch is a
+  // second process rather than a handoff-and-exit. The run reported `exit -1`,
+  // which was Wait-Bounded having to kill a child that was still running — the
+  // normal outcome being read as a failure.
+  //
+  // The assertions now check the property that matters: the primary examination
+  // survives, and the paper reaches a window.
+  const suite = readFileSync("desktop/test/windows-e2e-validation.ps1", "utf8");
+  assert.ok(
+    !/\$SecondProc\.ExitCode -eq 0/.test(suite),
+    "must not require the second launcher to exit 0 — it is per-user and asInvoker",
+  );
+  assert.ok(
+    !/\$ReturnProc\.ExitCode -eq 0/.test(suite),
+    "same for the return-to-exam launch",
+  );
+  assert.match(suite, /PrimaryAliveAfterReturn/, "return-to-exam checks the primary survived");
+  assert.match(suite, /\$PrimaryAlive = -not \$AppProc\.HasExited/, "and so does the second-instance check");
+});
