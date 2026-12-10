@@ -78,12 +78,14 @@ async function main() {
 
   // ---- 1. Every category predicate is accepted by PostgREST -----------------
   const totals = {};
+  const t0 = performance.now();
   for (const [name, apply] of Object.entries(CATEGORY)) {
     const { count, error } = await countFor(sb, apply);
     check(`category "${name}" is accepted by PostgREST`, !error, error ? `-> ${error.message}` : `-> ${count} rows`);
     totals[name] = count;
   }
 
+  const latencyMs = performance.now() - t0;
   const { count: all, error: allError } = await countFor(sb, null);
   check("category \"all\" is accepted", !allError, allError ? `-> ${allError.message}` : `-> ${all} rows`);
 
@@ -101,12 +103,14 @@ async function main() {
   );
 
   // ---- 3. The embedded relation chain resolves ------------------------------
+  const listStart = performance.now();
   const { data: page, error: pageError } = await sb
     .from("exams")
     .select(COLUMNS, { count: "exact" })
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .range(0, 19);
+  const listMs = performance.now() - listStart;
   check("list query with embedded relations is accepted", !pageError, pageError ? `-> ${pageError.message}` : `-> ${page?.length ?? 0} rows`);
 
   if (!pageError && page) {
@@ -170,6 +174,11 @@ async function main() {
 
   const summary = [
     "## Examination browser predicate probe",
+    "",
+    `Counts: all ${all}, regular ${totals.regular}, competitions ${totals.competitions}, assessments ${totals.assessments}, archived ${totals.archived}`,
+    "",
+    `Latency of the five parallel tab counts: ${Math.round(latencyMs)} ms (single round trip, server-side)`,
+    `Latency of the paged list query: ${Math.round(listMs)} ms`,
     "",
     "| check | result | detail |",
     "| --- | --- | --- |",
