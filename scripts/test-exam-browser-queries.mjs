@@ -168,8 +168,25 @@ async function main() {
     .or("title.ilike.%math%,access_code.ilike.%math%");
   check("title-or-access-code search is accepted", !searchError, searchError ? searchError.message : `-> ${searched} rows`);
 
+  const summary = [
+    "## Examination browser predicate probe",
+    "",
+    "| check | result | detail |",
+    "| --- | --- | --- |",
+    ...results.map((r) => `| ${r.label} | ${r.ok ? "PASS" : "FAIL"} | ${(r.detail || "").replace(/\|/g, "\\|")} |`),
+    "",
+    failures === 0 ? "**All checks passed.**" : `**${failures} failure(s).**`,
+  ].join("\n");
+
+  // Written to the job summary as well as stdout: the log stream is not always
+  // retrievable, but the summary is, so the evidence survives the run.
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const { appendFileSync } = await import("node:fs");
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
+  }
+
   console.log("");
-  console.log(`${failures === 0 ? "OK" : "FAILED"} — ${results.length} checks, ${failures} failure(s)`);
+  console.log(summary);
 }
 
 main().catch((error) => {
