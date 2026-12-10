@@ -208,12 +208,49 @@ const filesFormatting = sourceFiles.filter((file) => {
   return /\bfmtDate\(|\bfmtDateTime\(|\bfmtNumber\(|\bmoney\(/.test(code(file));
 });
 
+/**
+ * Files that render formatted values without ever resolving a formatter.
+ *
+ * There is one legitimate shape and it is a prop, not an escape hatch: a
+ * component that RECEIVES a formatter and calls it. `RoleOverviews.tsx`
+ * declares `fmtDateTime: (iso: string) => string` in its props, the server
+ * page resolves `requestFormatter(org.id)` and passes it in. That is the
+ * rollout working — the profile is resolved once, on the server, and the
+ * component stays ignorant of formatting policy. The old rule pattern-matched
+ * for the RESOLUTION call in the same file, so it flagged the consumer and
+ * would have kept flagging every consumer, pushing people to resolve a second
+ * formatter inside a child for no reason.
+ *
+ * An entry is only valid when the file both declares the formatter as an
+ * incoming prop and has no resolution call of its own. Anything else — a bare
+ * import of `fmtDate`, a hand-rolled `new Date(...).toLocaleString()` — still
+ * fails, which is what the rule is really protecting.
+ */
+const FORMATTER_PROP_CONSUMERS = new Set(["src/components/dashboard/RoleOverviews.tsx"]);
+
 await check("every file that formats binds a resolved formatter", () => {
   const unbound = filesFormatting.filter((file) => {
     const source = code(file);
-    return !/requestFormatter\(|useFormatting\(/.test(source) && !/formatRelativeTime\(/.test(source);
+    if (/requestFormatter\(|useFormatting\(/.test(source)) return false;
+    if (/formatRelativeTime\(/.test(source)) return false;
+    // A consumer of a passed-in formatter: declares the prop, resolves nothing.
+    return !(FORMATTER_PROP_CONSUMERS.has(rel(file)) && /\bfmt(Date|DateTime|Num)?\s*:\s*\(/.test(source));
   }).map(rel);
   assert.deepEqual(unbound, [], "these files format without a resolved profile");
+});
+
+await check("a formatter-prop consumer really only consumes", () => {
+  // The allowlist must not become a place to park files that resolve nothing
+  // AND receive nothing. Each entry is checked for the prop declaration, and
+  // the allowlist itself is checked for staleness, so deleting the prop or
+  // renaming the file fails rather than silently widening the exemption.
+  const stale = [...FORMATTER_PROP_CONSUMERS].filter((file) => {
+    const source = code(path.join(ROOT, file));
+    const declaresProp = /\bfmtDateTime\s*:\s*\(/.test(source);
+    const resolves = /requestFormatter\(|useFormatting\(/.test(source);
+    return !declaresProp || resolves;
+  });
+  assert.deepEqual(stale, [], "allowlisted consumer must declare the formatter prop and resolve nothing itself");
 });
 
 await check("server files resolve, client files consume the provider", () => {
@@ -260,6 +297,9 @@ const INLINE_ALLOWLIST = {
   "src/app/take-exam/[attemptId]/ExamMessenger.tsx": "live examination surface: device time, never a configured zone",
   "src/app/take-exam/[attemptId]/RetakePanel.tsx": "live examination surface: device time, the server decides validity",
   "src/components/response/StructuredResponseEditor.tsx": "candidate save indicator inside a live examination",
+  "src/lib/examBrowserQuery.ts": "zone arithmetic, not presentation: the pinned-locale `en-US` Intl read exists only to measure a named zone's UTC offset so the date filter's boundaries land on real local midnights (DST included). The parts it reads are fed to `Date.UTC` and never rendered — every date a reader sees goes through the page's configured formatter",
+  "src/components/charts/InteractiveCharts.tsx": "chart axis and tooltip ticks inside a fixed-size SVG canvas: the geometry is computed from the label width, so a locale that lengthens digits would collide labels with no reflow available. English digits are pinned deliberately and only for the tick label; table and card values use the caller's configured formatter",
+  "src/app/dev/exam-browser/harness-client.tsx": "development harness fixture for the screenshot suite, not a product surface: it renders hard-coded rows and never touches a real examination, so it must not appear in the shipped bundle (the /dev route is what the screenshots load)",
 };
 
 await check("hand-written formatters exist only where a reason is recorded", () => {

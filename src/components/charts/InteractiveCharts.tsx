@@ -54,6 +54,23 @@ export interface ColumnBarItem {
   hint?: string;
 }
 
+/**
+ * Tick labels for the SVG axes and tooltips.
+ *
+ * Why this is not the configured formatter. These values are drawn inside a
+ * fixed-size canvas whose geometry is computed from the label's rendered width
+ * — bar lanes, gridline padding and collision thresholds are all measured from
+ * it. A configured locale is free to lengthen the digits (Arabic-Indic, or a
+ * narrow-nbsp grouping separator that changes the advance width), and there is
+ * no reflow available: the label would overlap its neighbour rather than move.
+ * So the tick label is pinned to English digits deliberately, and it carries no
+ * unit or currency, so nothing about it is locale-dependent but the glyphs.
+ *
+ * This is presentation-adjacent but not presentation of stored data: every
+ * value a reader reads as text — the card figures, the tables, the tooltip
+ * body copy — goes through the caller's configured formatter. Only the number
+ * inside the chart canvas is pinned here.
+ */
 const fmtInt = (n: number) => new Intl.NumberFormat("en-US").format(Math.round(n));
 
 function buildSmoothPath(coords: { x: number; y: number }[]): string {

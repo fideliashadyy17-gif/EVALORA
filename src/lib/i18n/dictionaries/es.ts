@@ -46,6 +46,8 @@ export const es = {
     showLess: "Mostrar menos",
     noResults: "Sin resultados",
     comingSoon: "Próximamente",
+    create: "Crear",
+    signOut: "Cerrar sesión",
     updated: "Actualizado",
     created: "Creado",
     page: "Página",
@@ -483,6 +485,7 @@ export const es = {
     noResults: "Aún no hay resultados publicados",
   },
   admin: {
+    globalSearch: "Buscar personas, organizaciones y exámenes…",
     pmmPlansTitle: "Módulos del plan",
     pmmPlansBody: "Active o desactive cada módulo del catálogo por plan. Los mapas guardados se aplican en el servidor: navegación, páginas y acciones resuelven esta entitlement. Los planes intactos conservan todos los módulos (valores predeterminados).",
     pmmCustomBadge: "Mapa personalizado",
