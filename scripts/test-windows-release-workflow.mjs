@@ -357,3 +357,40 @@ test("the suite does not kill the application before testing it", () => {
   );
   assert.match(suite, /\$AppIsReallyRunning/, "PHASE 3b gates on the real process count");
 });
+
+test("the release tag is pinned to the commit that was built", () => {
+  // A real failure, caught after publishing. action-gh-release defaults its tag
+  // to the repository's DEFAULT BRANCH, not to the run's HEAD. Dispatching from a
+  // branch therefore produced:
+  //
+  //   tag v1.1.2  → ff09e5a (main, package.json says 1.1.1)
+  //   asset       → EVALORA-Secure-Browser-1.1.2-Setup.exe
+  //
+  // a release that contradicts itself — the same class of defect as v1.1.0
+  // shipping both a 1.1.0 and a 1.1.1 installer. The tag must name the commit
+  // this run validated.
+  assert.match(
+    ACTIVE,
+    /target_commitish:\s*\$\{\{\s*github\.sha\s*\}\}/,
+    "the publish step must set target_commitish to the built commit",
+  );
+});
+
+test("the suite waits for the install to land, it does not sleep and hope", () => {
+  // A genuine flake, caught by the annotations: one run failed with
+  //   "Reinstallation failed; cannot proceed with startup tests."
+  // The suite slept six seconds after the installer and then looked for the
+  // executable. On a slower run the write had not finished, so it threw and
+  // abandoned every remaining test — the install tests, the startup tests, the
+  // Windows-key probe and the candidate journeys. A fixed sleep is a race with no
+  // upper bound, and being usually long enough is the worst kind of test.
+  const suite = readFileSync("desktop/test/windows-e2e-validation.ps1", "utf8");
+  const block = suite.slice(suite.indexOf("Re-running installer"), suite.indexOf("Reinstallation completed successfully"));
+  assert.match(block, /ReinstallDeadline/, "the re-install polls with a deadline");
+  assert.match(block, /while \(\(Get-Date\) -lt \$ReinstallDeadline\)/, "it loops until the file appears");
+  assert.ok(
+    !/Start-Sleep -Seconds 6\s*\n\s*\$FoundExe/.test(block),
+    "and it does not sleep-then-check",
+  );
+  assert.match(block, /No executable appeared within 120s/, "giving up says what it looked for and for how long");
+});
