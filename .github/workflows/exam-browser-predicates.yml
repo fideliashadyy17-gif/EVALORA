@@ -5,8 +5,9 @@ name: Examination browser predicate probe
 #
 # DISPATCH ONLY, ON PURPOSE. It needs repository secrets this workflow does not
 # currently receive, and it fails loudly rather than skipping when they are
-# absent, so it must not sit on every pull request turning the check red for a
-# reason that has nothing to do with the change.
+# absent. Running it on push or pull_request would therefore paint a red X on
+# every change for a reason that has nothing to do with the change, which trains
+# people to ignore the check the day it finally has something to say.
 #
 # The predicates themselves were proven without secrets, from inside the
 # database, via pg_net — see docs/examination-browser-postgrest-probe.sql. That
@@ -17,17 +18,9 @@ name: Examination browser predicate probe
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "src/lib/examBrowserQuery.ts"
-      - "src/lib/examTaxonomy.ts"
-      - "scripts/test-exam-browser-queries.mjs"
-      - ".github/workflows/exam-browser-predicates.yml"
 
 permissions:
-  contents: write
-  pull-requests: read
+  contents: read
 
 jobs:
   probe:

@@ -40,6 +40,11 @@ jobs:
             echo "   ${build:-buildId     : <not in html>}"
             echo "   ${chunk:-first_chunk : <not in html>}"
             echo "   health      : $(printf '%s' "$health" | head -c 200)"
+            # The only answer to "is the build we merged the build you are
+            # serving?" is one the server reports about itself. Vercel injects
+            # the commit at build time and /api/health now echoes it back.
+            echo "   build_commit: $(printf '%s' "$health" | jq -r '.build.commit // "<not reported>"' 2>/dev/null || echo '<unparseable>')"
+            echo "   build_env   : $(printf '%s' "$health" | jq -r '.build.env // "<not reported>"' 2>/dev/null || echo '<unparseable>')"
           }
 
           fingerprint evalora-edu.online
