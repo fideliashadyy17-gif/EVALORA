@@ -48,3 +48,11 @@ jobs:
         run: |
           set -o pipefail
           node scripts/test-exam-browser-queries.mjs 2>&1 | tee probe-results.txt
+      # The Actions log stream is not reliably retrievable through the API, so
+      # the probe's own output is uploaded as a file as well.
+      - name: Upload probe results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-results
+          path: probe-results.txt
