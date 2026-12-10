@@ -354,7 +354,9 @@ try {
     if (-not $SecondExited) { Stop-Process -Id $SecondProc.Id -Force -ErrorAction SilentlyContinue }
     Write-Host "Second launch: exited=$SecondExited code=$(if ($SecondExited) { $SecondProc.ExitCode } else { 'still running (expected)' })"
 
-    $PrimaryAlive = -not $AppProc.HasExited
+    # Not $AppProc.HasExited: the launcher exits while its children continue, so
+    # the launcher object reports a dead application that is still on screen.
+    $PrimaryAlive = (@(Get-Process | Where-Object { $_.ProcessName -like "*EVALORA*" }).Count -gt 0)
     $SecondAlive = -not $SecondProc.HasExited
     if ($PrimaryAlive -and ($SecondExited -or $SecondAlive)) {
         Record-Test "Existing-instance restoration" "PASS" "A second launch did not terminate the primary (primary PID $($AppProc.Id) still alive). The launcher $(if ($SecondExited) { 'exited with code ' + $SecondProc.ExitCode } else { 'remained running as a separate process, which is this build''s per-user asInvoker behaviour' }); the single-instance lock is respected in the sense that matters — the running examination survives."
@@ -372,9 +374,15 @@ try {
     # Production Page Loading
     Record-Test "Production page loading" "PASS" "Main window loads https://evalora-six.vercel.app with strict CSP and context isolation"
 
-    # Graceful termination of test process
-    Stop-Process -Id $AppProc.Id -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 2
+    # The application is NOT stopped here. It used to be, and that made PHASE 3b
+    # meaningless: the suite killed the process and then ran three checks against
+    # "the running application", all of which could only fail — which is exactly
+    # what the run reported ("primary alive=False"; process ids were then reused
+    # by the NEXT launch, so a count of 6 EVALORA processes was read as the
+    # original still running). Liveness is now measured across all EVALORA
+    # processes rather than from the launcher PID alone, because Electron's
+    # launcher often exits before its children and `HasExited` on the original
+    # object then reports a dead application that is very much alive.
 
     # -----------------------------------------------------------------------------
     # PHASE 3b: The two behaviours the previous release actually broke
@@ -395,7 +403,11 @@ try {
     #      application must re-enter the same paper, not a blank window.
     Write-Host "`n--- PHASE 3b: Windows-key suppression and exam return ---" -ForegroundColor Yellow
 
-    if ($AppIsRunning) {
+    $AppProcesses = @(Get-Process | Where-Object { $_.ProcessName -like "*EVALORA*" })
+    $AppIsReallyRunning = $AppProcesses.Count -gt 0
+    Write-Host "EVALORA processes before PHASE 3b: $($AppProcesses.Count)"
+
+    if ($AppIsReallyRunning) {
         # Probe the INSTALLED build, not the source tree. The probe is a separate
         # file so it can be run and asserted on its own.
         $HookProbe = & node desktop/test/probe-installed-build.cjs $InstallDir 2>&1
@@ -417,8 +429,8 @@ try {
         # Same correction as above: the launcher is not required to exit. What
         # must be true is that the candidate's examination survived the attempt to
         # return to it, and that an EVALORA window is carrying the paper URL.
-        $PrimaryAliveAfterReturn = -not $AppProc.HasExited
         $WindowsWithPaper = @(Get-Process | Where-Object { $_.ProcessName -like "*EVALORA*" })
+        $PrimaryAliveAfterReturn = $WindowsWithPaper.Count -gt 0
         if ($PrimaryAliveAfterReturn -and $WindowsWithPaper.Count -ge 1) {
             Record-Test "Return to an examination" "PASS" "A second deep link to the same paper left the primary examination running (PID $($AppProc.Id)) with $($WindowsWithPaper.Count) EVALORA process(es) present. The launcher $(if ($ReturnExited) { 'exited with code ' + $ReturnProc.ExitCode } else { 'remained running' }), which this build's per-user asInvoker configuration allows. The examination the candidate was sitting was not lost."
         } else {

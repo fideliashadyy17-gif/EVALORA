@@ -311,5 +311,49 @@ test("the launcher-exits assumption is gone", () => {
     "same for the return-to-exam launch",
   );
   assert.match(suite, /PrimaryAliveAfterReturn/, "return-to-exam checks the primary survived");
-  assert.match(suite, /\$PrimaryAlive = -not \$AppProc\.HasExited/, "and so does the second-instance check");
+  assert.ok(
+    !/\$PrimaryAlive = -not \$AppProc\.HasExited/.test(suite),
+    "the second-instance check must not read the launcher PID either",
+  );
+  assert.match(suite, /\$PrimaryAlive = \(@\(Get-Process/, "it counts EVALORA processes instead");
+});
+
+test("the suite does not kill the application before testing it", () => {
+  // THE BUG THIS PINS, and it was mine. PHASE 3b checks Windows-key suppression
+  // and returning to an examination "against the running application", but the
+  // suite called Stop-Process on the app immediately before entering it. All
+  // three checks could therefore only ever fail. Worse, the process ids were then
+  // reused by the NEXT launch, so a count of 6 EVALORA processes was read as
+  // "primary alive=False" — a contradiction that took two runs to untangle.
+  //
+  // Two rules follow:
+  //   * nothing may stop the application between its first successful start and
+  //     the end of PHASE 3b;
+  //   * liveness must be measured across all EVALORA processes, not from the
+  //     launcher PID, because Electron's launcher often exits before its children.
+  const suite = readFileSync("desktop/test/windows-e2e-validation.ps1", "utf8");
+  const lines = suite.split("\n");
+  const startPhase3b = lines.findIndex((l) => l.includes("PHASE 3b:"));
+  // Stops that target the application itself. Kills of a timed-out *launcher
+  // PID* are legitimate and are not what this assertion is about; the original
+  // bug was Stop-Process -Id $AppProc.Id, which killed the app under test.
+  const appStops = lines
+    .map((l, i) => ({ l, i }))
+    .filter(({ l }) => /Stop-Process -Id \$AppProc\.Id/.test(l) && !l.trim().startsWith("#"));
+  for (const { l, i } of appStops) {
+    assert.ok(i > startPhase3b, `the application is stopped before PHASE 3b at line ${i + 1}: ${l.trim()}`);
+  }
+
+  // And exactly one whole-app cleanup exists, called from the helper.
+  const helperCalls = lines.filter((l) => /^\s*Stop-AppProcesses\s*$/.test(l));
+  assert.equal(helperCalls.length, 1, "there is a single whole-application cleanup call");
+  const cleanupAt = lines.findIndex((l) => /^\s*Stop-AppProcesses\s*$/.test(l));
+  assert.ok(cleanupAt > startPhase3b, "and it runs after the behaviours have been tested");
+
+  assert.match(suite, /\$AppProcesses = @\(Get-Process/, "liveness is measured across processes");
+  assert.ok(
+    !/\$PrimaryAlive = -not \$AppProc\.HasExited/.test(suite),
+    "the launcher PID is not used as the liveness signal",
+  );
+  assert.match(suite, /\$AppIsReallyRunning/, "PHASE 3b gates on the real process count");
 });
