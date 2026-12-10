@@ -178,7 +178,18 @@ await test("Organization Dashboard routes push SQL filters, drop unused JSONB, a
   assert.equal(report.includes('.from("exam_attempts").select("*'), false);
   assert.equal(report.includes("list.flatMap("), false, "report must aggregate answers in O(N) Map");
 
-  assert.match(readFileSync("src/app/dashboard/exams/page.tsx", "utf8"), /exam_candidates\(count\)/);
+  // The examination lists count candidates in SQL rather than fetching every
+  // candidate row. The select list now lives in one shared constant so the
+  // organisation and Super Admin consoles cannot drift apart, so the guard
+  // follows it there — and still requires both pages to use it.
+  assert.match(readFileSync("src/lib/examBrowserQuery.ts", "utf8"), /exam_candidates\(count\)/);
+  assert.match(readFileSync("src/app/dashboard/exams/page.tsx", "utf8"), /EXAM_LIST_COLUMNS/);
+  assert.match(readFileSync("src/app/admin/examinations/page.tsx", "utf8"), /ADMIN_EXAM_LIST_COLUMNS/);
+  assert.equal(
+    readFileSync("src/app/admin/examinations/page.tsx", "utf8").includes('.select("*, organizations'),
+    false,
+    "Super Admin list must name its columns instead of selecting *",
+  );
   assert.match(readFileSync("src/app/dashboard/quizzes/page.tsx", "utf8"), /quiz_questions\(count\),\s*quiz_sessions\(count\)/);
   assert.match(readFileSync("src/app/dashboard/questions/page.tsx", "utf8"), /question_options\(count\)/);
   assert.match(readFileSync("src/app/dashboard/competitions/page.tsx", "utf8"), /competition_access_codes\(count\)/);

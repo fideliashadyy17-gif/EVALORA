@@ -1,0 +1,68 @@
+name: Examination browser predicate probe
+
+# Runs the browser's PostgREST predicates against the real database through the
+# real API, and asserts the category buckets partition the scope.
+#
+# DISPATCH ONLY, ON PURPOSE. It needs repository secrets this workflow does not
+# currently receive, and it fails loudly rather than skipping when they are
+# absent, so it must not sit on every pull request turning the check red for a
+# reason that has nothing to do with the change.
+#
+# The predicates themselves were proven without secrets, from inside the
+# database, via pg_net — see docs/examination-browser-postgrest-probe.sql. That
+# file records the observed status codes, including the control that shows the
+# embedded relation chain really is being resolved.
+#
+# Read-only. The script only issues GET/count requests; it never writes.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/lib/examBrowserQuery.ts"
+      - "src/lib/examTaxonomy.ts"
+      - "scripts/test-exam-browser-queries.mjs"
+      - ".github/workflows/exam-browser-predicates.yml"
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      # Fail fast and visibly if the secrets are absent, instead of running a
+      # probe that would silently skip and leave a green check behind.
+      - name: Require credentials
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error title=Predicate probe not configured::NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is unavailable to this workflow, so the PostgREST predicates were NOT verified. Add the secrets or run this on a branch that receives them."
+            exit 1
+          fi
+      - name: Probe the live API
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -o pipefail
+          node scripts/test-exam-browser-queries.mjs 2>&1 | tee probe-results.txt
+      # The Actions log stream is not reliably retrievable through the API, so
+      # the probe's own output is uploaded as a file as well.
+      - name: Upload probe results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-results
+          path: probe-results.txt

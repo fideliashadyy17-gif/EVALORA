@@ -48,6 +48,7 @@ const browserSuites = new Set([
   "test-exam-premature-submit-browser.mjs",
   "test-shared-browser-sequential-browser.mjs",
   "test-cron-sweep-routes.mjs",
+  "screenshot-exam-browser.mjs",
 ]);
 
 /**
