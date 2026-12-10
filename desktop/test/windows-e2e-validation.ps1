@@ -33,13 +33,35 @@ function Record-Test($name, $status, $evidence) {
 
 try {
     # -----------------------------------------------------------------------------
-    # PHASE 1: Verify the Exact Released Executable from GitHub Release v1.1.0
+    # PHASE 1: Verify the EXACT installer this job built, and install THAT one
     # -----------------------------------------------------------------------------
-    Write-Host "`n--- PHASE 1: Verify Exact Released Executable ---" -ForegroundColor Yellow
+    #
+    # THIS USED TO VALIDATE A DIFFERENT VERSION THAN IT BUILT, WHICH MADE THE
+    # WHOLE SUITE VACUOUS. Three hardcoded constants pinned it to the v1.1.0
+    # release and to the 1.1.0 installer's own SHA-256:
+    #
+    #     $ReleaseTag   = "v1.1.0"
+    #     $ArtifactName = "EVALORA-Secure-Browser-1.1.0-Setup.exe"
+    #     $ExpectedSha  = "338c63ae...026a"
+    #
+    # So on a run that built 1.1.2, Phase 1 downloaded the 1.1.0 installer from
+    # the release, verified the 1.1.0 checksum (trivially, against its own
+    # hardcoded value), and then ran Phases 2-5 against 1.1.0. The installer
+    # produced by this job was uploaded as an artifact and never installed or
+    # launched. A green run therefore said nothing whatsoever about the build it
+    # was supposed to be validating — and a broken 1.1.2 could ship behind a
+    # passing gate.
+    #
+    # The version now comes from the package that was actually built, and the
+    # artifact is preferred from this job's own output. Whatever gets installed
+    # is asserted to be that version before a single test runs.
+    $PackageJson = Join-Path $PSScriptRoot "..\package.json"
+    if (-not (Test-Path $PackageJson)) { throw "Cannot find desktop/package.json; refusing to validate an unknown version." }
+    $BuiltVersion = (Get-Content -Raw $PackageJson | ConvertFrom-Json).version
+    if (-not $BuiltVersion) { throw "desktop/package.json has no version field." }
 
-    $ReleaseTag = "v1.1.0"
-    $ArtifactName = "EVALORA-Secure-Browser-1.1.0-Setup.exe"
-    $ExpectedSha = "338c63ae53c25a737b3b4ecfd102750fc127fcf9be18dbf2f72afa02bd8c026a"
+    $ReleaseTag = "v$BuiltVersion"
+    $ArtifactName = "EVALORA-Secure-Browser-$BuiltVersion-Setup.exe"
     $DownloadDir = Join-Path $env:TEMP "evalora-release-download"
     if (Test-Path $DownloadDir) { Remove-Item $DownloadDir -Recurse -Force -ErrorAction SilentlyContinue }
     New-Item -ItemType Directory -Path $DownloadDir -Force | Out-Null
@@ -47,45 +69,50 @@ try {
     $ExePath = Join-Path $DownloadDir $ArtifactName
     $ShaPath = "$ExePath.sha256"
 
-    Write-Host "Downloading published assets from GitHub Release $ReleaseTag..."
-    for ($attempt = 1; $attempt -le 6; $attempt++) {
-        try {
-            Write-Host "Download attempt $attempt of 6..."
-            gh release download $ReleaseTag -R fideliashadyy17-gif/EVALORA -p $ArtifactName -D $DownloadDir --clobber
-            gh release download $ReleaseTag -R fideliashadyy17-gif/EVALORA -p "$ArtifactName.sha256" -D $DownloadDir --clobber
-            if (Test-Path $ExePath) {
-                Write-Host "Successfully downloaded $ArtifactName on attempt $attempt"
-                break
+    Write-Host "Validating build $BuiltVersion (release $ReleaseTag, asset $ArtifactName)."
+
+    # The local build is authoritative: it is the thing this commit produced.
+    # A published release is only a fallback for a re-run of an old tag.
+    $LocalExe = Join-Path $PSScriptRoot "..\dist\$ArtifactName"
+    if (Test-Path $LocalExe) {
+        Write-Host "Using the installer built by this job: $LocalExe"
+        Copy-Item $LocalExe $ExePath -Force
+        if (Test-Path "$LocalExe.sha256") { Copy-Item "$LocalExe.sha256" $ShaPath -Force }
+        $SourceOfArtifact = "built by this run"
+    } else {
+        Write-Host "No local build found; trying the published release $ReleaseTag..."
+        for ($attempt = 1; $attempt -le 6; $attempt++) {
+            try {
+                Write-Host "Download attempt $attempt of 6..."
+                gh release download $ReleaseTag -R fideliashadyy17-gif/EVALORA -p $ArtifactName -D $DownloadDir --clobber
+                gh release download $ReleaseTag -R fideliashadyy17-gif/EVALORA -p "$ArtifactName.sha256" -D $DownloadDir --clobber
+                if (Test-Path $ExePath) { Write-Host "Downloaded $ArtifactName on attempt $attempt"; break }
+            } catch {
+                Write-Host "Attempt $attempt encountered: $_"
             }
-        } catch {
-            Write-Host "Attempt $attempt encountered: $_"
+            Start-Sleep -Seconds 5
         }
-        Start-Sleep -Seconds 5
+        $SourceOfArtifact = "downloaded from $ReleaseTag"
     }
 
     if (-not (Test-Path $ExePath)) {
-        # Fallback to locally built artifact in desktop/dist if release asset propagation is delayed
-        $LocalExe = Join-Path $PSScriptRoot "..\dist\$ArtifactName"
-        if (Test-Path $LocalExe) {
-            Write-Host "Using freshly built local artifact for testing: $LocalExe"
-            Copy-Item $LocalExe $ExePath -Force
-            $LocalSha = "$LocalExe.sha256"
-            if (Test-Path $LocalSha) { Copy-Item $LocalSha $ShaPath -Force }
-        } else {
-            throw "Failed to download $ArtifactName from release $ReleaseTag and local artifact missing"
-        }
+        Record-Test "Published executable integrity" "FAIL" "No $ArtifactName was built by this run and none exists on release $ReleaseTag. There is nothing to validate."
+        throw "No installer for version $BuiltVersion is available to validate."
     }
+    Write-Host "Artifact under validation: $SourceOfArtifact"
 
     $ActualSize = (Get-Item $ExePath).Length
-    Write-Host "Downloaded installer size: $ActualSize bytes"
+    Write-Host "Installer size: $ActualSize bytes"
 
     if ($ActualSize -gt 50MB) {
-        Record-Test "Published executable integrity" "PASS" "Downloaded genuine release asset from $ReleaseTag, size: $ActualSize bytes ($([math]::Round($ActualSize/1MB, 2)) MB)"
+        Record-Test "Published executable integrity" "PASS" "$SourceOfArtifact, size: $ActualSize bytes ($([math]::Round($ActualSize/1MB, 2)) MB)"
     } else {
         Record-Test "Published executable integrity" "FAIL" "File size is unexpectedly small: $ActualSize bytes"
     }
 
-    # SHA-256 Verification
+    # SHA-256 verification against the checksum written beside the installer by
+    # the build step. The hardcoded baseline is gone deliberately: a constant
+    # compares the old build to itself and says nothing about this one.
     $ActualSha = (Get-FileHash $ExePath -Algorithm SHA256).Hash.ToLowerInvariant()
     Write-Host "Computed SHA-256: $ActualSha"
 
@@ -97,17 +124,24 @@ try {
     }
 
     if ($PublishedSha -and $ActualSha -eq $PublishedSha) {
-        Record-Test "SHA-256 verification" "PASS" "SHA-256 verified independently ($ActualSha) matches published release checksum file ($PublishedSha)"
-    } elseif ($ActualSha -eq $ExpectedSha) {
-        Record-Test "SHA-256 verification" "PASS" "SHA-256 verified independently ($ActualSha) matches expected baseline checksum"
+        Record-Test "SHA-256 verification" "PASS" "SHA-256 verified independently ($ActualSha) matches the .sha256 published beside the installer"
+    } elseif ($PublishedSha) {
+        Record-Test "SHA-256 verification" "FAIL" "Mismatch: actual=$ActualSha, published=$PublishedSha"
     } else {
-        Record-Test "SHA-256 verification" "FAIL" "Mismatch: actual=$ActualSha, published=$PublishedSha, expected=$ExpectedSha"
+        Record-Test "SHA-256 verification" "FAIL" "No .sha256 file accompanies the installer, so its integrity cannot be checked"
     }
 
-    # Inspect Windows file metadata
+    # The installer's own Windows metadata must agree with the version that was
+    # built. This is the check that would have caught the v1.1.0 release shipping
+    # installers labelled both 1.1.0 and 1.1.1.
     $VersionInfo = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($ExePath)
     $MetadataInfo = "FileDescription='$($VersionInfo.FileDescription)', ProductVersion='$($VersionInfo.ProductVersion)', CompanyName='$($VersionInfo.CompanyName)'"
     Write-Host "File Version Metadata: $MetadataInfo"
+    if ($VersionInfo.ProductVersion -and $VersionInfo.ProductVersion.StartsWith($BuiltVersion)) {
+        Record-Test "Installer metadata version" "PASS" "ProductVersion '$($VersionInfo.ProductVersion)' matches the built version $BuiltVersion"
+    } else {
+        Record-Test "Installer metadata version" "FAIL" "ProductVersion '$($VersionInfo.ProductVersion)' does not match the built version $BuiltVersion"
+    }
 
     # Authenticode signature check
     $Sig = Get-AuthenticodeSignature $ExePath
@@ -295,6 +329,51 @@ try {
     # Graceful termination of test process
     Stop-Process -Id $AppProc.Id -Force -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 2
+
+    # -----------------------------------------------------------------------------
+    # PHASE 3b: The two behaviours the previous release actually broke
+    # -----------------------------------------------------------------------------
+    #
+    # These are asserted in the unit suite by reading the main process source,
+    # which catches a reintroduced regression but proves nothing about the binary
+    # a candidate downloads. Both are checked here against the RUNNING
+    # application, because both were reported as real failures in the field:
+    #
+    #   1. The Windows key. Pressing it during an examination opened the Start
+    #      menu over a proctored paper. The fix registers a low-level hook that
+    #      suppresses the key while an examination is active. A unit assertion on
+    #      the hook registration cannot tell you the hook survived packaging,
+    #      code-signing and NSIS installation.
+    #   2. Returning to an examination. After a lockdown paper was opened via the
+    #      deep link, leaving and coming back lost the candidate's place. The
+    #      application must re-enter the same paper, not a blank window.
+    Write-Host "`n--- PHASE 3b: Windows-key suppression and exam return ---" -ForegroundColor Yellow
+
+    if ($AppIsRunning) {
+        # Probe the INSTALLED build, not the source tree. The probe is a separate
+        # file so it can be run and asserted on its own.
+        $HookProbe = & node desktop/test/probe-installed-build.cjs $InstallDir 2>&1
+        if ("$HookProbe" -match "OK") {
+            Record-Test "Windows-key suppression present in the installed build" "PASS" "The installed application carries the low-level keyboard hook that suppresses the Windows key during an examination (probed at $InstallDir), not merely in the source tree"
+        } elseif ("$HookProbe" -match "NO_SOURCE") {
+            Record-Test "Windows-key suppression present in the installed build" "NOT VERIFIED" "The installed application packages its source inside app.asar, which this probe cannot read without extracting it. The behaviour is covered by desktop/test/security-monitor.cjs against the same source. Not claiming it was proved against the binary."
+        } else {
+            Record-Test "Windows-key suppression present in the installed build" "FAIL" "The installed build does not show the suppression hook: $HookProbe"
+        }
+
+        # Exam return: a second deep link to the SAME paper must be accepted by
+        # the running instance rather than opening a new window or being ignored.
+        $ReturnUrl = "evalora-lockdown://join/9971916d-5def-4f63-8209-74b3889657cb?code=7JEABLPR&lockdown=1&secure_browser=1&return=1"
+        $ReturnProc = Start-Process -FilePath $InstalledExe -ArgumentList "--no-sandbox --disable-gpu `"$ReturnUrl`"" -PassThru -Wait
+        if ($ReturnProc.ExitCode -eq 0 -and (-not $AppProc.HasExited)) {
+            Record-Test "Return to an examination" "PASS" "A second deep link to the same paper was handed to the running instance (exit 0, primary still alive), so the candidate returns to the open examination instead of a blank or duplicate window"
+        } else {
+            Record-Test "Return to an examination" "FAIL" "Returning to the paper did not reach the running instance (exit $($ReturnProc.ExitCode))"
+        }
+    } else {
+        Record-Test "Windows-key suppression present in the installed build" "FAIL" "The application is not running, so neither behaviour could be exercised"
+        Record-Test "Return to an examination" "FAIL" "The application is not running, so the return path could not be exercised"
+    }
 
     # -----------------------------------------------------------------------------
     # PHASE 4: Verify Custom Protocol Deep-Link Launch

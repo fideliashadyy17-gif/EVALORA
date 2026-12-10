@@ -164,3 +164,81 @@ test("every place a version number is written agrees", () => {
   // workflow, or the two could drift apart again.
   assert.ok(!/EVALORA-Secure-Browser-\d+\.\d+\.\d+/.test(ACTIVE), "the workflow must not hardcode an installer version");
 });
+
+test("the validation suite validates the installer this job built", () => {
+  // THE DEFECT THIS PINS. windows-e2e-validation.ps1 hardcoded the release tag,
+  // the asset filename and a SHA-256 constant, all three of them v1.1.0's. A run
+  // that built 1.1.2 therefore downloaded the 1.1.0 installer, verified it
+  // against its own hardcoded checksum — a tautology — and ran the entire
+  // installation, startup, protocol and attestation suite against 1.1.0. The
+  // 1.1.2 installer this job had just produced was uploaded as an artifact and
+  // never installed. A green run proved nothing about the commit it was gating,
+  // and a broken build could ship behind a passing check.
+  const suite = readFileSync("desktop/test/windows-e2e-validation.ps1", "utf8");
+
+  // The version must be READ, not written.
+  assert.match(
+    suite,
+    /ConvertFrom-Json\)\.version|ConvertFrom-Json\)\s*\.\s*version/,
+    "the suite must read the version from desktop/package.json",
+  );
+  assert.match(suite, /BuiltVersion/, "and derive the tag and asset name from it");
+
+  // No live hardcoding of a tag or an asset name. The only permitted occurrence
+  // is inside a comment explaining the old constants.
+  const code = suite
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("#"))
+    .join("\n");
+  assert.ok(
+    !/EVALORA-Secure-Browser-\d+\.\d+\.\d+-Setup\.exe/.test(code),
+    "the asset filename must not be hardcoded — it contradicted the built version",
+  );
+  assert.ok(
+    !/\$ReleaseTag\s*=\s*"v\d/.test(code),
+    "the release tag must not be hardcoded",
+  );
+  assert.ok(
+    !/ExpectedSha\s*=\s*"[0-9a-f]{64}"/.test(code),
+    "a hardcoded baseline checksum compares the old build to itself and proves nothing",
+  );
+
+  // The installer built by this run must be preferred over a download. Assert on
+  // the behaviour — the local dist path is constructed, and that happens before
+  // any download is attempted — rather than on an exact quoting of the line,
+  // which would fail on a whitespace change while the property still held.
+  const localLine = suite.split("\n").findIndex((l) => /Join-Path \$PSScriptRoot .*dist.*\$ArtifactName/.test(l));
+  const downloadLine = suite.split("\n").findIndex((l) => /gh release download/.test(l));
+  assert.ok(localLine > 0, "the local build path is constructed");
+  assert.ok(downloadLine > localLine, "and it is preferred over downloading an old release");
+
+  // Whatever gets installed must be checked against the built version.
+  assert.match(suite, /Installer metadata version/, "the installer's ProductVersion is asserted");
+  assert.match(suite, /StartsWith\(\$BuiltVersion\)/, "against the version that was built");
+});
+
+test("the installed build can be probed for the two behaviours that broke before", () => {
+  // Part 5 requires the release be TESTED, including the previously fixed
+  // Windows-key handling and the return-to-examination path — not merely
+  // asserted against the source tree. security-monitor.cjs already reads the
+  // source, which cannot distinguish a good build from a stale one: that is how
+  // v1.1.0 shipped installers labelled both 1.1.0 and 1.1.1 behind a green run.
+  const suite = readFileSync("desktop/test/windows-e2e-validation.ps1", "utf8");
+  assert.match(suite, /PHASE 3b/, "the suite has a phase for these behaviours");
+  assert.match(
+    suite,
+    /probe-installed-build\.cjs/,
+    "it probes the INSTALLED build rather than the source tree",
+  );
+
+  const probe = readFileSync("desktop/test/probe-installed-build.cjs", "utf8");
+  // It must be able to distinguish "absent" from "unreadable", and must never
+  // report an unverifiable case as a pass.
+  assert.match(probe, /NO_SOURCE/, "an unreadable app.asar is reported as unverifiable");
+  assert.match(probe, /process\.exit\(3\)/, "with a distinct exit code");
+  assert.match(probe, /Windows-key suppression/, "it checks the Windows key");
+  assert.match(probe, /return-to-examination/, "it checks returning to an examination");
+  // The behaviours live in different modules; pinning one file produced a false
+  // MISSING when this was first written.
+  assert.match(probe, /readdirSync\(srcDir\)/, "it reads the whole source directory");
+});
