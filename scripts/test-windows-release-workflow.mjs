@@ -357,3 +357,21 @@ test("the suite does not kill the application before testing it", () => {
   );
   assert.match(suite, /\$AppIsReallyRunning/, "PHASE 3b gates on the real process count");
 });
+
+test("the release tag is pinned to the commit that was built", () => {
+  // A real failure, caught after publishing. action-gh-release defaults its tag
+  // to the repository's DEFAULT BRANCH, not to the run's HEAD. Dispatching from a
+  // branch therefore produced:
+  //
+  //   tag v1.1.2  → ff09e5a (main, package.json says 1.1.1)
+  //   asset       → EVALORA-Secure-Browser-1.1.2-Setup.exe
+  //
+  // a release that contradicts itself — the same class of defect as v1.1.0
+  // shipping both a 1.1.0 and a 1.1.1 installer. The tag must name the commit
+  // this run validated.
+  assert.match(
+    ACTIVE,
+    /target_commitish:\s*\$\{\{\s*github\.sha\s*\}\}/,
+    "the publish step must set target_commitish to the built commit",
+  );
+});

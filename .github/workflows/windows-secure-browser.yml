@@ -189,10 +189,21 @@ jobs:
           echo "will_publish=true" >> "$GITHUB_OUTPUT"
           echo "Publishing $TAG (installer version $PKG_VERSION)." | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # The tag must name the commit that was BUILT, not whatever the default
+      # branch happens to be at upload time. `action-gh-release` defaults to the
+      # repository's default branch, which produced a release whose tag pointed at
+      # main-before-the-bump: a release named 1.1.2, carrying a 1.1.2 installer, on
+      # a commit whose package.json declared 1.1.1. Naming `target_commitish`
+      # explicitly pins the tag to the commit this run validated.
+      #
+      # It is not sufficient on its own — the ref must also contain the version,
+      # which is why the version check above runs against the checked-out tree —
+      # but it removes the silent default.
       - name: Publish to GitHub Release
         if: steps.publish.outputs.will_publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          target_commitish: ${{ github.sha }}
           # Not a default. The guard above has already refused an empty or
           # already-existing tag, so this can only name a fresh release.
           tag_name: ${{ inputs.release_tag }}
