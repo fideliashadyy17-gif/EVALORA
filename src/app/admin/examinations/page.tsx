@@ -19,7 +19,7 @@ import { adminSetExamStatus } from "../actions";
 import { deleteExamAsAdmin } from "./actions";
 import { Table } from "../ui";
 import { requestFormatter } from "@/lib/formattingRequest";
-import { ADMIN_EXAM_LIST_COLUMNS, applyCategory, clampPage, parsePageSize } from "@/lib/examBrowserQuery";
+import { ADMIN_EXAM_LIST_COLUMNS, applyCategory, applyDateRange, clampPage, parseDateRange, parsePageSize } from "@/lib/examBrowserQuery";
 
 export const metadata: Metadata = { title: "Examinations" };
 export const dynamic = "force-dynamic";
@@ -43,16 +43,23 @@ export default async function AdminExaminations({
     subject?: string;
     class?: string;
     per?: string;
+    from?: string;
+    to?: string;
   }>;
 }) {
   await requireSuperAdmin();
   // Configured date, time and number profile (Platform Control Center →
   // Presentation), resolved once per request from the platform-wide scope.
-  const { dateTime: fmtDateTime } = await requestFormatter(null);
+  // The date filter cuts days in the platform's configured timezone — the same
+  // zone the dates are rendered in, so the filter and the label cannot disagree.
+  const fmt = await requestFormatter(null);
+  const { dateTime: fmtDateTime } = fmt;
+  const fmtTimezone = fmt.cfg.timezone;
   const sp = await searchParams;
   const category = parseExamCategory(sp.category);
   const pageSize = parsePageSize(sp.per);
   const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
+  const dateRange = parseDateRange(sp.from, sp.to);
   const admin = createAdminClient();
 
   /**
@@ -86,7 +93,14 @@ export default async function AdminExaminations({
   };
 
   /** Terms that both builders share, written out once per builder type. */
-  const addTerms = <T extends { eq: (c: string, v: string) => T; or: (f: string) => T }>(q: T): T => {
+  const addTerms = <
+    T extends {
+      eq: (c: string, v: string) => T;
+      or: (f: string) => T;
+      gte: (c: string, v: string) => T;
+      lt: (c: string, v: string) => T;
+    },
+  >(q: T): T => {
     let out: T = q;
     if (terms.exam) out = out.eq("id", terms.exam);
     if (terms.org) out = out.eq("organization_id", terms.org);
@@ -94,7 +108,9 @@ export default async function AdminExaminations({
     if (terms.klass) out = out.eq("class_id", terms.klass);
     if (terms.status) out = out.eq("status", terms.status);
     if (terms.search) out = out.or(`title.ilike.%${terms.search}%,access_code.ilike.%${terms.search}%`);
-    return out;
+    // Dates are applied here so the tab counts, the clamped page and the list all
+    // describe one filtered set rather than three slightly different ones.
+    return applyDateRange(out, dateRange, fmtTimezone);
   };
 
   const withRowFilters = (q: ReturnType<typeof base>, key = category) =>

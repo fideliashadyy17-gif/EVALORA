@@ -1,60 +1,141 @@
 name: Examination browser predicate probe
 
-# Runs the browser's PostgREST predicates against the real database through the
-# real API, and asserts the category buckets partition the scope.
+# WHAT UNNECESSARY SECRETS WERE HIDING
+# ------------------------------------
+# This workflow was made dispatch-only because it failed on every push to main
+# and every pull request. The cause was not that the checks are secret-dependent:
+# it was that ONE of them is, and the workflow was built so that its absence took
+# the whole job down.
 #
-# DISPATCH ONLY, ON PURPOSE. It needs repository secrets this workflow does not
-# currently receive, and it fails loudly rather than skipping when they are
-# absent. Running it on push or pull_request would therefore paint a red X on
-# every change for a reason that has nothing to do with the change, which trains
-# people to ignore the check the day it finally has something to say.
+# The checks divide cleanly:
 #
-# The predicates themselves were proven without secrets, from inside the
-# database, via pg_net — see docs/examination-browser-postgrest-probe.sql. That
-# file records the observed status codes, including the control that shows the
-# embedded relation chain really is being resolved.
+#   SECRET-FREE — the partition and timezone-arithmetic suites. They run against
+#   the source and a synthetic row set, need no database, and catch the two
+#   defects this change actually fixes: the assessments/competitions overlap and
+#   the phase cross-product. These now run on every push and pull request, at
+#   `npm test` time, and again here.
 #
-# Read-only. The script only issues GET/count requests; it never writes.
+#   SECRET-BOUND — `test-exam-browser-queries.mjs`, which asks the live PostgREST
+#   API whether each predicate is *accepted* and whether the four buckets really
+#   sum to the total over real rows. Only this needs credentials.
+#
+# So this workflow splits in two:
+#
+#   `partition`    always runs. Fails loudly if the partition is not exact.
+#   `live-probe`   runs only when the repository actually provides the
+#                  credentials. It does not "fail loudly when secrets are absent"
+#                  any more: that produced a red X on every change that meant
+#                  nothing, which is how a check gets ignored. It reports
+#                  `skipped` with the reason, and the dispatch path runs it with
+#                  EXAM_PREDICATES_STRICT=1 so a manual run cannot succeed
+#                  without credentials.
+#
+# HOW TO RUN THE FULL CHECK BEFORE MERGING
+# ----------------------------------------
+#   node scripts/test-exam-browser-queries.mjs
+# with NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the
+# environment. Locally without them it prints SKIPPED and exits 0 rather than
+# pretending to pass. Run it from an environment that has the keys:
+#
+#   .github/workflows/exam-browser-predicates.yml  →  Actions → Run workflow
+#
+# Read-only. The probe only issues GET/count requests; it never writes.
 
 on:
+  push:
+    branches:
+      - main
+      - "arena/**"
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  probe:
+  # Never needs a secret. This is the half that must not be allowed to rot.
+  partition:
+    name: Category partition and date arithmetic (no secrets)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Install
         run: npm ci --no-audit --no-fund
-      # Fail fast and visibly if the secrets are absent, instead of running a
-      # probe that would silently skip and leave a green check behind.
-      - name: Require credentials
+      - name: Assert the four categories partition the scope
+        run: node scripts/test-exam-taxonomy.mjs
+      - name: Assert date boundaries land on local midnight
+        run: node scripts/test-exam-date-filter.mjs
+      - name: Assert competition phase attribution
+        run: node scripts/test-competition-phase-attribution.mjs
+      - name: Assert the Windows release guard
+        run: node scripts/test-windows-release-workflow.mjs
+
+  live-probe:
+    name: Live PostgREST predicates
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: partition
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      # Fork pull requests do not receive secrets, and neither does a run whose
+      # repository has none configured. That is not a failure of the change; it
+      # is a gap in what this run can see, and it says so in the summary instead
+      # of painting a red X.
+      - name: Do the credentials exist?
+        id: creds
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "::error title=Predicate probe not configured::NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is unavailable to this workflow, so the PostgREST predicates were NOT verified. Add the secrets or run this on a branch that receives them."
-            exit 1
+          if [ -n "$NEXT_PUBLIC_SUPABASE_URL" ] && [ -n "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Live predicate probe skipped"
+              echo
+              echo "No Supabase credentials are available to this run, so the"
+              echo "PostgREST predicates were **not** verified against the live API."
+              echo "The partition itself was verified by the \`partition\` job, which"
+              echo "needs no secrets."
+              echo
+              echo "To verify against the live API, dispatch this workflow."
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
+
       - name: Probe the live API
+        if: steps.creds.outputs.available == 'true'
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          # A manual run must not be able to go green without credentials.
+          EXAM_PREDICATES_STRICT: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
         run: |
           set -o pipefail
           node scripts/test-exam-browser-queries.mjs 2>&1 | tee probe-results.txt
+
+      # A dispatch run that could not find credentials must fail, not skip: it
+      # is the one path a maintainer uses to check the live API deliberately.
+      - name: A dispatch run requires credentials
+        if: steps.creds.outputs.available != 'true' && github.event_name == 'workflow_dispatch'
+        run: |
+          echo "::error title=Live probe not configured::NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is unavailable, so a manually requested live probe could not run."
+          exit 1
+
       # The Actions log stream is not reliably retrievable through the API, so
       # the probe's own output is uploaded as a file as well.
       - name: Upload probe results
-        if: always()
+        if: always() && steps.creds.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: probe-results

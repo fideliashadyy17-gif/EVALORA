@@ -1,17 +1,53 @@
 name: Build and Publish EVALORA Secure Browser (Windows x64)
 
+# WHAT THIS WORKFLOW DOES, AND WHAT IT MUST NOT DO
+# ------------------------------------------------
+# Every push and pull request builds the Windows installer, validates it with a
+# real installation, and keeps the artifact. Publishing that installer onto the
+# repository's public release is a separate, deliberate act.
+#
+# WHY PUBLISHING IS NO LONGER AUTOMATIC
+# -------------------------------------
+# It used to be: every run uploaded to `tag_name: v1.1.0` unconditionally. Three
+# problems followed from that.
+#
+#   1. The installers were named `EVALORA-Secure-Browser-<version>-Setup.exe`
+#      (electron-builder's artifactName interpolates the package version) while
+#      the release tag was pinned to `v1.1.0`. When `desktop/package.json` moved
+#      to 1.1.1, the v1.1.0 release gained a file called `…-1.1.1-Setup.exe` —
+#      so the release no longer matched its own tag, and a user downloading by
+#      version gets a file whose name contradicts it. That conflated release
+#      still exists and is documented in docs/windows-release-hygiene.md.
+#   2. Uploading 81 MB under the same asset name on every commit to a branch with
+#      an open PR meant constant re-uploads and, when two runs overlapped, 422s.
+#   3. A failure in that upload step failed the whole run even though the build
+#      and the installation validation — the things the check exists for — had
+#      both passed. That is why the check flapped: identical steps 1-9 passing,
+#      step 10 failing, on commits that changed nothing relevant.
+#
+# So: `publish` is now an explicit workflow_dispatch input, default false, and it
+# refuses to overwrite an existing release. Building and validating stays
+# automatic; publishing an installer onto a fixed public tag does not.
+#
+# `push` is deliberately absent. `pull_request` already covers every branch with
+# an open PR, and a push to a branch with a PR is the same validation execution —
+# with `cancel-in-progress` they collided in one concurrency group, and every
+# push run was silently cancelled anyway (four of them, it turns out). Removing it
+# deletes a negative signal that never meant anything.
+
 on:
-  push:
-    branches:
-      - 'arena/**'
-      - main
   pull_request:
   workflow_dispatch:
     inputs:
-      release_tag:
-        description: 'Release tag to attach binaries to (leave blank to skip release upload or default to v1.1.0)'
+      publish:
+        description: 'Publish the built installer onto a GitHub release (must not already exist)'
+        type: boolean
         required: false
-        default: 'v1.1.0'
+        default: false
+      release_tag:
+        description: 'Release tag to create. Required when publish is true.'
+        required: false
+        default: ''
   release:
     types: [published]
 
@@ -86,13 +122,68 @@ jobs:
             desktop/dist/*.exe
             desktop/dist/*.exe.sha256
 
+      # ---------------------------------------------------------------------
+      # Publishing. Guarded twice: it must have been asked for, and the tag
+      # must not already exist. Skipped runs say so in the log rather than
+      # reporting a green check for work that did not happen.
+      # ---------------------------------------------------------------------
+      - name: Decide whether to publish
+        id: publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.publish || 'false' }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          {
+            echo "The built installer is attached to this run as the artifact"
+            echo "'EVALORA-Secure-Browser-Windows-x64'. Publishing onto a release"
+            echo "is an explicit, separate act."
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$REQUESTED" != "true" ]; then
+            echo "will_publish=false" >> "$GITHUB_OUTPUT"
+            echo "Not publishing: this run did not ask for it (workflow_dispatch publish=false)." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [ -z "$TAG" ]; then
+            echo "::error title=release_tag is required::publish=true was requested without a release_tag. Refusing to guess a tag."
+            exit 1
+          fi
+
+          # The installer's own version must match the tag, or the release's
+          # contents contradict its name — exactly the defect in the existing
+          # v1.1.0 release. Refuse rather than repeat it.
+          PKG_VERSION=$(node -p "require('./desktop/package.json').version")
+          if [ "v$PKG_VERSION" != "$TAG" ]; then
+            echo "::error title=Version does not match the tag::desktop/package.json is $PKG_VERSION but the release tag is $TAG. Refusing to publish an installer whose filename contradicts its release."
+            exit 1
+          fi
+
+          # Safe re-run: an existing tag is a hard stop, never an overwrite.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error title=Release already exists::Release $TAG already exists. This workflow will not overwrite a published release. Bump desktop/package.json and release under a new tag."
+            exit 1
+          fi
+
+          echo "will_publish=true" >> "$GITHUB_OUTPUT"
+          echo "Publishing $TAG (installer version $PKG_VERSION)." | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Publish to GitHub Release
+        if: steps.publish.outputs.will_publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.release_tag || 'v1.1.0' }}
+          # Not a default. The guard above has already refused an empty or
+          # already-existing tag, so this can only name a fresh release.
+          tag_name: ${{ inputs.release_tag }}
+          name: EVALORA Secure Exam Browser ${{ inputs.release_tag }}
           files: |
             desktop/dist/*.exe
             desktop/dist/*.exe.sha256
+          fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

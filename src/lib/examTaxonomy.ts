@@ -23,10 +23,19 @@
  *
  * The three live buckets are mutually exclusive and partition the set, so
  * their counts sum to "All examinations". That property is asserted in
- * `scripts/test-exam-taxonomy.mjs` against the real database shape.
+ * `scripts/test-exam-taxonomy.mjs` and, against the real database shape, in
+ * `docs/examination-browser-category-partition.sql`.
  *
- * A competition is NEVER also "regular": the event link wins. That ordering is
- * what stops the Abacus competitions being filed as ordinary examinations.
+ * A competition is NEVER also "regular" OR "an assessment": the event link wins.
+ * That ordering is what stops the Abacus competitions being filed as ordinary
+ * examinations — and what stops a competition paper that happens to carry
+ * `assessment_kind` in its settings from appearing in two tabs at once.
+ *
+ * This ordering is mirrored in `categoryFilter()` in `examBrowserQuery.ts`. The
+ * two are deliberately kept in step: `classifyExam` decides badges and
+ * `categoryFilter` decides SQL, so a divergence between them would show a row
+ * under one tab and label it as another. `scripts/test-exam-taxonomy.mjs`
+ * asserts they agree.
  */
 
 /** Filter value carried in the URL. Deliberately stable — these appear in links. */

@@ -58,7 +58,15 @@ export function categoryFilter(key: ExamCategoryKey): CategoryFilter {
     case "competitions":
       return { archived: "live", competition: "only", assessment: "any" };
     case "assessments":
-      return { archived: "live", competition: "any", assessment: "only" };
+      // `competition: "none"` is load-bearing, not decoration. A competition
+      // paper can also carry `assessment_kind` in its settings, and without the
+      // event test it would be counted in BOTH Competitions and Assessments —
+      // so the four tabs would not sum to All. `classifyExam` in
+      // `examTaxonomy.ts` already resolves this by checking the event link
+      // before the assessment kind; this branch now does the same, so the two
+      // cannot disagree. Proven against a synthetic row set in
+      // `docs/examination-browser-category-partition.sql`.
+      return { archived: "live", competition: "none", assessment: "only" };
     case "regular":
       return { archived: "live", competition: "none", assessment: "not" };
     default:
@@ -133,14 +141,22 @@ export const EXAM_ORDER = "created_at.desc,id.desc" as const;
  *   quizzes(title)                the paper behind the examination
  *   exam_candidates(count)        candidate tally, counted by the database
  *   exam_attempts(id, status)     submitted / in-progress split
- *   competition_events(...)       the event, its academic year, its phases
+ *   competition_events(...)       the event and its academic year
+ *   competition_phase_classes(…)  the phase THIS paper belongs to
  *
  * The competition chain is embedded rather than fetched per row so a page of 20
  * competitions is one request, not twenty. It is read-only here: the browser
  * displays the phase a paper belongs to and never writes to the phase tables.
+ *
+ * Why the phase is embedded through `competition_phase_classes` and not through
+ * the event: phases hang off the event, one row per round, shared by every
+ * grade. Embedding them from the event returns the whole event's rounds and
+ * loses which one a paper is in — measured at 20 of 39 production papers
+ * misattributed. `competition_phase_classes.exam_id` names the phase directly,
+ * which is what `groupCompetitions` reads. See `examCompetitionGroups.ts`.
  */
 export const EXAM_LIST_COLUMNS =
-  "id, title, status, access_code, duration_minutes, starts_at, ends_at, created_at, deleted_at, event_id, subject_id, class_id, settings, quizzes(title), subjects(name), classes(name), exam_candidates(count), exam_attempts(id, status), competition_events(name, academic_years(name), competition_event_phases(phase_key, title, sort))" as const;
+  "id, title, status, access_code, duration_minutes, starts_at, ends_at, created_at, deleted_at, event_id, subject_id, class_id, settings, quizzes(title), subjects(name), classes(name), exam_candidates(count), exam_attempts(id, status), competition_events(name, academic_years(name)), competition_phase_classes(phase_id, class_id, classes(name), competition_event_phases(phase_key, title, sort, event_id))" as const;
 
 /**
  * The same list plus the owning organisation, for the Super Admin console.
@@ -153,7 +169,7 @@ export const EXAM_LIST_COLUMNS =
  * two screens.
  */
 export const ADMIN_EXAM_LIST_COLUMNS =
-  "id, title, status, access_code, duration_minutes, starts_at, ends_at, created_at, deleted_at, event_id, subject_id, class_id, settings, quizzes(title), subjects(name), classes(name), exam_candidates(count), exam_attempts(id, status), competition_events(name, academic_years(name), competition_event_phases(phase_key, title, sort)), organization_id, organizations(id, name)" as const;
+  "id, title, status, access_code, duration_minutes, starts_at, ends_at, created_at, deleted_at, event_id, subject_id, class_id, settings, quizzes(title), subjects(name), classes(name), exam_candidates(count), exam_attempts(id, status), competition_events(name, academic_years(name)), competition_phase_classes(phase_id, class_id, classes(name), competition_event_phases(phase_key, title, sort, event_id)), organization_id, organizations(id, name)" as const;
 
 /**
  * Apply a category filter to a query builder.
@@ -186,5 +202,137 @@ export function applyCategory<T extends {
   if (filter.assessment === "only") out = out.in("settings->>assessment_kind", ASSESSMENT_KINDS);
   else if (filter.assessment === "not") out = out.or(NOT_ASSESSMENT_OR);
 
+  return out;
+}
+
+/* ------------------------------------------------------------------------- *
+ * Date range
+ * ------------------------------------------------------------------------- */
+
+/**
+ * The date filter, as two optional `YYYY-MM-DD` values.
+ *
+ * What a date means to a reader
+ * -----------------------------
+ * "Show me examinations from 1 to 9 December" means the days they would see on a
+ * wall calendar in *their* timezone — not UTC days, and not a half-open range
+ * that silently drops the evening of the 9th. `exams.starts_at` is
+ * `timestamptz`, so a naive `< '2026-12-09'` would exclude everything that
+ * happened after midnight UTC on the last day, which in Cotonou (UTC+1) is 23:00
+ * of the day before. That is the classic off-by-one-day bug in this kind of
+ * filter, and it is why the boundaries below are computed from a real timezone.
+ *
+ * So:
+ *   from  → the first instant of that day, in the viewer's timezone
+ *   to    → the first instant of the FOLLOWING day, exclusive
+ *
+ * Using `[from, toExclusive)` means every record on the selected end date is
+ * included no matter what time of day it carries, and no record from the next
+ * day is. No `23:59:59.999` guesswork, no lost final second.
+ *
+ * An examination with no `starts_at` is not a date match: it has no date to
+ * match. It stays visible when the filter is unset.
+ */
+export interface DateRange {
+  /** `YYYY-MM-DD`, inclusive. */
+  from: string | null;
+  /** `YYYY-MM-DD`, inclusive — converted to the next day's midnight internally. */
+  to: string | null;
+}
+
+/** True for a real calendar date in `YYYY-MM-DD` form. */
+export function isIsoDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  // Reject 2026-02-30: constructing it rolls over to March and the check fails.
+  const probe = new Date(Date.UTC(y, m - 1, d));
+  return probe.getUTCFullYear() === y && probe.getUTCMonth() === m - 1 && probe.getUTCDate() === d;
+}
+
+/**
+ * Parse `from`/`to` out of the query string.
+ *
+ * Anything malformed is dropped rather than passed to SQL: a bad date must
+ * behave like no filter, never like a filter that matches nothing (which would
+ * look to a reader as if their examinations had disappeared). A reversed range
+ * is swapped, because "9 to 1 December" is a slip, not a request for nothing.
+ */
+export function parseDateRange(from: string | undefined | null, to: string | undefined | null): DateRange {
+  let lo = isIsoDate(from) ? from : null;
+  let hi = isIsoDate(to) ? to : null;
+  if (lo && hi && lo > hi) [lo, hi] = [hi, lo];
+  return { from: lo, to: hi };
+}
+
+/** The UTC offset, in milliseconds, that `timeZone` has at `at`. */
+function offsetMs(timeZone: string, at: Date): number {
+  // `formatToParts` gives the wall-clock reading in the target zone; comparing
+  // it against the same instant read as UTC yields the offset, DST included.
+  const dtf = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hour12: false,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  const parts: Record<string, number> = {};
+  for (const p of dtf.formatToParts(at)) {
+    if (p.type !== "literal") parts[p.type] = Number(p.value);
+  }
+  const asUtc = Date.UTC(
+    parts.year,
+    (parts.month ?? 1) - 1,
+    parts.day ?? 1,
+    parts.hour === 24 ? 0 : parts.hour ?? 0,
+    parts.minute ?? 0,
+    parts.second ?? 0,
+  );
+  return asUtc - at.getTime();
+}
+
+/**
+ * The first instant of an ISO date, in a named timezone, as an ISO timestamp.
+ *
+ * Two passes: the offset at UTC-midnight is usually the right one, but a DST
+ * transition on that very day can make it off by an hour, so the candidate is
+ * re-measured and corrected. For a fixed-offset zone such as Africa/Porto-Novo
+ * this is exact on the first pass.
+ */
+export function startOfDayInZone(date: string, timeZone: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  const naive = Date.UTC(y, m - 1, d, 0, 0, 0, 0);
+  const tz = timeZone && timeZone !== "device" ? timeZone : "UTC";
+  let guess = naive - offsetMs(tz, new Date(naive));
+  guess = naive - offsetMs(tz, new Date(guess));
+  return new Date(guess).toISOString();
+}
+
+/** The instant at which a `to` date ends: the first moment of the next day. */
+export function endOfDayInZone(date: string, timeZone: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + 1));
+  const iso = next.toISOString().slice(0, 10);
+  return startOfDayInZone(iso, timeZone);
+}
+
+/**
+ * Apply the date filter to a query builder.
+ *
+ * `starts_at` is range-tested with `gte`/`lt` — a half-open interval — so the
+ * end date is fully included and the next day is not. Both bounds are separate
+ * calls rather than one `.range()` because this is a *value* range, not rows.
+ */
+export function applyDateRange<T extends { gte: (c: string, v: string) => T; lt: (c: string, v: string) => T }>(
+  query: T,
+  range: DateRange,
+  timeZone: string,
+): T {
+  let out = query;
+  if (range.from) out = out.gte("starts_at", startOfDayInZone(range.from, timeZone));
+  if (range.to) out = out.lt("starts_at", endOfDayInZone(range.to, timeZone));
   return out;
 }

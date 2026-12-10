@@ -20,7 +20,9 @@ import { ExamCategoryBadge } from "@/components/exams/ExamCategoryBadge";
 import {
   EXAM_LIST_COLUMNS,
   applyCategory,
+  applyDateRange,
   clampPage,
+  parseDateRange,
   parsePageSize,
 } from "@/lib/examBrowserQuery";
 import { EXAM_CATEGORIES, parseExamCategory } from "@/lib/examTaxonomy";
@@ -46,13 +48,20 @@ export default async function ExamsPage({
     subject?: string;
     class?: string;
     per?: string;
+    from?: string;
+    to?: string;
   }>;
 }) {
   const ctx = await requireUser();
   const org = activeOrg(ctx)!;
   // Configured date, time and number profile (Platform Control Center →
   // Presentation), resolved once per request from the session's own organization.
-  const { dateTime: fmtDateTime } = await requestFormatter(org?.id ?? null);
+  // The timezone is resolved alongside the formatter: the date filter must cut
+  // days on the same boundary the reader sees the dates rendered with, or a
+  // filter for "today" would disagree with the date printed beside it.
+  const fmt = await requestFormatter(org?.id ?? null);
+  const { dateTime: fmtDateTime } = fmt;
+  const fmtTimezone = fmt.cfg.timezone;
   const sp = await searchParams;
   const supabase = await createClient();
   const [{ entitlement }, perms] = await Promise.all([
@@ -73,6 +82,7 @@ export default async function ExamsPage({
   const category = parseExamCategory(sp.category);
   const pageSize = parsePageSize(sp.per);
   const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
+  const dateRange = parseDateRange(sp.from, sp.to);
 
   /**
    * The tenant scope, applied exactly once.
@@ -92,7 +102,14 @@ export default async function ExamsPage({
    * The search, subject, class and status terms, shared by the list and every
    * category count so the numbers always describe the same result set.
    */
-  const applyTerms = <T extends { or: (f: string) => T; eq: (c: string, v: string) => T }>(q: T): T => {
+  const applyTerms = <
+    T extends {
+      or: (f: string) => T;
+      eq: (c: string, v: string) => T;
+      gte: (c: string, v: string) => T;
+      lt: (c: string, v: string) => T;
+    },
+  >(q: T): T => {
     let out: T = q;
     const term = sp.q?.trim();
     if (term) {
@@ -106,7 +123,9 @@ export default async function ExamsPage({
     if (sp.subject) out = out.eq("subject_id", sp.subject);
     if (sp.class) out = out.eq("class_id", sp.class);
     if (sp.status && sp.status !== "archived") out = out.eq("status", sp.status);
-    return out;
+    // Dates are part of the shared terms, not bolted onto the list query, so the
+    // tab counts and the pagination total describe the same filtered set.
+    return applyDateRange(out, dateRange, fmtTimezone);
   };
 
   /**

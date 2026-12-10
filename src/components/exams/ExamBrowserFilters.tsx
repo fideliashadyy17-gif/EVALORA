@@ -2,7 +2,7 @@
 
 import { EXAM_CATEGORIES, type ExamCategoryKey } from "@/lib/examTaxonomy";
 import { PAGE_SIZES, type PageSize } from "@/lib/examBrowserQuery";
-import { Loader2, Search, X } from "lucide-react";
+import { CalendarDays, Loader2, Search, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -108,7 +108,7 @@ export function ExamBrowserFilters({
     if (debounce.current) clearTimeout(debounce.current);
   }, []);
 
-  const activeFilters = ["subject", "class", "status", "org"].filter((k) => current.get(k));
+  const activeFilters = ["subject", "class", "status", "org", "from", "to"].filter((k) => current.get(k));
   const hasAny = Boolean(current.get("q")) || activeFilters.length > 0;
 
   const setParam = (key: string, value: string) =>
@@ -207,6 +207,51 @@ export function ExamBrowserFilters({
               ))}
             </select>
           )}
+
+          {/*
+            Date range on the examination window. Both bounds write the URL, so
+            the filtering happens in SQL (see `applyDateRange`), not here. The
+            inputs are type="date" so the browser supplies a real calendar and
+            emits `YYYY-MM-DD`; anything else is rejected server-side and treated
+            as "no filter" rather than as "no results".
+          */}
+          <div className="flex items-center gap-1 rounded-lg border border-evergreen-950/[0.12] bg-white px-2">
+            <CalendarDays className="h-3.5 w-3.5 shrink-0 text-ink-soft" aria-hidden="true" />
+            <input
+              type="date"
+              value={current.get("from") ?? ""}
+              max={current.get("to") ?? undefined}
+              onChange={(e) => setParam("from", e.target.value)}
+              aria-label="Filter by examination date, from"
+              title="Examinations on or after this date"
+              className="h-9 w-[7.5rem] bg-transparent text-xs text-evergreen-950 focus:outline-none"
+            />
+            <span className="text-[11px] text-ink-soft" aria-hidden="true">→</span>
+            <input
+              type="date"
+              value={current.get("to") ?? ""}
+              min={current.get("from") ?? undefined}
+              onChange={(e) => setParam("to", e.target.value)}
+              aria-label="Filter by examination date, to"
+              title="Examinations on or before this date, end date included"
+              className="h-9 w-[7.5rem] bg-transparent text-xs text-evergreen-950 focus:outline-none"
+            />
+            {(current.get("from") || current.get("to")) && (
+              <button
+                type="button"
+                onClick={() =>
+                  push((next) => {
+                    next.delete("from");
+                    next.delete("to");
+                  })
+                }
+                aria-label="Clear the date range"
+                className="rounded p-0.5 text-ink-soft hover:text-evergreen-900"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
 
           <select
             value={current.get("status") ?? ""}

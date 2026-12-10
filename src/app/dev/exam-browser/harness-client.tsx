@@ -38,41 +38,91 @@ const ORGS = [
 ];
 
 const PHASES = [
-  { phase_key: "elimination", title: "Elimination Round", sort: 1 },
-  { phase_key: "quarter_final", title: "Quarter-Final", sort: 2 },
-  { phase_key: "semi_final", title: "Semi-Final", sort: 3 },
-  { phase_key: "final", title: "Final", sort: 4 },
+  { id: "ph-elim", phase_key: "elimination", title: "Elimination Round", sort: 1 },
+  { id: "ph-qf", phase_key: "quarter_final", title: "Quarter-Final", sort: 2 },
+  { id: "ph-sf", phase_key: "semi_final", title: "Semi-Final", sort: 3 },
+  { id: "ph-fin", phase_key: "final", title: "Final", sort: 4 },
 ];
 
-function comp(id: string, title: string, eventName: string, phaseIndex: number, grade: string, candidates: number, submitted: number) {
+/**
+ * One competition paper, shaped the way the real query returns it.
+ *
+ * The phase arrives through `competition_phase_classes` — the paper's own link
+ * to a round — NOT through the event. That is the whole point of the fixture:
+ * both events below carry several rounds and several grades, which is the shape
+ * that used to collapse every paper into Elimination.
+ */
+function comp(
+  id: string,
+  title: string,
+  eventName: string,
+  phaseIndex: number,
+  grade: string,
+  candidates: number,
+  submitted: number,
+  opts: { unstaged?: boolean; ambiguous?: boolean } = {},
+) {
+  const eventId = `ev-${eventName}`;
+  const phase = PHASES[phaseIndex];
+  const correctLink = opts.unstaged
+    ? []
+    : [
+        {
+          phase_id: phase.id,
+          class_id: `cls-${grade}`,
+          classes: { name: grade },
+          competition_event_phases: { ...phase, event_id: eventId },
+        },
+      ];
+  const link = opts.ambiguous
+    ? [
+        { ...correctLink[0] },
+        {
+          phase_id: PHASES[3].id,
+          class_id: `cls-${grade}`,
+          classes: { name: grade },
+          competition_event_phases: { ...PHASES[3], event_id: eventId },
+        },
+      ]
+    : correctLink;
+
   return {
     id,
     title,
     status: "draft",
     access_code: `EXM-${id.toUpperCase()}`,
     created_at: "2026-12-01T10:00:00.000Z",
-    event_id: `ev-${eventName}`,
+    event_id: eventId,
+    class_id: `cls-${grade}`,
     settings: {},
     classes: { name: grade },
     subjects: { name: "Mathematics" },
     exam_candidates: [{ count: candidates }],
     exam_attempts: Array.from({ length: submitted }, (_, i) => ({ id: `a${i}`, status: "submitted" })),
-    competition_events: {
-      name: eventName,
-      academic_years: { name: "2026/2027" },
-      competition_event_phases: PHASES[phaseIndex],
-    },
+    competition_events: { name: eventName, academic_years: { name: "2026/2027" } },
+    competition_phase_classes: link,
   };
 }
 
+const ABACUS = "ABACUS MENTAL MATH COMPETITION";
+const OAK_COMP = "Oak International School Mental Math Competition";
+
 const COMPETITION_ROWS = [
-  comp("k1", "ABACUS MENTAL MATH COMPETITION — Grade 7 — Elimination Round", "ABACUS MENTAL MATH COMPETITION", 0, "Grade 7 — MYP 2", 14, 0),
-  comp("k2", "ABACUS MENTAL MATH COMPETITION — Grade 8 — Elimination Round", "ABACUS MENTAL MATH COMPETITION", 0, "Grade 8 — MYP 3", 16, 0),
-  comp("k3", "ABACUS MENTAL MATH COMPETITION — Grade 7 — Quarter-Final", "ABACUS MENTAL MATH COMPETITION", 1, "Grade 7 — MYP 2", 9, 0),
-  comp("k4", "ABACUS MENTAL MATH COMPETITION — Grade 8 — Quarter-Final", "ABACUS MENTAL MATH COMPETITION", 1, "Grade 8 — MYP 3", 10, 0),
-  comp("k5", "ABACUS MENTAL MATH COMPETITION — Grade 7 — Semi-Final", "ABACUS MENTAL MATH COMPETITION", 2, "Grade 7 — MYP 2", 5, 0),
-  comp("k6", "ABACUS MENTAL MATH COMPETITION — Grade 7 — Final", "ABACUS MENTAL MATH COMPETITION", 3, "Grade 7 — MYP 2", 2, 0),
-  comp("k7", "Oak International School Mental Math Competition — Elimination Round — CE1", "Oak International School Mental Math Competition", 0, "CE1", 18, 0),
+  // ABACUS: two grades across four rounds — the multi-grade, multi-phase case.
+  comp("k1", "ABACUS — Grade 7 — Elimination Round", ABACUS, 0, "Grade 7 — MYP 2", 14, 0),
+  comp("k2", "ABACUS — Grade 8 — Elimination Round", ABACUS, 0, "Grade 8 — MYP 3", 16, 0),
+  comp("k3", "ABACUS — Grade 7 — Quarter-Final", ABACUS, 1, "Grade 7 — MYP 2", 9, 0),
+  comp("k4", "ABACUS — Grade 8 — Quarter-Final", ABACUS, 1, "Grade 8 — MYP 3", 10, 0),
+  comp("k5", "ABACUS — Grade 7 — Semi-Final", ABACUS, 2, "Grade 7 — MYP 2", 5, 0),
+  comp("k6", "ABACUS — Grade 7 — Final", ABACUS, 3, "Grade 7 — MYP 2", 2, 0),
+  // Oak: one grade, sequential rounds.
+  comp("k7", "Oak Mental Math — CE1 — Elimination Round", OAK_COMP, 0, "CE1", 18, 0),
+  comp("k8", "Oak Mental Math — CE1 — Quarter-Final", OAK_COMP, 1, "CE1", 12, 0),
+  comp("k9", "Oak Mental Math — CE1 — Semi-Final", OAK_COMP, 2, "CE1", 6, 0),
+  comp("k10", "Oak Mental Math — CE1 — Final", OAK_COMP, 3, "CE1", 3, 0),
+  // A paper that has not been staged yet, and one whose link disagrees.
+  comp("k11", "ABACUS — Grade 2 — not yet staged", ABACUS, 0, "CP", 11, 0, { unstaged: true }),
+  comp("k12", "ABACUS — Grade 9 — link needs attention", ABACUS, 0, "Grade 9 — MYP 4", 7, 0, { ambiguous: true }),
 ];
 
 const REGULAR_ROWS = [

@@ -98,6 +98,13 @@ const APPROVED_MIGRATIONS = [
   "supabase/migrations/20261210100000_abacus_rebuild_infra.sql",
   "supabase/migrations/20261210101000_abacus_comp_rebuild.sql",
   "supabase/migrations/20261210102000_abacus_rebuild_exams.sql",
+  // Additive only: an index on competition_phase_classes(exam_id) and a partial
+  // unique index making "one phase per examination" a database fact rather than
+  // an assumption. No table, column, row or historical record is touched. It
+  // exists so the browser can read each paper's real phase from its own link
+  // instead of inheriting one from the event. See
+  // docs/competition-phase-attribution.md.
+  "supabase/migrations/20261211090000_competition_phase_attribution_index.sql",
 ];
 
 check("Zero undeclared database migrations introduced", () => {
