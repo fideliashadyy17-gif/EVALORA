@@ -299,10 +299,23 @@ try {
     Write-Host "Re-running installer for application startup and protocol verification..."
     $ReinstallProcess = Start-Process -FilePath $ExePath -ArgumentList "/S" -PassThru
     [void](Wait-Bounded $ReinstallProcess 300 "the NSIS installer (re-install)")
-    Start-Sleep -Seconds 6
-    $FoundExe = Get-ChildItem -Path "$env:LOCALAPPDATA\Programs", "$env:ProgramFiles" -Filter "EVALORA Secure Exam Browser.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+
+    # WAIT FOR THE FILE, DO NOT GUESS. This was flaky: the suite slept six seconds
+    # and then looked for the executable, and on one run the re-install had not
+    # finished writing by then, so it threw "Reinstallation failed" and abandoned
+    # every remaining test. A fixed sleep is a race with no upper bound — it is
+    # usually long enough, which is the worst kind of test. Poll for the file with
+    # a deadline instead, and report what was actually present when it gave up.
+    $ReinstallDeadline = (Get-Date).AddSeconds(120)
+    $FoundExe = $null
+    while ((Get-Date) -lt $ReinstallDeadline) {
+        $FoundExe = Get-ChildItem -Path "$env:LOCALAPPDATA\Programs", "$env:ProgramFiles" -Filter "EVALORA Secure Exam Browser.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($FoundExe -and (Test-Path $FoundExe.FullName)) { break }
+        Start-Sleep -Seconds 3
+    }
     if (-not $FoundExe -or (-not (Test-Path $FoundExe.FullName))) {
-        throw "Reinstallation failed; cannot proceed with startup tests."
+        $Leftovers = (Get-ChildItem -Path "$env:LOCALAPPDATA\Programs" -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) -join ", "
+        throw "Reinstallation failed; cannot proceed with startup tests. No executable appeared within 120s. Present under Programs: $Leftovers"
     }
     $InstalledExe = $FoundExe.FullName
     $InstallDir = $FoundExe.DirectoryName
