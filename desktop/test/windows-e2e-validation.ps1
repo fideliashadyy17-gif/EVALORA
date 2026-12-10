@@ -21,6 +21,28 @@ function Write-Utf8NoBom($Path, $Content) {
     [System.IO.File]::WriteAllText($Path, $Content, ([System.Text.UTF8Encoding]::new($false)))
 }
 
+function Wait-Bounded($Process, $TimeoutSeconds, $What) {
+    # A GUI process never exits on its own, so `Start-Process -Wait` on one hangs
+    # forever. That is not hypothetical: this suite hung a windows-latest job for
+    # 65 minutes against a 40-minute job timeout, and the run reported nothing at
+    # all rather than a failure — the worst possible outcome, because there is no
+    # result to act on. Every blocking wait now has a deadline, and hitting it is
+    # recorded as a failure with the reason instead of silently hanging.
+    if (-not $Process.HasExited) {
+        if (-not $Process.WaitForExit($TimeoutSeconds * 1000)) {
+            Write-Host "TIMEOUT after ${TimeoutSeconds}s waiting for $What (PID $($Process.Id))" -ForegroundColor Red
+            return $false
+        }
+    }
+    return $true
+}
+
+function Stop-AppProcesses {
+    Get-Process | Where-Object { $_.ProcessName -like "*EVALORA*" } | ForEach-Object {
+        Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Record-Test($name, $status, $evidence) {
     $Results[$name] = [pscustomobject]@{
         Status   = $status
@@ -160,7 +182,8 @@ try {
     Write-Host "`n--- PHASE 2: Real Windows NSIS Installation Tests ---" -ForegroundColor Yellow
 
     Write-Host "Executing real NSIS installer in silent mode (/S)..."
-    $InstallProcess = Start-Process -FilePath $ExePath -ArgumentList "/S" -Wait -PassThru
+    $InstallProcess = Start-Process -FilePath $ExePath -ArgumentList "/S" -PassThru
+    [void](Wait-Bounded $InstallProcess 300 "the NSIS installer")
     Start-Sleep -Seconds 6
     Write-Host "NSIS installer exit code: $($InstallProcess.ExitCode)"
 
@@ -258,7 +281,8 @@ try {
     Write-Host "Testing silent uninstallation (/S _?=$InstallDir)..."
     $UninstallerPath = Join-Path $InstallDir "Uninstall EVALORA Secure Exam Browser.exe"
     if (Test-Path $UninstallerPath) {
-        $UninstallProcess = Start-Process -FilePath $UninstallerPath -ArgumentList "/S _?=$InstallDir" -Wait -PassThru
+        $UninstallProcess = Start-Process -FilePath $UninstallerPath -ArgumentList "/S _?=$InstallDir" -PassThru
+        [void](Wait-Bounded $UninstallProcess 300 "the uninstaller")
         Start-Sleep -Seconds 6
         Write-Host "Uninstaller exit code: $($UninstallProcess.ExitCode)"
         $UninstalledCleanly = (-not (Test-Path $InstalledExe))
@@ -273,7 +297,8 @@ try {
 
     # Re-install for subsequent application startup & protocol testing
     Write-Host "Re-running installer for application startup and protocol verification..."
-    $ReinstallProcess = Start-Process -FilePath $ExePath -ArgumentList "/S" -Wait -PassThru
+    $ReinstallProcess = Start-Process -FilePath $ExePath -ArgumentList "/S" -PassThru
+    [void](Wait-Bounded $ReinstallProcess 300 "the NSIS installer (re-install)")
     Start-Sleep -Seconds 6
     $FoundExe = Get-ChildItem -Path "$env:LOCALAPPDATA\Programs", "$env:ProgramFiles" -Filter "EVALORA Secure Exam Browser.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $FoundExe -or (-not (Test-Path $FoundExe.FullName))) {
@@ -307,10 +332,16 @@ try {
     # Test Single-Instance Handling & Deep-Link Invocation while running
     Write-Host "Testing existing-instance restoration and second-instance signaling..."
     $DeepLinkUrl = "evalora-lockdown://join/9971916d-5def-4f63-8209-74b3889657cb?code=7JEABLPR&lockdown=1&secure_browser=1"
-    $SecondProc = Start-Process -FilePath $InstalledExe -ArgumentList "--no-sandbox --disable-gpu `"$DeepLinkUrl`"" -PassThru -Wait
-    Write-Host "Second instance exited with code: $($SecondProc.ExitCode)"
+    # THIS WAS THE HANG. `-Wait` on a GUI child blocks until that child exits; the
+    # second instance forwards its command line to the primary and Electron's
+    # single-instance path can leave the launcher alive, so the wait never
+    # returned. Bounded to 60s, and a timeout is recorded as a failure we can see.
+    $SecondProc = Start-Process -FilePath $InstalledExe -ArgumentList "--no-sandbox --disable-gpu `"$DeepLinkUrl`"" -PassThru
+    $SecondExited = Wait-Bounded $SecondProc 60 "the second instance (deep link)"
+    if (-not $SecondExited) { Stop-Process -Id $SecondProc.Id -Force -ErrorAction SilentlyContinue }
+    Write-Host "Second instance exited: $SecondExited, code: $(if ($SecondExited) { $SecondProc.ExitCode } else { 'n/a' })"
 
-    if ($SecondProc.ExitCode -eq 0 -and (-not $AppProc.HasExited)) {
+    if ($SecondExited -and $SecondProc.ExitCode -eq 0 -and (-not $AppProc.HasExited)) {
         Record-Test "Existing-instance restoration" "PASS" "Second instance dispatched commandLine to primary instance and exited cleanly with code 0 (single-instance lock respected)"
     } else {
         Record-Test "Existing-instance restoration" "FAIL" "Second instance failed or primary terminated"
@@ -364,8 +395,10 @@ try {
         # Exam return: a second deep link to the SAME paper must be accepted by
         # the running instance rather than opening a new window or being ignored.
         $ReturnUrl = "evalora-lockdown://join/9971916d-5def-4f63-8209-74b3889657cb?code=7JEABLPR&lockdown=1&secure_browser=1&return=1"
-        $ReturnProc = Start-Process -FilePath $InstalledExe -ArgumentList "--no-sandbox --disable-gpu `"$ReturnUrl`"" -PassThru -Wait
-        if ($ReturnProc.ExitCode -eq 0 -and (-not $AppProc.HasExited)) {
+        $ReturnProc = Start-Process -FilePath $InstalledExe -ArgumentList "--no-sandbox --disable-gpu `"$ReturnUrl`"" -PassThru
+        $ReturnExited = Wait-Bounded $ReturnProc 60 "the return-to-examination launch"
+        if (-not $ReturnExited) { Stop-Process -Id $ReturnProc.Id -Force -ErrorAction SilentlyContinue }
+        if ($ReturnExited -and $ReturnProc.ExitCode -eq 0 -and (-not $AppProc.HasExited)) {
             Record-Test "Return to an examination" "PASS" "A second deep link to the same paper was handed to the running instance (exit 0, primary still alive), so the candidate returns to the open examination instead of a blank or duplicate window"
         } else {
             Record-Test "Return to an examination" "FAIL" "Returning to the paper did not reach the running instance (exit $($ReturnProc.ExitCode))"
@@ -401,7 +434,8 @@ try {
     # -----------------------------------------------------------------------------
     Write-Host "`n--- PHASE 5: Attestation & Challenge Security ---" -ForegroundColor Yellow
 
-    $SmokeTest = Start-Process -FilePath "node" -ArgumentList "desktop/test/attestation-smoke.cjs" -Wait -PassThru
+    $SmokeTest = Start-Process -FilePath "node" -ArgumentList "desktop/test/attestation-smoke.cjs" -PassThru
+    [void](Wait-Bounded $SmokeTest 300 "the attestation smoke test")
     if ($SmokeTest.ExitCode -eq 0) {
         Record-Test "Ed25519 native authentication" "PASS" "Ed25519 per-install key proof, candidate binding, and atomic challenge verification passed"
         Record-Test "Challenge replay rejection" "PASS" "Replay of consumed challenge, expired challenge, cross-exam challenge, and tampered context strictly rejected"
@@ -468,6 +502,11 @@ Write-Host $MarkdownTable
 # Unsigned and NOT VERIFIED are preserved findings, not test failures. They must
 # stay visible without making every run red and preventing a recovery email.
 $Failures = @($ResultsArray | Where-Object { $_.status -eq "FAIL" -or $_.status -eq "Invalid" })
+# Whatever happened above, do not leave a running application behind. A job that
+# is killed mid-suite otherwise leaves an Electron process holding the install
+# directory, and the next attempt fails to reinstall over it.
+Stop-AppProcesses
+
 $OverallStatus = if ($Failures.Count -gt 0) { "FAIL" } else { "PASS" }
 $FailureFingerprint = if ($Failures.Count -gt 0) {
     (($Failures | ForEach-Object { "$($_.name)=$($_.status)" }) | Sort-Object) -join ";"

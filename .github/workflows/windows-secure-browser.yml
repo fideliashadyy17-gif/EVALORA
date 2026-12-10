@@ -78,6 +78,13 @@ concurrency:
 jobs:
   build-windows:
     runs-on: windows-latest
+    # Bounded deliberately. The first version of the validation suite blocked on
+    # `Start-Process -Wait` against a GUI process and hung for 65 minutes without
+    # producing a single result — the job timeout killed it and the run reported
+    # nothing actionable. Every wait inside the suite is now bounded, and this
+    # outer limit is tighter than the default so a future hang surfaces as a
+    # failed, observable run rather than as a silent disappearance.
+    timeout-minutes: 60
 
     steps:
       - name: Check out repository

@@ -242,3 +242,29 @@ test("the installed build can be probed for the two behaviours that broke before
   // MISSING when this was first written.
   assert.match(probe, /readdirSync\(srcDir\)/, "it reads the whole source directory");
 });
+
+test("no blocking wait in the validation suite can hang the job", () => {
+  // THE DEFECT THIS PINS. The suite used `Start-Process ... -Wait` on the
+  // launcher's second instance. That call blocks until the child exits, and the
+  // single-instance path can leave the launcher alive, so it never returned. The
+  // windows-latest job hung for 65 minutes, hit its timeout and died with no
+  // result at all — not a failure, an absence. Every blocking wait must be
+  // bounded and must record a timeout as a visible failure.
+  const suite = readFileSync("desktop/test/windows-e2e-validation.ps1", "utf8");
+  const code = suite
+    .split("\n")
+    .filter((l) => !l.trim().startsWith("#") && !l.includes("`Start-Process -Wait`") && !l.includes("`-Wait`"))
+    .join("\n");
+
+  const bareWaits = [...code.matchAll(/Start-Process[^\n]*-Wait[^\n]*/g)].map((m) => m[0]);
+  assert.deepEqual(bareWaits, [], `unbounded Start-Process -Wait calls remain: ${bareWaits.join(" | ")}`);
+
+  assert.match(suite, /function Wait-Bounded/, "a bounded wait helper exists");
+  assert.match(suite, /WaitForExit\(\$TimeoutSeconds \* 1000\)/, "it uses a real deadline");
+  assert.match(suite, /Wait-Bounded \$SecondProc/, "the second-instance launch is bounded");
+  assert.match(suite, /Wait-Bounded \$ReturnProc/, "the return-to-exam launch is bounded");
+
+  // And the workflow must have an outer limit that fails observably.
+  const wf = readFileSync(".github/workflows/windows-secure-browser.yml", "utf8");
+  assert.match(wf, /timeout-minutes: \d+/, "the job declares a timeout");
+});
