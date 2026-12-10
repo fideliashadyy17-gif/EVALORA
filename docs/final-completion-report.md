@@ -1,6 +1,8 @@
 # EVALORA — Final End-to-End Production Completion
 
-**Branch** `arena/83c6b25b-evalora` · **PR** [#251](https://github.com/fideliashadyy17-gif/EVALORA/pull/251) — **MERGED** `1f58c2465fa399d2ad3718287bb8ae31318a8bf5`
+**Branch** `arena/83c6b25b-evalora`
+**PR** [#251](https://github.com/fideliashadyy17-gif/EVALORA/pull/251) — **MERGED** `1f58c24`
+**PR** [#252](https://github.com/fideliashadyy17-gif/EVALORA/pull/252) — **MERGED** `d32dc0d` = current `main`
 **Previous** PR #250 merged as `ff09e5a` · **Supabase** `nqxqisjtbfsratgztmch` · **Production** `evalora-edu.online`, `ois.evalora-edu.online`
 
 ---
@@ -194,7 +196,7 @@ Inserting an examination with an invalid `status` and with no published paper wa
 | **Asset** | `EVALORA-Secure-Browser-1.1.2-Setup.exe` (81,670,130 bytes) |
 | **Checksum file** | `EVALORA-Secure-Browser-1.1.2-Setup.exe.sha256` (106 bytes) |
 | **Installer SHA-256** | `8edfc82767d0ab7133b58cc0d5b3855481ef0f5def00f4cb5e3993eedba16918` — GitHub's own digest, computed on upload, independent of any local file |
-| **Tag commit** | `1f58c2465fa399d2ad3718287bb8ae31318a8bf5` — verified to contain `"version": "1.1.2"` |
+| **Tag commit** | `1f58c2465fa399d2ad3718287bb8ae31318a8bf5` — verified to contain `"version": "1.1.2"`. Deliberately an ancestor of `main`'s tip: the tag names the commit that was built and validated, which is correct for a release |
 | **Built from** | that same commit, on `main` |
 | **Published** | via the explicit `workflow_dispatch` path with `publish: true` |
 
@@ -352,6 +354,8 @@ verify-landing.mjs            PASS — 0 failing checks, 5 viewports, no overflo
 
 ## F.2 Production health — confirmed for `1f58c24`
 
+The final merge `d32dc0d` is documentation and test-hardening only (a workflow `target_commitish` pin, the report, and one PowerShell flake fix); it changes no application behaviour. Its deployment is noted at the end of this section.
+
 Read through `pg_net` from inside the database (this environment has no egress), with cache-busting because identical `net.http_get` calls are de-duplicated:
 
 | Domain | HTTP | `build.commit` | `ref` | `env` |
@@ -365,6 +369,8 @@ Read through `pg_net` from inside the database (this environment has no egress),
 ```
 
 Both domains serve the merged commit. Earlier in this work the same method was used to confirm `ff09e5a78ffa`, and it also caught a stale `8a3be58` before that deployment completed — which is why the build identity is read rather than inferred from a 200. **[VERIFIED]**
+
+`d32dc0d` was merged at 23:45Z; a poll a few seconds later still reported `1f58c24`, which is expected while Vercel builds. It is not claimed as deployed here.
 
 ## F.3 The one action that closes the last gap
 
@@ -407,7 +413,8 @@ That run performs the signed-in browser testing in §A.3 where egress exists.
 - Publish runs can no longer be cancelled by an unrelated push
 - `abacus-rebuild-apply` can no longer touch production by default
 - Windows suite now validates the build it produces, cannot hang, and cannot test a dead app
-- Both production domains confirmed serving `1f58c2465fa3` (`ref: main`, `env: production`) — the merged commit
+- Both production domains confirmed serving `1f58c2465fa3` (`ref: main`, `env: production`)
+- A fourth release-process defect — the tag following the default branch instead of the built commit — found after publishing, corrected, and pinned by a test
 
 ## Verified with authenticated production access
 
@@ -420,3 +427,23 @@ That run performs the signed-in browser testing in §A.3 where egress exists.
 3. **No physical Windows hardware** — `windows-latest` VM only.
 4. **PostgREST probed inside the database**, not over HTTP: policies and predicates are proven, JSON/HTTP serialisation is not.
 5. **No audit-log provenance** for the ABACUS phase link; the migration comment is the record.
+
+---
+
+## Appendix — what changed underneath, in order
+
+| Commit | Effect |
+|---|---|
+| `652f673` | No credential travels as a workflow input; every privileged job gated; publish runs no longer cancellable |
+| `9bac00c` | The four CI failures fixed at their cause; three admin labels restored |
+| `cf9573e` | 1.1.2 across `package.json`, both lockfile fields and the README |
+| `f20acf2` | `/exam-access` no longer 500s without a service-role key |
+| `3179cec` | The Windows suite validates the build it produces |
+| `5671b01` | No wait in that suite can hang the job |
+| `c5cdd5d` | Failures retrievable without the job log (annotations) |
+| `5574a74` | My launcher-exit assumption corrected to the app's real design |
+| `5a4c289` | The suite no longer stops the app before testing it |
+| `a17a486` | Tag pinned to the built commit; this report |
+| `6336cd0` | Re-install waits for the file instead of sleeping |
+
+Every one of these was found by running something and reading the result, not by assuming. The three that were my own mistakes (`5574a74`, `5a4c289`, `a17a486`) are in the table on purpose.
