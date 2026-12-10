@@ -499,6 +499,25 @@ foreach ($k in $Results.Keys) {
 
 Write-Host $MarkdownTable
 
+# Publish each failure as a GitHub annotation.
+#
+# WHY THIS EXISTS. When this suite fails, its log and its artifact are the two
+# things a reader needs, and both are served from blob storage that is not
+# reachable from every environment that has to audit this repository — the job
+# log came back empty and `gh run download` returned EOF. The entire result was
+# therefore invisible: the job was red and said only "Process completed with exit
+# code 1". Annotations are served straight from the API, so emitting the failing
+# test names here is the difference between a diagnosable failure and a rumour.
+foreach ($entry in $ResultsArray) {
+    if ($entry.status -eq "FAIL" -or $entry.status -eq "Invalid") {
+        $line = "VALIDATION FAILED — $($entry.name): $($entry.evidence)"
+        $line = ($line -replace "\r?\n", " ")
+        if ($line.Length -gt 900) { $line = $line.Substring(0, 900) + "…" }
+        Write-Host "::error title=Windows validation failed::$line"
+    }
+}
+Write-Host "Validated build $BuiltVersion ($SourceOfArtifact): $OverallStatus"
+
 # Unsigned and NOT VERIFIED are preserved findings, not test failures. They must
 # stay visible without making every run red and preventing a recovery email.
 $Failures = @($ResultsArray | Where-Object { $_.status -eq "FAIL" -or $_.status -eq "Invalid" })
@@ -537,6 +556,10 @@ $ReportPath = Join-Path $OutputDir "windows-validation-report.md"
 $ReportObject = [ordered]@{
     schemaVersion      = 1
     suite              = "windows-secure-browser-e2e"
+    # Provenance, so a report can never again describe a different build than
+    # the one it was produced from.
+    validatedVersion   = $BuiltVersion
+    artifactSource     = $SourceOfArtifact
     generatedAt        = $Timestamp
     overallStatus      = $OverallStatus
     failureFingerprint = $FailureFingerprint

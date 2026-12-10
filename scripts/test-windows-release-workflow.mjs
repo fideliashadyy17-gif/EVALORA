@@ -268,3 +268,26 @@ test("no blocking wait in the validation suite can hang the job", () => {
   const wf = readFileSync(".github/workflows/windows-secure-browser.yml", "utf8");
   assert.match(wf, /timeout-minutes: \d+/, "the job declares a timeout");
 });
+
+test("a failure is retrievable without the job log", () => {
+  // The log and the artifact are both served from blob storage that some
+  // auditing environments cannot reach — GET on the job log returned empty and
+  // `gh run download` returned EOF. A red job therefore said only "Process
+  // completed with exit code 1", which is not a result. Annotations come from
+  // the API, so every failing test must be emitted as one.
+  const suite = readFileSync("desktop/test/windows-e2e-validation.ps1", "utf8");
+  assert.match(
+    suite,
+    /::error title=Windows validation failed::/,
+    "failing checks are emitted as annotations",
+  );
+  const loop = suite.indexOf("foreach ($entry in $ResultsArray)");
+  assert.ok(loop > 0, "the annotation loop exists");
+  assert.ok(
+    loop < suite.indexOf("exit 1"),
+    "and runs before the failing exit",
+  );
+  // The report must name the build it describes.
+  assert.match(suite, /validatedVersion\s*=\s*\$BuiltVersion/, "the JSON records the validated version");
+  assert.match(suite, /artifactSource\s*=\s*\$SourceOfArtifact/, "and where the artifact came from");
+});
