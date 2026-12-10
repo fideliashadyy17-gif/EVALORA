@@ -56,3 +56,11 @@ jobs:
         with:
           name: probe-results
           path: probe-results.txt
+      # Also publish in the run's check annotation, which is readable through
+      # the API even when the log stream and artifact download are unreachable.
+      - name: Publish probe result
+        if: always()
+        run: |
+          if [ -f probe-results.txt ]; then
+            echo "::error title=Probe results::$(grep -E 'Counts:|Latency|checks,' probe-results.txt | head -4 | tr '\n' ' ')"
+          fi
