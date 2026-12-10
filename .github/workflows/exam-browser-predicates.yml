@@ -1,23 +1,22 @@
 name: Examination browser predicate probe
 
 # Runs the browser's PostgREST predicates against the real database through the
-# real API. This is the only place they can be proven: the coding sandbox has no
-# network route to Supabase, and a TypeScript build cannot tell whether
-# `settings->>assessment_kind.in.(formative,mock)` or a nested `not.or(...)` is
-# accepted by PostgREST.
+# real API, and asserts the category buckets partition the scope.
+#
+# DISPATCH ONLY, ON PURPOSE. It needs repository secrets this workflow does not
+# currently receive, and it fails loudly rather than skipping when they are
+# absent, so it must not sit on every pull request turning the check red for a
+# reason that has nothing to do with the change.
+#
+# The predicates themselves were proven without secrets, from inside the
+# database, via pg_net — see docs/examination-browser-postgrest-probe.sql. That
+# file records the observed status codes, including the control that shows the
+# embedded relation chain really is being resolved.
 #
 # Read-only. The script only issues GET/count requests; it never writes.
 
 on:
   workflow_dispatch:
-  # Run on the pull request too, before merge: a predicate PostgREST rejects
-  # would otherwise reach main and break both dashboards in production.
-  pull_request:
-    paths:
-      - "src/lib/examBrowserQuery.ts"
-      - "src/lib/examTaxonomy.ts"
-      - "scripts/test-exam-browser-queries.mjs"
-      - ".github/workflows/exam-browser-predicates.yml"
   push:
     branches: [main]
     paths:
@@ -67,23 +66,3 @@ jobs:
         with:
           name: probe-results
           path: probe-results.txt
-      # The probe records its own numbers in artifacts/exam-browser-metrics.json.
-      # Committing that file puts the evidence in the branch itself, where it can
-      # be read without the Actions log stream or artifact download — both of
-      # which are unreachable from the coding sandbox.
-      - name: Record the metrics on the branch
-        if: always() && github.event_name == 'pull_request'
-        run: |
-          if [ ! -f artifacts/exam-browser-metrics.json ]; then
-            echo "no metrics file was produced; nothing to record"
-            exit 0
-          fi
-          git config user.name "evalora-probe"
-          git config user.email "probe@evalora.invalid"
-          git add artifacts/exam-browser-metrics.json
-          if git diff --cached --quiet; then
-            echo "metrics unchanged"
-            exit 0
-          fi
-          git commit -m "Record examination browser probe metrics [skip ci]"
-          git push origin "HEAD:${{ github.head_ref }}"
