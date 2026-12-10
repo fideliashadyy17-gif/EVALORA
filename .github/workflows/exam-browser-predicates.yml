@@ -73,9 +73,18 @@ jobs:
         run: node scripts/test-competition-phase-attribution.mjs
       - name: Assert the Windows release guard
         run: node scripts/test-windows-release-workflow.mjs
+      - name: Assert no credential travels as a workflow input
+        run: node scripts/test-ci-secret-hygiene.mjs
 
   live-probe:
     name: Live PostgREST predicates
+    # The read-only probe still reads the production database with a privileged
+    # key and writes its evidence as an issue comment, so it takes the protected
+    # environment. `partition` above needs none of this and keeps running on
+    # every push.
+    environment:
+      name: authenticated-validation
+      url: https://evalora-edu.online
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: partition

@@ -18,13 +18,26 @@ on:
       dry_run:
         description: "Print what would be written, change nothing"
         type: boolean
-        default: false
+        # Safe by default. This workflow writes examination content to
+        # PRODUCTION with the service-role key. A default of `false` meant the
+        # cheapest action available to a dispatcher — click Run, accept the
+        # defaults — was also the destructive one. A person who wants to write
+        # must now say so explicitly.
+        default: true
 
 permissions:
   contents: read
 
 jobs:
   apply:
+    # The service-role key bypasses every RLS policy, and this job writes
+    # examination content. It therefore sits behind the same protected
+    # environment as every other credential-holding workflow: a human approves
+    # THIS run before the key is released to it, and a fork or an unapproved
+    # dispatch gets an empty environment instead.
+    environment:
+      name: production-writes
+      url: https://evalora-edu.online
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -32,6 +45,22 @@ jobs:
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       PYTHONPATH: scripts/abacus-rebuild
     steps:
+      - name: Require the protected service-role key
+        run: |
+          if [ -z "${SUPABASE_SERVICE_ROLE_KEY:-}" ]; then
+            {
+              echo "::error title=ABACUS rebuild cannot run::SUPABASE_SERVICE_ROLE_KEY is empty."
+              echo ""
+              echo "This workflow reads the key from the protected environment"
+              echo "\`production-writes\`, never from an input. If this run was not"
+              echo "approved by a required reviewer, the key is intentionally absent."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::SUPABASE_SERVICE_ROLE_KEY is empty — refusing to touch production."
+            exit 1
+          fi
+          echo "Service-role key present (length ${#SUPABASE_SERVICE_ROLE_KEY}, value never printed)."
+          echo "dry_run=${{ inputs.dry_run }}"
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5

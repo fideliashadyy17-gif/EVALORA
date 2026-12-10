@@ -79,6 +79,31 @@ test("the negative push trigger is gone", () => {
   assert.match(ACTIVE, /\n\s{2}pull_request:/, "pull_request still covers every branch with a PR");
 });
 
+test("a publish run can never be cancelled by a push", () => {
+  // THIS WAS A REAL DEFECT. `workflow_dispatch` fell into the same per-branch
+  // concurrency group as `pull_request`, with `cancel-in-progress: true`. A push
+  // to the branch during a release therefore cancelled the run that was
+  // uploading the installer, and GitHub reports that as `cancelled` — which
+  // reads as "nobody asked for this", not "a release was destroyed mid-flight".
+  // Publishing must occupy a group of its own, keyed by the tag so two runs
+  // cannot race one release, and it must never be cancellable.
+  assert.match(ACTIVE, /^concurrency:/m, "the workflow declares concurrency");
+  const group = ACTIVE.match(/^\s{2}group: (.+)$/m)?.[1] ?? "";
+  assert.ok(group, "the group is declared");
+  // A publish run resolves to a tag-scoped group...
+  assert.match(group, /workflow_dispatch/, "publish runs are recognised as dispatch events");
+  assert.match(group, /inputs\.publish/, "and only when they actually asked to publish");
+  assert.match(group, /publish-\{0\}/, "publishing gets its own group namespace");
+  assert.match(group, /inputs\.release_tag/, "keyed by the tag, so two publishes cannot race");
+  // ...and is never cancelled, while validation still is.
+  const cancel = ACTIVE.match(/^\s{2}cancel-in-progress: (.+)$/m)?.[1] ?? "";
+  assert.ok(cancel, "cancel-in-progress is explicit, not omitted");
+  assert.ok(
+    cancel.includes("inputs.publish") && cancel.trimStart().startsWith("${{ !"),
+    "cancel-in-progress must be negated for publish runs and true for validation",
+  );
+});
+
 test("building and validating remain automatic", () => {
   for (const step of [
     "Build Windows NSIS installer",

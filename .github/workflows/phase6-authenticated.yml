@@ -12,58 +12,61 @@ name: Phase 6 live validation
 # product is already deployed and READY. So this job navigates the real
 # production deployment and never builds.
 #
-# Why the passwords arrive as dispatch inputs
-# -------------------------------------------
-# Writing an Actions secret needs the `secrets: write` permission, which this
-# workspace's GitHub integration does not have (403 on
-# /actions/secrets/public-key). A `workflow_dispatch` input is readable by the
-# run and by nobody else. The values are passed with `gh workflow run -f`, so
-# they never enter this repository, this conversation, or a log:
-#   * GitHub masks any input whose value matches a registered secret — none here;
-#   * so the harness never prints a value, only a length;
-#   * and the "Scan for leaked credentials" step fails the job if one appears
-#     in any artifact it wrote.
+# WHERE THE PASSWORDS COME FROM — AND WHY NOT FROM A DISPATCH INPUT
+# ------------------------------------------------------------------
+# This used to take the four account passwords as `workflow_dispatch` inputs,
+# justified by "writing an Actions secret needs `secrets: write`, which the
+# integration lacks". Two things were wrong with that.
 #
-# Only synthetic accounts in the isolated `demo` tenant are permitted. The job
-# refuses to run against an account outside `@demo.evalora.example`.
+# First, it is not true that an input is private. On a PUBLIC repository —
+# this one is public — the `inputs` of a `workflow_dispatch` run are readable
+# through the runs API by anyone, and they are stored in the run record
+# indefinitely. The reasoning also contained a quiet contradiction: a value
+# that "matches a registered secret" is masked, but these never were registered
+# secrets, so nothing masked them. `gh workflow run -f password=...` on a public
+# repository is a credential disclosure, and the "scan the artifacts" step only
+# looked at files this job wrote, never at the run record it wrote them from.
+# Second, it defeated the purpose of the check it performs: a secret-dependent
+# validation that needs a human to paste secrets into a CLI cannot run
+# unattended, so in practice it only ran when someone remembered.
+#
+# The correct mechanism is the one the brief asks for — a PROTECTED PATH:
+#
+#   * the credentials are repository/environment SECRETS, never inputs;
+#   * the publishing jobs declare `environment:` with required reviewers, so a
+#     run cannot read the secrets until a human approves that specific run;
+#   * a fork or unapproved run gets an empty environment and stops here.
+#
+# If the secrets are absent the job FAILS with an explicit message naming what
+# is missing. It never silently skips: a skipped authenticated run that reports
+# success is worse than no run, because it looks like evidence.
+#
+# The four accounts are synthetic fixtures of the isolated `demo` tenant. The
+# guard below refuses any address outside `@demo.evalora.example`.
+#
+# Setting this up (one time, by someone with admin on the repository):
+#   gh secret set PHASE6_TEACHER_PASSWORD
+#   gh secret set PHASE6_STUDENT_PASSWORD
+#   gh secret set PHASE6_ADMIN_PASSWORD
+#   gh secret set PHASE6_SUPER_ADMIN_PASSWORD
+#   gh secret set PHASE6_SUPABASE_ANON_KEY
+#   gh api -X PUT repos/:owner/:repo/environments/authenticated-validation \
+#     -f 'deployment_branch_policy[protected_branches]=true'
+#   # then add required reviewers to that environment in Settings → Environments
+#
+# Note on the account addresses: the local part is not a secret, and neither is
+# the deployment URL — both are constants of the demo tenant. Only the
+# passwords and the anon key are secrets.
 
 on:
   workflow_dispatch:
     inputs:
+      # No credentials here. Ever. A deployment to validate and whether to run
+      # the second E2E are the only choices a dispatcher makes.
       base_url:
         description: "Deployment to validate"
         required: true
         default: "https://evalora-edu.online"
-      teacher_email:
-        required: true
-        default: "phase6.teacher@demo.evalora.example"
-      teacher_password:
-        required: true
-        default: ""
-      student_email:
-        required: true
-        default: "phase6.student@demo.evalora.example"
-      student_password:
-        required: true
-        default: ""
-      admin_email:
-        required: true
-        default: "phase6.admin@demo.evalora.example"
-      admin_password:
-        required: true
-        default: ""
-      super_admin_email:
-        required: true
-        default: "phase6.parent@demo.evalora.example"
-      super_admin_password:
-        required: true
-        default: ""
-      supabase_url:
-        required: true
-        default: "https://nqxqisjtbfsratgztmch.supabase.co"
-      supabase_anon_key:
-        required: true
-        default: ""
       run_exam_lifecycle:
         description: "Also run the examination-lifecycle E2E"
         required: true
@@ -79,21 +82,64 @@ permissions:
 
 jobs:
   validate:
+    # THE PROTECTED PATH. Secrets are scoped to this environment, and the
+    # environment requires reviewers, so no run can read a credential until a
+    # human approves that run. A fork, a stale branch or an unreviewed dispatch
+    # receives an empty environment and fails at the preflight step below.
+    environment:
+      name: authenticated-validation
+      url: ${{ github.event.inputs.base_url }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
+      # Non-secret constants of the demo tenant. Addresses are fixtures, not
+      # credentials; they identify which synthetic account plays which role.
       PHASE6_BASE_URL: ${{ github.event.inputs.base_url }}
-      NEXT_PUBLIC_SUPABASE_URL: ${{ github.event.inputs.supabase_url }}
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ github.event.inputs.supabase_anon_key }}
-      PHASE6_TEACHER_EMAIL: ${{ github.event.inputs.teacher_email }}
-      PHASE6_TEACHER_PASSWORD: ${{ github.event.inputs.teacher_password }}
-      PHASE6_STUDENT_EMAIL: ${{ github.event.inputs.student_email }}
-      PHASE6_STUDENT_PASSWORD: ${{ github.event.inputs.student_password }}
-      PHASE6_ADMIN_EMAIL: ${{ github.event.inputs.admin_email }}
-      PHASE6_ADMIN_PASSWORD: ${{ github.event.inputs.admin_password }}
-      PHASE6_SUPER_ADMIN_EMAIL: ${{ github.event.inputs.super_admin_email }}
-      PHASE6_SUPER_ADMIN_PASSWORD: ${{ github.event.inputs.super_admin_password }}
+      NEXT_PUBLIC_SUPABASE_URL: https://nqxqisjtbfsratgztmch.supabase.co
+      PHASE6_TEACHER_EMAIL: phase6.teacher@demo.evalora.example
+      PHASE6_STUDENT_EMAIL: phase6.student@demo.evalora.example
+      PHASE6_ADMIN_EMAIL: phase6.admin@demo.evalora.example
+      PHASE6_SUPER_ADMIN_EMAIL: phase6.parent@demo.evalora.example
+      # Only these five are secret, and they can only be read after the
+      # environment's reviewers approve THIS run.
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.PHASE6_SUPABASE_ANON_KEY }}
+      PHASE6_TEACHER_PASSWORD: ${{ secrets.PHASE6_TEACHER_PASSWORD }}
+      PHASE6_STUDENT_PASSWORD: ${{ secrets.PHASE6_STUDENT_PASSWORD }}
+      PHASE6_ADMIN_PASSWORD: ${{ secrets.PHASE6_ADMIN_PASSWORD }}
+      PHASE6_SUPER_ADMIN_PASSWORD: ${{ secrets.PHASE6_SUPER_ADMIN_PASSWORD }}
     steps:
+      # Fail here, not three minutes later inside the browser. An authenticated
+      # run that cannot authenticate must say WHICH secret is missing and stop;
+      # it must never reach the harness, and it must never report success.
+      - name: Require the protected credentials
+        run: |
+          missing=""
+          for v in NEXT_PUBLIC_SUPABASE_ANON_KEY PHASE6_TEACHER_PASSWORD \
+                   PHASE6_STUDENT_PASSWORD PHASE6_ADMIN_PASSWORD \
+                   PHASE6_SUPER_ADMIN_PASSWORD; do
+            eval "value=\${$v:-}"
+            if [ -z "$value" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then
+            {
+              echo "::error title=Authenticated validation cannot run::Required secret(s) are empty:$missing"
+              echo ""
+              echo "This workflow reads its credentials from the protected environment"
+              echo "\`authenticated-validation\`, never from workflow inputs. If the run"
+              echo "was not approved by a required reviewer, secrets are intentionally"
+              echo "empty. If it was approved, the secrets have not been set yet."
+              echo "See the header of .github/workflows/phase6-authenticated.yml."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Required secret(s) are empty:$missing"
+            exit 1
+          fi
+          echo "All five required secrets are present. Lengths only:"
+          echo "  anon key $(( ${#NEXT_PUBLIC_SUPABASE_ANON_KEY} )) chars"
+          for r in TEACHER STUDENT ADMIN SUPER_ADMIN; do
+            eval "p=\${PHASE6_${r}_PASSWORD:-}"
+            echo "  $r password ${#p} chars (value never printed)"
+          done
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
@@ -326,23 +372,42 @@ jobs:
     # evidence and is reported on its own.
     needs: validate
     if: always() && github.event.inputs.run_exam_lifecycle != 'false'
+    # Same protected environment, same rule: no approval, no credentials.
+    environment:
+      name: authenticated-validation
+      url: ${{ github.event.inputs.base_url }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       PHASE6_BASE_URL: ${{ github.event.inputs.base_url }}
-      PHASE6_TEACHER_EMAIL: ${{ github.event.inputs.teacher_email }}
-      PHASE6_TEACHER_PASSWORD: ${{ github.event.inputs.teacher_password }}
-      PHASE6_STUDENT_EMAIL: ${{ github.event.inputs.student_email }}
-      PHASE6_STUDENT_PASSWORD: ${{ github.event.inputs.student_password }}
-      PHASE6_SUPER_ADMIN_EMAIL: ${{ github.event.inputs.super_admin_email }}
-      PHASE6_SUPER_ADMIN_PASSWORD: ${{ github.event.inputs.super_admin_password }}
+      PHASE6_TEACHER_EMAIL: phase6.teacher@demo.evalora.example
+      PHASE6_STUDENT_EMAIL: phase6.student@demo.evalora.example
+      PHASE6_SUPER_ADMIN_EMAIL: phase6.parent@demo.evalora.example
       # The results workflow (validate + publish) is reserved to a results
       # manager, so the lifecycle's last stage needs the administrator's own
       # credential. Without it the job signed in as the teacher and every
       # publication control was — correctly — absent.
-      PHASE6_ADMIN_EMAIL: ${{ github.event.inputs.admin_email }}
-      PHASE6_ADMIN_PASSWORD: ${{ github.event.inputs.admin_password }}
+      PHASE6_ADMIN_EMAIL: phase6.admin@demo.evalora.example
+      PHASE6_TEACHER_PASSWORD: ${{ secrets.PHASE6_TEACHER_PASSWORD }}
+      PHASE6_STUDENT_PASSWORD: ${{ secrets.PHASE6_STUDENT_PASSWORD }}
+      PHASE6_SUPER_ADMIN_PASSWORD: ${{ secrets.PHASE6_SUPER_ADMIN_PASSWORD }}
+      PHASE6_ADMIN_PASSWORD: ${{ secrets.PHASE6_ADMIN_PASSWORD }}
     steps:
+      - name: Require the protected credentials
+        run: |
+          missing=""
+          for v in PHASE6_TEACHER_PASSWORD PHASE6_STUDENT_PASSWORD \
+                   PHASE6_ADMIN_PASSWORD PHASE6_SUPER_ADMIN_PASSWORD; do
+            eval "value=\${$v:-}"
+            if [ -z "$value" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error title=Exam lifecycle cannot run::Required secret(s) are empty:$missing"
+            echo "::error::Required secret(s) are empty:$missing"
+            exit 1
+          fi
+          echo "All lifecycle credentials are present (lengths never printed)."
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4

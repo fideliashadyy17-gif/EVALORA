@@ -25,20 +25,18 @@ on:
         description: "Supabase project ref (the URL is derived; no secret is needed for this part)"
         required: false
         default: "nqxqisjtbfsratgztmch"
-      # The repository has no Actions secrets, so the grant is supplied at dispatch
-      # time instead of being stored. A workflow_dispatch input is only visible to
-      # people who can already run this workflow (write access), it is never echoed
-      # (the harness prints a length, never the value), and it does not persist in
-      # repository settings afterwards. GitHub still masks any value that matches a
-      # registered secret; this is a credential the operator chooses to lend for one
-      # run, not one the repository stores.
+      # A service-role key is NOT accepted here, and this input used to exist.
       #
-      # Leave it empty and the run reports `unavailable` and FAILS, which is the
-      # correct outcome: it could not verify anything.
-      service_role_key:
-        description: "Optional: a service-role key for this run only. Never stored, never printed."
-        required: false
-        default: ""
+      # The reasoning was that a dispatch input is only visible to people who can
+      # already run the workflow. That is not what it is: on a PUBLIC repository
+      # the inputs of a run are readable through the runs API, and they are kept
+      # with the run record. A service-role key bypasses every RLS policy in the
+      # database, so it is the most consequential credential this repository
+      # holds — and it was being pasted into a run record.
+      #
+      # The key now comes from the protected environment below. When it is not
+      # configured the run reports `unavailable` and FAILS, which is correct:
+      # nothing was verified.
 
 permissions:
   contents: read
@@ -53,6 +51,11 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
+    # Protected path: the service-role key lives in this environment and is
+    # released only to a run a reviewer approved.
+    environment:
+      name: authenticated-validation
+      url: ${{ github.event.inputs.base_url }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -96,11 +99,13 @@ jobs:
         # (no credential / no network). The report is still written for all
         # three, and the publish step runs on `always()`.
         env:
-          # The stored secret wins when one exists; otherwise the key lent for this
-          # dispatch is used. Either way the harness reports presence and length only.
+          # Secrets only. The key is never accepted as a dispatch input: on a
+          # public repository, run inputs are readable through the runs API and
+          # retained with the run, and this key bypasses every RLS policy. A
+          # missing key makes the run report `unavailable` and FAIL.
           SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || format('https://{0}.supabase.co', github.event.inputs.supabase_project_ref) }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || format('https://{0}.supabase.co', github.event.inputs.supabase_project_ref) }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || github.event.inputs.service_role_key }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           BASE_URL: ${{ github.event.inputs.base_url }}
           # Free-tier providers. Absent is a valid state: the product then runs on
           # the deterministic router, and the report says so rather than failing.
