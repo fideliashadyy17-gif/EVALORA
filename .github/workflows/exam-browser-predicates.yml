@@ -1,0 +1,39 @@
+name: Examination browser predicate probe
+
+# Runs the browser's PostgREST predicates against the real database through the
+# real API. This is the only place they can be proven: the coding sandbox has no
+# network route to Supabase, and a TypeScript build cannot tell whether
+# `settings->>assessment_kind.in.(formative,mock)` or a nested `not.or(...)` is
+# accepted by PostgREST.
+#
+# Read-only. The script only issues GET/count requests; it never writes.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/lib/examBrowserQuery.ts"
+      - "src/lib/examTaxonomy.ts"
+      - "scripts/test-exam-browser-queries.mjs"
+      - ".github/workflows/exam-browser-predicates.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Probe the live API
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/test-exam-browser-queries.mjs

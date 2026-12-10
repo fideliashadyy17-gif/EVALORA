@@ -1,12 +1,10 @@
-import { PageNavigation } from "@/components/PageNavigation";
 import {
   DashboardEmptyState,
-  DashboardFilterBar,
   DashboardMetricStrip,
   DashboardPageHeader,
   DashboardTableContainer,
 } from "@/components/dashboard/DashboardPage";
-import { Badge, Button, ButtonLink, Card, DataTable, Input } from "@/components/ui";
+import { Badge, ButtonLink, Card, DataTable } from "@/components/ui";
 import { DeleteExamDialog } from "@/components/DeleteExamDialog";
 import { parseLockdownSettings } from "@/lib/lockdown";
 import { activeOrg, requireUser } from "@/lib/auth";
@@ -15,6 +13,17 @@ import { createClient } from "@/lib/supabase/server";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { moduleEnabled } from "@/lib/modules";
 import { firstRel, relationCount } from "@/lib/requestUtils";
+import { ExamBrowserFilters, type ExamFilterCounts, type ExamFilterOption } from "@/components/exams/ExamBrowserFilters";
+import { ExamPagination } from "@/components/exams/ExamPagination";
+import { CompetitionBrowser, type CompetitionRow } from "@/components/exams/CompetitionBrowser";
+import { ExamCategoryBadge } from "@/components/exams/ExamCategoryBadge";
+import {
+  EXAM_LIST_COLUMNS,
+  applyCategory,
+  clampPage,
+  parsePageSize,
+} from "@/lib/examBrowserQuery";
+import { EXAM_CATEGORIES, parseExamCategory } from "@/lib/examTaxonomy";
 import { Archive, Calendar, Clock3, FileCheck2, ShieldCheck, Users, Video } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -27,7 +36,17 @@ export const dynamic = "force-dynamic";
 export default async function ExamsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ e?: string; ok?: string; q?: string; status?: string; page?: string }>;
+  searchParams: Promise<{
+    e?: string;
+    ok?: string;
+    q?: string;
+    status?: string;
+    page?: string;
+    category?: string;
+    subject?: string;
+    class?: string;
+    per?: string;
+  }>;
 }) {
   const ctx = await requireUser();
   const org = activeOrg(ctx)!;
@@ -51,38 +70,138 @@ export default async function ExamsPage({
   const examMonitoringEnabled = moduleEnabled(entitlement.modules, "exam_monitoring");
   const rubricsEnabled = moduleEnabled(entitlement.modules, "rubrics");
   const examTemplatesEnabled = moduleEnabled(entitlement.modules, "exam_templates");
+  const category = parseExamCategory(sp.category);
+  const pageSize = parsePageSize(sp.per);
   const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
-  const pageSize = 12;
 
-  let examQuery = supabase
-    .from("exams")
-    .select(
-      "id, title, status, access_code, duration_minutes, starts_at, ends_at, settings, created_at, deleted_at, quizzes(title), exam_candidates(count), exam_attempts(id, status)",
-      { count: "exact" },
-    )
-    .eq("organization_id", org.id)
-    .order("created_at", { ascending: false });
+  /**
+   * The tenant scope, applied exactly once.
+   *
+   * Every query that follows (the page fetch and all five tab counts) starts
+   * from this builder, so no future branch can forget `organization_id`: an
+   * organisation user must never see another tenant's examination.
+   */
+  const scoped = () =>
+    supabase.from("exams").select(EXAM_LIST_COLUMNS, { count: "exact" }).eq("organization_id", org.id);
 
-  if (sp.q?.trim()) examQuery = examQuery.ilike("title", `%${sp.q.trim()}%`);
-  if (sp.status === "archived") {
-    examQuery = examQuery.not("deleted_at", "is", null);
-  } else if (sp.status) {
-    examQuery = examQuery.eq("status", sp.status).is("deleted_at", null);
-  } else {
-    examQuery = examQuery.is("deleted_at", null);
-  }
+  /** The same tenant pin, head-only: a number and no rows. */
+  const scopedCount = () =>
+    supabase.from("exams").select("id", { count: "exact", head: true }).eq("organization_id", org.id);
+
+  /**
+   * The search, subject, class and status terms, shared by the list and every
+   * category count so the numbers always describe the same result set.
+   */
+  const applyTerms = <T extends { or: (f: string) => T; eq: (c: string, v: string) => T }>(q: T): T => {
+    let out: T = q;
+    const term = sp.q?.trim();
+    if (term) {
+      // Title OR access code: a user pasting the code from an invitation must
+      // land on the examination without retyping its title. Characters that
+      // PostgREST treats as filter syntax are stripped so a stray comma cannot
+      // change the shape of the query.
+      const escaped = term.replace(/[(),*%]/g, " ").trim();
+      if (escaped) out = out.or(`title.ilike.%${escaped}%,access_code.ilike.%${escaped}%`);
+    }
+    if (sp.subject) out = out.eq("subject_id", sp.subject);
+    if (sp.class) out = out.eq("class_id", sp.class);
+    if (sp.status && sp.status !== "archived") out = out.eq("status", sp.status);
+    return out;
+  };
+
+  /**
+   * Both categories of query, with the shared category predicate applied.
+   *
+   * `all` adds nothing, so the unfiltered case stays on the organisation index.
+   * The two builders are listed separately rather than behind one generic:
+   * a row query and a head-only count query are different fluent types, and
+   * `applyCategory` needs a concrete one to be typed correctly.
+   */
+  const listScope = () => applyTerms(applyCategory(scoped(), category));
+  const countScope = (key: Parameters<typeof applyCategory>[1] = category) =>
+    applyTerms(applyCategory(scopedCount(), key));
+
+  /**
+   * A filtered page can vanish under the user (a filter shrank the set, a row
+   * was archived). Count the category first, clamp the page to it, then fetch —
+   * one cheap head-only count instead of rendering an empty page two.
+   */
+  const { count: categoryTotal } = await countScope();
+  const safePage = clampPage(page, categoryTotal ?? 0, pageSize);
+
+  const listQuery = listScope()
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range((safePage - 1) * pageSize, safePage * pageSize - 1);
+
+  /**
+   * Category totals: head-only requests (count, no rows) over the same scope and
+   * the same search/filter terms, so each tab reports a real number for the
+   * whole result set rather than the current page.
+   */
+  const countFor = (key: Parameters<typeof applyCategory>[1]) => countScope(key);
+
+  /**
+   * Status headline numbers. Pinned to the non-archived set so "Live" never
+   * counts an archived examination that happens to still read `open`.
+   */
+  const statusCount = (bucket: "live" | "upcoming" | "closed") => {
+    const q = supabase
+      .from("exams")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", org.id)
+      .is("deleted_at", null);
+    if (bucket === "live") return q.in("status", ["open", "paused"]);
+    if (bucket === "upcoming") return q.in("status", ["draft", "scheduled"]);
+    return q.eq("status", "closed");
+  };
 
   const [
     { data: exams, count: examTotal },
-    { count: openCount },
-    { count: scheduledCount },
-    { count: closedCount },
+    allCount,
+    regularCount,
+    competitionCount,
+    assessmentCount,
+    archivedCount,
+    { data: subjectRows },
+    { data: classRows },
+    statusLive,
+    statusUpcoming,
+    statusClosed,
   ] = await Promise.all([
-    examQuery.range((page - 1) * pageSize, page * pageSize - 1),
-    supabase.from("exams").select("id", { count: "exact", head: true }).eq("organization_id", org.id).is("deleted_at", null).in("status", ["open", "paused"]),
-    supabase.from("exams").select("id", { count: "exact", head: true }).eq("organization_id", org.id).is("deleted_at", null).in("status", ["draft", "scheduled"]),
-    supabase.from("exams").select("id", { count: "exact", head: true }).eq("organization_id", org.id).is("deleted_at", null).eq("status", "closed"),
+    listQuery,
+    countFor("all"),
+    countFor("regular"),
+    countFor("competitions"),
+    countFor("assessments"),
+    countFor("archived"),
+    supabase.from("subjects").select("id, name").eq("organization_id", org.id).order("name"),
+    supabase.from("classes").select("id, name").eq("organization_id", org.id).order("name"),
+    statusCount("live"),
+    statusCount("upcoming"),
+    statusCount("closed"),
   ]);
+
+  const openCount = statusLive.count ?? 0;
+  const scheduledCount = statusUpcoming.count ?? 0;
+  const closedCount = statusClosed.count ?? 0;
+
+  const counts: ExamFilterCounts = {
+    all: allCount.count ?? 0,
+    regular: regularCount.count ?? 0,
+    competitions: competitionCount.count ?? 0,
+    assessments: assessmentCount.count ?? 0,
+    archived: archivedCount.count ?? 0,
+  };
+
+  const subjectOptions: ExamFilterOption[] = (subjectRows ?? []).map((r) => ({
+    value: String(r.id),
+    label: String(r.name),
+  }));
+  const classOptions: ExamFilterOption[] = (classRows ?? []).map((r) => ({
+    value: String(r.id),
+    label: String(r.name),
+  }));
 
   const rows = exams ?? [];
 
@@ -108,9 +227,8 @@ export default async function ExamsPage({
     return <Badge tone="gray">Closed</Badge>;
   }
 
-  const statusFilterLabel = sp.status
-    ? `${sp.status.charAt(0).toUpperCase()}${sp.status.slice(1)} examinations`
-    : "All active examinations";
+  const categoryLabel = EXAM_CATEGORIES.find((c) => c.key === category)?.label ?? "All examinations";
+  const hasActiveFilters = Boolean(sp.q?.trim() || sp.status || sp.subject || sp.class || category !== "all");
 
   return (
     <div className="space-y-6">
@@ -206,82 +324,50 @@ export default async function ExamsPage({
         </p>
       )}
 
-      <DashboardFilterBar>
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter examinations by status">
-            {[
-              ["", "All active"],
-              ["open", "Open"],
-              ["paused", "Paused"],
-              ["scheduled", "Scheduled"],
-              ["draft", "Draft"],
-              ["closed", "Closed"],
-              ["archived", "Archived"],
-            ].map(([val, label]) => {
-              const active = (sp.status ?? "") === val;
-              const href = val
-                ? `/dashboard/exams?status=${val}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`
-                : sp.q
-                  ? `/dashboard/exams?q=${encodeURIComponent(sp.q)}`
-                  : "/dashboard/exams";
-              return (
-                <Link
-                  key={val || "all"}
-                  href={href}
-                  aria-current={active ? "page" : undefined}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    active
-                      ? "bg-[#0b2b1e] text-white shadow-sm"
-                      : "bg-white text-ink-soft ring-1 ring-evergreen-950/[0.08] hover:text-[#062518]"
-                  }`}
-                >
-                  {label}
-                </Link>
-              );
-            })}
-          </div>
-          <form method="get" className="flex flex-wrap items-center gap-2">
-            {sp.status && <input type="hidden" name="status" value={sp.status} />}
-            <Input
-              name="q"
-              defaultValue={sp.q ?? ""}
-              placeholder="Search examination title…"
-              aria-label="Search examinations"
-              className="h-9 w-full min-w-[200px] py-1 text-xs sm:w-64"
-            />
-            <Button type="submit" variant="outline" className="h-9 px-3 py-1 text-xs">
-              Search
-            </Button>
-            {(sp.q || sp.status) && (
-              <Link
-                href="/dashboard/exams"
-                className="inline-flex h-9 items-center px-1.5 text-xs font-medium text-evergreen-800 underline underline-offset-2"
-              >
-                Reset
-              </Link>
-            )}
-          </form>
-        </div>
-      </DashboardFilterBar>
+      <ExamBrowserFilters
+        counts={counts}
+        category={category}
+        pageSize={pageSize}
+        subjects={subjectOptions}
+        classes={classOptions}
+      />
 
       {rows.length === 0 ? (
         <DashboardEmptyState
           icon={<FileCheck2 className="h-5 w-5" />}
-          title={sp.q || sp.status ? "No examinations match these filters" : "No examinations yet"}
+          title={hasActiveFilters ? "No examinations match these filters" : category === "archived" ? "Nothing archived" : "No examinations in this category yet"}
           description={
-            sp.q || sp.status
-              ? "Try another search or reset the status filter. Existing examination records are unchanged."
-              : "Schedule your first formal server-timed examination when a paper is ready."
+            hasActiveFilters
+              ? "Try a different search or clear the filters. Existing examination records are unchanged."
+              : category === "archived"
+                ? "Examinations with student attempts are archived here rather than deleted, so their marks stay readable."
+                : "Schedule your first formal server-timed examination when a paper is ready."
           }
           action={perms.canCreate ? <ButtonLink href="/dashboard/exams/new">Create an examination</ButtonLink> : undefined}
+        />
+      ) : category === "competitions" ? (
+        /*
+         * Competitions keep their own structure. The rows below are the same
+         * examination records as everywhere else — no copies, no flattened
+         * list — arranged by event, edition and phase so the relationship
+         * between an elimination round and a final is visible at a glance.
+         */
+        <CompetitionBrowser
+          rows={rows as CompetitionRow[]}
+          hrefBase="/dashboard/exams"
+          formatDate={fmtDateTime}
         />
       ) : (
         <>
           {/* Desktop & wide tablet: unified, scannable Examination Register */}
           <div className="hidden lg:block">
             <DashboardTableContainer
-              title={statusFilterLabel}
-              subtitle={`Showing ${rows.length} of ${examTotal ?? rows.length} examination${(examTotal ?? rows.length) === 1 ? "" : "s"}`}
+              title={categoryLabel}
+              subtitle={
+                examTotal
+                  ? `${categoryLabel} · ${rows.length} of ${examTotal} on this page`
+                  : categoryLabel
+              }
             >
               <div className="[&>div[role='region']]:rounded-none [&>div[role='region']]:border-0 [&>div[role='region']]:shadow-none [&_th:last-child]:text-right">
                 <DataTable
@@ -323,6 +409,7 @@ export default async function ExamsPage({
                                 Code protected
                               </span>
                             )}
+                            <ExamCategoryBadge row={{ ...e, settings }} />
                             {Boolean(settings.proctoring) && (
                               <Badge tone="gray" className="text-[11px]">
                                 <Video className="h-3 w-3" /> Proctored
@@ -491,6 +578,7 @@ export default async function ExamsPage({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {renderStatusBadge(e.status, isArchived)}
+                      <ExamCategoryBadge row={{ ...e, settings }} />
                       {Boolean(settings.proctoring) && (
                         <Badge tone="gray"><Video className="h-3 w-3" /> Proctored</Badge>
                       )}
@@ -586,13 +674,19 @@ export default async function ExamsPage({
         </>
       )}
 
-      <PageNavigation
-        page={page}
+      <ExamPagination
+        page={safePage}
         pageSize={pageSize}
         total={examTotal ?? 0}
         pathname="/dashboard/exams"
-        query={{ q: sp.q, status: sp.status }}
-        label="examinations"
+        params={{
+          q: sp.q,
+          status: sp.status,
+          category: category === "all" ? undefined : category,
+          subject: sp.subject,
+          class: sp.class,
+          per: sp.per,
+        }}
       />
     </div>
   );
