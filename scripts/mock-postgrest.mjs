@@ -13,6 +13,11 @@
  * is a throwaway build.
  *
  * It answers:
+ * Start it with:
+ *   MOCK_PORT=54410 node scripts/mock-postgrest.mjs
+ * and build the app against the same origin:
+ *   NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54410 … next dev -p 3101
+ *
  *   GET /rest/v1/exams                list, with count + range + embedded relations
  *   GET /rest/v1/subjects|classes|organizations|organization_members
  *   GET /rest/v1/profiles             the signed-in user
@@ -21,7 +26,10 @@
  */
 import { createServer } from "node:http";
 
-const PORT = Number(process.env.MOCK_PORT ?? 54399);
+// 54399 is reserved by test-supabase-server-fail-fast as the address that must
+// be REFUSED, so this fixture listens elsewhere by default. Override with
+// MOCK_PORT when a build has been pointed at a different origin.
+const PORT = Number(process.env.MOCK_PORT ?? 54410);
 
 const ORG = { id: "0a400000-0000-4000-8000-000000000001", name: "Oak International School" };
 const ORG2 = { id: "de000000-0000-4000-8000-000000000001", name: "EVALORA DEMO ACADEMY" };
@@ -265,3 +273,9 @@ const server = createServer((req, res) => {
 server.listen(PORT, "127.0.0.1", () => {
   console.log(`mock PostgREST on http://127.0.0.1:${PORT} — ${EXAMS.length} examinations`);
 });
+
+// Release the port on the signals a test runner sends, so a leftover fixture
+// cannot make an unrelated suite fail on "port already in use".
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => server.close(() => process.exit(0)));
+}

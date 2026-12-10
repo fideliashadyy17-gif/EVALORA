@@ -42,7 +42,11 @@ const harnessPages = walkedPages.filter((p) => p.startsWith("src/app/dev/"));
 // proved never to become a zero.
 // 15 adds the AI phrasing control, where the guarantee is what does NOT happen on
 // render: no provider call, and no generated text in place of a computed plan.
-assert.equal(harnessPages.length, 15, `expected 15 harness pages, found ${harnessPages.length}`);
+// 16 adds the examination browser, because its two pages are server components
+// that need a database and a session: the harness is the only way a headless
+// browser can measure the category tabs, the competition grouping and the
+// pagination footer that those pages actually render.
+assert.equal(harnessPages.length, 16, `expected 16 harness pages, found ${harnessPages.length}`);
 assert.ok(
   readFileSync("src/app/dev/layout.tsx", "utf8").includes('process.env.EVALORA_DEV_HARNESS !== "1"'),
   "the dev harness must stay gated behind an explicit opt-in",
