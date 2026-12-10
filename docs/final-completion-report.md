@@ -2,7 +2,8 @@
 
 **Branch** `arena/83c6b25b-evalora`
 **PR** [#251](https://github.com/fideliashadyy17-gif/EVALORA/pull/251) — **MERGED** `1f58c24`
-**PR** [#252](https://github.com/fideliashadyy17-gif/EVALORA/pull/252) — **MERGED** `d32dc0d` = current `main`
+**PR** [#252](https://github.com/fideliashadyy17-gif/EVALORA/pull/252) — **MERGED** `d32dc0d`
+**PR** [#253](https://github.com/fideliashadyy17-gif/EVALORA/pull/253) — **MERGED** `073a571` = current `main`
 **Previous** PR #250 merged as `ff09e5a` · **Supabase** `nqxqisjtbfsratgztmch` · **Production** `evalora-edu.online`, `ois.evalora-edu.online`
 
 ---
@@ -370,7 +371,18 @@ Read through `pg_net` from inside the database (this environment has no egress),
 
 Both domains serve the merged commit. Earlier in this work the same method was used to confirm `ff09e5a78ffa`, and it also caught a stale `8a3be58` before that deployment completed — which is why the build identity is read rather than inferred from a 200. **[VERIFIED]**
 
-`d32dc0d` was merged at 23:45Z; a poll a few seconds later still reported `1f58c24`, which is expected while Vercel builds. It is not claimed as deployed here.
+### The final state
+
+`main` is `073a571`. Polled after the last merge, both domains serve it:
+
+| Domain | HTTP | `build.commit` | `ref` | `env` |
+|---|---|---|---|---|
+| `evalora-edu.online` | 200 | **`073a57119eeb`** | `main` | `production` |
+| `ois.evalora-edu.online` | 200 | **`073a57119eeb`** | `main` | `production` |
+
+This is the deployed tip of `main`, carrying every correction in this report. **[VERIFIED]**
+
+A note on how this was established, because it is the point of the requirement: the intermediate merges were polled too, and at one point a poll immediately after merging `d32dc0d` still reported `1f58c24` — a stale build. That is exactly why build identity is read from `/api/health` rather than inferred from a 200, and why the deployment is only claimed once the commit matches.
 
 ## F.3 The one action that closes the last gap
 
@@ -413,7 +425,7 @@ That run performs the signed-in browser testing in §A.3 where egress exists.
 - Publish runs can no longer be cancelled by an unrelated push
 - `abacus-rebuild-apply` can no longer touch production by default
 - Windows suite now validates the build it produces, cannot hang, and cannot test a dead app
-- Both production domains confirmed serving `1f58c2465fa3` (`ref: main`, `env: production`)
+- Both production domains confirmed serving the final `main` tip `073a57119eeb` (`ref: main`, `env: production`)
 - A fourth release-process defect — the tag following the default branch instead of the built commit — found after publishing, corrected, and pinned by a test
 
 ## Verified with authenticated production access
