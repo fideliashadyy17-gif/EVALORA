@@ -115,3 +115,102 @@ select id, status_code, left(coalesce(content, ''), 200) as body, coalesce(error
 from net._http_response
 order by id desc
 limit 12;
+
+-- ===========================================================================
+-- PART 2 — Phase attribution, category partition, and date boundaries
+-- ===========================================================================
+-- Appended 2026-12-11. Everything below was run against project
+-- nqxqisjtbfsratgztmch and the results are quoted in the comments.
+--
+-- These are SQL proofs rather than PostgREST probes because each of them asks
+-- a question about the DATA (which phase does this paper belong to, do the four
+-- buckets sum, does a local day include its final second) rather than about
+-- whether PostgREST accepts a query shape. RLS is not in the way here.
+
+-- A. How wrong was the old event-level attribution? ------------------------
+-- Result: competition_exams 40, attributed 39, unstaged 1,
+--         would_be_wrong_under_old_logic 21 (52.5%)
+--
+--   with truth as (
+--     select e.id, e.event_id, p.phase_key as new_phase
+--     from exams e
+--     left join competition_phase_classes ppc on ppc.exam_id = e.id
+--     left join competition_event_phases p on p.id = ppc.phase_id
+--     where e.deleted_at is null and e.event_id is not null
+--   ),
+--   first_phase as (
+--     select distinct on (event_id) event_id, phase_key as old_phase
+--     from competition_event_phases order by event_id, sort
+--   )
+--   select count(*) as competition_exams,
+--          count(*) filter (where t.new_phase is not null) as attributed,
+--          count(*) filter (where t.new_phase is distinct from f.old_phase) as would_be_wrong
+--   from truth t join first_phase f using (event_id);
+
+-- B. Post-fix integrity: one phase per paper, exact partition. -------------
+-- Result: competition_bucket 40, attributed_via_own_link 39, unstaged 1,
+--         exams_linked_twice 0.
+--
+--   select
+--     (select count(*) from exams where deleted_at is null and event_id is not null) as competition_bucket,
+--     (select count(*) from exams e join competition_phase_classes ppc on ppc.exam_id = e.id
+--        where e.deleted_at is null and e.event_id is not null) as attributed,
+--     (select count(*) from exams e where e.deleted_at is null and e.event_id is not null
+--        and not exists (select 1 from competition_phase_classes ppc where ppc.exam_id = e.id)) as unstaged,
+--     (select count(*) from (select exam_id from competition_phase_classes
+--        where exam_id is not null group by exam_id having count(*) > 1) d) as exams_linked_twice;
+
+-- C. The four categories partition the scope. ------------------------------
+-- Result: archived 0, competitions 40, assessments 10, regular 29,
+--         sum 79 = total 79, partition_exact true.
+--
+--   with b as (
+--     select
+--       count(*) filter (where deleted_at is not null) as archived,
+--       count(*) filter (where deleted_at is null and event_id is not null) as competitions,
+--       count(*) filter (where deleted_at is null and event_id is null
+--                          and settings->>'assessment_kind' in ('formative','mock')) as assessments,
+--       count(*) filter (where deleted_at is null and event_id is null
+--                          and (settings->>'assessment_kind' is null
+--                               or settings->>'assessment_kind' not in ('formative','mock'))) as regular,
+--       count(*) as total
+--     from exams
+--   )
+--   select archived, competitions, assessments, regular,
+--          archived + competitions + assessments + regular as sum_of_buckets,
+--          total, (archived + competitions + assessments + regular = total) as partition_exact
+--   from b;
+
+-- D. Edge cases: NULL, empty string, wrong type, overlap. ------------------
+-- Classified 14 synthetic rows (no INSERT, no DDL, production untouched):
+--
+--   empty-string / numeric / uppercase / array / scalar-settings / null
+--     → regular            (a value that is not 'formative' or 'mock' is not an assessment)
+--   competition + assessment_kind
+--     → competitions       (the event link wins — this was the overlap defect)
+--   archived + anything
+--     → archived           (archive is checked first)
+--
+--   with rows(id, deleted_at, event_id, settings) as (values …)
+--   select id, case
+--       when deleted_at is not null then 'archived'
+--       when event_id is not null then 'competitions'
+--       when settings->>'assessment_kind' in ('formative','mock') then 'assessments'
+--       else 'regular' end as bucket
+--   from rows;
+
+-- E. Date boundaries land on local midnight. -------------------------------
+-- Result: 23:59:59.999 local on the 8th excluded; 00:00:00 local on the 9th
+-- included; 23:59:59.999 local on the 9th included; 00:00:00 local on the 10th
+-- excluded. The end date is fully included, not truncated to its first instant.
+--
+--   with probe(t, label) as (values
+--     ('2026-12-08T22:59:59.999Z'::timestamptz, 'last instant of the 8th, local'),
+--     ('2026-12-08T23:00:00.000Z'::timestamptz, 'first instant of the 9th, local'),
+--     ('2026-12-09T22:59:59.999Z'::timestamptz, 'last instant of the 9th, local'),
+--     ('2026-12-09T23:00:00.000Z'::timestamptz, 'first instant of the 10th, local')
+--   )
+--   select label, t at time zone 'Africa/Porto-Novo' as local_wall_clock,
+--     (t >= '2026-12-08T23:00:00Z'::timestamptz and t < '2026-12-09T23:00:00Z'::timestamptz)
+--       as matches_the_9th
+--   from probe;

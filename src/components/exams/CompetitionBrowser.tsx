@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Badge, Card } from "@/components/ui";
 import { relationCount } from "@/lib/requestUtils";
 import { groupCompetitions, type GroupableExam } from "@/lib/examCompetitionGroups";
-import { Trophy, Users, Layers } from "lucide-react";
+import { Trophy, Users, Layers, TriangleAlert } from "lucide-react";
 
 /**
  * The Competitions view.
@@ -11,10 +11,16 @@ import { Trophy, Users, Layers } from "lucide-react";
  * grouped the way the competition is actually built — event → edition → phase —
  * rather than as another flat list that happens to be titled "Competitions".
  *
+ * Each paper is filed under the phase its own `competition_phase_classes` row
+ * names, never the event's first round. A paper without a link is shown under
+ * "Unstaged"; a paper with a contradictory link is shown under "Needs
+ * attention" rather than being filed somewhere plausible. Both are counted, so
+ * the event's total always equals what the reader can see.
+ *
  * Nothing here is a synthetic grouping: every level comes from
- * `competition_events`, `academic_years` and `competition_event_phases` as they
- * are stored. The component is read-only; managing a competition still happens
- * in the competition screens, which these links lead to.
+ * `competition_events`, `academic_years` and the phase class chain as they are
+ * stored. The component is read-only; managing a competition still happens in
+ * the competition screens, which these links lead to.
  */
 
 /** The columns this view needs from an examination row. */
@@ -24,7 +30,6 @@ export interface CompetitionRow extends GroupableExam {
   access_code?: string | null;
   created_at?: string | null;
   subject_id?: string | null;
-  class_id?: string | null;
   deleted_at?: string | null;
   classes?: { name: string | null } | { name: string | null }[] | null;
   subjects?: { name: string | null } | { name: string | null }[] | null;
@@ -38,6 +43,52 @@ function one<T>(value: T | T[] | null | undefined): T | null {
 }
 
 const PHASE_TONE = ["green", "gold", "amber", "gray"] as const;
+
+/** One paper. Shared by phased, unstaged and flagged sections. */
+function Paper({
+  exam,
+  hrefBase,
+  formatDate,
+  grade,
+}: {
+  exam: CompetitionRow;
+  hrefBase: string;
+  formatDate: (value: string | null | undefined) => string;
+  grade?: string | null;
+}) {
+  const candidates = relationCount(exam.exam_candidates);
+  const attempts = exam.exam_attempts ?? [];
+  const submitted = attempts.filter((a) => a.status !== "in_progress").length;
+  const gradeName = grade ?? one(exam.classes)?.name;
+  const subject = one(exam.subjects)?.name;
+
+  return (
+    <li>
+      <Link
+        href={`${hrefBase}/${exam.id}`}
+        className="group -mx-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-lg px-2 py-1.5 transition-colors hover:bg-[#f7faf7]"
+      >
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium text-[#062518] underline-offset-2 group-hover:underline">
+            {exam.title}
+          </span>
+          <span className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-ink-soft">
+            {subject && <span>{subject}</span>}
+            {gradeName && <span>{gradeName}</span>}
+            {exam.created_at && <span>{formatDate(exam.created_at)}</span>}
+          </span>
+        </span>
+        <span className="flex shrink-0 items-center gap-2 text-[11px] tabular-nums text-ink-soft">
+          <span>
+            {candidates} candidate{candidates === 1 ? "" : "s"}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>{submitted} submitted</span>
+        </span>
+      </Link>
+    </li>
+  );
+}
 
 export function CompetitionBrowser({
   rows,
@@ -81,6 +132,9 @@ export function CompetitionBrowser({
                   <Users className="h-3 w-3" aria-hidden="true" />
                   {group.total} paper{group.total === 1 ? "" : "s"}
                 </span>
+                {group.unstaged.length > 0 && (
+                  <span className="tabular-nums text-amber-800">{group.unstaged.length} unstaged</span>
+                )}
               </p>
             </div>
           </div>
@@ -92,49 +146,75 @@ export function CompetitionBrowser({
                   <Badge tone={PHASE_TONE[index % PHASE_TONE.length]} className="text-[11px]">
                     {phase.title}
                   </Badge>
+                  {phase.grade && (
+                    <span className="rounded-md bg-evergreen-950/[0.05] px-1.5 py-0.5 text-[11px] font-medium text-evergreen-900">
+                      {phase.grade}
+                    </span>
+                  )}
                   <span className="text-[11px] font-medium tabular-nums text-ink-soft">
                     {phase.exams.length} paper{phase.exams.length === 1 ? "" : "s"}
                   </span>
                 </div>
 
                 <ul className="mt-2 space-y-1.5">
-                  {(phase.exams as CompetitionRow[]).map((exam) => {
-                    const candidates = relationCount(exam.exam_candidates);
-                    const attempts = exam.exam_attempts ?? [];
-                    const submitted = attempts.filter((a) => a.status !== "in_progress").length;
-                    const grade = one(exam.classes)?.name;
-                    const subject = one(exam.subjects)?.name;
-
-                    return (
-                      <li key={exam.id}>
-                        <Link
-                          href={`${hrefBase}/${exam.id}`}
-                          className="group flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-lg px-2 py-1.5 -mx-2 transition-colors hover:bg-[#f7faf7]"
-                        >
-                          <span className="min-w-0">
-                            <span className="block truncate text-sm font-medium text-[#062518] underline-offset-2 group-hover:underline">
-                              {exam.title}
-                            </span>
-                            <span className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-ink-soft">
-                              {subject && <span>{subject}</span>}
-                              {grade && <span>{grade}</span>}
-                              {exam.created_at && <span>{formatDate(exam.created_at)}</span>}
-                            </span>
-                          </span>
-                          <span className="flex shrink-0 items-center gap-2 text-[11px] tabular-nums text-ink-soft">
-                            <span>
-                              {candidates} candidate{candidates === 1 ? "" : "s"}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>{submitted} submitted</span>
-                          </span>
-                        </Link>
-                      </li>
-                    );
-                  })}
+                  {(phase.exams as CompetitionRow[]).map((exam) => (
+                    <Paper
+                      key={exam.id}
+                      exam={exam}
+                      hrefBase={hrefBase}
+                      formatDate={formatDate}
+                      grade={phase.grade}
+                    />
+                  ))}
                 </ul>
               </div>
             ))}
+
+            {group.unstaged.length > 0 && (
+              <div className="px-5 py-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone="gray" className="text-[11px]">
+                    Unstaged
+                  </Badge>
+                  <span className="text-[11px] font-medium tabular-nums text-ink-soft">
+                    {group.unstaged.length} paper{group.unstaged.length === 1 ? "" : "s"}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-ink-soft">
+                  Not yet placed in a round, so there is no phase to show. Stage them from the competition screens.
+                </p>
+                <ul className="mt-2 space-y-1.5">
+                  {(group.unstaged as CompetitionRow[]).map((exam) => (
+                    <Paper key={exam.id} exam={exam} hrefBase={hrefBase} formatDate={formatDate} />
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {group.ambiguous.length > 0 && (
+              <div className="bg-amber-50/40 px-5 py-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone="amber" className="text-[11px]">
+                    <TriangleAlert className="mr-1 h-3 w-3" aria-hidden="true" />
+                    Needs attention
+                  </Badge>
+                  <span className="text-[11px] font-medium tabular-nums text-amber-900">
+                    {group.ambiguous.length} paper{group.ambiguous.length === 1 ? "" : "s"}
+                  </span>
+                </div>
+                {/* Deliberately not guessed. A figure filed under the wrong round
+                    is worse than one filed under none: it reads as a fact. */}
+                <p className="mt-1 text-[11px] text-amber-900">
+                  The phase link for these papers is contradictory, so no round is shown. Their attempts and
+                  scores are untouched; fix the link in the competition screens.
+                </p>
+                <ul className="mt-2 space-y-1.5">
+                  {(group.ambiguous as CompetitionRow[]).map((exam) => (
+                    <Paper key={exam.id} exam={exam} hrefBase={hrefBase} formatDate={formatDate} />
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         </Card>
       ))}

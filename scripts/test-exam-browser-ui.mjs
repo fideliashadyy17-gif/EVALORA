@@ -109,7 +109,13 @@ ok(
 ok("Super Admin page: ownership of each row is shown", adminPage.includes("Owning institution"));
 
 // ---- competition structure is read, never rebuilt --------------------------
-ok("competition grouping reads the stored phase sort", groups.includes("phase?.sort"));
+// The phase comes from the examination's own `competition_phase_classes` row,
+// not from the event's phase list. Asserting the source reads a stored `sort`
+// (rather than the old `phase?.sort` variable name) keeps this checking the
+// behaviour instead of a particular implementation spelling.
+ok("competition grouping reads the stored phase sort", groups.includes("sort: typeof phase.sort === \"number\""));
+ok("competition grouping resolves the phase from the exam's own link", groups.includes("competition_phase_classes"));
+ok("competition grouping does not read phases off the event", !/event\?\.competition_event_phases/.test(groups));
 ok("competition grouping keeps unplaced papers instead of dropping them", groups.includes("unstaged"));
 ok("competition grouping never writes", !/\.(insert|update|delete)\(/.test(groups));
 ok(

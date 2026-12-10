@@ -84,6 +84,13 @@ async function main() {
       // Turn the job yellow in CI rather than green: the check is inconclusive.
       console.log(`::warning title=Predicate probe did not run::${message}`);
     }
+    // A strict run must not be satisfiable without credentials. Without this,
+    // "require credentials" in the workflow could be removed by a future edit
+    // and the job would go green having proven nothing.
+    if (process.env.EXAM_PREDICATES_STRICT === "1") {
+      console.error("EXAM_PREDICATES_STRICT=1 but the API credentials are missing: refusing to report success.");
+      process.exit(1);
+    }
     return;
   }
 
