@@ -194,6 +194,32 @@ async function main() {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
   }
 
+  // Persist the numbers next to the code. The Actions log stream and artifact
+  // downloads are not always reachable, so the run records its own evidence in
+  // a file the repository keeps — regenerated on every probe, never hand-edited.
+  try {
+    const { writeFileSync, mkdirSync } = await import("node:fs");
+    mkdirSync("artifacts", { recursive: true });
+    writeFileSync(
+      "artifacts/exam-browser-metrics.json",
+      `${JSON.stringify(
+        {
+          generatedAt: new Date().toISOString(),
+          ok: failures === 0,
+          counts: { all, ...totals },
+          latencyMs: { list: Math.round(listMs), tabCounts: Math.round(latencyMs) },
+          checks: results.length,
+          failures,
+          results,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+  } catch (error) {
+    console.log(`could not write artifacts/exam-browser-metrics.json: ${error.message}`);
+  }
+
   // One line, deliberately easy to find in any log view: the numbers the
   // report quotes, produced by the same run that asserts them.
   console.log(

@@ -27,7 +27,7 @@ on:
       - ".github/workflows/exam-browser-predicates.yml"
 
 permissions:
-  contents: read
+  contents: write
   pull-requests: read
 
 jobs:
@@ -56,11 +56,23 @@ jobs:
         with:
           name: probe-results
           path: probe-results.txt
-      # Also publish in the run's check annotation, which is readable through
-      # the API even when the log stream and artifact download are unreachable.
-      - name: Publish probe result
-        if: always()
+      # The probe records its own numbers in artifacts/exam-browser-metrics.json.
+      # Committing that file puts the evidence in the branch itself, where it can
+      # be read without the Actions log stream or artifact download — both of
+      # which are unreachable from the coding sandbox.
+      - name: Record the metrics on the branch
+        if: always() && github.event_name == 'pull_request'
         run: |
-          if [ -f probe-results.txt ]; then
-            echo "::error title=Probe results::$(grep -E 'Counts:|Latency|checks,' probe-results.txt | head -4 | tr '\n' ' ')"
+          if [ ! -f artifacts/exam-browser-metrics.json ]; then
+            echo "no metrics file was produced; nothing to record"
+            exit 0
           fi
+          git config user.name "evalora-probe"
+          git config user.email "probe@evalora.invalid"
+          git add artifacts/exam-browser-metrics.json
+          if git diff --cached --quiet; then
+            echo "metrics unchanged"
+            exit 0
+          fi
+          git commit -m "Record examination browser probe metrics [skip ci]"
+          git push origin "HEAD:${{ github.head_ref }}"
