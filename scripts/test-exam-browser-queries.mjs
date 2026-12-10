@@ -194,6 +194,12 @@ async function main() {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
   }
 
+  // One line, deliberately easy to find in any log view: the numbers the
+  // report quotes, produced by the same run that asserts them.
+  console.log(
+    `RESULT ${failures === 0 ? "OK" : "FAILED"} | all=${all} regular=${totals.regular} competitions=${totals.competitions} assessments=${totals.assessments} archived=${totals.archived} | list=${Math.round(listMs)}ms counts=${Math.round(latencyMs)}ms | checks=${results.length} failures=${failures}`,
+  );
+
   console.log("");
   console.log(summary);
 }
