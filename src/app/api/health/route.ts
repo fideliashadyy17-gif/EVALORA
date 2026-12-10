@@ -6,6 +6,17 @@ export const dynamic = "force-dynamic";
 const PROBE_CACHE_TTL_MS = 15_000;
 let cachedLiveKitProbe: { at: number; report: LiveKitVerificationReport } | null = null;
 
+// Which build is actually serving this request. Without it, a green deployment
+// is not evidence that a domain serves that commit: checking a domain from the
+// outside can tell you it is healthy and nothing about what it is running.
+// Vercel injects these at build time; locally they are absent and we say so
+// rather than inventing a value.
+const BUILD = {
+  commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ?? null,
+  ref: process.env.VERCEL_GIT_COMMIT_REF ?? null,
+  env: process.env.VERCEL_ENV ?? null,
+};
+
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const probeLiveKit = url.searchParams.get("probe") === "livekit";
@@ -16,6 +27,7 @@ export async function GET(request: Request) {
         ok: true,
         status: "healthy",
         timestamp: new Date().toISOString(),
+        build: BUILD,
       },
       {
         status: 200,
@@ -40,6 +52,7 @@ export async function GET(request: Request) {
       ok: true,
       status: "healthy",
       timestamp: new Date().toISOString(),
+      build: BUILD,
       livekit: {
         ok: report.ok,
         configured: report.env.configured,
