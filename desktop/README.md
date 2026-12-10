@@ -1,4 +1,4 @@
-# EVALORA Secure Browser 1.1.0
+# EVALORA Secure Browser 1.1.2
 
 The Windows distribution is a packaged Electron application. The published Windows setup files download and run the NSIS installer; they never start Chrome or Edge and never use a User-Agent as evidence.
 
@@ -11,7 +11,7 @@ npm test
 npm run dist:win
 ```
 
-The x64 installer is written to `desktop/dist/EVALORA-Secure-Browser-1.1.0-Setup.exe`.
+The x64 installer is written to `desktop/dist/EVALORA-Secure-Browser-1.1.2-Setup.exe`.
 
 ## Native proof protocol
 

@@ -54,11 +54,16 @@ jobs:
           fi
           npx playwright --version
 
+      # NO SERVICE-ROLE KEY. This job builds and serves the PUBLIC landing page
+      # and nothing else. Anything that page renders is readable without a
+      # session, by definition — a real visitor has no session either. The
+      # service-role key bypasses every RLS policy, so handing it to a build that
+      # cannot need it is pure downside: it turns a compiler or a dependency into
+      # a fully privileged database client. Removed rather than gated.
       - name: Build (production)
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co' }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder' }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || 'placeholder' }}
           NEXT_PUBLIC_APP_URL: http://127.0.0.1:3100
         run: |
           if [ -z "${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}" ]; then
@@ -70,7 +75,6 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co' }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder' }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || 'placeholder' }}
           NEXT_PUBLIC_APP_URL: http://127.0.0.1:3100
         run: |
           nohup npx next start -p 3100 -H 127.0.0.1 > /tmp/next.log 2>&1 &

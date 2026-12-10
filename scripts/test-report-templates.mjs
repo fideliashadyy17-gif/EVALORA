@@ -2008,7 +2008,17 @@ await check("H: both consoles are reachable from a navigation a human actually u
   // whose gate the page uses (scripts/test-module-sync.mjs §H asserts both ways).
   const modules = read("src/lib/modules.ts");
   assert.ok(modules.includes('"/dashboard/settings/reports"'), "the module catalog registers the destination");
-  assert.ok(read("src/app/dashboard/settings/page.tsx").includes('"/dashboard/settings/reports"'), "the settings index links to it");
+  // As with the notification editor, the settings index reaches its sections
+  // through SettingsSubNav rather than a literal href in the page body.
+  assert.match(
+    read("src/app/dashboard/settings/page.tsx"),
+    /SettingsSubNav/,
+    "the settings index renders the sub-navigation",
+  );
+  assert.ok(
+    read("src/components/dashboard/InternalNav.tsx").includes('"/dashboard/settings/reports"'),
+    "the settings sub-navigation links to it",
+  );
   assert.ok(read("src/app/admin/control-center/page.tsx").includes('"/admin/control-center/reports"'), "the control center index links to it");
 });
 

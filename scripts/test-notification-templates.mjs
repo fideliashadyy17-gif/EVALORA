@@ -1429,7 +1429,20 @@ await check("both consoles write through one store, and one renderer", () => {
 await check("the consoles are reachable from the places an administrator already is", () => {
   assert.match(read("src/app/admin/notifications/page.tsx"), /\/admin\/control-center\/notifications/);
   assert.match(read("src/app/admin/control-center/page.tsx"), /\/admin\/control-center\/notifications/);
-  assert.match(read("src/app/dashboard/settings/page.tsx"), /\/dashboard\/settings\/notifications/);
+
+  // The organisation console is reached through the settings sub-navigation,
+  // not through a literal href in the settings index. Asserting the literal on
+  // the page was asserting an implementation detail that has since changed and
+  // was never what the check meant: what matters is that a manager standing on
+  // /dashboard/settings is one click from the editor.
+  const settingsPage = read("src/app/dashboard/settings/page.tsx");
+  assert.match(settingsPage, /SettingsSubNav/, "the settings index renders the sub-navigation");
+  assert.match(
+    read("src/components/dashboard/InternalNav.tsx"),
+    /href: "\/dashboard\/settings\/notifications"/,
+    "the sub-navigation links to the editor",
+  );
+
   assert.ok(existsSync(src("src/app/admin/control-center/notifications/page.tsx")));
   assert.ok(existsSync(src("src/app/dashboard/settings/notifications/page.tsx")));
 });

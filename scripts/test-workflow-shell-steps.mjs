@@ -196,22 +196,37 @@ if (publishStep) {
 }
 
 
-/* ── the verifier can actually be given a credential ────────────────────── */
+/* ── the verifier takes its credential from a protected environment ───────── */
 
 {
   const doc = yaml.load(readFileSync("src/../.github/workflows/live-ai-verification.yml", "utf8"));
   const trig = doc[true] ?? doc.on;
   const inputs = trig.workflow_dispatch.inputs;
-  // Without a stored secret the job could never authenticate; the repository has
-  // none, so the run must be able to accept one for the duration of one dispatch.
-  ok(Boolean(inputs.service_role_key), "the workflow accepts a service-role key at dispatch time");
+
+  // THIS REVERSES AN EARLIER ASSERTION, deliberately.
+  //
+  // This test used to require `inputs.service_role_key`, on the theory that the
+  // repository stores no secret and so the key had to be lent per dispatch. That
+  // theory was wrong about what a dispatch input is. On a PUBLIC repository the
+  // inputs of a run are readable from the runs API and retained with the run
+  // record, so the assertion was requiring the most privileged credential in the
+  // system to be pasted into a permanent, world-readable record. And because it
+  // was not a registered secret, GitHub masked nothing.
+  //
+  // The credential now comes from the `authenticated-validation` environment. A
+  // test that pinned the old shape would have blocked the fix, so the assertion
+  // is inverted rather than deleted: the input must stay gone.
+  ok(!inputs.service_role_key, "a service-role key is never accepted as a dispatch input");
   ok(Boolean(inputs.supabase_project_ref), "the workflow can derive the project URL from a ref");
+  ok(
+    Boolean(doc.jobs.verify.environment?.name),
+    "the job sits behind a protected environment",
+  );
 
   const step = doc.jobs.verify.steps.find((x) => x.name === "Run live AI verification");
-  const expr = step.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-  // A stored secret must still win when one is configured later.
-  ok(String(expr).includes("secrets.SUPABASE_SERVICE_ROLE_KEY"), "a stored secret takes precedence when present");
-  ok(String(expr).includes("inputs.service_role_key"), "otherwise the dispatch-time key is used");
+  const expr = String(step.env.SUPABASE_SERVICE_ROLE_KEY ?? "");
+  ok(expr.includes("secrets.SUPABASE_SERVICE_ROLE_KEY"), "the key is read from secrets");
+  ok(!expr.includes("inputs."), "and never falls back to a dispatch input");
 
   // Nothing may print the key: the harness reports length only.
   const harness = readFileSync("scripts/live-ai-verification.mjs", "utf8");

@@ -13,9 +13,11 @@ on:
       attempt_id:
         description: Synthetic attempt id (must be in progress)
         required: true
-      token:
-        description: That attempt's access token
-        required: true
+      # NOT an input any more. An attempt's access token is a bearer credential
+      # for a live examination: on a public repository, run inputs are readable
+      # from the runs API and retained with the run. It arrives from the
+      # protected environment instead. The id inputs above are not credentials;
+      # they only name which synthetic attempt to drive.
       exam_id:
         description: Exam id
         required: true
@@ -53,15 +55,29 @@ env:
 
 jobs:
   probe:
+    # The attempt token is a bearer credential for a live examination, so this
+    # job sits behind a protected environment like every other credential holder.
+    environment:
+      name: authenticated-validation
+      url: ${{ inputs.base_url }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Require the protected attempt token
+        run: |
+          if [ -z "${AUTOSAVE_PROBE_ATTEMPT_TOKEN:-}" ]; then
+            echo "::error title=Autosave probe cannot run::AUTOSAVE_PROBE_ATTEMPT_TOKEN is empty; it is an environment secret, not an input."
+            exit 1
+          fi
+          echo "Attempt token present (length ${#AUTOSAVE_PROBE_ATTEMPT_TOKEN}, value never printed)."
+
       - uses: actions/checkout@v4
 
       - name: State, save, change, restore, media grant, submit
         env:
+          AUTOSAVE_PROBE_ATTEMPT_TOKEN: ${{ secrets.AUTOSAVE_PROBE_ATTEMPT_TOKEN }}
           ATTEMPT: ${{ inputs.attempt_id }}
-          TOKEN: ${{ inputs.token }}
+          TOKEN: ${{ secrets.AUTOSAVE_PROBE_ATTEMPT_TOKEN }}
           EXAM: ${{ inputs.exam_id }}
           Q1_QUESTION: ${{ inputs.question_id }}
           Q1_QQ: ${{ inputs.quiz_question_id }}

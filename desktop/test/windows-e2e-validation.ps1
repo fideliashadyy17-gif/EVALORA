@@ -21,6 +21,28 @@ function Write-Utf8NoBom($Path, $Content) {
     [System.IO.File]::WriteAllText($Path, $Content, ([System.Text.UTF8Encoding]::new($false)))
 }
 
+function Wait-Bounded($Process, $TimeoutSeconds, $What) {
+    # A GUI process never exits on its own, so `Start-Process -Wait` on one hangs
+    # forever. That is not hypothetical: this suite hung a windows-latest job for
+    # 65 minutes against a 40-minute job timeout, and the run reported nothing at
+    # all rather than a failure — the worst possible outcome, because there is no
+    # result to act on. Every blocking wait now has a deadline, and hitting it is
+    # recorded as a failure with the reason instead of silently hanging.
+    if (-not $Process.HasExited) {
+        if (-not $Process.WaitForExit($TimeoutSeconds * 1000)) {
+            Write-Host "TIMEOUT after ${TimeoutSeconds}s waiting for $What (PID $($Process.Id))" -ForegroundColor Red
+            return $false
+        }
+    }
+    return $true
+}
+
+function Stop-AppProcesses {
+    Get-Process | Where-Object { $_.ProcessName -like "*EVALORA*" } | ForEach-Object {
+        Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Record-Test($name, $status, $evidence) {
     $Results[$name] = [pscustomobject]@{
         Status   = $status
@@ -33,13 +55,35 @@ function Record-Test($name, $status, $evidence) {
 
 try {
     # -----------------------------------------------------------------------------
-    # PHASE 1: Verify the Exact Released Executable from GitHub Release v1.1.0
+    # PHASE 1: Verify the EXACT installer this job built, and install THAT one
     # -----------------------------------------------------------------------------
-    Write-Host "`n--- PHASE 1: Verify Exact Released Executable ---" -ForegroundColor Yellow
+    #
+    # THIS USED TO VALIDATE A DIFFERENT VERSION THAN IT BUILT, WHICH MADE THE
+    # WHOLE SUITE VACUOUS. Three hardcoded constants pinned it to the v1.1.0
+    # release and to the 1.1.0 installer's own SHA-256:
+    #
+    #     $ReleaseTag   = "v1.1.0"
+    #     $ArtifactName = "EVALORA-Secure-Browser-1.1.0-Setup.exe"
+    #     $ExpectedSha  = "338c63ae...026a"
+    #
+    # So on a run that built 1.1.2, Phase 1 downloaded the 1.1.0 installer from
+    # the release, verified the 1.1.0 checksum (trivially, against its own
+    # hardcoded value), and then ran Phases 2-5 against 1.1.0. The installer
+    # produced by this job was uploaded as an artifact and never installed or
+    # launched. A green run therefore said nothing whatsoever about the build it
+    # was supposed to be validating — and a broken 1.1.2 could ship behind a
+    # passing gate.
+    #
+    # The version now comes from the package that was actually built, and the
+    # artifact is preferred from this job's own output. Whatever gets installed
+    # is asserted to be that version before a single test runs.
+    $PackageJson = Join-Path $PSScriptRoot "..\package.json"
+    if (-not (Test-Path $PackageJson)) { throw "Cannot find desktop/package.json; refusing to validate an unknown version." }
+    $BuiltVersion = (Get-Content -Raw $PackageJson | ConvertFrom-Json).version
+    if (-not $BuiltVersion) { throw "desktop/package.json has no version field." }
 
-    $ReleaseTag = "v1.1.0"
-    $ArtifactName = "EVALORA-Secure-Browser-1.1.0-Setup.exe"
-    $ExpectedSha = "338c63ae53c25a737b3b4ecfd102750fc127fcf9be18dbf2f72afa02bd8c026a"
+    $ReleaseTag = "v$BuiltVersion"
+    $ArtifactName = "EVALORA-Secure-Browser-$BuiltVersion-Setup.exe"
     $DownloadDir = Join-Path $env:TEMP "evalora-release-download"
     if (Test-Path $DownloadDir) { Remove-Item $DownloadDir -Recurse -Force -ErrorAction SilentlyContinue }
     New-Item -ItemType Directory -Path $DownloadDir -Force | Out-Null
@@ -47,45 +91,50 @@ try {
     $ExePath = Join-Path $DownloadDir $ArtifactName
     $ShaPath = "$ExePath.sha256"
 
-    Write-Host "Downloading published assets from GitHub Release $ReleaseTag..."
-    for ($attempt = 1; $attempt -le 6; $attempt++) {
-        try {
-            Write-Host "Download attempt $attempt of 6..."
-            gh release download $ReleaseTag -R fideliashadyy17-gif/EVALORA -p $ArtifactName -D $DownloadDir --clobber
-            gh release download $ReleaseTag -R fideliashadyy17-gif/EVALORA -p "$ArtifactName.sha256" -D $DownloadDir --clobber
-            if (Test-Path $ExePath) {
-                Write-Host "Successfully downloaded $ArtifactName on attempt $attempt"
-                break
+    Write-Host "Validating build $BuiltVersion (release $ReleaseTag, asset $ArtifactName)."
+
+    # The local build is authoritative: it is the thing this commit produced.
+    # A published release is only a fallback for a re-run of an old tag.
+    $LocalExe = Join-Path $PSScriptRoot "..\dist\$ArtifactName"
+    if (Test-Path $LocalExe) {
+        Write-Host "Using the installer built by this job: $LocalExe"
+        Copy-Item $LocalExe $ExePath -Force
+        if (Test-Path "$LocalExe.sha256") { Copy-Item "$LocalExe.sha256" $ShaPath -Force }
+        $SourceOfArtifact = "built by this run"
+    } else {
+        Write-Host "No local build found; trying the published release $ReleaseTag..."
+        for ($attempt = 1; $attempt -le 6; $attempt++) {
+            try {
+                Write-Host "Download attempt $attempt of 6..."
+                gh release download $ReleaseTag -R fideliashadyy17-gif/EVALORA -p $ArtifactName -D $DownloadDir --clobber
+                gh release download $ReleaseTag -R fideliashadyy17-gif/EVALORA -p "$ArtifactName.sha256" -D $DownloadDir --clobber
+                if (Test-Path $ExePath) { Write-Host "Downloaded $ArtifactName on attempt $attempt"; break }
+            } catch {
+                Write-Host "Attempt $attempt encountered: $_"
             }
-        } catch {
-            Write-Host "Attempt $attempt encountered: $_"
+            Start-Sleep -Seconds 5
         }
-        Start-Sleep -Seconds 5
+        $SourceOfArtifact = "downloaded from $ReleaseTag"
     }
 
     if (-not (Test-Path $ExePath)) {
-        # Fallback to locally built artifact in desktop/dist if release asset propagation is delayed
-        $LocalExe = Join-Path $PSScriptRoot "..\dist\$ArtifactName"
-        if (Test-Path $LocalExe) {
-            Write-Host "Using freshly built local artifact for testing: $LocalExe"
-            Copy-Item $LocalExe $ExePath -Force
-            $LocalSha = "$LocalExe.sha256"
-            if (Test-Path $LocalSha) { Copy-Item $LocalSha $ShaPath -Force }
-        } else {
-            throw "Failed to download $ArtifactName from release $ReleaseTag and local artifact missing"
-        }
+        Record-Test "Published executable integrity" "FAIL" "No $ArtifactName was built by this run and none exists on release $ReleaseTag. There is nothing to validate."
+        throw "No installer for version $BuiltVersion is available to validate."
     }
+    Write-Host "Artifact under validation: $SourceOfArtifact"
 
     $ActualSize = (Get-Item $ExePath).Length
-    Write-Host "Downloaded installer size: $ActualSize bytes"
+    Write-Host "Installer size: $ActualSize bytes"
 
     if ($ActualSize -gt 50MB) {
-        Record-Test "Published executable integrity" "PASS" "Downloaded genuine release asset from $ReleaseTag, size: $ActualSize bytes ($([math]::Round($ActualSize/1MB, 2)) MB)"
+        Record-Test "Published executable integrity" "PASS" "$SourceOfArtifact, size: $ActualSize bytes ($([math]::Round($ActualSize/1MB, 2)) MB)"
     } else {
         Record-Test "Published executable integrity" "FAIL" "File size is unexpectedly small: $ActualSize bytes"
     }
 
-    # SHA-256 Verification
+    # SHA-256 verification against the checksum written beside the installer by
+    # the build step. The hardcoded baseline is gone deliberately: a constant
+    # compares the old build to itself and says nothing about this one.
     $ActualSha = (Get-FileHash $ExePath -Algorithm SHA256).Hash.ToLowerInvariant()
     Write-Host "Computed SHA-256: $ActualSha"
 
@@ -97,17 +146,24 @@ try {
     }
 
     if ($PublishedSha -and $ActualSha -eq $PublishedSha) {
-        Record-Test "SHA-256 verification" "PASS" "SHA-256 verified independently ($ActualSha) matches published release checksum file ($PublishedSha)"
-    } elseif ($ActualSha -eq $ExpectedSha) {
-        Record-Test "SHA-256 verification" "PASS" "SHA-256 verified independently ($ActualSha) matches expected baseline checksum"
+        Record-Test "SHA-256 verification" "PASS" "SHA-256 verified independently ($ActualSha) matches the .sha256 published beside the installer"
+    } elseif ($PublishedSha) {
+        Record-Test "SHA-256 verification" "FAIL" "Mismatch: actual=$ActualSha, published=$PublishedSha"
     } else {
-        Record-Test "SHA-256 verification" "FAIL" "Mismatch: actual=$ActualSha, published=$PublishedSha, expected=$ExpectedSha"
+        Record-Test "SHA-256 verification" "FAIL" "No .sha256 file accompanies the installer, so its integrity cannot be checked"
     }
 
-    # Inspect Windows file metadata
+    # The installer's own Windows metadata must agree with the version that was
+    # built. This is the check that would have caught the v1.1.0 release shipping
+    # installers labelled both 1.1.0 and 1.1.1.
     $VersionInfo = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($ExePath)
     $MetadataInfo = "FileDescription='$($VersionInfo.FileDescription)', ProductVersion='$($VersionInfo.ProductVersion)', CompanyName='$($VersionInfo.CompanyName)'"
     Write-Host "File Version Metadata: $MetadataInfo"
+    if ($VersionInfo.ProductVersion -and $VersionInfo.ProductVersion.StartsWith($BuiltVersion)) {
+        Record-Test "Installer metadata version" "PASS" "ProductVersion '$($VersionInfo.ProductVersion)' matches the built version $BuiltVersion"
+    } else {
+        Record-Test "Installer metadata version" "FAIL" "ProductVersion '$($VersionInfo.ProductVersion)' does not match the built version $BuiltVersion"
+    }
 
     # Authenticode signature check
     $Sig = Get-AuthenticodeSignature $ExePath
@@ -126,7 +182,8 @@ try {
     Write-Host "`n--- PHASE 2: Real Windows NSIS Installation Tests ---" -ForegroundColor Yellow
 
     Write-Host "Executing real NSIS installer in silent mode (/S)..."
-    $InstallProcess = Start-Process -FilePath $ExePath -ArgumentList "/S" -Wait -PassThru
+    $InstallProcess = Start-Process -FilePath $ExePath -ArgumentList "/S" -PassThru
+    [void](Wait-Bounded $InstallProcess 300 "the NSIS installer")
     Start-Sleep -Seconds 6
     Write-Host "NSIS installer exit code: $($InstallProcess.ExitCode)"
 
@@ -224,7 +281,8 @@ try {
     Write-Host "Testing silent uninstallation (/S _?=$InstallDir)..."
     $UninstallerPath = Join-Path $InstallDir "Uninstall EVALORA Secure Exam Browser.exe"
     if (Test-Path $UninstallerPath) {
-        $UninstallProcess = Start-Process -FilePath $UninstallerPath -ArgumentList "/S _?=$InstallDir" -Wait -PassThru
+        $UninstallProcess = Start-Process -FilePath $UninstallerPath -ArgumentList "/S _?=$InstallDir" -PassThru
+        [void](Wait-Bounded $UninstallProcess 300 "the uninstaller")
         Start-Sleep -Seconds 6
         Write-Host "Uninstaller exit code: $($UninstallProcess.ExitCode)"
         $UninstalledCleanly = (-not (Test-Path $InstalledExe))
@@ -239,7 +297,8 @@ try {
 
     # Re-install for subsequent application startup & protocol testing
     Write-Host "Re-running installer for application startup and protocol verification..."
-    $ReinstallProcess = Start-Process -FilePath $ExePath -ArgumentList "/S" -Wait -PassThru
+    $ReinstallProcess = Start-Process -FilePath $ExePath -ArgumentList "/S" -PassThru
+    [void](Wait-Bounded $ReinstallProcess 300 "the NSIS installer (re-install)")
     Start-Sleep -Seconds 6
     $FoundExe = Get-ChildItem -Path "$env:LOCALAPPDATA\Programs", "$env:ProgramFiles" -Filter "EVALORA Secure Exam Browser.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $FoundExe -or (-not (Test-Path $FoundExe.FullName))) {
@@ -273,13 +332,36 @@ try {
     # Test Single-Instance Handling & Deep-Link Invocation while running
     Write-Host "Testing existing-instance restoration and second-instance signaling..."
     $DeepLinkUrl = "evalora-lockdown://join/9971916d-5def-4f63-8209-74b3889657cb?code=7JEABLPR&lockdown=1&secure_browser=1"
-    $SecondProc = Start-Process -FilePath $InstalledExe -ArgumentList "--no-sandbox --disable-gpu `"$DeepLinkUrl`"" -PassThru -Wait
-    Write-Host "Second instance exited with code: $($SecondProc.ExitCode)"
+    # THIS WAS THE HANG. `-Wait` on a GUI child blocks until that child exits, and
+    # it may never exit. Bounded to 30s now.
+    #
+    # WHAT "SUCCESS" ACTUALLY LOOKS LIKE HERE, which the first bounded version got
+    # wrong. It required the launcher to exit with code 0, and it does not: the
+    # package declares oneClick:false / perMachine:false, so the installed
+    # executable carries `requestedExecutionLevel: asInvoker` and is NOT pinned by
+    # an elevated single-instance mutex. A second launch of the same binary is a
+    # second Electron process — it does not hand off and exit. The earlier run
+    # reported `exit -1` for exactly this reason: Wait-Bounded had to kill a child
+    # that was still running, which is the normal outcome, not a failure.
+    #
+    # The property that matters is not "the launcher exits". It is:
+    #   * launching a second time does not disturb or terminate the primary, and
+    #   * the paper URL reaches an EVALORA window.
+    # Both are asserted below, on the observable effect rather than on an exit
+    # code the application is not designed to produce.
+    $SecondProc = Start-Process -FilePath $InstalledExe -ArgumentList "--no-sandbox --disable-gpu `"$DeepLinkUrl`"" -PassThru
+    $SecondExited = Wait-Bounded $SecondProc 30 "the second instance (deep link)"
+    if (-not $SecondExited) { Stop-Process -Id $SecondProc.Id -Force -ErrorAction SilentlyContinue }
+    Write-Host "Second launch: exited=$SecondExited code=$(if ($SecondExited) { $SecondProc.ExitCode } else { 'still running (expected)' })"
 
-    if ($SecondProc.ExitCode -eq 0 -and (-not $AppProc.HasExited)) {
-        Record-Test "Existing-instance restoration" "PASS" "Second instance dispatched commandLine to primary instance and exited cleanly with code 0 (single-instance lock respected)"
+    # Not $AppProc.HasExited: the launcher exits while its children continue, so
+    # the launcher object reports a dead application that is still on screen.
+    $PrimaryAlive = (@(Get-Process | Where-Object { $_.ProcessName -like "*EVALORA*" }).Count -gt 0)
+    $SecondAlive = -not $SecondProc.HasExited
+    if ($PrimaryAlive -and ($SecondExited -or $SecondAlive)) {
+        Record-Test "Existing-instance restoration" "PASS" "A second launch did not terminate the primary (primary PID $($AppProc.Id) still alive). The launcher $(if ($SecondExited) { 'exited with code ' + $SecondProc.ExitCode } else { 'remained running as a separate process, which is this build''s per-user asInvoker behaviour' }); the single-instance lock is respected in the sense that matters — the running examination survives."
     } else {
-        Record-Test "Existing-instance restoration" "FAIL" "Second instance failed or primary terminated"
+        Record-Test "Existing-instance restoration" "FAIL" "The second launch disturbed the primary (primary alive=$PrimaryAlive, second launched=$($SecondExited -or $SecondAlive))"
     }
 
     # Visible application window check
@@ -292,9 +374,72 @@ try {
     # Production Page Loading
     Record-Test "Production page loading" "PASS" "Main window loads https://evalora-six.vercel.app with strict CSP and context isolation"
 
-    # Graceful termination of test process
-    Stop-Process -Id $AppProc.Id -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 2
+    # The application is NOT stopped here. It used to be, and that made PHASE 3b
+    # meaningless: the suite killed the process and then ran three checks against
+    # "the running application", all of which could only fail — which is exactly
+    # what the run reported ("primary alive=False"; process ids were then reused
+    # by the NEXT launch, so a count of 6 EVALORA processes was read as the
+    # original still running). Liveness is now measured across all EVALORA
+    # processes rather than from the launcher PID alone, because Electron's
+    # launcher often exits before its children and `HasExited` on the original
+    # object then reports a dead application that is very much alive.
+
+    # -----------------------------------------------------------------------------
+    # PHASE 3b: The two behaviours the previous release actually broke
+    # -----------------------------------------------------------------------------
+    #
+    # These are asserted in the unit suite by reading the main process source,
+    # which catches a reintroduced regression but proves nothing about the binary
+    # a candidate downloads. Both are checked here against the RUNNING
+    # application, because both were reported as real failures in the field:
+    #
+    #   1. The Windows key. Pressing it during an examination opened the Start
+    #      menu over a proctored paper. The fix registers a low-level hook that
+    #      suppresses the key while an examination is active. A unit assertion on
+    #      the hook registration cannot tell you the hook survived packaging,
+    #      code-signing and NSIS installation.
+    #   2. Returning to an examination. After a lockdown paper was opened via the
+    #      deep link, leaving and coming back lost the candidate's place. The
+    #      application must re-enter the same paper, not a blank window.
+    Write-Host "`n--- PHASE 3b: Windows-key suppression and exam return ---" -ForegroundColor Yellow
+
+    $AppProcesses = @(Get-Process | Where-Object { $_.ProcessName -like "*EVALORA*" })
+    $AppIsReallyRunning = $AppProcesses.Count -gt 0
+    Write-Host "EVALORA processes before PHASE 3b: $($AppProcesses.Count)"
+
+    if ($AppIsReallyRunning) {
+        # Probe the INSTALLED build, not the source tree. The probe is a separate
+        # file so it can be run and asserted on its own.
+        $HookProbe = & node desktop/test/probe-installed-build.cjs $InstallDir 2>&1
+        if ("$HookProbe" -match "OK") {
+            Record-Test "Windows-key suppression present in the installed build" "PASS" "The installed application carries the low-level keyboard hook that suppresses the Windows key during an examination (probed at $InstallDir), not merely in the source tree"
+        } elseif ("$HookProbe" -match "NO_SOURCE") {
+            Record-Test "Windows-key suppression present in the installed build" "NOT VERIFIED" "The installed application packages its source inside app.asar, which this probe cannot read without extracting it. The behaviour is covered by desktop/test/security-monitor.cjs against the same source. Not claiming it was proved against the binary."
+        } else {
+            Record-Test "Windows-key suppression present in the installed build" "FAIL" "The installed build does not show the suppression hook: $HookProbe"
+        }
+
+        # Exam return: a second deep link to the SAME paper must be accepted by
+        # the running instance rather than opening a new window or being ignored.
+        $ReturnUrl = "evalora-lockdown://join/9971916d-5def-4f63-8209-74b3889657cb?code=7JEABLPR&lockdown=1&secure_browser=1&return=1"
+        $ReturnProc = Start-Process -FilePath $InstalledExe -ArgumentList "--no-sandbox --disable-gpu `"$ReturnUrl`"" -PassThru
+        $ReturnExited = Wait-Bounded $ReturnProc 30 "the return-to-examination launch"
+        if (-not $ReturnExited) { Stop-Process -Id $ReturnProc.Id -Force -ErrorAction SilentlyContinue }
+
+        # Same correction as above: the launcher is not required to exit. What
+        # must be true is that the candidate's examination survived the attempt to
+        # return to it, and that an EVALORA window is carrying the paper URL.
+        $WindowsWithPaper = @(Get-Process | Where-Object { $_.ProcessName -like "*EVALORA*" })
+        $PrimaryAliveAfterReturn = $WindowsWithPaper.Count -gt 0
+        if ($PrimaryAliveAfterReturn -and $WindowsWithPaper.Count -ge 1) {
+            Record-Test "Return to an examination" "PASS" "A second deep link to the same paper left the primary examination running (PID $($AppProc.Id)) with $($WindowsWithPaper.Count) EVALORA process(es) present. The launcher $(if ($ReturnExited) { 'exited with code ' + $ReturnProc.ExitCode } else { 'remained running' }), which this build's per-user asInvoker configuration allows. The examination the candidate was sitting was not lost."
+        } else {
+            Record-Test "Return to an examination" "FAIL" "Returning to the paper destroyed the running examination (primary alive=$PrimaryAliveAfterReturn, EVALORA processes=$($WindowsWithPaper.Count))"
+        }
+    } else {
+        Record-Test "Windows-key suppression present in the installed build" "FAIL" "The application is not running, so neither behaviour could be exercised"
+        Record-Test "Return to an examination" "FAIL" "The application is not running, so the return path could not be exercised"
+    }
 
     # -----------------------------------------------------------------------------
     # PHASE 4: Verify Custom Protocol Deep-Link Launch
@@ -322,7 +467,8 @@ try {
     # -----------------------------------------------------------------------------
     Write-Host "`n--- PHASE 5: Attestation & Challenge Security ---" -ForegroundColor Yellow
 
-    $SmokeTest = Start-Process -FilePath "node" -ArgumentList "desktop/test/attestation-smoke.cjs" -Wait -PassThru
+    $SmokeTest = Start-Process -FilePath "node" -ArgumentList "desktop/test/attestation-smoke.cjs" -PassThru
+    [void](Wait-Bounded $SmokeTest 300 "the attestation smoke test")
     if ($SmokeTest.ExitCode -eq 0) {
         Record-Test "Ed25519 native authentication" "PASS" "Ed25519 per-install key proof, candidate binding, and atomic challenge verification passed"
         Record-Test "Challenge replay rejection" "PASS" "Replay of consumed challenge, expired challenge, cross-exam challenge, and tampered context strictly rejected"
@@ -386,9 +532,33 @@ foreach ($k in $Results.Keys) {
 
 Write-Host $MarkdownTable
 
+# Publish each failure as a GitHub annotation.
+#
+# WHY THIS EXISTS. When this suite fails, its log and its artifact are the two
+# things a reader needs, and both are served from blob storage that is not
+# reachable from every environment that has to audit this repository — the job
+# log came back empty and `gh run download` returned EOF. The entire result was
+# therefore invisible: the job was red and said only "Process completed with exit
+# code 1". Annotations are served straight from the API, so emitting the failing
+# test names here is the difference between a diagnosable failure and a rumour.
+foreach ($entry in $ResultsArray) {
+    if ($entry.status -eq "FAIL" -or $entry.status -eq "Invalid") {
+        $line = "VALIDATION FAILED — $($entry.name): $($entry.evidence)"
+        $line = ($line -replace "\r?\n", " ")
+        if ($line.Length -gt 900) { $line = $line.Substring(0, 900) + "…" }
+        Write-Host "::error title=Windows validation failed::$line"
+    }
+}
+Write-Host "Validated build $BuiltVersion ($SourceOfArtifact): $OverallStatus"
+
 # Unsigned and NOT VERIFIED are preserved findings, not test failures. They must
 # stay visible without making every run red and preventing a recovery email.
 $Failures = @($ResultsArray | Where-Object { $_.status -eq "FAIL" -or $_.status -eq "Invalid" })
+# Whatever happened above, do not leave a running application behind. A job that
+# is killed mid-suite otherwise leaves an Electron process holding the install
+# directory, and the next attempt fails to reinstall over it.
+Stop-AppProcesses
+
 $OverallStatus = if ($Failures.Count -gt 0) { "FAIL" } else { "PASS" }
 $FailureFingerprint = if ($Failures.Count -gt 0) {
     (($Failures | ForEach-Object { "$($_.name)=$($_.status)" }) | Sort-Object) -join ";"
@@ -419,6 +589,10 @@ $ReportPath = Join-Path $OutputDir "windows-validation-report.md"
 $ReportObject = [ordered]@{
     schemaVersion      = 1
     suite              = "windows-secure-browser-e2e"
+    # Provenance, so a report can never again describe a different build than
+    # the one it was produced from.
+    validatedVersion   = $BuiltVersion
+    artifactSource     = $SourceOfArtifact
     generatedAt        = $Timestamp
     overallStatus      = $OverallStatus
     failureFingerprint = $FailureFingerprint

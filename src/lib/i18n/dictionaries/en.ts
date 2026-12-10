@@ -52,6 +52,8 @@ export const en = {
     showLess: "Show less",
     noResults: "No results found",
     comingSoon: "Coming soon",
+    create: "Create",
+    signOut: "Sign out",
     updated: "Updated",
     created: "Created",
     page: "Page",
@@ -492,6 +494,7 @@ export const en = {
     noResults: "No results published yet",
   },
   admin: {
+    globalSearch: "Search people, organizations and examinations…",
     pmmPlansTitle: "Plan modules",
     pmmPlansBody: "Activate or deactivate each catalog module per plan. Saved maps are enforced server-side: navigation, pages and actions all resolve this entitlement. Untouched plans keep every module (defaults).",
     pmmCustomBadge: "Customized map",

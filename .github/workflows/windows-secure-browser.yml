@@ -61,13 +61,30 @@ permissions:
 # the duplicate run is cancelled instead of reporting twice, and so a superseded
 # run cannot emit a stale notification after a newer commit has already been
 # validated. The newest commit on a branch is always validated.
+#
+# A PUBLISH run is the exception, in both directions, and this used to be wrong:
+# `workflow_dispatch` fell into the same per-branch group with
+# `cancel-in-progress: true`, so a push to the branch during a release would
+# cancel the run that was uploading an installer — the artifact would be
+# half-published and the run would report `cancelled`, which reads as "nobody
+# asked", not "a release was destroyed". Publishing now gets its own group keyed
+# by the tag, so it collides with nothing and with no other publish (two runs
+# racing the same tag would fight over one release), and it is never cancelled.
+# Validation runs keep cancelling each other: that behaviour is correct there.
 concurrency:
-  group: windows-secure-browser-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
-  cancel-in-progress: true
+  group: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish) && format('windows-secure-browser-publish-{0}', inputs.release_tag) || format('windows-secure-browser-{0}-{1}', github.event.pull_request.head.repo.full_name || github.repository, github.event.pull_request.head.ref || github.ref_name) }}
+  cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && inputs.publish) }}
 
 jobs:
   build-windows:
     runs-on: windows-latest
+    # Bounded deliberately. The first version of the validation suite blocked on
+    # `Start-Process -Wait` against a GUI process and hung for 65 minutes without
+    # producing a single result — the job timeout killed it and the run reported
+    # nothing actionable. Every wait inside the suite is now bounded, and this
+    # outer limit is tighter than the default so a future hang surfaces as a
+    # failed, observable run rather than as a silent disappearance.
+    timeout-minutes: 60
 
     steps:
       - name: Check out repository

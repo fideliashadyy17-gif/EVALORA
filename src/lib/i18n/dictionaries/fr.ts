@@ -46,6 +46,8 @@ export const fr = {
     showLess: "Afficher moins",
     noResults: "Aucun résultat",
     comingSoon: "Bientôt disponible",
+    create: "Créer",
+    signOut: "Se déconnecter",
     updated: "Mis à jour",
     created: "Créé",
     page: "Page",
@@ -484,6 +486,7 @@ export const fr = {
     noResults: "Aucun résultat publié pour l'instant",
   },
   admin: {
+    globalSearch: "Rechercher des personnes, des organisations et des examens…",
     pmmPlansTitle: "Modules des forfaits",
     pmmPlansBody: "Activez ou désactivez chaque module du catalogue par forfait. Les cartes enregistrées sont appliquées côté serveur : navigation, pages et actions résolvent cette entitlement. Les forfaits intacts gardent tous les modules (défauts).",
     pmmCustomBadge: "Carte personnalisée",

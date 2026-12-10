@@ -79,6 +79,31 @@ test("the negative push trigger is gone", () => {
   assert.match(ACTIVE, /\n\s{2}pull_request:/, "pull_request still covers every branch with a PR");
 });
 
+test("a publish run can never be cancelled by a push", () => {
+  // THIS WAS A REAL DEFECT. `workflow_dispatch` fell into the same per-branch
+  // concurrency group as `pull_request`, with `cancel-in-progress: true`. A push
+  // to the branch during a release therefore cancelled the run that was
+  // uploading the installer, and GitHub reports that as `cancelled` — which
+  // reads as "nobody asked for this", not "a release was destroyed mid-flight".
+  // Publishing must occupy a group of its own, keyed by the tag so two runs
+  // cannot race one release, and it must never be cancellable.
+  assert.match(ACTIVE, /^concurrency:/m, "the workflow declares concurrency");
+  const group = ACTIVE.match(/^\s{2}group: (.+)$/m)?.[1] ?? "";
+  assert.ok(group, "the group is declared");
+  // A publish run resolves to a tag-scoped group...
+  assert.match(group, /workflow_dispatch/, "publish runs are recognised as dispatch events");
+  assert.match(group, /inputs\.publish/, "and only when they actually asked to publish");
+  assert.match(group, /publish-\{0\}/, "publishing gets its own group namespace");
+  assert.match(group, /inputs\.release_tag/, "keyed by the tag, so two publishes cannot race");
+  // ...and is never cancelled, while validation still is.
+  const cancel = ACTIVE.match(/^\s{2}cancel-in-progress: (.+)$/m)?.[1] ?? "";
+  assert.ok(cancel, "cancel-in-progress is explicit, not omitted");
+  assert.ok(
+    cancel.includes("inputs.publish") && cancel.trimStart().startsWith("${{ !"),
+    "cancel-in-progress must be negated for publish runs and true for validation",
+  );
+});
+
 test("building and validating remain automatic", () => {
   for (const step of [
     "Build Windows NSIS installer",
@@ -99,4 +124,236 @@ test("the validation suite is not skipped when publishing is skipped", () => {
   // BETWEEN the two steps rather than beginning with the condition it tests.
   const between = ACTIVE.slice(ACTIVE.indexOf("\n", publishLine), validateAt);
   assert.ok(!/will_publish/.test(between), "no step between publish and validation inherits the publish condition");
+});
+
+test("every place a version number is written agrees", () => {
+  // THE RELEASE THIS FIXES: the v1.1.0 tag carried an installer named 1.1.0
+  // AND an installer named 1.1.1, because the version had been bumped in
+  // desktop/package.json without anyone re-cutting the release. Chasing that
+  // by hand found a second, quieter drift underneath it: desktop/package-lock.json
+  // still declared 1.1.0 in both places it records the root version. `npm ci`
+  // reads that file, and electron-builder derives some of its own metadata from
+  // it, so the installer could disagree with the package it was supposedly built
+  // from while every human-readable file said 1.1.2.
+  //
+  // The brief requires one consistent version across package.json, the installer
+  // metadata, the tag and the release notes. This asserts the three places the
+  // repository itself can disagree, before anything is built.
+  const pkg = JSON.parse(readFileSync("desktop/package.json", "utf8"));
+  const lock = JSON.parse(readFileSync("desktop/package-lock.json", "utf8"));
+
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/, "package.json carries a semver version");
+  assert.equal(
+    lock.version,
+    pkg.version,
+    `desktop/package-lock.json's root version (${lock.version}) must equal desktop/package.json (${pkg.version})`,
+  );
+  assert.equal(
+    lock.packages[""].version,
+    pkg.version,
+    `desktop/package-lock.json packages[""].version (${lock.packages[""].version}) must equal desktop/package.json (${pkg.version})`,
+  );
+
+  // The installer is named from package.json, so this is what the release asset
+  // will be called; assert the shape the publish step relies on.
+  const expectedAsset = `EVALORA-Secure-Browser-${pkg.version}-Setup.exe`;
+  assert.match(expectedAsset, /^EVALORA-Secure-Browser-\d+\.\d+\.\d+-Setup\.exe$/);
+
+  // The workflow must refuse to publish when package.json and the tag disagree —
+  // already asserted elsewhere — and the version must never be hardcoded in the
+  // workflow, or the two could drift apart again.
+  assert.ok(!/EVALORA-Secure-Browser-\d+\.\d+\.\d+/.test(ACTIVE), "the workflow must not hardcode an installer version");
+});
+
+test("the validation suite validates the installer this job built", () => {
+  // THE DEFECT THIS PINS. windows-e2e-validation.ps1 hardcoded the release tag,
+  // the asset filename and a SHA-256 constant, all three of them v1.1.0's. A run
+  // that built 1.1.2 therefore downloaded the 1.1.0 installer, verified it
+  // against its own hardcoded checksum — a tautology — and ran the entire
+  // installation, startup, protocol and attestation suite against 1.1.0. The
+  // 1.1.2 installer this job had just produced was uploaded as an artifact and
+  // never installed. A green run proved nothing about the commit it was gating,
+  // and a broken build could ship behind a passing check.
+  const suite = readFileSync("desktop/test/windows-e2e-validation.ps1", "utf8");
+
+  // The version must be READ, not written.
+  assert.match(
+    suite,
+    /ConvertFrom-Json\)\.version|ConvertFrom-Json\)\s*\.\s*version/,
+    "the suite must read the version from desktop/package.json",
+  );
+  assert.match(suite, /BuiltVersion/, "and derive the tag and asset name from it");
+
+  // No live hardcoding of a tag or an asset name. The only permitted occurrence
+  // is inside a comment explaining the old constants.
+  const code = suite
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("#"))
+    .join("\n");
+  assert.ok(
+    !/EVALORA-Secure-Browser-\d+\.\d+\.\d+-Setup\.exe/.test(code),
+    "the asset filename must not be hardcoded — it contradicted the built version",
+  );
+  assert.ok(
+    !/\$ReleaseTag\s*=\s*"v\d/.test(code),
+    "the release tag must not be hardcoded",
+  );
+  assert.ok(
+    !/ExpectedSha\s*=\s*"[0-9a-f]{64}"/.test(code),
+    "a hardcoded baseline checksum compares the old build to itself and proves nothing",
+  );
+
+  // The installer built by this run must be preferred over a download. Assert on
+  // the behaviour — the local dist path is constructed, and that happens before
+  // any download is attempted — rather than on an exact quoting of the line,
+  // which would fail on a whitespace change while the property still held.
+  const localLine = suite.split("\n").findIndex((l) => /Join-Path \$PSScriptRoot .*dist.*\$ArtifactName/.test(l));
+  const downloadLine = suite.split("\n").findIndex((l) => /gh release download/.test(l));
+  assert.ok(localLine > 0, "the local build path is constructed");
+  assert.ok(downloadLine > localLine, "and it is preferred over downloading an old release");
+
+  // Whatever gets installed must be checked against the built version.
+  assert.match(suite, /Installer metadata version/, "the installer's ProductVersion is asserted");
+  assert.match(suite, /StartsWith\(\$BuiltVersion\)/, "against the version that was built");
+});
+
+test("the installed build can be probed for the two behaviours that broke before", () => {
+  // Part 5 requires the release be TESTED, including the previously fixed
+  // Windows-key handling and the return-to-examination path — not merely
+  // asserted against the source tree. security-monitor.cjs already reads the
+  // source, which cannot distinguish a good build from a stale one: that is how
+  // v1.1.0 shipped installers labelled both 1.1.0 and 1.1.1 behind a green run.
+  const suite = readFileSync("desktop/test/windows-e2e-validation.ps1", "utf8");
+  assert.match(suite, /PHASE 3b/, "the suite has a phase for these behaviours");
+  assert.match(
+    suite,
+    /probe-installed-build\.cjs/,
+    "it probes the INSTALLED build rather than the source tree",
+  );
+
+  const probe = readFileSync("desktop/test/probe-installed-build.cjs", "utf8");
+  // It must be able to distinguish "absent" from "unreadable", and must never
+  // report an unverifiable case as a pass.
+  assert.match(probe, /NO_SOURCE/, "an unreadable app.asar is reported as unverifiable");
+  assert.match(probe, /process\.exit\(3\)/, "with a distinct exit code");
+  assert.match(probe, /Windows-key suppression/, "it checks the Windows key");
+  assert.match(probe, /return-to-examination/, "it checks returning to an examination");
+  // The behaviours live in different modules; pinning one file produced a false
+  // MISSING when this was first written.
+  assert.match(probe, /readdirSync\(srcDir\)/, "it reads the whole source directory");
+});
+
+test("no blocking wait in the validation suite can hang the job", () => {
+  // THE DEFECT THIS PINS. The suite used `Start-Process ... -Wait` on the
+  // launcher's second instance. That call blocks until the child exits, and the
+  // single-instance path can leave the launcher alive, so it never returned. The
+  // windows-latest job hung for 65 minutes, hit its timeout and died with no
+  // result at all — not a failure, an absence. Every blocking wait must be
+  // bounded and must record a timeout as a visible failure.
+  const suite = readFileSync("desktop/test/windows-e2e-validation.ps1", "utf8");
+  const code = suite
+    .split("\n")
+    .filter((l) => !l.trim().startsWith("#") && !l.includes("`Start-Process -Wait`") && !l.includes("`-Wait`"))
+    .join("\n");
+
+  const bareWaits = [...code.matchAll(/Start-Process[^\n]*-Wait[^\n]*/g)].map((m) => m[0]);
+  assert.deepEqual(bareWaits, [], `unbounded Start-Process -Wait calls remain: ${bareWaits.join(" | ")}`);
+
+  assert.match(suite, /function Wait-Bounded/, "a bounded wait helper exists");
+  assert.match(suite, /WaitForExit\(\$TimeoutSeconds \* 1000\)/, "it uses a real deadline");
+  assert.match(suite, /Wait-Bounded \$SecondProc/, "the second-instance launch is bounded");
+  assert.match(suite, /Wait-Bounded \$ReturnProc/, "the return-to-exam launch is bounded");
+
+  // And the workflow must have an outer limit that fails observably.
+  const wf = readFileSync(".github/workflows/windows-secure-browser.yml", "utf8");
+  assert.match(wf, /timeout-minutes: \d+/, "the job declares a timeout");
+});
+
+test("a failure is retrievable without the job log", () => {
+  // The log and the artifact are both served from blob storage that some
+  // auditing environments cannot reach — GET on the job log returned empty and
+  // `gh run download` returned EOF. A red job therefore said only "Process
+  // completed with exit code 1", which is not a result. Annotations come from
+  // the API, so every failing test must be emitted as one.
+  const suite = readFileSync("desktop/test/windows-e2e-validation.ps1", "utf8");
+  assert.match(
+    suite,
+    /::error title=Windows validation failed::/,
+    "failing checks are emitted as annotations",
+  );
+  const loop = suite.indexOf("foreach ($entry in $ResultsArray)");
+  assert.ok(loop > 0, "the annotation loop exists");
+  assert.ok(
+    loop < suite.indexOf("exit 1"),
+    "and runs before the failing exit",
+  );
+  // The report must name the build it describes.
+  assert.match(suite, /validatedVersion\s*=\s*\$BuiltVersion/, "the JSON records the validated version");
+  assert.match(suite, /artifactSource\s*=\s*\$SourceOfArtifact/, "and where the artifact came from");
+});
+
+test("the launcher-exits assumption is gone", () => {
+  // The first bounded version required the second launch to exit with code 0.
+  // It does not: the package is per-user and asInvoker, so a second launch is a
+  // second process rather than a handoff-and-exit. The run reported `exit -1`,
+  // which was Wait-Bounded having to kill a child that was still running — the
+  // normal outcome being read as a failure.
+  //
+  // The assertions now check the property that matters: the primary examination
+  // survives, and the paper reaches a window.
+  const suite = readFileSync("desktop/test/windows-e2e-validation.ps1", "utf8");
+  assert.ok(
+    !/\$SecondProc\.ExitCode -eq 0/.test(suite),
+    "must not require the second launcher to exit 0 — it is per-user and asInvoker",
+  );
+  assert.ok(
+    !/\$ReturnProc\.ExitCode -eq 0/.test(suite),
+    "same for the return-to-exam launch",
+  );
+  assert.match(suite, /PrimaryAliveAfterReturn/, "return-to-exam checks the primary survived");
+  assert.ok(
+    !/\$PrimaryAlive = -not \$AppProc\.HasExited/.test(suite),
+    "the second-instance check must not read the launcher PID either",
+  );
+  assert.match(suite, /\$PrimaryAlive = \(@\(Get-Process/, "it counts EVALORA processes instead");
+});
+
+test("the suite does not kill the application before testing it", () => {
+  // THE BUG THIS PINS, and it was mine. PHASE 3b checks Windows-key suppression
+  // and returning to an examination "against the running application", but the
+  // suite called Stop-Process on the app immediately before entering it. All
+  // three checks could therefore only ever fail. Worse, the process ids were then
+  // reused by the NEXT launch, so a count of 6 EVALORA processes was read as
+  // "primary alive=False" — a contradiction that took two runs to untangle.
+  //
+  // Two rules follow:
+  //   * nothing may stop the application between its first successful start and
+  //     the end of PHASE 3b;
+  //   * liveness must be measured across all EVALORA processes, not from the
+  //     launcher PID, because Electron's launcher often exits before its children.
+  const suite = readFileSync("desktop/test/windows-e2e-validation.ps1", "utf8");
+  const lines = suite.split("\n");
+  const startPhase3b = lines.findIndex((l) => l.includes("PHASE 3b:"));
+  // Stops that target the application itself. Kills of a timed-out *launcher
+  // PID* are legitimate and are not what this assertion is about; the original
+  // bug was Stop-Process -Id $AppProc.Id, which killed the app under test.
+  const appStops = lines
+    .map((l, i) => ({ l, i }))
+    .filter(({ l }) => /Stop-Process -Id \$AppProc\.Id/.test(l) && !l.trim().startsWith("#"));
+  for (const { l, i } of appStops) {
+    assert.ok(i > startPhase3b, `the application is stopped before PHASE 3b at line ${i + 1}: ${l.trim()}`);
+  }
+
+  // And exactly one whole-app cleanup exists, called from the helper.
+  const helperCalls = lines.filter((l) => /^\s*Stop-AppProcesses\s*$/.test(l));
+  assert.equal(helperCalls.length, 1, "there is a single whole-application cleanup call");
+  const cleanupAt = lines.findIndex((l) => /^\s*Stop-AppProcesses\s*$/.test(l));
+  assert.ok(cleanupAt > startPhase3b, "and it runs after the behaviours have been tested");
+
+  assert.match(suite, /\$AppProcesses = @\(Get-Process/, "liveness is measured across processes");
+  assert.ok(
+    !/\$PrimaryAlive = -not \$AppProc\.HasExited/.test(suite),
+    "the launcher PID is not used as the liveness signal",
+  );
+  assert.match(suite, /\$AppIsReallyRunning/, "PHASE 3b gates on the real process count");
 });
