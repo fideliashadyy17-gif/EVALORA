@@ -29,7 +29,7 @@ function Get-VerifiedReleaseAsset([string]$Tag, [string]$Name, [string]$Destinat
     if (-not $published -or $actual -ne $published) { throw "SHA-256 mismatch for ${Name}: actual=$actual published=$published" }
     $apiDigest = ([string]$asset[0].digest -replace '^sha256:', '').ToLowerInvariant()
     if (-not $apiDigest -or $actual -ne $apiDigest) { throw "GitHub API digest mismatch for ${Name}: actual=$actual API=$apiDigest" }
-    "Downloaded $Name ($($asset[0].size) bytes), SHA-256 $actual, tag $Tag, API digest agrees."
+    Write-Host "Downloaded $Name ($($asset[0].size) bytes), SHA-256 $actual, tag $Tag, API digest agrees."
     "tag=$Tag`nname=$Name`nsize=$($asset[0].size)`nsha256=$actual`nrelease_commit=$($release.target_commitish)`npublished=$($release.published_at)" |
         Out-File (Join-Path $evidence "$($Tag.Replace('/', '_'))-$Name.metadata.txt") -Encoding utf8
     return [pscustomobject]@{ Path = $Destination; Digest = $actual; Release = $release }
@@ -43,7 +43,7 @@ function Find-InstalledExe {
 
 function Install-Package([string]$Path, [string]$ExpectedVersion) {
     $installer = Start-Process -FilePath $Path -ArgumentList '/S' -PassThru -Wait
-    "installer=$Path exit_code=$($installer.ExitCode) expected=$ExpectedVersion"
+    Write-Host "installer=$Path exit_code=$($installer.ExitCode) expected=$ExpectedVersion"
     if ($installer.ExitCode -ne 0) { throw "Installer returned exit code $($installer.ExitCode)." }
     $deadline = (Get-Date).AddMinutes(3)
     do {
@@ -54,8 +54,8 @@ function Install-Package([string]$Path, [string]$ExpectedVersion) {
     if ($found.Count -ne 1) { throw "Expected exactly one installed app executable; found $($found.Count)." }
     $productVersion = (Get-Item $found[0].FullName).VersionInfo.ProductVersion
     if (-not $productVersion.StartsWith($ExpectedVersion)) { throw "Installed ProductVersion '$productVersion' is not $ExpectedVersion." }
-    "installed_exe=$($found[0].FullName)"
-    "product_version=$productVersion"
+    Write-Host "installed_exe=$($found[0].FullName)"
+    Write-Host "product_version=$productVersion"
     return $found[0].FullName
 }
 
@@ -64,9 +64,10 @@ function Run-InstalledSmoke([string]$ExpectedVersion, [string]$ExpectedBridgeVer
     $env:EXPECTED_BRIDGE_VERSION = $ExpectedBridgeVersion
     $env:EVALORA_HOST = 'http://127.0.0.1:3000'
     Push-Location $env:GITHUB_WORKSPACE
+    $smokeLog = Join-Path $evidence "smoke-$ExpectedVersion.log"
     try {
-        node desktop/test/windows-smoke.cjs
-        if ($LASTEXITCODE -ne 0) { throw "Installed-app smoke failed with exit code $LASTEXITCODE." }
+        node desktop/test/windows-smoke.cjs 2>&1 | Tee-Object -FilePath $smokeLog
+        if ($LASTEXITCODE -ne 0) { throw "Installed-app smoke failed with exit code $LASTEXITCODE; see $smokeLog." }
     } finally { Pop-Location }
     Get-Process | Where-Object { $_.ProcessName -like '*EVALORA*' } | Stop-Process -Force -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 2
