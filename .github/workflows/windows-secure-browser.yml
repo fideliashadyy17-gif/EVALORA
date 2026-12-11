@@ -340,9 +340,13 @@ jobs:
           set -euo pipefail
           version=$(node -p "require('./desktop/package.json').version")
           [[ "v$version" == "$TAG" ]]
-          installer="desktop/dist/EVALORA-Secure-Browser-$version-Setup.exe"
+          installer_name="EVALORA-Secure-Browser-$version-Setup.exe"
+          installer="desktop/dist/$installer_name"
           test -s "$installer"
-          sha256sum -c "$installer.sha256"
+          (
+            cd desktop/dist
+            sha256sum -c "$installer_name.sha256"
+          )
           bytes=$(stat -c '%s' "$installer")
           hash=$(sha256sum "$installer" | cut -d' ' -f1)
           echo "Validated release asset: $(basename "$installer"), $bytes bytes, SHA-256 $hash" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -358,7 +362,8 @@ jobs:
 
             - Fixes the stale Secure Browser preload version: the bridge now obtains the version from the packaged Electron application through the main process.
             - Adds installed-app checks that compare the packaged version, preload bridge version, and version rendered by the in-app acceptance fixture.
-            - Validated with repeated fresh installs and direct in-place upgrades from the published 1.1.1 installer on isolated Windows runners, plus production-entry smoke checks.
+            - Preserves the OS-protected device identity on safeStorage/decryption failures: unreadable existing key data is preserved and fails closed instead of silently rotating identity.
+            - Validated with repeated fresh installs, corrupted-key fail-closed checks, and direct in-place upgrades from the published 1.1.1 installer on isolated Windows runners, plus production-entry smoke checks.
 
             The 1.1.2 release remains available as a historical release; its bridge version mismatch is documented in the acceptance report.
           files: |
