@@ -15,8 +15,8 @@
 //     the final-check dialog, which states how many answers the SERVER holds;
 //   * confirming while an answer is still unconfirmed is refused in the UI with
 //     an explanation, and no POST /api/exam/submit is ever made;
-//   * a queued answer survives navigation and a same-tab reload, and is delivered
-//     once the connection returns;
+//   * navigation cannot leave a queued answer until the server confirms it, and
+//     the answer survives a same-tab reload until the connection returns;
 //   * a confirmed submission renders the locked confirmation screen and purges
 //     the candidate token, the active-session pointer and writes the
 //     closed-attempt marker, so a shared browser is never left holding a paper.
@@ -165,18 +165,21 @@ try {
   await page.getByRole("button", { name: "Keep working" }).click();
   await page.getByRole("dialog").waitFor({ state: "detached", timeout: 15_000 });
 
-  // ── 4. The queued answer survives navigation ─────────────────────────────
-  for (let hop = 0; hop < 2; hop += 1) await page.getByRole("button", { name: "Next" }).click();
-  await page.getByText("Question 3 of 3").waitFor({ timeout: 15_000 });
-  for (let hop = 0; hop < 2; hop += 1) await page.getByRole("button", { name: "Previous" }).click();
+  // ── 4. Offline navigation is blocked until the answer is confirmed ───────
+  // A durable browser queue preserves work through a disconnect, but it must
+  // not be mistaken for a server save when the candidate deliberately leaves a
+  // question. The UI must hold the candidate here and make recovery actionable.
+  await page.getByRole("button", { name: "Next" }).click();
   await page.getByText("Question 1 of 3").waitFor({ timeout: 15_000 });
-  assert.equal(await editor().inputValue(), "draft value", "a queued answer must still be on screen after navigating away and back");
+  await page.getByRole("alert").filter({ hasText: /could not be saved yet|could not be confirmed/ }).first().waitFor({ timeout: 20_000 });
+  assert.ok(await page.getByRole("button", { name: "Retry saving" }).first().isVisible(), "blocked navigation must offer a retry");
+  assert.equal(await editor().inputValue(), "draft value", "blocked navigation must retain the candidate's answer on screen");
   assert.match(await queueBanner(), /1 answer\(s\) awaiting confirmation/);
 
   // ── 5. An explicit save while offline is refused and stays queued ────────
   await page.getByRole("button", { name: "Save answer" }).click();
-  await page.getByText("The answer could not be confirmed yet.").waitFor({ timeout: 20_000 });
-  assert.ok(await page.getByRole("button", { name: "Retry saving" }).isVisible(), "a refused save must offer a retry");
+  await page.getByText("The answer could not be confirmed yet.").first().waitFor({ timeout: 20_000 });
+  assert.ok(await page.getByRole("button", { name: "Retry saving" }).first().isVisible(), "a refused save must offer a retry");
   assert.ok(server.saves >= 1, "the save must actually have been attempted");
   assert.deepEqual(server.answers, {}, "a 503 must not be reported as a saved answer");
 
@@ -196,12 +199,17 @@ try {
   assert.equal(server.answers[qids[1]], undefined, "no other answer may be invented");
   assert.match(await confirmedBanner(), /1 of 3 answers confirmed by the server\./);
 
+  // A confirmed answer may now leave its question. This proves the same Next
+  // control that blocked offline navigation releases only after acknowledgement.
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByText("Question 2 of 3").waitFor({ timeout: 15_000 });
+
   // ── 7b. A drag-and-drop question saves, reloads and restores ─────────────
   //
   // This is the same autosave path as the typed answer above, exercised with the
   // new question type: the placement payload must reach the server, survive a
   // reload, come back on screen, and never be mistaken for a submission.
-  for (let hop = 0; hop < 2; hop += 1) await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next" }).click();
   await page.getByText("Question 3 of 3").waitFor({ timeout: 15_000 });
   await page.locator(".dd-chip").first().click();
   await page.locator(".dd-target").first().click();
