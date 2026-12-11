@@ -30,29 +30,34 @@ name: Phase 6 live validation
 # validation that needs a human to paste secrets into a CLI cannot run
 # unattended, so in practice it only ran when someone remembered.
 #
-# The correct mechanism is the one the brief asks for — a PROTECTED PATH:
+# The correct mechanism is a PROTECTED PATH:
 #
-#   * the credentials are repository/environment SECRETS, never inputs;
-#   * the publishing jobs declare `environment:` with required reviewers, so a
-#     run cannot read the secrets until a human approves that specific run;
-#   * a fork or unapproved run gets an empty environment and stops here.
+#   * credentials are environment SECRETS, never dispatch inputs or repository-wide secrets;
+#   * `authenticated-validation` must require reviewers and protected branches
+#     before any credentials are stored there;
+#   * once configured, a fork or unapproved run gets an empty environment and stops here.
 #
-# If the secrets are absent the job FAILS with an explicit message naming what
-# is missing. It never silently skips: a skipped authenticated run that reports
-# success is worse than no run, because it looks like evidence.
+# Repository metadata was checked on 2026-12-11: `authenticated-validation`
+# exists but has no protection rules or deployment branch policy configured.
+# The current integration cannot enumerate Actions secrets (403), while the
+# latest run's preflight observed all five values empty. An administrator must
+# configure the environment protections and the five environment secrets before
+# a signed-in run can provide evidence. Missing values fail explicitly; they
+# never silently skip.
 #
 # The four accounts are synthetic fixtures of the isolated `demo` tenant. The
 # guard below refuses any address outside `@demo.evalora.example`.
 #
 # Setting this up (one time, by someone with admin on the repository):
-#   gh secret set PHASE6_TEACHER_PASSWORD
-#   gh secret set PHASE6_STUDENT_PASSWORD
-#   gh secret set PHASE6_ADMIN_PASSWORD
-#   gh secret set PHASE6_SUPER_ADMIN_PASSWORD
-#   gh secret set PHASE6_SUPABASE_ANON_KEY
-#   gh api -X PUT repos/:owner/:repo/environments/authenticated-validation \
-#     -f 'deployment_branch_policy[protected_branches]=true'
-#   # then add required reviewers to that environment in Settings → Environments
+#   1. In Settings → Environments, require at least one reviewer for
+#      `authenticated-validation` and restrict deployments to protected branches.
+#   2. Only after those protections are active, store each value as an
+#      environment secret (never omit --env; that would create a repo secret):
+#      gh secret set PHASE6_TEACHER_PASSWORD --env authenticated-validation
+#      gh secret set PHASE6_STUDENT_PASSWORD --env authenticated-validation
+#      gh secret set PHASE6_ADMIN_PASSWORD --env authenticated-validation
+#      gh secret set PHASE6_SUPER_ADMIN_PASSWORD --env authenticated-validation
+#      gh secret set PHASE6_SUPABASE_ANON_KEY --env authenticated-validation
 #
 # Note on the account addresses: the local part is not a secret, and neither is
 # the deployment URL — both are constants of the demo tenant. Only the
@@ -68,9 +73,10 @@ on:
         required: true
         default: "https://evalora-edu.online"
       run_exam_lifecycle:
-        description: "Also run the examination-lifecycle E2E"
+        description: "Request the examination-lifecycle E2E (currently blocked until production test-data cleanup is implemented and verified)"
+        type: boolean
         required: true
-        default: "true"
+        default: false
 
 permissions:
   contents: read
@@ -82,10 +88,10 @@ permissions:
 
 jobs:
   validate:
-    # THE PROTECTED PATH. Secrets are scoped to this environment, and the
-    # environment requires reviewers, so no run can read a credential until a
-    # human approves that run. A fork, a stale branch or an unreviewed dispatch
-    # receives an empty environment and fails at the preflight step below.
+    # Secrets are read from this named environment. As of the 2026-12-11 audit,
+    # it has no required reviewers or deployment-branch policy; repository
+    # administrators must configure those protections before storing secrets.
+    # The job fails before checkout or browser launch when any secret is absent.
     environment:
       name: authenticated-validation
       url: ${{ github.event.inputs.base_url }}
@@ -100,8 +106,8 @@ jobs:
       PHASE6_STUDENT_EMAIL: phase6.student@demo.evalora.example
       PHASE6_ADMIN_EMAIL: phase6.admin@demo.evalora.example
       PHASE6_SUPER_ADMIN_EMAIL: phase6.parent@demo.evalora.example
-      # Only these five are secret, and they can only be read after the
-      # environment's reviewers approve THIS run.
+      # These are the five environment-secret values. Reviewer approval gates
+      # access only after the repository admin configures the environment rules.
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.PHASE6_SUPABASE_ANON_KEY }}
       PHASE6_TEACHER_PASSWORD: ${{ secrets.PHASE6_TEACHER_PASSWORD }}
       PHASE6_STUDENT_PASSWORD: ${{ secrets.PHASE6_STUDENT_PASSWORD }}
@@ -124,21 +130,15 @@ jobs:
             {
               echo "::error title=Authenticated validation cannot run::Required secret(s) are empty:$missing"
               echo ""
-              echo "This workflow reads its credentials from the protected environment"
-              echo "\`authenticated-validation\`, never from workflow inputs. If the run"
-              echo "was not approved by a required reviewer, secrets are intentionally"
-              echo "empty. If it was approved, the secrets have not been set yet."
-              echo "See the header of .github/workflows/phase6-authenticated.yml."
+              echo "This workflow reads credentials only from the named environment"
+              echo "\`authenticated-validation\`, never from workflow inputs. A repository"
+              echo "admin must configure reviewer/branch protections and set the five"
+              echo "environment secrets. See the workflow header for the safe setup steps."
             } >> "$GITHUB_STEP_SUMMARY"
             echo "::error::Required secret(s) are empty:$missing"
             exit 1
           fi
-          echo "All five required secrets are present. Lengths only:"
-          echo "  anon key $(( ${#NEXT_PUBLIC_SUPABASE_ANON_KEY} )) chars"
-          for r in TEACHER STUDENT ADMIN SUPER_ADMIN; do
-            eval "p=\${PHASE6_${r}_PASSWORD:-}"
-            echo "  $r password ${#p} chars (value never printed)"
-          done
+          echo "All five required environment secrets are present; values and lengths are not logged."
 
       - uses: actions/checkout@v4
 
@@ -364,15 +364,14 @@ jobs:
           esac
 
   exam-lifecycle:
-    # The second, distinct E2E: one examination through its whole life — author
-    # the paper, create and open the examination, sit it as a learner, save,
-    # submit, mark, publish, and read the result back as the learner. Same
-    # demo-only rails as the job above.
-    # A failed sibling job must not hide this one: the lifecycle is separate
-    # evidence and is reported on its own.
+    # This E2E creates/publishes questions, quizzes, exams, student roster
+    # records, attempts, submissions and results in the production demo tenant.
+    # Inspection found no cleanup code despite the harness header claiming it
+    # exists. Keep it opt-in and hard-blocked until teardown is implemented and
+    # verified against an isolated database; never leave test records behind.
     needs: validate
-    if: always() && github.event.inputs.run_exam_lifecycle != 'false'
-    # Same protected environment, same rule: no approval, no credentials.
+    if: always() && github.event.inputs.run_exam_lifecycle == 'true'
+    # Same named environment; actual protection rules must be added by a repo administrator.
     environment:
       name: authenticated-validation
       url: ${{ github.event.inputs.base_url }}
@@ -393,6 +392,11 @@ jobs:
       PHASE6_SUPER_ADMIN_PASSWORD: ${{ secrets.PHASE6_SUPER_ADMIN_PASSWORD }}
       PHASE6_ADMIN_PASSWORD: ${{ secrets.PHASE6_ADMIN_PASSWORD }}
     steps:
+      - name: Refuse unsafe lifecycle writes until teardown is verified
+        run: |
+          echo "::error title=Lifecycle acceptance is blocked::This harness writes exam and student data to the production demo tenant, and no verified cleanup exists. It was not run. Implement and verify teardown on an isolated database before enabling it."
+          exit 1
+
       - name: Require the protected credentials
         run: |
           missing=""

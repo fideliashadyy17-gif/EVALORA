@@ -7,7 +7,7 @@ const path = require("node:path");
 
 const exe = process.env.EVALORA_INSTALLED_EXE;
 const evidenceDir = process.env.EVIDENCE_DIR || process.cwd();
-const expectedCommit = process.env.EXPECTED_PRODUCTION_COMMIT || "ad9cd1d9d247";
+const expectedCommit = process.env.EXPECTED_PRODUCTION_COMMIT?.trim() || null;
 const port = 19333;
 if (!exe || !fs.existsSync(exe)) throw new Error("EVALORA_INSTALLED_EXE must name the installed Windows executable.");
 
@@ -53,7 +53,14 @@ function cdpCall(ws, id, method, params = {}) {
     const health = await healthResponse.json();
     assert.equal(health.ok, true);
     assert.equal(health.status, "healthy");
-    assert.equal(health.build?.commit, expectedCommit, "application must connect to the current production build");
+    const productionCommit = String(health.build?.commit ?? "");
+    assert.match(productionCommit, /^[a-f0-9]{12,40}$/i, "production health must report its deployed commit");
+    if (expectedCommit) {
+      assert.ok(
+        productionCommit.startsWith(expectedCommit) || expectedCommit.startsWith(productionCommit),
+        `production commit ${productionCommit} does not match expected ${expectedCommit}`,
+      );
+    }
     assert.equal(health.build?.ref, "main");
     assert.equal(health.build?.env, "production");
     console.log(`PASS: production health ${health.status}, commit ${health.build.commit}, ref ${health.build.ref}, env ${health.build.env}.`);

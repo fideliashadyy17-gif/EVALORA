@@ -1,5 +1,7 @@
 # EVALORA Secure Exam Browser — Comprehensive E2E Windows Validation Report (Phases 1–10)
 
+> **Historical v1.1.0 report.** This snapshot is not evidence for current releases or current production. For the 1.1.3 upgrade, DPAPI identity, production-smoke, publication, and current acceptance status, see [`v1.1.3-final-production-acceptance.md`](../v1.1.3-final-production-acceptance.md). The later v1.1.2 release remains **NOT ACCEPTED**.
+
 **Date**: November 20, 2026  
 **Target Application**: EVALORA Secure Exam Browser `v1.1.0`  
 **Target Environment**: Microsoft Windows Server 2022 Datacenter (x86_64, `windows-latest` GitHub Actions Runner) & EVALORA Production Cloud (`evalora-six.vercel.app`)  

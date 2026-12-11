@@ -25,6 +25,16 @@ function ok(name, condition, detail = "") {
 }
 
 const source = readFileSync("scripts/_phase6-authenticated-browser.mjs", "utf8");
+const phase6Workflow = readFileSync(".github/workflows/phase6-authenticated.yml", "utf8");
+
+const lifecycleInput = phase6Workflow.match(/^      run_exam_lifecycle:\s*\n((?:        .*\n)+)/m)?.[1] ?? "";
+const lifecycleJobStart = phase6Workflow.indexOf("  exam-lifecycle:");
+const lifecycleJob = lifecycleJobStart >= 0 ? phase6Workflow.slice(lifecycleJobStart) : "";
+const unsafeLifecycleGuard = lifecycleJob.indexOf("Refuse unsafe lifecycle writes until teardown is verified");
+const lifecycleCheckout = lifecycleJob.indexOf("uses: actions/checkout@v4");
+const lifecycleHarness = lifecycleJob.indexOf("node scripts/_phase6-exam-lifecycle.mjs");
+ok("production lifecycle E2E defaults off as a typed boolean until cleanup is verified", /type:\s*boolean/.test(lifecycleInput) && /default:\s*false/.test(lifecycleInput));
+ok("explicit lifecycle requests fail closed before checkout or browser/data writes", unsafeLifecycleGuard >= 0 && /exit 1/.test(lifecycleJob.slice(unsafeLifecycleGuard)) && lifecycleCheckout > unsafeLifecycleGuard && lifecycleHarness > unsafeLifecycleGuard);
 
 // Only the workflow table holds page paths; the health probe is a URL, not a page.
 const workflowBlock = source.slice(source.indexOf("const WORKFLOWS ="), source.indexOf("async function main()"));
