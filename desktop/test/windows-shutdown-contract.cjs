@@ -16,8 +16,10 @@ for (const stage of ["window-close", "window-closed", "before-quit", "window-all
 }
 assert.match(smoke, /close_main_window=\{1\}/,
   "Windows close diagnostics must distinguish a missing main-window close request from a rejected one");
-assert.match(smoke, /electron_close_request_error=/,
-  "PowerShell close-request errors must be visible without printing raw process output");
+assert.match(smoke, /electron_close_request_error=code:/,
+  "PowerShell close-request error codes and signals must be visible without printing raw process output");
+assert.match(smoke, /timeout: 15000/,
+  "the bounded PowerShell close-request launcher must allow for slower hosted Windows runners");
 assert.match(smoke, /electron_process_exit_timeout_ms=10000/,
   "a bounded non-exit must be recorded before forced cleanup");
 assert.match(smoke, /electron_shutdown_stages=/,
