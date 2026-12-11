@@ -1,6 +1,6 @@
 {
   "name": "evalora-secure-browser",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "EVALORA Secure Exam Browser for Windows",
   "main": "src/main.js",
   "repository": {
@@ -12,7 +12,7 @@
     "pack": "electron-builder --dir --x64 --publish never",
     "dist:win": "electron-builder --win nsis --x64 --publish never",
     "dist:portable": "electron-builder --win portable --x64 --publish never",
-    "test": "node test/attestation-smoke.cjs && node test/security-monitor.cjs"
+    "test": "node test/attestation-smoke.cjs && node test/security-monitor.cjs && node test/version-bridge.cjs && node --test test/device-identity-store.cjs"
   },
   "author": "EVALORA Assessment Systems",
   "license": "Proprietary",

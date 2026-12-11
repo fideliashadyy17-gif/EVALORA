@@ -1,5 +1,7 @@
 # EVALORA — Final End-to-End Production Completion
 
+> **Follow-up:** The later v1.1.2 production, installer, authenticated-workflow and upgrade validation is recorded in [`v1.1.2-final-production-acceptance.md`](v1.1.2-final-production-acceptance.md) (2026-12-11). That follow-up is authoritative for the newer release/production snapshot and supersedes earlier point-in-time status in this document.
+
 **Branch** `arena/83c6b25b-evalora`
 **PR** [#251](https://github.com/fideliashadyy17-gif/EVALORA/pull/251) — **MERGED** `1f58c24`
 **PR** [#252](https://github.com/fideliashadyy17-gif/EVALORA/pull/252) — **MERGED** `d32dc0d`

@@ -251,6 +251,26 @@ try {
     $InstallDir = $FoundExe.DirectoryName
     $InstalledExe = $FoundExe.FullName
 
+    # Acceptance gate: exercise the installed binary's native attestation and
+    # version bridge against a fixture, then launch that same installed binary
+    # against the live production entry page. Build/install success by itself is
+    # not evidence that the packaged preload or real app launch works.
+    $env:EXPECTED_APP_VERSION = $BuiltVersion
+    $env:EXPECTED_BRIDGE_VERSION = $BuiltVersion
+    $env:EXPECTED_UI_VERSION = $BuiltVersion
+    $env:EVALORA_INSTALLED_EXE = $InstalledExe
+    $env:EXPECTED_PRODUCTION_COMMIT = if ($env:EXPECTED_PRODUCTION_COMMIT) { $env:EXPECTED_PRODUCTION_COMMIT } else { "ad9cd1d9d247" }
+    $env:EVIDENCE_DIR = $OutputDir
+    try {
+        node (Join-Path $WorkspaceRoot "desktop/test/windows-smoke.cjs")
+        if ($LASTEXITCODE -ne 0) { throw "Installed fixture/attestation/version smoke failed with exit code $LASTEXITCODE." }
+        node (Join-Path $WorkspaceRoot "desktop/test/windows-production-smoke.cjs")
+        if ($LASTEXITCODE -ne 0) { throw "Installed production connection smoke failed with exit code $LASTEXITCODE." }
+    } finally {
+        Stop-AppProcesses
+        Remove-Item Env:\EXPECTED_APP_VERSION, Env:\EXPECTED_BRIDGE_VERSION, Env:\EXPECTED_UI_VERSION, Env:\EVALORA_INSTALLED_EXE, Env:\EXPECTED_PRODUCTION_COMMIT, Env:\EVIDENCE_DIR -ErrorAction SilentlyContinue
+    }
+
     # Record the installer's own exit code rather than assuming it was 0. The old
     # message said "NSIS completed with exit code 0" because it had no way to fail
     # here other than not finding the file, which is a claim dressed as evidence.

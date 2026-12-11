@@ -80,6 +80,15 @@ ok("default page size is 20", browserQuery.includes("export const DEFAULT_PAGE_S
 ok("pagination reports a real range", pagination.includes("Showing"));
 ok("pagination preserves the query string", pagination.includes("URLSearchParams"));
 ok("pagination offers previous and next", pagination.includes("Previous") && pagination.includes("Next"));
+ok("empty filtered results have an explicit UI message", pagination.includes("No examinations match these filters"));
+
+// ---- date-range controls on both dashboard UIs ----------------------------
+ok("shared date UI exposes accessible from/to calendar inputs", filters.includes('aria-label="Filter by examination date, from"') && filters.includes('aria-label="Filter by examination date, to"'));
+ok("date controls serialize both bounds into URL state", filters.includes('setParam("from", e.target.value)') && filters.includes('setParam("to", e.target.value)'));
+ok("date controls constrain start/end boundaries and support clearing", filters.includes('max={current.get("to")') && filters.includes('min={current.get("from")') && filters.includes('aria-label="Clear the date range"'));
+for (const [label, src] of [["organisation", orgPage], ["Super Admin", adminPage]]) {
+  ok(`${label}: page parses date bounds and applies the shared server-side date query`, src.includes("parseDateRange(sp.from, sp.to)") && src.includes("applyDateRange(out, dateRange, fmtTimezone)"));
+}
 
 for (const [label, src] of [["organisation", orgPage], ["Super Admin", adminPage]]) {
   ok(`${label}: pagination happens in the database, not the browser`, src.includes(".range("));
