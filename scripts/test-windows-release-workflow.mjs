@@ -127,6 +127,24 @@ test("candidate acceptance runs before and gates the publication job", () => {
   assert.match(ACTIVE.slice(publishAt), /needs: \[build-windows, candidate-installation-acceptance\]/);
 });
 
+test("upgrade identity failures retain the key assertion and emit sanitized profile diagnostics", () => {
+  const acceptance = readFileSync("desktop/test/windows-candidate-acceptance.ps1", "utf8");
+  const smoke = readFileSync("desktop/test/windows-smoke.cjs", "utf8");
+  assert.match(acceptance, /candidateReport\.device_key_fingerprint\s+-ne\s+\$oldReport\.device_key_fingerprint/,
+    "the direct upgrade must still fail when the device identity fingerprint changes");
+  assert.match(acceptance, /Get-DeviceKeyFileInventory 'after-baseline'/);
+  assert.match(acceptance, /Get-DeviceKeyFileInventory 'before-candidate-launch'/);
+  assert.match(acceptance, /Get-DeviceKeyFileInventory 'after-candidate-launch'/);
+  assert.ok(acceptance.includes('GetRelativePath($root, $_.FullName)'),
+    "profile evidence must use paths relative to APPDATA rather than print the account path");
+  assert.ok(acceptance.includes('Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256'),
+    "only the encrypted profile file's digest is reported");
+  assert.match(smoke, /electron_device_key_decrypt_warning=\$\{keyDecryptWarning\}/,
+    "the fixture must reveal whether the app hit its existing-key decrypt-and-regenerate path");
+  assert.match(smoke, /stdio: \['ignore', 'pipe', 'pipe'\]/,
+    "the installed app's diagnostic warning must be captured without forwarding arbitrary logs");
+});
+
 test("every place a version number is written agrees", () => {
   // THE RELEASE THIS FIXES: the v1.1.0 tag carried an installer named 1.1.0
   // AND an installer named 1.1.1, because the version had been bumped in

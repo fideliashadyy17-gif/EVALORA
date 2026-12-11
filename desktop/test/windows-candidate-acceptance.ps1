@@ -50,6 +50,29 @@ function Find-InstalledExe {
     return @(Get-ChildItem $root -Filter 'EVALORA Secure Exam Browser.exe' -File -Recurse -ErrorAction SilentlyContinue)
 }
 
+function Get-DeviceKeyFileInventory([string]$Label) {
+    # Electron's default Windows userData directory is under %APPDATA%. Record
+    # only relative paths, byte lengths and hashes of the DPAPI ciphertext so
+    # an upgrade failure can distinguish a missing/moved/replaced profile file
+    # from a key that remained on disk but could not be decrypted. Never emit
+    # key contents or the runner's absolute profile path.
+    $root = $env:APPDATA
+    $inventory = @()
+    if ($root -and (Test-Path $root)) {
+        $inventory = @(Get-ChildItem -LiteralPath $root -Filter 'device-key.dpapi' -File -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+            $relative = [IO.Path]::GetRelativePath($root, $_.FullName).Replace('\', '/')
+            [pscustomobject]@{
+                relative_path = $relative
+                bytes = $_.Length
+                sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            }
+        })
+    }
+    $json = ConvertTo-Json -InputObject @($inventory) -Compress -Depth 4
+    Write-Host "device_key_file_inventory_$Label=$json"
+    return ,@($inventory)
+}
+
 function Install-And-Verify([string]$Path, [string]$Version) {
     $installer = Start-Process -FilePath $Path -ArgumentList '/S' -PassThru -Wait
     Write-Host "installer_exit_code=$($installer.ExitCode) version=$Version"
@@ -119,6 +142,7 @@ try {
         $oldInstallerPath = Get-PublishedAsset 'v1.1.1' 'EVALORA-Secure-Browser-1.1.1-Setup.exe' $oldInstallerPath
         $oldExe = Install-And-Verify $oldInstallerPath '1.1.1'
         $oldReport = Invoke-InstalledSmoke $oldExe '1.1.1' '1.1.0' '1.1.0' 'baseline-1.1.1'
+        $baselineKeyFiles = Get-DeviceKeyFileInventory 'after-baseline'
 
         # Run the candidate setup directly on top of the previous installation.
         # Do not call or start the old uninstaller.
@@ -127,8 +151,15 @@ try {
         if ($after.Count -ne 1) { throw "Upgrade produced $($after.Count) executable installations; expected exactly one." }
         if ($candidateExe -ne $oldExe) { throw "Upgrade changed path: before=$oldExe after=$candidateExe." }
 
+        $keyFilesBeforeCandidateLaunch = Get-DeviceKeyFileInventory 'before-candidate-launch'
         $candidateReport = Invoke-InstalledSmoke $candidateExe $TargetVersion $TargetVersion $TargetVersion 'candidate-upgrade'
+        $keyFilesAfterCandidateLaunch = Get-DeviceKeyFileInventory 'after-candidate-launch'
         if ($candidateReport.device_key_fingerprint -ne $oldReport.device_key_fingerprint) {
+            Write-Host "baseline_device_key_fingerprint=$($oldReport.device_key_fingerprint)`ncandidate_device_key_fingerprint=$($candidateReport.device_key_fingerprint)"
+            Write-Host "device_key_files_baseline=$((ConvertTo-Json -InputObject @($baselineKeyFiles) -Compress -Depth 4))"
+            Write-Host "device_key_files_before_candidate_launch=$((ConvertTo-Json -InputObject @($keyFilesBeforeCandidateLaunch) -Compress -Depth 4))"
+            Write-Host "device_key_files_after_candidate_launch=$((ConvertTo-Json -InputObject @($keyFilesAfterCandidateLaunch) -Compress -Depth 4))"
+
             throw 'The device identity key fingerprint changed during the in-place upgrade.'
         }
         Invoke-ProductionSmoke $candidateExe
