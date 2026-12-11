@@ -68,9 +68,30 @@ function Run-InstalledSmoke([string]$ExpectedVersion, [string]$ExpectedBridgeVer
     try {
         node desktop/test/windows-smoke.cjs 2>&1 | Tee-Object -FilePath $smokeLog
         if ($LASTEXITCODE -ne 0) { throw "Installed-app smoke failed with exit code $LASTEXITCODE; see $smokeLog." }
-    } finally { Pop-Location }
-    Get-Process | Where-Object { $_.ProcessName -like '*EVALORA*' } | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 2
+    } finally {
+        Pop-Location
+        Get-Process | Where-Object { $_.ProcessName -like '*EVALORA*' } | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 2
+    }
+}
+
+function Run-TargetAcceptance([string]$InstalledExe) {
+    $localFailure = $null
+    try { Run-InstalledSmoke $TargetVersion $TargetVersion }
+    catch { $localFailure = $_.Exception.Message; Write-Host "Local fixture smoke did not pass: $localFailure" }
+
+    $env:EVALORA_INSTALLED_EXE = $InstalledExe
+    $env:EXPECTED_PRODUCTION_COMMIT = 'ad9cd1d9d247'
+    Push-Location $env:GITHUB_WORKSPACE
+    try {
+        node desktop/test/windows-production-smoke.cjs 2>&1 | Tee-Object -FilePath (Join-Path $evidence 'production-smoke.log')
+        if ($LASTEXITCODE -ne 0) { throw "Production connection smoke failed with exit code $LASTEXITCODE." }
+    } finally {
+        Pop-Location
+        Get-Process | Where-Object { $_.ProcessName -like '*EVALORA*' } | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 2
+    }
+    if ($localFailure) { throw $localFailure }
 }
 
 try {
@@ -79,9 +100,9 @@ try {
     $target = Get-VerifiedReleaseAsset "v$TargetVersion" $targetName $targetPath
     if ($Mode -eq 'fresh-install') {
         if ((Find-InstalledExe).Count -ne 0) { throw 'Fresh-install VM unexpectedly has EVALORA Secure Browser already installed.' }
-        $null = Install-Package $target.Path $TargetVersion
-        Run-InstalledSmoke $TargetVersion $TargetVersion
-        'result=PASS fresh installation; installed application and native attestation/version bridge smoke completed.'
+        $installed = Install-Package $target.Path $TargetVersion
+        Run-TargetAcceptance $installed
+        'result=PASS fresh installation; app fixture, version bridge and production environment checked.'
     } else {
         $oldName = 'EVALORA-Secure-Browser-1.1.1-Setup.exe'
         $oldPath = Join-Path $env:TEMP $oldName
@@ -94,8 +115,8 @@ try {
         if ($after.Count -ne 1) { throw "Upgrade left $($after.Count) installed executables; expected one." }
         if ($upgradedExe -ne $baselineExe) { throw "Upgrade changed installation path: before=$baselineExe after=$upgradedExe" }
         'upgrade=in-place; prior uninstaller was not called; exactly one installation remains at the original path.'
-        Run-InstalledSmoke $TargetVersion $TargetVersion
-        'result=PASS in-place upgrade and post-upgrade installed-app smoke.'
+        Run-TargetAcceptance $upgradedExe
+        'result=PASS in-place upgrade and post-upgrade installed-app and production smoke.'
     }
 } catch {
     $failureMessage = [string]$_.Exception.Message
