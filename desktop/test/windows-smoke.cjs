@@ -125,13 +125,14 @@ async function closeElectronGracefully(child) {
       const pid = Number(child.pid);
       if (!Number.isInteger(pid) || pid <= 0) throw new Error('Invalid Electron process id');
       const script = `$target = Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if ($target) { $handle = [Int64]$target.MainWindowHandle; $accepted = $target.CloseMainWindow(); Write-Output ("process=present;main_window_handle={0};close_main_window={1}" -f $handle, $accepted) } else { Write-Output 'process=missing' }`;
-      const { stdout } = await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 5000 });
+      const { stdout } = await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 15000 });
       const summary = String(stdout || '').trim().replace(/\s+/g, ' ').replace(/[^\x20-\x7e]/g, '?');
       console.log(`electron_close_request=${summary || 'no-output'}`);
     } catch (error) {
       // Do not treat a failed close request as a graceful shutdown. Preserve a
       // bounded wait for process exit, then fail the acceptance after fallback.
-      console.log(`electron_close_request_error=${error?.code || error?.name || 'unknown'}`);
+      const atom = value => String(value ?? 'none').replace(/[^A-Za-z0-9_-]/g, '?').slice(0, 40);
+      console.log(`electron_close_request_error=code:${atom(error?.code ?? 'unset')};signal:${atom(error?.signal)};errno:${atom(error?.errno)};syscall:${atom(error?.syscall)};killed:${error?.killed === true}`);
     }
   } else {
     child.kill('SIGTERM');
