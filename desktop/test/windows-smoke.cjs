@@ -2,7 +2,9 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const execFileAsync = promisify(execFile);
 
 const root = path.resolve(__dirname, '..');
 const fixtureHtml = fs.readFileSync(path.join(__dirname, 'fixture.html'));
@@ -95,6 +97,37 @@ function walk(dir) {
   return result;
 }
 
+function waitForChildExit(child, timeoutMs) {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(true);
+  return new Promise(resolve => {
+    const timer = setTimeout(() => { child.removeListener('exit', onExit); resolve(false); }, timeoutMs);
+    const onExit = () => { clearTimeout(timer); resolve(true); };
+    child.once('exit', onExit);
+  });
+}
+
+async function closeElectronGracefully(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return true;
+  if (process.platform === 'win32') {
+    try {
+      const pid = Number(child.pid);
+      if (!Number.isInteger(pid) || pid <= 0) throw new Error('Invalid Electron process id');
+      const script = `$target = Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if ($target) { [void]$target.CloseMainWindow() }`;
+      await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 5000 });
+    } catch {
+      // A missing window handle is reported by the bounded wait below; the
+      // caller will fail the acceptance rather than treat a forced kill as a
+      // clean profile shutdown.
+    }
+  } else {
+    child.kill('SIGTERM');
+  }
+  if (await waitForChildExit(child, 10_000)) return true;
+  if (!child.killed) child.kill();
+  await waitForChildExit(child, 2_000);
+  return false;
+}
+
 (async () => {
   let app;
   try {
@@ -148,7 +181,11 @@ function walk(dir) {
     }
     console.log(`PASS: installed Windows Electron app launched; packaged=${outcome.app_version}, preload=${outcome.bridge_app_version}, rendered UI=${outcome.ui_app_version}, OS-protected key, Ed25519 proof, exam/candidate/session binding and one-use replay rejection verified.`);
   } finally {
-    if (app && !app.killed) app.kill();
+    if (app) {
+      const graceful = await closeElectronGracefully(app);
+      console.log(`electron_graceful_shutdown=${graceful}`);
+      if (!graceful) process.exitCode = 1;
+    }
     await new Promise(resolve => server.close(resolve));
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });

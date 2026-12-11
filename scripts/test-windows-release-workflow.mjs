@@ -150,6 +150,10 @@ test("upgrade identity failures retain the key assertion and emit sanitized prof
     "the fixture must reveal whether the app hit its existing-key decrypt-and-regenerate path");
   assert.match(smoke, /stdio: \['ignore', 'pipe', 'pipe'\]/,
     "the installed app's diagnostic warning must be captured without forwarding arbitrary logs");
+  assert.match(smoke, /CloseMainWindow\(\)/,
+    "the installed test app must shut down cleanly so Electron can commit its Local State encryption metadata");
+  assert.match(smoke, /electron_graceful_shutdown=\$\{graceful\}/,
+    "a forced process kill must not count as successful key-persistence validation");
 });
 
 test("every place a version number is written agrees", () => {
