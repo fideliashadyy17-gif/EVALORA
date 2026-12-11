@@ -48,7 +48,13 @@ function Record-Test($name, $status, $evidence) {
         Status   = $status
         Evidence = $evidence
     }
-    $color = if ($status -eq "PASS") { "Green" } elseif ($status -eq "Signed") { "Green" } elseif ($status -eq "Unsigned") { "Yellow" } else { "Red" }
+    $color = switch ($status) {
+        "PASS"     { "Green" }
+        "Signed"   { "Green" }
+        "Unsigned" { "Yellow" }
+        "WARN"     { "Yellow" }
+        default    { "Red" }
+    }
     Write-Host "[$status] $name" -ForegroundColor $color
     Write-Host "         $evidence" -ForegroundColor Gray
 }
@@ -295,27 +301,73 @@ try {
         Record-Test "Windows uninstallation" "FAIL" "Uninstaller not found at $UninstallerPath"
     }
 
-    # Re-install for subsequent application startup & protocol testing
-    Write-Host "Re-running installer for application startup and protocol verification..."
-    $ReinstallProcess = Start-Process -FilePath $ExePath -ArgumentList "/S" -PassThru
-    [void](Wait-Bounded $ReinstallProcess 300 "the NSIS installer (re-install)")
-
-    # WAIT FOR THE FILE, DO NOT GUESS. This was flaky: the suite slept six seconds
-    # and then looked for the executable, and on one run the re-install had not
-    # finished writing by then, so it threw "Reinstallation failed" and abandoned
-    # every remaining test. A fixed sleep is a race with no upper bound — it is
-    # usually long enough, which is the worst kind of test. Poll for the file with
-    # a deadline instead, and report what was actually present when it gave up.
-    $ReinstallDeadline = (Get-Date).AddSeconds(120)
-    $FoundExe = $null
-    while ((Get-Date) -lt $ReinstallDeadline) {
-        $FoundExe = Get-ChildItem -Path "$env:LOCALAPPDATA\Programs", "$env:ProgramFiles" -Filter "EVALORA Secure Exam Browser.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($FoundExe -and (Test-Path $FoundExe.FullName)) { break }
-        Start-Sleep -Seconds 3
+    # The uninstaller ran with "_?=$InstallDir", which deliberately leaves its own
+    # directory in place. Re-installing on top of that leftover directory
+    # intermittently produces no executable at all: this suite failed twice that
+    # way, and the first diagnosis (a six-second sleep being too short) was wrong
+    # — waiting 120 seconds did not help either.
+    #
+    # Rather than guess at NSIS's reasons, remove the leftover directory before
+    # reinstalling. The uninstall result has already been recorded above, so this
+    # only cleans up after it; it cannot hide an uninstall failure. Removal is
+    # retried because a just-exited uninstaller can hold a lock for a moment.
+    if (Test-Path $InstallDir) {
+        $Removed = $false
+        for ($i = 0; $i -lt 10 -and -not $Removed; $i++) {
+            try {
+                Remove-Item -Path $InstallDir -Recurse -Force -ErrorAction Stop
+                $Removed = $true
+            } catch {
+                Start-Sleep -Seconds 2
+            }
+        }
+        if ($Removed) {
+            Write-Host "Removed the directory the uninstaller left behind: $InstallDir"
+        } else {
+            Write-Host "WARNING: could not remove leftover install directory $InstallDir; reinstalling anyway."
+        }
     }
+
+    # Re-install for subsequent application startup & protocol testing.
+    # The installer is given two attempts: NSIS silent installs are idempotent, so a
+    # second attempt after a failure is safe — but a retry that was needed is
+    # recorded as its own result, so a genuinely broken installer still shows up
+    # instead of being absorbed into a green run.
+    Write-Host "Re-running installer for application startup and protocol verification..."
+    $FoundExe = $null
+    $ReinstallAttempt = 0
+    while ($ReinstallAttempt -lt 2 -and -not $FoundExe) {
+        $ReinstallAttempt++
+        if ($ReinstallAttempt -gt 1) {
+            Write-Host "Re-install produced no executable; retrying once."
+        }
+        $ReinstallProcess = Start-Process -FilePath $ExePath -ArgumentList "/S" -PassThru
+        [void](Wait-Bounded $ReinstallProcess 300 "the NSIS installer (re-install)")
+        if ($null -ne $ReinstallProcess.ExitCode -and $ReinstallProcess.ExitCode -ne 0) {
+            Write-Host "Installer exit code: $($ReinstallProcess.ExitCode)"
+        }
+        # Poll for the file rather than sleeping a guessed interval and hoping.
+        $ReinstallDeadline = (Get-Date).AddSeconds(120)
+        while ((Get-Date) -lt $ReinstallDeadline -and -not $FoundExe) {
+            $FoundExe = Get-ChildItem -Path "$env:LOCALAPPDATA\Programs", "$env:ProgramFiles" -Filter "EVALORA Secure Exam Browser.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($FoundExe -and -not (Test-Path $FoundExe.FullName)) { $FoundExe = $null }
+            if (-not $FoundExe) { Start-Sleep -Seconds 3 }
+        }
+    }
+
     if (-not $FoundExe -or (-not (Test-Path $FoundExe.FullName))) {
-        $Leftovers = (Get-ChildItem -Path "$env:LOCALAPPDATA\Programs" -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) -join ", "
-        throw "Reinstallation failed; cannot proceed with startup tests. No executable appeared within 120s. Present under Programs: $Leftovers"
+        # Say exactly what was there. The previous version of this message named only
+        # the parent directory, which read as "present" and hid the fact that the
+        # directory was empty — a diagnostic that conceals the answer is worse than none.
+        $Tree = if (Test-Path $InstallDir) {
+            (Get-ChildItem -Path $InstallDir -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Substring($InstallDir.Length) }) -join "; "
+        } else { "<directory absent>" }
+        $Still = @(Get-Process | Where-Object { $_.ProcessName -like "*EVALORA*" -or $_.ProcessName -like "*nsis*" } | ForEach-Object { $_.ProcessName }) -join ", "
+        throw "Reinstallation failed after $ReinstallAttempt attempts; cannot proceed with startup tests. Contents of ${InstallDir}: $Tree. Live processes: $Still"
+    }
+
+    if ($ReinstallAttempt -gt 1) {
+        Record-Test "Re-installation" "WARN" "Installer needed $ReinstallAttempt attempts before the executable appeared at $($FoundExe.FullName)"
     }
     $InstalledExe = $FoundExe.FullName
     $InstallDir = $FoundExe.DirectoryName

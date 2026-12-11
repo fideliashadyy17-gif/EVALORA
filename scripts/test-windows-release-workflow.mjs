@@ -385,12 +385,35 @@ test("the suite waits for the install to land, it does not sleep and hope", () =
   // Windows-key probe and the candidate journeys. A fixed sleep is a race with no
   // upper bound, and being usually long enough is the worst kind of test.
   const suite = readFileSync("desktop/test/windows-e2e-validation.ps1", "utf8");
-  const block = suite.slice(suite.indexOf("Re-running installer"), suite.indexOf("Reinstallation completed successfully"));
+  const block = suite.slice(suite.indexOf("reinstalling. The uninstall result"), suite.indexOf("Reinstallation completed successfully"));
   assert.match(block, /ReinstallDeadline/, "the re-install polls with a deadline");
-  assert.match(block, /while \(\(Get-Date\) -lt \$ReinstallDeadline\)/, "it loops until the file appears");
+  assert.match(block, /while \(\(Get-Date\) -lt \$ReinstallDeadline -and -not \$FoundExe\)/, "it loops until the file appears");
   assert.ok(
     !/Start-Sleep -Seconds 6\s*\n\s*\$FoundExe/.test(block),
     "and it does not sleep-then-check",
   );
-  assert.match(block, /No executable appeared within 120s/, "giving up says what it looked for and for how long");
+
+  // The second, real cause. The uninstaller runs with "_?=$InstallDir", which
+  // deliberately leaves its directory behind; reinstalling on top of that leftover
+  // directory intermittently produced no executable at all. My first fix — a
+  // 120-second deadline — was a wrong diagnosis, and the failure proved it: the
+  // directory was present and empty. The leftover is now removed first.
+  assert.match(block, /Remove-Item -Path \$InstallDir -Recurse -Force/, "the leftover install directory is removed before reinstalling");
+  assert.ok(
+    block.indexOf("Remove-Item -Path $InstallDir") < block.indexOf("Re-running installer"),
+    "and it is removed before the installer runs, not after",
+  );
+  assert.match(suite, /Remove-Item -Path \$InstallDir -Recurse -Force -ErrorAction Stop/, "removal is retried because an exited uninstaller can still hold a lock");
+
+  // A retry that was needed must not be swallowed. Two attempts are allowed because
+  // a silent NSIS install is idempotent, but a second attempt is recorded as WARN so
+  // a genuinely broken installer still shows up instead of becoming a green run.
+  assert.match(block, /\$ReinstallAttempt -lt 2/, "the installer gets one retry");
+  assert.match(block, /Record-Test "Re-installation" "WARN"/, "a retry that was needed is reported, not absorbed");
+
+  // The give-up message must say what was actually there. The previous version named
+  // only the parent directory, which read as "present" and concealed that it was empty.
+  assert.match(block, /Contents of \$\{InstallDir\}: \$Tree/, "the failure prints the directory contents");
+  assert.match(block, /Get-ChildItem -Path \$InstallDir -Recurse/, "and enumerates the tree to do it");
+  assert.match(block, /Live processes: \$Still/, "and reports what was still running");
 });
