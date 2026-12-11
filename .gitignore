@@ -71,3 +71,4 @@ openrouter-build-proof.json
 gemini-model-resolution.json
 scripts/.aoc-org-build/
 scripts/.aoc-route-build/
+.venvpdf/
