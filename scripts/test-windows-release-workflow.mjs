@@ -376,28 +376,18 @@ test("the release tag is pinned to the commit that was built", () => {
   );
 });
 
-test("the suite waits for the install to land, it does not sleep and hope", () => {
-  // A genuine flake, caught by the annotations: one run failed with
-  //   "Reinstallation failed; cannot proceed with startup tests."
-  // The suite slept six seconds after the installer and then looked for the
-  // executable. On a slower run the write had not finished, so it threw and
-  // abandoned every remaining test — the install tests, the startup tests, the
-  // Windows-key probe and the candidate journeys. A fixed sleep is a race with no
-  // upper bound, and being usually long enough is the worst kind of test.
+test("the re-install cleans up after the uninstaller before reinstalling", () => {
+  // A genuine flake, caught by the annotations. The suite slept six seconds after
+  // the uninstaller, reinstalled on top of the directory the uninstaller
+  // deliberately leaves behind, and intermittently got no executable at all — then
+  // threw and abandoned every remaining test.
+  //
+  // My first fix was a longer wait. It did not work, and the message I had just
+  // written is what said so: the directory was present and empty. Both the wrong
+  // turn and the right one are pinned here.
   const suite = readFileSync("desktop/test/windows-e2e-validation.ps1", "utf8");
-  const block = suite.slice(suite.indexOf("reinstalling. The uninstall result"), suite.indexOf("Reinstallation completed successfully"));
-  assert.match(block, /ReinstallDeadline/, "the re-install polls with a deadline");
-  assert.match(block, /while \(\(Get-Date\) -lt \$ReinstallDeadline -and -not \$FoundExe\)/, "it loops until the file appears");
-  assert.ok(
-    !/Start-Sleep -Seconds 6\s*\n\s*\$FoundExe/.test(block),
-    "and it does not sleep-then-check",
-  );
+  const block = suite.slice(suite.indexOf("The uninstaller runs with"), suite.indexOf("Reinstallation completed successfully"));
 
-  // The second, real cause. The uninstaller runs with "_?=$InstallDir", which
-  // deliberately leaves its directory behind; reinstalling on top of that leftover
-  // directory intermittently produced no executable at all. My first fix — a
-  // 120-second deadline — was a wrong diagnosis, and the failure proved it: the
-  // directory was present and empty. The leftover is now removed first.
   assert.match(block, /Remove-Item -Path \$InstallDir -Recurse -Force/, "the leftover install directory is removed before reinstalling");
   assert.ok(
     block.indexOf("Remove-Item -Path $InstallDir") < block.indexOf("Re-running installer"),
@@ -405,15 +395,32 @@ test("the suite waits for the install to land, it does not sleep and hope", () =
   );
   assert.match(suite, /Remove-Item -Path \$InstallDir -Recurse -Force -ErrorAction Stop/, "removal is retried because an exited uninstaller can still hold a lock");
 
-  // A retry that was needed must not be swallowed. Two attempts are allowed because
-  // a silent NSIS install is idempotent, but a second attempt is recorded as WARN so
-  // a genuinely broken installer still shows up instead of becoming a green run.
-  assert.match(block, /\$ReinstallAttempt -lt 2/, "the installer gets one retry");
+  // A needed retry is reported, not absorbed.
   assert.match(block, /Record-Test "Re-installation" "WARN"/, "a retry that was needed is reported, not absorbed");
 
-  // The give-up message must say what was actually there. The previous version named
-  // only the parent directory, which read as "present" and concealed that it was empty.
-  assert.match(block, /Contents of \$\{InstallDir\}: \$Tree/, "the failure prints the directory contents");
-  assert.match(block, /Get-ChildItem -Path \$InstallDir -Recurse/, "and enumerates the tree to do it");
-  assert.match(block, /Live processes: \$Still/, "and reports what was still running");
+  // And the re-install delegates to the shared helper rather than repeating it.
+  assert.match(block, /Install-Silently -ExePath \$ExePath -Label "the NSIS installer \(re-install\)"/, "the re-install uses the shared helper");
+});
+
+test("both install sites wait for the file, and neither sleeps and hopes", () => {
+  // The same defect existed in two places. Fixing the re-install revealed it in the
+  // first install, three runs later, as "Installation verification failed; executable
+  // missing". Patching them one at a time is how that happens, so there is now one
+  // helper and this test asserts both callers use it.
+  const suite = readFileSync("desktop/test/windows-e2e-validation.ps1", "utf8");
+  assert.match(suite, /function Install-Silently/, "there is one install helper");
+  assert.match(suite, /Install-Silently -ExePath \$ExePath -Label "the NSIS installer"/, "the first install uses it");
+  assert.match(suite, /Install-Silently -ExePath \$ExePath -Label "the NSIS installer \(re-install\)"/, "the re-install uses it too");
+
+  // A bare "installer, sleep six, look for the file" must not survive anywhere.
+  assert.ok(
+    !/Wait-Bounded \$\w+ 300 "the NSIS installer[^"]*"\s*\n\s*Start-Sleep -Seconds 6/.test(suite),
+    "no install site sleeps-then-checks",
+  );
+
+  // And the give-up message must enumerate the directory and the live processes.
+  const helper = suite.slice(suite.indexOf("function Install-Silently"), suite.indexOf("try {"));
+  assert.match(helper, /Contents of \$\{ProbeDir\}: \$Tree/, "it prints the install directory contents");
+  assert.match(helper, /Live processes: \$Still/, "and the live processes");
+  assert.match(helper, /for \(\$Attempt = 1; \$Attempt -le 2; \$Attempt\+\+\)/, "two attempts");
 });

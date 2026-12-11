@@ -378,16 +378,16 @@ Both domains serve the merged commit. Earlier in this work the same method was u
 
 ### The final state
 
-The last application-relevant tip was `073a571`; PR #254 on top of it is documentation only. Both domains served `073a571`:
+`main`'s tip after the last merge was `d232c93`; both domains served it:
 
 | Domain | HTTP | `build.commit` | `ref` | `env` |
 |---|---|---|---|---|
-| `evalora-edu.online` | 200 | **`073a57119eeb`** | `main` | `production` |
-| `ois.evalora-edu.online` | 200 | **`073a57119eeb`** | `main` | `production` |
+| `evalora-edu.online` | 200 | **`d232c93d99bc`** | `main` | `production` |
+| `ois.evalora-edu.online` | 200 | **`d232c93d99bc`** | `main` | `production` |
 
 This is the deployed tip of `main`, carrying every correction in this report. **[VERIFIED]**
 
-A note on how this was established, because it is the point of the requirement: the intermediate merges were polled too, and at one point a poll immediately after merging `d32dc0d` still reported `1f58c24` — a stale build. That is exactly why build identity is read from `/api/health` rather than inferred from a 200, and why the deployment is only claimed once the commit matches.
+A note on how this was established, because it is the point of the requirement. Every merge was polled, and two of them initially came back stale: right after `d32dc0d` merged, and again right after `d232c93` merged, the health endpoint still reported the previous commit. Both were re-polled minutes later and caught up. Two stale readings out of six is not an edge case — it makes "does it return 200" worthless as a deployment check, and it is why build identity is read from `/api/health` and the deployment is only claimed once the commit matches.
 
 ## F.3 The one action that closes the last gap
 
@@ -430,7 +430,7 @@ That run performs the signed-in browser testing in §A.3 where egress exists.
 - Publish runs can no longer be cancelled by an unrelated push
 - `abacus-rebuild-apply` can no longer touch production by default
 - Windows suite now validates the build it produces, cannot hang, and cannot test a dead app
-- Both production domains confirmed serving the final `main` tip `073a57119eeb` (`ref: main`, `env: production`)
+- Both production domains confirmed serving the final `main` tip `d232c93d99bc` (`ref: main`, `env: production`)
 - A fourth release-process defect — the tag following the default branch instead of the built commit — found after publishing, corrected, and pinned by a test
 
 ## Verified with authenticated production access
@@ -463,6 +463,7 @@ That run performs the signed-in browser testing in §A.3 where egress exists.
 | `a17a486` | Tag pinned to the built commit; this report |
 | `6336cd0` | Re-install waits for the file instead of sleeping |
 | `4f81c61` | That was the wrong diagnosis; the leftover directory is removed instead |
+| `26db374` | The identical defect was in the first install too; one helper now serves both |
 
 Every one of these was found by running something and reading the result, not by assuming. The four that were my own mistakes (`5574a74`, `5a4c289`, `a17a486`, `6336cd0`) are in the table on purpose.
 
@@ -472,4 +473,6 @@ Every one of these was found by running something and reading the result, not by
 
 The directory was present. It contained nothing. So the elapsed time was never the cause: the uninstaller runs with `_?=$InstallDir`, deliberately leaving its directory behind, and reinstalling on top of that leftover intermittently produces no executable at all. The fix (`4f81c61`) removes the leftover directory first, allows one retry while reporting a needed retry as `WARN` rather than absorbing it, and prints the directory tree when it gives up.
 
-Two consecutive validation runs then passed on `4f81c61`. The wrong turn is kept here because a report that showed only the final fix would imply the first diagnosis was right.
+Two consecutive validation runs then passed on `4f81c61` — and then a later run failed the same way at the **first** install: `Installation verification failed; executable missing`. The defect was in two places; I had fixed one and left the other. `26db374` replaces both with a single `Install-Silently` helper, and a test now asserts that no install site anywhere sleeps-then-checks. Two consecutive runs passed on that.
+
+Three attempts to fix one flaky install, and two of them were wrong. The wrong turns are kept here in the order they happened, because a report showing only the final fix would imply the first diagnosis had been right — and it is the difference between a suite that is green and a suite that is honest about what it has actually run.
