@@ -73,6 +73,17 @@ test("an empty or unmatched artifact fails loudly", () => {
   assert.match(ACTIVE, /release_tag is required/);
 });
 
+test("the publisher verifies the checksum sidecar from the artifact directory", () => {
+  const start = ACTIVE.indexOf("- name: Recheck version, size and SHA-256 before publication");
+  const end = ACTIVE.indexOf("- name: Publish v1.1.3 release", start);
+  assert.ok(start >= 0 && end > start, "the prepublication verification step exists before release upload");
+  const check = ACTIVE.slice(start, end);
+  assert.match(check, /installer_name="EVALORA-Secure-Browser-\$version-Setup\.exe"/);
+  assert.match(check, /installer="desktop\/dist\/\$installer_name"/);
+  assert.match(check, /\(\s*cd desktop\/dist\s+sha256sum -c "\$installer_name\.sha256"\s*\)/,
+    "sha256sum -c resolves the sidecar's basename beside the downloaded installer, not from the repository root");
+});
+
 test("the negative push trigger is gone", () => {
   // `push` and `pull_request` shared one concurrency group, so every push run on
   // a branch with a PR was cancelled. Four were. A signal that is always
