@@ -26,6 +26,14 @@ import verifier_bridge  # noqa: E402,F401  (imports verify.py's checks)
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "out")
 
+# Kinds the candidate UI can actually draw (see src/lib/assessDiagram.ts and
+# src/lib/geometrySpec.ts). A figure outside this set would render as nothing.
+RENDERABLE_KINDS = (
+    "table", "tape", "double_number_line", "venn2", "stem_leaf", "box_plot",
+    "cumulative_curve", "histogram", "shape_pattern", "grid_pattern",
+    "term_graph", "geometry",
+)
+
 ORG = "0a400000-0000-4000-8000-000000000001"
 CLASS = "0a400000-0000-4000-8000-000000000105"   # CM1 / Grade 5
 SUBJECT = "0a400000-0000-4000-8000-000000000030"  # Mathematics
@@ -149,11 +157,25 @@ def selfcheck(rows):
         for block in doc["content"]:
             if block["type"] in ("assessDiagramBlock", "geometryBlock"):
                 spec = block.get("attrs", {}).get("spec") or {}
-                if spec.get("kind") not in ("table", "geometry"):
+                # every kind here is drawn by the app's own renderers: the
+                # assess ones by AssessDiagram (SVG, or a real table for
+                # 'table'), the geometry one by GeometryView
+                if spec.get("kind") not in RENDERABLE_KINDS:
                     problems.append(f"{r['qid']}: figure kind {spec.get('kind')!r}")
 
     # the independent arithmetic audit must agree with every stored key
     problems.extend(verifier_bridge.audit(items.build()))
+
+    # every figure must be sound: no number the stem does not give, and never
+    # the answer itself (the check lives with the figures it inspects)
+    import visuals as _vis
+    _planned = _vis.build()
+    _key = {it["qid"]: it["correct"] for it in items.build()}
+    for r in rows:
+        v = _planned.get(r["qid"])
+        if v is None:
+            continue
+        problems.extend(_vis.audit(v, r["qid"], _key[r["qid"]]))
 
     # duplicate prompts anywhere in the competition
     seen = {}

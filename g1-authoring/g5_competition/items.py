@@ -102,6 +102,11 @@ def _item(qid, phase, pos, lang, aoc_id, topic, objective, difficulty,
     assert len(opts) == 4, f"{qid}: only {len(opts)} distinct options: {opts}"
     slot = _answer_slot(qid)
     opts.insert(slot, opts.pop(0))
+    # Quarter-final, semi-final and final get a worked figure each: the audit in
+    # visuals.py refuses any figure that shows a number the stem does not give,
+    # or any figure that could be read straight off as the answer.
+    if visual is None and phase in ("quarter_final", "semi_final", "final"):
+        visual = _planned_visual(qid)
     return {
         "qid": qid, "phase": phase, "position": pos, "language": lang,
         "curriculum": "english" if lang == "en" else "beninese",
@@ -110,6 +115,18 @@ def _item(qid, phase, pos, lang, aoc_id, topic, objective, difficulty,
         "prompt": prompt, "correct": correct, "options": opts,
         "solution": solution, "visual": visual, "option_art": option_art or {},
     }
+
+
+_PLANNED = None
+
+
+def _planned_visual(qid):
+    """The figure planned for this question, or None if none is planned."""
+    global _PLANNED
+    if _PLANNED is None:
+        import visuals
+        _PLANNED = visuals.build()
+    return _PLANNED.get(qid)
 
 
 def _ref_table(columns, rows, title=""):

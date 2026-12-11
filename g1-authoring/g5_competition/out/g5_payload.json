@@ -1318,6 +1318,24 @@
         "text": "What is the highest common factor of 36 and 60?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "venn2",
+        "title": "",
+        "venn": {
+         "leftLabel": "multiples of 4",
+         "rightLabel": "multiples of 6",
+         "leftOnly": "4, 36",
+         "both": "the common numbers",
+         "rightOnly": "5, 60",
+         "outside": "Both numbers are in the overlap"
+        }
+       }
+      }
      }
     ]
    },
@@ -1375,6 +1393,73 @@
         "text": "Prends la dixième de 1 460."
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "1 460 partagé en 10 parts égales",
+        "tapeRows": [
+         {
+          "label": "1 460",
+          "segments": [
+           {
+            "label": "?",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -1432,6 +1517,73 @@
         "text": "What is $15\\%$ of 60?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "Fractions of the same whole",
+        "tapeRows": [
+         {
+          "label": "1",
+          "segments": [
+           {
+            "label": "1/10",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "2/10",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "3/10",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "4/10",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "5/10",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "6/10",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "7/10",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "8/10",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "9/10",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "10/10",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -1489,6 +1641,63 @@
         "text": "Calcule $\\frac{3}{4} - \\frac{1}{3}$."
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "Le même tout partagé en quarts puis en tiers",
+        "tapeRows": [
+         {
+          "label": "1",
+          "segments": [
+           {
+            "label": "1/4",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "1/4",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "1/4",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "1/4",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         },
+         {
+          "label": "1",
+          "segments": [
+           {
+            "label": "1/3",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "1/3",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "1/3",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -1546,6 +1755,42 @@
         "text": "What is $50\\,004 - 26\\,847$?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "Align the place values before subtracting",
+        "columns": [
+         "",
+         "Ten-thousands",
+         "Thousands",
+         "Hundreds",
+         "Tens",
+         "Ones"
+        ],
+        "rows": [
+         [
+          "50 004",
+          "5",
+          "0",
+          "0",
+          "0",
+          "4"
+         ],
+         [
+          "26 847",
+          "2",
+          "6",
+          "8",
+          "4",
+          "7"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -1603,6 +1848,100 @@
         "text": "Une cour carrée de 18 m de côté est entourée d'une clôture, sauf sur une ouverture de 4 m qui sert de portail. Quelle longueur de clôture faut-il ?"
        }
       ]
+     },
+     {
+      "type": "geometryBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "geometry",
+        "title": "Cour carrée",
+        "domain": {
+         "xMin": -0.4,
+         "xMax": 24.5,
+         "yMin": -0.9,
+         "yMax": 7.6,
+         "gridStep": 1,
+         "showGrid": false,
+         "showAxes": false,
+         "snap": false
+        },
+        "points": [
+         {
+          "id": "r0",
+          "x": 1.2,
+          "y": 1.0,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "r1",
+          "x": 5.8,
+          "y": 1.0,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "r2",
+          "x": 5.8,
+          "y": 5.6,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "r3",
+          "x": 1.2,
+          "y": 5.6,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         }
+        ],
+        "lines": [],
+        "circles": [],
+        "polygons": [
+         {
+          "id": "rect",
+          "points": [
+           "r0",
+           "r1",
+           "r2",
+           "r3"
+          ],
+          "label": "",
+          "width": 2.2,
+          "fill": "none",
+          "color": "#0a5c36",
+          "style": "solid",
+          "showMeasurement": false
+         }
+        ],
+        "angles": [],
+        "annotations": [
+         {
+          "id": "a_top",
+          "x": 2.6,
+          "y": 6.1,
+          "text": "18 m",
+          "color": "#2f6f4f"
+         },
+         {
+          "id": "a_right",
+          "x": 6.05,
+          "y": 3.3,
+          "text": "4 m portail",
+          "color": "#2f6f4f"
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -1660,6 +1999,28 @@
         "text": "A school has 1,872 books to pack equally into 24 boxes. How many books go in each box?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "1 872 shared equally between 24 boxes",
+        "tapeRows": [
+         {
+          "label": "1 872 books",
+          "segments": [
+           {
+            "label": "24 equal boxes",
+            "span": 4,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -1717,6 +2078,38 @@
         "text": "Un train arrive à 15 h 40 après un trajet de 2 h 50. À quelle heure est-il parti ?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "The arrival is the end of the journey",
+        "columns": [
+         "",
+         "Hours",
+         "Minutes"
+        ],
+        "rows": [
+         [
+          "arrival",
+          "15",
+          "40"
+         ],
+         [
+          "journey",
+          "2",
+          "50"
+         ],
+         [
+          "departure",
+          "?",
+          "?"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -1774,6 +2167,83 @@
         "text": "Which fraction is greater, $\\frac{5}{8}$ or $\\frac{2}{3}$?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "Two ways of splitting one whole",
+        "tapeRows": [
+         {
+          "label": "a",
+          "segments": [
+           {
+            "label": "1/8",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "2/8",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "3/8",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "4/8",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "5/8",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "6/8",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "7/8",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "8/8",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         },
+         {
+          "label": "b",
+          "segments": [
+           {
+            "label": "1/3",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "2/3",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "3/3",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -1831,6 +2301,30 @@
         "text": "Écris $\\frac{18}{24}$ sous forme irréductible."
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "grid_pattern",
+        "title": "The same column width divides both",
+        "gridPatterns": [
+         {
+          "label": "18",
+          "cols": 6,
+          "rows": 3,
+          "style": "solid"
+         },
+         {
+          "label": "24",
+          "cols": 6,
+          "rows": 4,
+          "style": "solid"
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -1888,6 +2382,24 @@
         "text": "What is $0.6 \\times 0.4$?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "grid_pattern",
+        "title": "Hundredths shaded",
+        "gridPatterns": [
+         {
+          "label": "0.6 × 0.4",
+          "cols": 10,
+          "rows": 10,
+          "style": "core_border"
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -1945,6 +2457,38 @@
         "text": "Calcule $347 \\times 26$."
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "Split 26 into its tens and its units",
+        "columns": [
+         "×",
+         "Step",
+         "Value"
+        ],
+        "rows": [
+         [
+          "347 × 6",
+          "the units of 26",
+          "?"
+         ],
+         [
+          "347 × ?",
+          "the tens of 26",
+          "?"
+         ],
+         [
+          "total",
+          "sum of the two",
+          "?"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -2002,6 +2546,38 @@
         "text": "Which of these numbers is prime?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "Only one has no factor pair",
+        "columns": [
+         "Number",
+         "Factor pair found"
+        ],
+        "rows": [
+         [
+          "21",
+          "3 × 7"
+         ],
+         [
+          "27",
+          "3 × 9"
+         ],
+         [
+          "51",
+          "3 × 17"
+         ],
+         [
+          "31",
+          "none below 6"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -2059,6 +2635,37 @@
         "text": "Un atelier commence à 9 h 40 et se termine à 14 h 25. Combien de temps dure-t-il ?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "double_number_line",
+        "title": "Atelier",
+        "lines": [
+         {
+          "label": "Atelier",
+          "unit": "min",
+          "max": 300,
+          "ticks": [
+           {
+            "at": 0,
+            "label": "9 h 40"
+           },
+           {
+            "at": 285,
+            "label": "14 h 25"
+           },
+           {
+            "at": 285,
+            "label": "?"
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -2116,6 +2723,38 @@
         "text": "A trader buys 15 boxes at 12,500 F each and sells them all for 210,000 F. What is the profit?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "Cost first, then the difference",
+        "columns": [
+         "Line",
+         "Amount"
+        ],
+        "rows": [
+         [
+          "boxes bought",
+          "15"
+         ],
+         [
+          "price of one box",
+          "12 500 F"
+         ],
+         [
+          "takings",
+          "210 000 F"
+         ],
+         [
+          "profit",
+          "?"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -2173,6 +2812,127 @@
         "text": "Le périmètre d'un rectangle est de 60 m et sa longueur de 18 m. Quelle est sa largeur ?"
        }
       ]
+     },
+     {
+      "type": "geometryBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "geometry",
+        "title": "Périmètre 60 m",
+        "domain": {
+         "xMin": -0.4,
+         "xMax": 24.5,
+         "yMin": -0.9,
+         "yMax": 7.6,
+         "gridStep": 1,
+         "showGrid": false,
+         "showAxes": false,
+         "snap": false
+        },
+        "points": [
+         {
+          "id": "r0",
+          "x": 1.2,
+          "y": 1.0,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "r1",
+          "x": 8.1,
+          "y": 1.0,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "r2",
+          "x": 8.1,
+          "y": 5.6,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "r3",
+          "x": 1.2,
+          "y": 5.6,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         }
+        ],
+        "lines": [
+         {
+          "id": "sq",
+          "kind": "segment",
+          "a": "r0",
+          "b": null,
+          "relation": null,
+          "color": "#2f6f4f",
+          "style": "solid",
+          "width": 1.2,
+          "label": "",
+          "showMeasurement": false,
+          "_free": [
+           [
+            1.75,
+            1.0
+           ],
+           [
+            1.75,
+            1.55
+           ],
+           [
+            1.2,
+            1.55
+           ]
+          ]
+         }
+        ],
+        "circles": [],
+        "polygons": [
+         {
+          "id": "rect",
+          "points": [
+           "r0",
+           "r1",
+           "r2",
+           "r3"
+          ],
+          "label": "",
+          "width": 2.2,
+          "fill": "none",
+          "color": "#0a5c36",
+          "style": "solid",
+          "showMeasurement": false
+         }
+        ],
+        "angles": [],
+        "annotations": [
+         {
+          "id": "a_top",
+          "x": 3.75,
+          "y": 6.1,
+          "text": "18 m",
+          "color": "#2f6f4f"
+         },
+         {
+          "id": "a_right",
+          "x": 8.35,
+          "y": 3.3,
+          "text": "?",
+          "color": "#2f6f4f"
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -2230,6 +2990,33 @@
         "text": "A 200 F item rises in price by 20%. What is the new price?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "The 20% is added to the whole",
+        "tapeRows": [
+         {
+          "label": "200 F",
+          "segments": [
+           {
+            "label": "100%",
+            "span": 5,
+            "shade": false
+           },
+           {
+            "label": "20%",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -2287,6 +3074,73 @@
         "text": "Calcule $\\frac{3}{10}$ de 450."
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "450 partagé en 10 parts égales",
+        "tapeRows": [
+         {
+          "label": "450",
+          "segments": [
+           {
+            "label": "1/10",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "2/10",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "3/10",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "4/10",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "5/10",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "6/10",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "7/10",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "8/10",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "9/10",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "10/10",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -2344,6 +3198,36 @@
         "text": "What is $298 + 407$?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "Align the place values before adding",
+        "columns": [
+         "",
+         "Hundreds",
+         "Tens",
+         "Ones"
+        ],
+        "rows": [
+         [
+          "298",
+          "2",
+          "9",
+          "8"
+         ],
+         [
+          "407",
+          "4",
+          "0",
+          "7"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -2401,6 +3285,33 @@
         "text": "Combien d'heures et de minutes font 200 minutes ?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "Group the minutes an hour at a time",
+        "tapeRows": [
+         {
+          "label": "200 minutes",
+          "segments": [
+           {
+            "label": "one hour",
+            "span": 3,
+            "shade": false
+           },
+           {
+            "label": "remainder",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -2458,6 +3369,43 @@
         "text": "A number has exactly three factors. Which of these could it be?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "A square number repeats its middle factor",
+        "columns": [
+         "Number",
+         "Factor pairs",
+         "How many factors"
+        ],
+        "rows": [
+         [
+          "8",
+          "1×8, 2×4",
+          "4"
+         ],
+         [
+          "9",
+          "1×9, 3×3",
+          "3"
+         ],
+         [
+          "12",
+          "1×12, 2×6, 3×4",
+          "6"
+         ],
+         [
+          "16",
+          "1×16, 2×8, 4×4",
+          "5"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -2515,6 +3463,113 @@
         "text": "La fraction $\\frac{11}{8}$ est-elle inférieure ou supérieure à 1 ?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "Huit huitièmes font un tout",
+        "tapeRows": [
+         {
+          "label": "1",
+          "segments": [
+           {
+            "label": "1/8",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "2/8",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "3/8",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "4/8",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "5/8",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "6/8",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "7/8",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "8/8",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         },
+         {
+          "label": "11/8",
+          "segments": [
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "3/8",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -2572,6 +3627,33 @@
         "text": "What is $\\frac{3}{8} + \\frac{1}{4}$?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "Le quart devient deux huitièmes",
+        "tapeRows": [
+         {
+          "label": "3/8 + 1/4",
+          "segments": [
+           {
+            "label": "3/8",
+            "span": 3,
+            "shade": false
+           },
+           {
+            "label": "1/4 = 2/8",
+            "span": 2,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -2629,6 +3711,38 @@
         "text": "Une émission commence à 20 h 45 et dure 1 h 35. Elle est suivie d'un journal de 25 minutes. À quelle heure le journal se termine-t-il ?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "The programme, then the news",
+        "tapeRows": [
+         {
+          "label": "Evening",
+          "segments": [
+           {
+            "label": "1 h 35",
+            "span": 2,
+            "shade": false
+           },
+           {
+            "label": "25 minutes",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "?",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -2686,6 +3800,53 @@
         "text": "A bottle holds 1.5 litres. How many 0.25-litre glasses can be filled?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "How many quarter-litres fit",
+        "tapeRows": [
+         {
+          "label": "1.5 litres",
+          "segments": [
+           {
+            "label": "0.25 L",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "0.25 L",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "0.25 L",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "0.25 L",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "0.25 L",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "0.25 L",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -2743,6 +3904,34 @@
         "text": "Calcule $25 \\times 16$."
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "Use a friendly 100",
+        "columns": [
+         "Step",
+         "Working"
+        ],
+        "rows": [
+         [
+          "Quarter of 100",
+          "100 ÷ 4 = 25"
+         ],
+         [
+          "So 25 × 16",
+          "= 1600 ÷ 4"
+         ],
+         [
+          "Result",
+          "?"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -2800,6 +3989,33 @@
         "text": "After spending $\\frac{1}{4}$ of her money, Awa has 450 F left. How much did she start with?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "Part spent, part left",
+        "tapeRows": [
+         {
+          "label": "Money",
+          "segments": [
+           {
+            "label": "spent 1/4",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "450 F left",
+            "span": 3,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -2857,6 +4073,36 @@
         "text": "Le périmètre d'un rectangle est de $2 \\times (L + l)$. Si on double la longueur et la largeur, que devient le périmètre ?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "Substitute and compare",
+        "columns": [
+         "Rectangle",
+         "Length",
+         "Width",
+         "Perimeter"
+        ],
+        "rows": [
+         [
+          "original",
+          "L",
+          "l",
+          "2 × (L + l)"
+         ],
+         [
+          "doubled",
+          "2L",
+          "2l",
+          "2 × (2L + 2l)"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -2914,6 +4160,24 @@
         "text": "Which number multiplied by itself gives 169?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "grid_pattern",
+        "title": "A square of 169 small squares",
+        "gridPatterns": [
+         {
+          "label": "Area 169",
+          "cols": 13,
+          "rows": 13,
+          "style": "solid"
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -2971,6 +4235,48 @@
         "text": "Les $\\frac{2}{5}$ d'un nombre valent 60. Quel est ce nombre ?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "Deux cinquièmes valent 60",
+        "tapeRows": [
+         {
+          "label": "Number",
+          "segments": [
+           {
+            "label": "60",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "60",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "?",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "?",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "?",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -3028,6 +4334,33 @@
         "text": "A price falls from 80 F to 60 F. What is the percentage decrease?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "The fall measured against the original 80 F",
+        "tapeRows": [
+         {
+          "label": "80 F",
+          "segments": [
+           {
+            "label": "kept 60 F",
+            "span": 3,
+            "shade": false
+           },
+           {
+            "label": "fall",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -3085,6 +4418,33 @@
         "text": "Une montre indique 9 h 50. Elle avance de 12 minutes. Quelle heure est-il réellement ?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "double_number_line",
+        "title": "The watch runs ahead",
+        "lines": [
+         {
+          "label": "The watch runs ahead",
+          "unit": "min",
+          "max": 20,
+          "ticks": [
+           {
+            "at": 0,
+            "label": "real ?"
+           },
+           {
+            "at": 12,
+            "label": "watch 9 h 50"
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -3142,6 +4502,36 @@
         "text": "What is $1\\,000 - 468$?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "There is nothing to borrow from yet",
+        "columns": [
+         "",
+         "Hundreds",
+         "Tens",
+         "Ones"
+        ],
+        "rows": [
+         [
+          "1000",
+          "1",
+          "0",
+          "0"
+         ],
+         [
+          "−468",
+          "4",
+          "6",
+          "8"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -3199,6 +4589,153 @@
         "text": "Une droite (d) est perpendiculaire à (d₁) et à (d₂). Que peut-on dire de (d₁) et (d₂) ?"
        }
       ]
+     },
+     {
+      "type": "geometryBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "geometry",
+        "title": "d ⊥ d₁ et d ⊥ d₂",
+        "domain": {
+         "xMin": 0.2,
+         "xMax": 14.2,
+         "yMin": 0.0,
+         "yMax": 6.2,
+         "gridStep": 1,
+         "showGrid": false,
+         "showAxes": false,
+         "snap": false
+        },
+        "points": [
+         {
+          "id": "A",
+          "x": 1.0,
+          "y": 3.0,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "B",
+          "x": 13.0,
+          "y": 3.0,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "C",
+          "x": 4.0,
+          "y": 0.6,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "D",
+          "x": 4.0,
+          "y": 5.6,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "E",
+          "x": 10.0,
+          "y": 0.6,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "F",
+          "x": 10.0,
+          "y": 5.6,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         }
+        ],
+        "lines": [
+         {
+          "id": "d",
+          "kind": "line",
+          "a": "A",
+          "b": "B",
+          "relation": null,
+          "color": "#0a5c36",
+          "style": "solid",
+          "width": 2.4,
+          "label": "d",
+          "showMeasurement": false
+         },
+         {
+          "id": "d1",
+          "kind": "line",
+          "a": "C",
+          "b": "D",
+          "relation": null,
+          "color": "#1d4ed8",
+          "style": "solid",
+          "width": 2.4,
+          "label": "d₁",
+          "showMeasurement": false
+         },
+         {
+          "id": "d2",
+          "kind": "line",
+          "a": "E",
+          "b": "F",
+          "relation": null,
+          "color": "#b45309",
+          "style": "solid",
+          "width": 2.4,
+          "label": "d₂",
+          "showMeasurement": false
+         }
+        ],
+        "circles": [],
+        "polygons": [],
+        "angles": [],
+        "annotations": [
+         {
+          "id": "n1",
+          "x": 4.3,
+          "y": 3.45,
+          "text": "90°",
+          "color": "#2f6f4f"
+         },
+         {
+          "id": "n2",
+          "x": 10.3,
+          "y": 3.45,
+          "text": "90°",
+          "color": "#2f6f4f"
+         },
+         {
+          "id": "n3",
+          "x": 4.1,
+          "y": 0.25,
+          "text": "d₁",
+          "color": "#1d4ed8"
+         },
+         {
+          "id": "n4",
+          "x": 10.1,
+          "y": 0.25,
+          "text": "d₂",
+          "color": "#b45309"
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -3256,6 +4793,68 @@
         "text": "A tank is $\\frac{3}{4}$ full. 60 litres are drawn out, leaving it $\\frac{1}{2}$ full. What is the capacity of the tank?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "The tank before and after",
+        "tapeRows": [
+         {
+          "label": "before",
+          "segments": [
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "empty 1/4",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         },
+         {
+          "label": "after",
+          "segments": [
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "empty 1/2",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "empty 1/2",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -3313,6 +4912,28 @@
         "text": "3 150 stylos sont conditionnés par boîtes de 18. Combien de boîtes pleines remplit-on ?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "How many groups of 18",
+        "tapeRows": [
+         {
+          "label": "3 150 pens",
+          "segments": [
+           {
+            "label": "boxes of 18",
+            "span": 4,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -3370,6 +4991,48 @@
         "text": "The numbers 2, 5, 11, 23, … follow a rule. What comes next?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "Each step doubles",
+        "columns": [
+         "Term",
+         "Value",
+         "Difference from the one before"
+        ],
+        "rows": [
+         [
+          "1st",
+          "2",
+          "—"
+         ],
+         [
+          "2nd",
+          "5",
+          "+3"
+         ],
+         [
+          "3rd",
+          "11",
+          "+6"
+         ],
+         [
+          "4th",
+          "23",
+          "+12"
+         ],
+         [
+          "5th",
+          "?",
+          "?"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -3427,6 +5090,38 @@
         "text": "Un réservoir contient $\\frac{3}{4}$ d'eau. On en retire $\\frac{1}{3}$ du réservoir. Quelle fraction du réservoir reste-t-il ?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "Twelfths make both exact",
+        "tapeRows": [
+         {
+          "label": "3/4",
+          "segments": [
+           {
+            "label": "3/4",
+            "span": 3,
+            "shade": false
+           }
+          ]
+         },
+         {
+          "label": "1/3",
+          "segments": [
+           {
+            "label": "1/3",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -3484,6 +5179,42 @@
         "text": "Which list is in order from smallest to largest?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "Line the decimal places up",
+        "columns": [
+         "Value",
+         "Tenths",
+         "Hundredths",
+         "Thousandths"
+        ],
+        "rows": [
+         [
+          "0.305",
+          "3",
+          "0",
+          "5"
+         ],
+         [
+          "0.35",
+          "3",
+          "5",
+          "0"
+         ],
+         [
+          "0.5",
+          "5",
+          "0",
+          "0"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -3541,6 +5272,38 @@
         "text": "Une bibliothèque ouvre à 13 h 30 et ferme à 18 h 15. Elle est fermée 15 minutes dans l'après-midi pour le nettoyage. Combien de temps est-elle réellement ouverte ?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "Two subtractions, not one",
+        "columns": [
+         "",
+         "Hours",
+         "Minutes"
+        ],
+        "rows": [
+         [
+          "closing",
+          "18",
+          "15"
+         ],
+         [
+          "opening",
+          "13",
+          "30"
+         ],
+         [
+          "cleaning",
+          "0",
+          "15"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -3598,6 +5361,38 @@
         "text": "Two numbers have a highest common factor of 6 and a lowest common multiple of 36. If one of the numbers is 12, what is the other?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "HCF, LCM and the product",
+        "columns": [
+         "Quantity",
+         "Value"
+        ],
+        "rows": [
+         [
+          "HCF",
+          "6"
+         ],
+         [
+          "LCM",
+          "36"
+         ],
+         [
+          "HCF × LCM",
+          "?"
+         ],
+         [
+          "Product of the two",
+          "same"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -3655,6 +5450,127 @@
         "text": "Le périmètre d'un rectangle est de 60 m. Sa longueur dépasse sa largeur de 6 m. Quelles sont ses dimensions ?"
        }
       ]
+     },
+     {
+      "type": "geometryBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "geometry",
+        "title": "Périmètre 60 m",
+        "domain": {
+         "xMin": -0.4,
+         "xMax": 24.5,
+         "yMin": -0.9,
+         "yMax": 7.6,
+         "gridStep": 1,
+         "showGrid": false,
+         "showAxes": false,
+         "snap": false
+        },
+        "points": [
+         {
+          "id": "r0",
+          "x": 1.2,
+          "y": 1.0,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "r1",
+          "x": 8.1,
+          "y": 1.0,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "r2",
+          "x": 8.1,
+          "y": 5.6,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "r3",
+          "x": 1.2,
+          "y": 5.6,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         }
+        ],
+        "lines": [
+         {
+          "id": "sq",
+          "kind": "segment",
+          "a": "r0",
+          "b": null,
+          "relation": null,
+          "color": "#2f6f4f",
+          "style": "solid",
+          "width": 1.2,
+          "label": "",
+          "showMeasurement": false,
+          "_free": [
+           [
+            1.75,
+            1.0
+           ],
+           [
+            1.75,
+            1.55
+           ],
+           [
+            1.2,
+            1.55
+           ]
+          ]
+         }
+        ],
+        "circles": [],
+        "polygons": [
+         {
+          "id": "rect",
+          "points": [
+           "r0",
+           "r1",
+           "r2",
+           "r3"
+          ],
+          "label": "",
+          "width": 2.2,
+          "fill": "none",
+          "color": "#0a5c36",
+          "style": "solid",
+          "showMeasurement": false
+         }
+        ],
+        "angles": [],
+        "annotations": [
+         {
+          "id": "a_top",
+          "x": 3.75,
+          "y": 6.1,
+          "text": "l + 6",
+          "color": "#2f6f4f"
+         },
+         {
+          "id": "a_right",
+          "x": 8.35,
+          "y": 3.3,
+          "text": "l",
+          "color": "#2f6f4f"
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -3712,6 +5628,33 @@
         "text": "After a 25% increase a price is 500 F. What was the price before?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "The 500 F covers the old price and the rise",
+        "tapeRows": [
+         {
+          "label": "after the rise",
+          "segments": [
+           {
+            "label": "the old price",
+            "span": 4,
+            "shade": false
+           },
+           {
+            "label": "+25%",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -3769,6 +5712,30 @@
         "text": "Quelle fraction est comprise entre $\\frac{1}{2}$ et $\\frac{3}{4}$ ?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "Rewrite both in eighths",
+        "columns": [
+         "Fraction",
+         "Eighths"
+        ],
+        "rows": [
+         [
+          "1/2",
+          "4"
+         ],
+         [
+          "3/4",
+          "6"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -3826,6 +5793,24 @@
         "text": "A hall has 24 rows of 35 seats. Each ticket costs 500 F and every seat is sold. What is the total takings?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "grid_pattern",
+        "title": "One tile per seat",
+        "gridPatterns": [
+         {
+          "label": "24 rows × 35 seats",
+          "cols": 35,
+          "rows": 24,
+          "style": "solid"
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -3883,6 +5868,37 @@
         "text": "Calcule 6 h 05 moins 3 h 20."
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "double_number_line",
+        "title": "Durée",
+        "lines": [
+         {
+          "label": "Durée",
+          "unit": "min",
+          "max": 180,
+          "ticks": [
+           {
+            "at": 0,
+            "label": "3 h 20"
+           },
+           {
+            "at": 165,
+            "label": "6 h 05"
+           },
+           {
+            "at": 165,
+            "label": "?"
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -3940,6 +5956,30 @@
         "text": "Which is larger: $\\frac{7}{9}$ or $\\frac{8}{11}$?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "Cross-multiply, do not eyeball",
+        "columns": [
+         "Compare",
+         "Cross product"
+        ],
+        "rows": [
+         [
+          "7/9",
+          "7 × 11 = 77"
+         ],
+         [
+          "8/11",
+          "8 × 9 = 72"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -3997,6 +6037,48 @@
         "text": "Un commerçant achète 25 cartons de 48 savons chacun. Il en vend 900. Combien lui en reste-t-il ?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "Stock in, stock out",
+        "tapeRows": [
+         {
+          "label": "bought",
+          "segments": [
+           {
+            "label": "25 × 48",
+            "span": 3,
+            "shade": false
+           }
+          ]
+         },
+         {
+          "label": "sold",
+          "segments": [
+           {
+            "label": "900",
+            "span": 2,
+            "shade": false
+           }
+          ]
+         },
+         {
+          "label": "left",
+          "segments": [
+           {
+            "label": "?",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -4054,6 +6136,38 @@
         "text": "The sum of three consecutive whole numbers is 72. What is the largest of them?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "72 shared over three steps that climb by one",
+        "tapeRows": [
+         {
+          "label": "sum",
+          "segments": [
+           {
+            "label": "first",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "middle",
+            "span": 1,
+            "shade": false
+           },
+           {
+            "label": "last",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -4111,6 +6225,151 @@
         "text": "Deux carrés de 8 m de côté sont accolés. Quel est le périmètre de la figure obtenue ?"
        }
       ]
+     },
+     {
+      "type": "geometryBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "geometry",
+        "title": "Deux carrés accolés",
+        "domain": {
+         "xMin": -0.4,
+         "xMax": 18.6,
+         "yMin": 0.0,
+         "yMax": 10.2,
+         "gridStep": 1,
+         "showGrid": false,
+         "showAxes": false,
+         "snap": false
+        },
+        "points": [
+         {
+          "id": "s00",
+          "x": 1.0,
+          "y": 1.0,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "s01",
+          "x": 9.0,
+          "y": 1.0,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "s02",
+          "x": 9.0,
+          "y": 9.0,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "s03",
+          "x": 1.0,
+          "y": 9.0,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "s10",
+          "x": 9.0,
+          "y": 1.0,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "s11",
+          "x": 17.0,
+          "y": 1.0,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "s12",
+          "x": 17.0,
+          "y": 9.0,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         },
+         {
+          "id": "s13",
+          "x": 9.0,
+          "y": 9.0,
+          "kind": "free",
+          "label": "",
+          "showLabel": false,
+          "color": "#0a5c36"
+         }
+        ],
+        "lines": [],
+        "circles": [],
+        "polygons": [
+         {
+          "id": "sq0",
+          "points": [
+           "s00",
+           "s01",
+           "s02",
+           "s03"
+          ],
+          "label": "",
+          "width": 2.2,
+          "fill": "none",
+          "color": "#0a5c36",
+          "style": "solid",
+          "showMeasurement": false
+         },
+         {
+          "id": "sq1",
+          "points": [
+           "s10",
+           "s11",
+           "s12",
+           "s13"
+          ],
+          "label": "",
+          "width": 2.2,
+          "fill": "none",
+          "color": "#0a5c36",
+          "style": "solid",
+          "showMeasurement": false
+         }
+        ],
+        "angles": [],
+        "annotations": [
+         {
+          "id": "a1",
+          "x": 4.65,
+          "y": 0.5,
+          "text": "8 m",
+          "color": "#2f6f4f"
+         },
+         {
+          "id": "t1",
+          "x": 9.0,
+          "y": 9.45,
+          "text": "|",
+          "color": "#2f6f4f"
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -4168,6 +6427,30 @@
         "text": "A number is a multiple of both 4 and 9. Which of these could it be?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "The first common one",
+        "columns": [
+         "Multiple of",
+         "Values"
+        ],
+        "rows": [
+         [
+          "4",
+          "4, 8, 12, 16, 20, 24, 28, 32, 36 …"
+         ],
+         [
+          "9",
+          "9, 18, 27, 36, 45 …"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -4225,6 +6508,48 @@
         "text": "Un champ de 480 m² est semé aux $\\frac{3}{4}$ en maïs. Les $\\frac{2}{3}$ de la partie en maïs sont récoltés. Quelle surface de maïs reste-t-il à récolter ?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "Take the fraction of a fraction",
+        "tapeRows": [
+         {
+          "label": "480 m²",
+          "segments": [
+           {
+            "label": "3/4",
+            "span": 3,
+            "shade": false
+           },
+           {
+            "label": "1/4",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         },
+         {
+          "label": "maize",
+          "segments": [
+           {
+            "label": "harvested 2/3",
+            "span": 2,
+            "shade": false
+           },
+           {
+            "label": "left 1/3",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -4282,6 +6607,38 @@
         "text": "Which of these is closest to 5?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "Measure each distance from 5",
+        "columns": [
+         "Candidate",
+         "Difference from 5"
+        ],
+        "rows": [
+         [
+          "4.85",
+          "?"
+         ],
+         [
+          "5.05",
+          "?"
+         ],
+         [
+          "4.5",
+          "?"
+         ],
+         [
+          "5.4",
+          "?"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -4339,6 +6696,41 @@
         "text": "Un élève s'entraîne 1 h 25 le lundi, 55 minutes le mardi et 2 h 10 le mercredi. Combien de temps s'est-il entraîné en tout ?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "double_number_line",
+        "title": "Entraînement",
+        "lines": [
+         {
+          "label": "Entraînement",
+          "unit": "min",
+          "max": 280,
+          "ticks": [
+           {
+            "at": 0,
+            "label": "lundi 1 h 25"
+           },
+           {
+            "at": 85,
+            "label": "mardi 55 min"
+           },
+           {
+            "at": 140,
+            "label": "mercredi 2 h 10"
+           },
+           {
+            "at": 270,
+            "label": "total ?"
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -4396,6 +6788,30 @@
         "text": "Which is larger: 30% of 80 or 40% of 60?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "Compute both before comparing",
+        "columns": [
+         "Expression",
+         "Working"
+        ],
+        "rows": [
+         [
+          "30% of 80",
+          "80 × 30 ÷ 100"
+         ],
+         [
+          "40% of 60",
+          "60 × 40 ÷ 100"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -4453,6 +6869,28 @@
         "text": "Un entier divisé par 35 donne 137. Quel était le dividende ?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "The dividend is the whole made of 137 groups",
+        "tapeRows": [
+         {
+          "label": "dividend",
+          "segments": [
+           {
+            "label": "137 blocks of 35",
+            "span": 5,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -4510,6 +6948,33 @@
         "text": "What is $\\frac{2}{3}$ of $\\frac{3}{4}$ of 96?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "tape",
+        "title": "First three quarters of 96",
+        "tapeRows": [
+         {
+          "label": "96",
+          "segments": [
+           {
+            "label": "3/4",
+            "span": 3,
+            "shade": false
+           },
+           {
+            "label": "1/4",
+            "span": 1,
+            "shade": false
+           }
+          ]
+         }
+        ]
+       }
+      }
      }
     ]
    },
@@ -4567,6 +7032,36 @@
         "text": "Deux rectangles ont le même périmètre de 48 m. Le premier mesure 15 m de longueur, le second 16 m. Quelle est la largeur de chacun ?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "Half the perimeter is length plus width",
+        "columns": [
+         "Rectangle",
+         "Perimeter",
+         "Length",
+         "Width"
+        ],
+        "rows": [
+         [
+          "first",
+          "48 m",
+          "15 m",
+          "?"
+         ],
+         [
+          "second",
+          "48 m",
+          "16 m",
+          "?"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -4624,6 +7119,43 @@
         "text": "A number leaves a remainder of 3 when divided by 7. Which of these could it be?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "Only one leaves three",
+        "columns": [
+         "Number",
+         "÷ 7 gives",
+         "Remainder"
+        ],
+        "rows": [
+         [
+          "56",
+          "exactly",
+          "0"
+         ],
+         [
+          "63",
+          "exactly",
+          "0"
+         ],
+         [
+          "54",
+          "with a remainder",
+          "?"
+         ],
+         [
+          "59",
+          "with a remainder",
+          "?"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
@@ -4681,6 +7213,34 @@
         "text": "Une horloge sonne 6 coups à 6 h, 7 coups à 7 h, et ainsi de suite. Combien de coups sonne-t-elle entre 6 h et 8 h inclus, si elle sonne à chaque heure pleine ?"
        }
       ]
+     },
+     {
+      "type": "assessDiagramBlock",
+      "attrs": {
+       "spec": {
+        "version": 1,
+        "kind": "table",
+        "title": "Une heure, un nombre de coups",
+        "columns": [
+         "Heure",
+         "Coups"
+        ],
+        "rows": [
+         [
+          "6 h",
+          "6"
+         ],
+         [
+          "7 h",
+          "7"
+         ],
+         [
+          "8 h",
+          "8"
+         ]
+        ]
+       }
+      }
      }
     ]
    },
