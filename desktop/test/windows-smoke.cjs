@@ -57,6 +57,7 @@ const server = http.createServer(async (req, res) => {
       ok: signatureValid && !replayAccepted && body.integrity?.key_protection === 'os-protected-at-rest',
       signature_valid: signatureValid, replay_rejected: !replayAccepted,
       integrity: body.integrity, app_version: proof?.app_version,
+      bridge_app_version: body.bridge_app_version,
       exam_bound: proof?.exam_code === 'FIXTURE-EXAM',
       candidate_bound: proof?.candidate_binding === challenge?.candidate_binding,
       session_bound: proof?.session_id === challenge?.session_id,
@@ -107,12 +108,13 @@ function walk(dir) {
         const value = reports[0];
         if (!value.ok || !value.signature_valid || !value.replay_rejected ||
             !value.exam_bound || !value.candidate_bound || !value.session_bound ||
-            value.app_version !== require(path.join(root, 'package.json')).version) {
-          reject(new Error(`Packaged app verification failed: ${JSON.stringify(value)}`));
+            value.app_version !== (process.env.EXPECTED_APP_VERSION || require(path.join(root, 'package.json')).version) ||
+            value.bridge_app_version !== (process.env.EXPECTED_BRIDGE_VERSION || process.env.EXPECTED_APP_VERSION || require(path.join(root, 'package.json')).version)) {
+          reject(new Error(`Packaged app version or attestation verification failed: ${JSON.stringify(value)}`));
         } else resolve(value);
       }, 100);
     });
-    console.log(`PASS: installed Windows Electron app launched; preload bridge, OS-protected key, Ed25519 proof, exam/candidate/session binding and one-use replay rejection verified (${outcome.app_version}).`);
+    console.log(`PASS: installed Windows Electron app launched; preload bridge ${outcome.bridge_app_version}, installed version ${outcome.app_version}, OS-protected key, Ed25519 proof, exam/candidate/session binding and one-use replay rejection verified.`);
   } finally {
     if (app && !app.killed) app.kill();
     await new Promise(resolve => server.close(resolve));

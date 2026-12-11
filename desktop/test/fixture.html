@@ -11,7 +11,7 @@
   context.candidate_binding = [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, '0')).join('');
   const proof = await api.getAttestation('FIXTURE-EXAM', context);
   const integrity = await api.checkIntegrity();
-  const response = await fetch('/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ proof, integrity, context }) });
+  const response = await fetch('/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ proof, integrity, context, bridge_app_version: api.appVersion }) });
   const outcome = await response.json();
   document.getElementById('result').textContent = JSON.stringify(outcome);
   if (!response.ok || !outcome.ok) throw new Error(outcome.error || 'fixture failed');
