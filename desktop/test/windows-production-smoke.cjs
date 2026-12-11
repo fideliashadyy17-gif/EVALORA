@@ -76,7 +76,7 @@ function cdpCall(ws, id, method, params = {}) {
     let page;
     for (let i = 0; i < 30; i++) {
       const result = await cdpCall(ws, 3 + i, "Runtime.evaluate", {
-        expression: "JSON.stringify({href:location.href,title:document.title,state:document.readyState,text:document.body?.innerText?.slice(0,1200) || ''})",
+        expression: "JSON.stringify({href:location.href,title:document.title,state:document.readyState,text:document.body?.innerText?.slice(0,1200) || '',appVersion:window.__EVALORA_SECURE_LOCKDOWN__?.appVersion})",
         returnByValue: true,
       });
       page = JSON.parse(result.result.value);
@@ -85,10 +85,12 @@ function cdpCall(ws, id, method, params = {}) {
     }
     assert.ok(page.href.startsWith("https://evalora-edu.online/exam-access"), `unexpected app URL: ${page.href}`);
     assert.match(page.text, /EVALORA|examination/i, "production entry page must render meaningful content");
+    const expectedVersion = process.env.EXPECTED_APP_VERSION || require(path.join(__dirname, '..', 'package.json')).version;
+    assert.equal(page.appVersion, expectedVersion, "production page must observe the packaged version from the preload bridge");
     const image = await cdpCall(ws, 50, "Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
     fs.mkdirSync(evidenceDir, { recursive: true });
     fs.writeFileSync(path.join(evidenceDir, "production-entry.png"), Buffer.from(image.data, "base64"));
-    const sanitized = { href: page.href, title: page.title, state: page.state, visibleText: page.text.slice(0, 500), productionCommit: health.build.commit };
+    const sanitized = { href: page.href, title: page.title, state: page.state, visibleText: page.text.slice(0, 500), appVersion: page.appVersion, productionCommit: health.build.commit };
     fs.writeFileSync(path.join(evidenceDir, "production-app.json"), JSON.stringify(sanitized, null, 2));
     console.log(`PASS: installed Secure Browser navigated to ${page.href}; title=${page.title}; state=${page.state}; screenshot saved.`);
   } finally {

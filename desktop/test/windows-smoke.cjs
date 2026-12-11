@@ -58,6 +58,10 @@ const server = http.createServer(async (req, res) => {
       signature_valid: signatureValid, replay_rejected: !replayAccepted,
       integrity: body.integrity, app_version: proof?.app_version,
       bridge_app_version: body.bridge_app_version,
+      ui_app_version: body.ui_app_version,
+      device_key_fingerprint: challenge?.public_key_pem
+        ? crypto.createHash('sha256').update(challenge.public_key_pem).digest('hex')
+        : null,
       exam_bound: proof?.exam_code === 'FIXTURE-EXAM',
       candidate_bound: proof?.candidate_binding === challenge?.candidate_binding,
       session_bound: proof?.session_id === challenge?.session_id,
@@ -109,12 +113,16 @@ function walk(dir) {
         if (!value.ok || !value.signature_valid || !value.replay_rejected ||
             !value.exam_bound || !value.candidate_bound || !value.session_bound ||
             value.app_version !== (process.env.EXPECTED_APP_VERSION || require(path.join(root, 'package.json')).version) ||
-            value.bridge_app_version !== (process.env.EXPECTED_BRIDGE_VERSION || process.env.EXPECTED_APP_VERSION || require(path.join(root, 'package.json')).version)) {
+            value.bridge_app_version !== (process.env.EXPECTED_BRIDGE_VERSION || process.env.EXPECTED_APP_VERSION || require(path.join(root, 'package.json')).version) ||
+            value.ui_app_version !== (process.env.EXPECTED_UI_VERSION || process.env.EXPECTED_BRIDGE_VERSION || process.env.EXPECTED_APP_VERSION || require(path.join(root, 'package.json')).version)) {
           reject(new Error(`Packaged app version or attestation verification failed: ${JSON.stringify(value)}`));
         } else resolve(value);
       }, 100);
     });
-    console.log(`PASS: installed Windows Electron app launched; preload bridge ${outcome.bridge_app_version}, installed version ${outcome.app_version}, OS-protected key, Ed25519 proof, exam/candidate/session binding and one-use replay rejection verified.`);
+    if (process.env.EVALORA_SMOKE_REPORT_PATH) {
+      fs.writeFileSync(process.env.EVALORA_SMOKE_REPORT_PATH, `${JSON.stringify(outcome, null, 2)}\n`);
+    }
+    console.log(`PASS: installed Windows Electron app launched; packaged=${outcome.app_version}, preload=${outcome.bridge_app_version}, rendered UI=${outcome.ui_app_version}, OS-protected key, Ed25519 proof, exam/candidate/session binding and one-use replay rejection verified.`);
   } finally {
     if (app && !app.killed) app.kill();
     await new Promise(resolve => server.close(resolve));

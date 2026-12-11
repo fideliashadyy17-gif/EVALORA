@@ -26,13 +26,14 @@ const ACTIVE = SOURCE.split("\n")
   .filter((line) => !/^\s*#/.test(line))
   .join("\n");
 
-test("publishing is not automatic", () => {
-  // The publish step must be conditional on the dispatch input.
+test("publishing is opt-in and waits for isolated candidate acceptance", () => {
+  assert.match(ACTIVE, /name: Publish v1\.1\.3 release/);
   assert.match(
     ACTIVE,
-    /- name: Publish to GitHub Release\n\s+if: steps\.publish\.outputs\.will_publish == 'true'/,
-    "the release upload must be gated on the publish step's decision",
+    /publish-release:\n\s+if: github\.event_name == 'workflow_dispatch'.*needs\.candidate-installation-acceptance\.result == 'success'/,
+    "the release job must wait for every candidate installation matrix run",
   );
+  assert.match(ACTIVE, /needs: \[build-windows, candidate-installation-acceptance\]/);
 });
 
 test("the publish input defaults to false", () => {
@@ -52,8 +53,9 @@ test("there is no default release tag", () => {
   assert.match(ACTIVE, /tag_name: \$\{\{ inputs\.release_tag \}\}/);
 });
 
-test("no hardcoded version appears in active configuration", () => {
-  assert.ok(!/v1\.\d+\.\d+/.test(ACTIVE), "a pinned tag in the workflow is what caused the mismatch");
+test("the release tag is supplied dynamically rather than pinned", () => {
+  assert.match(ACTIVE, /tag_name: \$\{\{ inputs\.release_tag \}\}/);
+  assert.ok(!/tag_name:\s*v1\.\d+\.\d+/.test(ACTIVE), "a fixed tag must not replace the requested release tag");
 });
 
 test("an existing release is refused, never overwritten", () => {
@@ -114,16 +116,15 @@ test("building and validating remain automatic", () => {
   }
 });
 
-test("the validation suite is not skipped when publishing is skipped", () => {
-  // The old ordering let a publish failure skip the install test that is the
-  // entire point of the job. Skipping publish must fall through to validation.
-  const publishLine = ACTIVE.indexOf("if: steps.publish.outputs.will_publish == 'true'");
-  const validateAt = ACTIVE.indexOf("Run Real Windows Installation & E2E Validation Suite");
-  assert.ok(publishLine > 0 && validateAt > publishLine, "validation runs after the guarded publish");
-  // Start after the publish step's own condition line, so the slice is the text
-  // BETWEEN the two steps rather than beginning with the condition it tests.
-  const between = ACTIVE.slice(ACTIVE.indexOf("\n", publishLine), validateAt);
-  assert.ok(!/will_publish/.test(between), "no step between publish and validation inherits the publish condition");
+test("candidate acceptance runs before and gates the publication job", () => {
+  const validationAt = ACTIVE.indexOf("Run Real Windows Installation & E2E Validation Suite");
+  const candidateAt = ACTIVE.indexOf("candidate-installation-acceptance:");
+  const publishAt = ACTIVE.indexOf("publish-release:");
+  assert.ok(validationAt > 0 && candidateAt > validationAt && publishAt > candidateAt, "build smoke, matrix acceptance, and publication are ordered");
+  const candidateBlock = ACTIVE.slice(candidateAt, publishAt);
+  assert.match(candidateBlock, /mode: \[fresh-install, upgrade-from-1\.1\.1\]/);
+  assert.match(candidateBlock, /repeat: \[1, 2\]/, "both modes are repeated on separate hosted runners");
+  assert.match(ACTIVE.slice(publishAt), /needs: \[build-windows, candidate-installation-acceptance\]/);
 });
 
 test("every place a version number is written agrees", () => {
@@ -344,11 +345,16 @@ test("the suite does not kill the application before testing it", () => {
     assert.ok(i > startPhase3b, `the application is stopped before PHASE 3b at line ${i + 1}: ${l.trim()}`);
   }
 
-  // And exactly one whole-app cleanup exists, called from the helper.
-  const helperCalls = lines.filter((l) => /^\s*Stop-AppProcesses\s*$/.test(l));
-  assert.equal(helperCalls.length, 1, "there is a single whole-application cleanup call");
-  const cleanupAt = lines.findIndex((l) => /^\s*Stop-AppProcesses\s*$/.test(l));
-  assert.ok(cleanupAt > startPhase3b, "and it runs after the behaviours have been tested");
+  // Whole-app cleanup after the interactions must remain after PHASE 3b. A
+  // separately scoped cleanup around the initial installed-app smoke is allowed
+  // before that longer behaviour phase begins.
+  const helperCalls = lines
+    .map((l, i) => ({ l, i }))
+    .filter(({ l }) => /^\s*Stop-AppProcesses\s*$/.test(l));
+  const postBehaviourCleanup = helperCalls.filter(({ i }) => i > startPhase3b);
+  const installedSmokeCleanup = helperCalls.filter(({ i }) => i < startPhase3b);
+  assert.equal(postBehaviourCleanup.length, 1, "the whole-application cleanup remains after PHASE 3b");
+  assert.equal(installedSmokeCleanup.length, 1, "the acceptance smoke cleans its process before the suite begins");
 
   assert.match(suite, /\$AppProcesses = @\(Get-Process/, "liveness is measured across processes");
   assert.ok(

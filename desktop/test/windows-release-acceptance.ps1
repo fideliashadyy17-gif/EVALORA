@@ -106,7 +106,7 @@ try {
     } else {
         $oldName = 'EVALORA-Secure-Browser-1.1.1-Setup.exe'
         $oldPath = Join-Path $env:TEMP $oldName
-        $old = Get-VerifiedReleaseAsset 'v1.1.0' $oldName $oldPath
+        $old = Get-VerifiedReleaseAsset 'v1.1.1' $oldName $oldPath
         $baselineExe = Install-Package $old.Path '1.1.1'
         Run-InstalledSmoke '1.1.1' '1.1.0'
         # The published target installer runs without calling the previous uninstaller.

@@ -29,6 +29,8 @@ import {
   isIsoDate,
   startOfDayInZone,
   endOfDayInZone,
+  applyDateRange,
+  clampPage,
 } from "../src/lib/examBrowserQuery.ts";
 
 const COTONOU = "Africa/Porto-Novo"; // UTC+1, no DST — the user's own zone
@@ -194,4 +196,56 @@ test("the interval is half-open, so adjacent days cannot overlap or leave a gap"
   const day1End = endOfDayInZone("2026-12-09", COTONOU);
   const day2Start = startOfDayInZone("2026-12-10", COTONOU);
   assert.equal(day1End, day2Start, "one day's exclusive end is the next day's inclusive start");
+});
+
+test("the actual query helper emits inclusive local start and exclusive local end predicates", () => {
+  const predicates = [];
+  const query = {
+    gte(column, value) { predicates.push({ op: "gte", column, value }); return this; },
+    lt(column, value) { predicates.push({ op: "lt", column, value }); return this; },
+  };
+  applyDateRange(query, { from: "2026-12-09", to: "2026-12-09" }, COTONOU);
+  assert.deepEqual(predicates, [
+    { op: "gte", column: "starts_at", value: "2026-12-08T23:00:00.000Z" },
+    { op: "lt", column: "starts_at", value: "2026-12-09T23:00:00.000Z" },
+  ]);
+});
+
+test("synthetic filtered rows include both boundaries, exclude next day and omit null start times", () => {
+  const rows = [
+    { id: "before", starts_at: "2026-12-08T22:59:59.999Z" },
+    { id: "start", starts_at: "2026-12-08T23:00:00.000Z" },
+    { id: "middle", starts_at: "2026-12-09T12:00:00.000Z" },
+    { id: "end", starts_at: "2026-12-09T22:59:59.999Z" },
+    { id: "next-day", starts_at: "2026-12-09T23:00:00.000Z" },
+    { id: "no-start", starts_at: null },
+  ];
+  const from = startOfDayInZone("2026-12-09", COTONOU);
+  const to = endOfDayInZone("2026-12-09", COTONOU);
+  const matched = rows.filter((row) => row.starts_at !== null && row.starts_at >= from && row.starts_at < to);
+  assert.deepEqual(matched.map((row) => row.id), ["start", "middle", "end"]);
+});
+
+test("empty date results stay empty and clamp to page one", () => {
+  const from = startOfDayInZone("2026-12-09", COTONOU);
+  const to = endOfDayInZone("2026-12-09", COTONOU);
+  const rows = [{ id: "other-day", starts_at: "2026-12-10T12:00:00.000Z" }, { id: "no-date", starts_at: null }];
+  const matched = rows.filter((row) => row.starts_at !== null && row.starts_at >= from && row.starts_at < to);
+  assert.deepEqual(matched, []);
+  assert.equal(clampPage(9, matched.length, 10), 1);
+});
+
+test("pagination after filtering stays within the filtered list and clearing restores all rows", () => {
+  const rows = Array.from({ length: 25 }, (_, i) => ({ id: `row-${i + 1}`, starts_at: `2026-12-${String(i < 12 ? 9 : 10).padStart(2, "0")}T12:00:00.000Z` }));
+  const from = startOfDayInZone("2026-12-09", COTONOU);
+  const to = endOfDayInZone("2026-12-09", COTONOU);
+  const filtered = rows.filter((row) => row.starts_at >= from && row.starts_at < to);
+  const pageSize = 5;
+  const page = clampPage(4, filtered.length, pageSize);
+  assert.equal(filtered.length, 12);
+  assert.equal(page, 3, "an old page 4 request clamps after narrowing to 3 pages");
+  const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
+  assert.deepEqual(pageRows.map((row) => row.id), ["row-11", "row-12"]);
+  assert.equal(new Set(pageRows.map((row) => row.id)).size, pageRows.length);
+  assert.equal(rows.length, 25, "clearing the date filter returns the full unfiltered fixture");
 });

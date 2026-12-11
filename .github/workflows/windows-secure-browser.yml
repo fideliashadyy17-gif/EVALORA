@@ -44,6 +44,11 @@ on:
         type: boolean
         required: false
         default: false
+      validate_candidate:
+        description: 'Run isolated fresh-install and in-place-upgrade acceptance for the built 1.1.3 installer without publishing'
+        type: boolean
+        required: false
+        default: false
       release_tag:
         description: 'When publish=true, release tag to create. When false, tag to verify with real Windows installation tests (v1.1.2 or v1.1.3).'
         required: false
@@ -77,7 +82,10 @@ concurrency:
 
 jobs:
   build-windows:
-    if: github.event_name != 'workflow_dispatch' || inputs.publish == true || inputs.release_tag == ''
+    if: github.event_name != 'workflow_dispatch' || inputs.publish == true || inputs.validate_candidate == true || inputs.release_tag == ''
+    outputs:
+      will_publish: ${{ steps.publish.outputs.will_publish }}
+      package_version: ${{ steps.package-version.outputs.version }}
     runs-on: windows-latest
     # Bounded deliberately. The first version of the validation suite blocked on
     # `Start-Process -Wait` against a GUI process and hung for 65 minutes without
@@ -140,10 +148,16 @@ jobs:
             desktop/dist/*.exe
             desktop/dist/*.exe.sha256
 
+      - name: Read package version
+        id: package-version
+        shell: bash
+        run: |
+          version=$(node -p "require('./desktop/package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       # ---------------------------------------------------------------------
-      # Publishing. Guarded twice: it must have been asked for, and the tag
-      # must not already exist. Skipped runs say so in the log rather than
-      # reporting a green check for work that did not happen.
+      # Publishing preflight. The actual upload is a separate job after both
+      # isolated candidate-installation matrix modes have passed.
       # ---------------------------------------------------------------------
       - name: Decide whether to publish
         id: publish
@@ -205,23 +219,6 @@ jobs:
         run: |
           pwsh -File desktop/test/windows-e2e-validation.ps1
 
-      # Publish only after the current built installer has passed the actual
-      # Windows validation suite. A failed validation must never leave a release
-      # pointing at an unverified installer.
-      - name: Publish to GitHub Release
-        if: steps.publish.outputs.will_publish == 'true'
-        uses: softprops/action-gh-release@v2
-        with:
-          target_commitish: ${{ github.sha }}
-          tag_name: ${{ inputs.release_tag }}
-          name: EVALORA Secure Exam Browser ${{ inputs.release_tag }}
-          files: |
-            desktop/dist/*.exe
-            desktop/dist/*.exe.sha256
-          fail_on_unmatched_files: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
       # The full report is always preserved in GitHub Actions. This artifact is
       # the durable evidence; the notification step below only decides whether
       # the result is material enough to email.
@@ -252,11 +249,130 @@ jobs:
           VALIDATION_REPORT: validation-output/windows-validation-report.md
         run: node scripts/windows-validation-notify.mjs
 
+  candidate-installation-acceptance:
+    # Candidate checks run on separate disposable Windows runners. Each scenario
+    # is repeated twice; only after every run passes may the exact build artifact
+    # be published by publish-release below.
+    if: github.event_name == 'workflow_dispatch' && (inputs.publish == true || inputs.validate_candidate == true)
+    needs: build-windows
+    name: ${{ matrix.mode }} repeat ${{ matrix.repeat }} — built candidate
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [fresh-install, upgrade-from-1.1.1]
+        repeat: [1, 2]
+    steps:
+      - name: Check out acceptance harness
+        uses: actions/checkout@v4
+
+      - name: Download the exact installer artifact produced by build-windows
+        uses: actions/download-artifact@v4
+        with:
+          name: EVALORA-Secure-Browser-Windows-x64
+          path: candidate-dist
+
+      - name: Install and verify candidate on an isolated Windows runner
+        shell: pwsh
+        env:
+          EVIDENCE_DIR: ${{ github.workspace }}/candidate-evidence/${{ matrix.mode }}-${{ matrix.repeat }}
+        run: |
+          pwsh -File desktop/test/windows-candidate-acceptance.ps1 `
+            -Mode '${{ matrix.mode }}' `
+            -TargetVersion '${{ needs.build-windows.outputs.package_version }}' `
+            -InstallerPath "$env:GITHUB_WORKSPACE/candidate-dist/EVALORA-Secure-Browser-${{ needs.build-windows.outputs.package_version }}-Setup.exe" `
+            -EvidenceDirectory "$env:EVIDENCE_DIR"
+
+      - name: Upload candidate acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidate-evidence-${{ matrix.mode }}-${{ matrix.repeat }}-${{ github.run_id }}
+          path: candidate-evidence/${{ matrix.mode }}-${{ matrix.repeat }}/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Publish sanitized evidence for retrieval
+        if: always()
+        uses: actions/github-script@v7
+        env:
+          MODE: ${{ matrix.mode }}
+          REPEAT: ${{ matrix.repeat }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const dir = `candidate-evidence/${process.env.MODE}-${process.env.REPEAT}`;
+            const files = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+            const fence = String.fromCharCode(96).repeat(3);
+            const report = files.filter(name => /\.(log|json|txt)$/i.test(name)).map(name => {
+              const content = fs.readFileSync(`${dir}/${name}`, 'utf8').slice(-12000);
+              return ['### ' + name, '', fence, content, fence].join('\n');
+            }).join('\n\n');
+            const body = [
+              `## 1.1.3 candidate acceptance — ${process.env.MODE}, repeat ${process.env.REPEAT}`,
+              '',
+              `Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}`,
+              '',
+              report || 'No evidence files were produced.'
+            ].join('\n');
+            await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: 188, body });
+
+  publish-release:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish == true && needs.build-windows.outputs.will_publish == 'true' && needs.candidate-installation-acceptance.result == 'success'
+    needs: [build-windows, candidate-installation-acceptance]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out validated release commit
+        uses: actions/checkout@v4
+
+      - name: Download the exact Windows installer artifact accepted by the matrix
+        uses: actions/download-artifact@v4
+        with:
+          name: EVALORA-Secure-Browser-Windows-x64
+          path: desktop/dist
+
+      - name: Recheck version, size and SHA-256 before publication
+        shell: bash
+        env:
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./desktop/package.json').version")
+          [[ "v$version" == "$TAG" ]]
+          installer="desktop/dist/EVALORA-Secure-Browser-$version-Setup.exe"
+          test -s "$installer"
+          sha256sum -c "$installer.sha256"
+          bytes=$(stat -c '%s' "$installer")
+          hash=$(sha256sum "$installer" | cut -d' ' -f1)
+          echo "Validated release asset: $(basename "$installer"), $bytes bytes, SHA-256 $hash" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish v1.1.3 release
+        uses: softprops/action-gh-release@v2
+        with:
+          target_commitish: ${{ github.sha }}
+          tag_name: ${{ inputs.release_tag }}
+          name: EVALORA Secure Exam Browser ${{ inputs.release_tag }}
+          body: |
+            ## EVALORA Secure Exam Browser 1.1.3
+
+            - Fixes the stale Secure Browser preload version: the bridge now obtains the version from the packaged Electron application through the main process.
+            - Adds installed-app checks that compare the packaged version, preload bridge version, and version rendered by the in-app acceptance fixture.
+            - Validated with repeated fresh installs and direct in-place upgrades from the published 1.1.1 installer on isolated Windows runners, plus production-entry smoke checks.
+
+            The 1.1.2 release remains available as a historical release; its bridge version mismatch is documented in the acceptance report.
+          files: |
+            desktop/dist/EVALORA-Secure-Browser-*.exe
+            desktop/dist/EVALORA-Secure-Browser-*.exe.sha256
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   published-release-installation-acceptance:
     # A manual dispatch with publish=false and a nonempty release_tag is an
     # installation-only acceptance run. The normal build/package job is skipped
     # so the test downloads and executes the actual public release binaries.
-    if: github.event_name == 'workflow_dispatch' && inputs.publish != true && inputs.release_tag != ''
+    if: github.event_name == 'workflow_dispatch' && inputs.publish != true && inputs.validate_candidate != true && inputs.release_tag != ''
     name: ${{ matrix.mode }} from published ${{ inputs.release_tag }}
     runs-on: windows-latest
     timeout-minutes: 45
