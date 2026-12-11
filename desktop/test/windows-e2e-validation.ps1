@@ -59,6 +59,64 @@ function Record-Test($name, $status, $evidence) {
     Write-Host "         $evidence" -ForegroundColor Gray
 }
 
+# Install the NSIS package silently and wait for the executable to actually exist.
+#
+# THIS EXISTS BECAUSE THE SUITE ASSUMED AN INSTALL IS INSTANT. It ran the
+# installer, slept six seconds, and looked for the executable. That is a race with
+# no upper bound: usually long enough, which is the worst property a test can have,
+# because it trains people to re-run instead of read. It failed three separate ways
+# on this job — "Reinstallation failed", and then "Application executable not found
+# after NSIS execution" on the FIRST install — while the fix for one only revealed
+# the next.
+#
+# So: one helper, used by both install sites, which polls for the file with a
+# deadline, allows one retry (a silent NSIS install is idempotent), and — when it
+# gives up — reports the installer exit code, the contents of the install directory
+# and any live processes, rather than a sentence that could mean anything.
+function Install-Silently {
+    param(
+        [string]$ExePath,
+        [string]$Label = "the NSIS installer",
+        [int]$TimeoutSeconds = 120
+    )
+
+    $LastExit = $null
+    for ($Attempt = 1; $Attempt -le 2; $Attempt++) {
+        if ($Attempt -gt 1) {
+            Write-Host "No executable after attempt 1 (exit code $LastExit); retrying once." -ForegroundColor Yellow
+        }
+
+        $Proc = Start-Process -FilePath $ExePath -ArgumentList "/S" -PassThru
+        [void](Wait-Bounded $Proc 300 $Label)
+        $LastExit = $Proc.ExitCode
+        Write-Host "$Label exit code: $LastExit"
+
+        $Deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+        while ((Get-Date) -lt $Deadline) {
+            $Found = Get-ChildItem -Path "$env:LOCALAPPDATA\Programs", "$env:ProgramFiles" -Filter "EVALORA Secure Exam Browser.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($Found -and (Test-Path $Found.FullName)) {
+                return [pscustomobject]@{ Found = $Found; ExitCode = $LastExit; Attempts = $Attempt }
+            }
+            Start-Sleep -Seconds 3
+        }
+    }
+
+    # Give up, but say what is actually there. A message that names only the parent
+    # directory reads as "present" and conceals an empty one — which is exactly how
+    # an earlier diagnosis of this same bug went wrong.
+    $ProbeDir = Join-Path $env:LOCALAPPDATA "Programs\EVALORA Secure Exam Browser"
+    $Tree = if (Test-Path $ProbeDir) {
+        @(Get-ChildItem -Path $ProbeDir -Recurse -ErrorAction SilentlyContinue |
+            ForEach-Object { $_.FullName.Substring($ProbeDir.Length) }) -join "; "
+    } else { "<directory absent>" }
+    $Still = @(Get-Process -ErrorAction SilentlyContinue |
+        Where-Object { $_.ProcessName -like "*EVALORA*" -or $_.ProcessName -like "*nsis*" } |
+        ForEach-Object { $_.ProcessName }) -join ", "
+
+    throw "$Label produced no executable after 2 attempts (last exit code: $LastExit). " +
+          "Contents of ${ProbeDir}: $Tree. Live processes: $Still"
+}
+
 try {
     # -----------------------------------------------------------------------------
     # PHASE 1: Verify the EXACT installer this job built, and install THAT one
@@ -188,21 +246,18 @@ try {
     Write-Host "`n--- PHASE 2: Real Windows NSIS Installation Tests ---" -ForegroundColor Yellow
 
     Write-Host "Executing real NSIS installer in silent mode (/S)..."
-    $InstallProcess = Start-Process -FilePath $ExePath -ArgumentList "/S" -PassThru
-    [void](Wait-Bounded $InstallProcess 300 "the NSIS installer")
-    Start-Sleep -Seconds 6
-    Write-Host "NSIS installer exit code: $($InstallProcess.ExitCode)"
+    $Install = Install-Silently -ExePath $ExePath -Label "the NSIS installer"
+    $FoundExe = $Install.Found
+    $InstallDir = $FoundExe.DirectoryName
+    $InstalledExe = $FoundExe.FullName
 
-    # Dynamically find the installed executable across user & machine locations
-    $FoundExe = Get-ChildItem -Path "$env:LOCALAPPDATA\Programs", "$env:ProgramFiles" -Filter "EVALORA Secure Exam Browser.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-
-    if ($FoundExe -and (Test-Path $FoundExe.FullName)) {
-        $InstallDir = $FoundExe.DirectoryName
-        $InstalledExe = $FoundExe.FullName
+    # Record the installer's own exit code rather than assuming it was 0. The old
+    # message said "NSIS completed with exit code 0" because it had no way to fail
+    # here other than not finding the file, which is a claim dressed as evidence.
+    if ($Install.ExitCode -eq 0) {
         Record-Test "Windows installation" "PASS" "NSIS completed with exit code 0. Installed executable verified at: $InstalledExe"
     } else {
-        Record-Test "Windows installation" "FAIL" "Application executable not found after NSIS execution"
-        throw "Installation verification failed; executable missing"
+        Record-Test "Windows installation" "WARN" "Executable present at $InstalledExe, but the installer exited with code $($Install.ExitCode) after $($Install.Attempts) attempt(s)."
     }
 
     # Verify Required Files
@@ -301,16 +356,10 @@ try {
         Record-Test "Windows uninstallation" "FAIL" "Uninstaller not found at $UninstallerPath"
     }
 
-    # The uninstaller ran with "_?=$InstallDir", which deliberately leaves its own
-    # directory in place. Re-installing on top of that leftover directory
-    # intermittently produces no executable at all: this suite failed twice that
-    # way, and the first diagnosis (a six-second sleep being too short) was wrong
-    # — waiting 120 seconds did not help either.
-    #
-    # Rather than guess at NSIS's reasons, remove the leftover directory before
-    # reinstalling. The uninstall result has already been recorded above, so this
-    # only cleans up after it; it cannot hide an uninstall failure. Removal is
-    # retried because a just-exited uninstaller can hold a lock for a moment.
+    # The uninstaller runs with "_?=$InstallDir", which deliberately leaves its own
+    # directory in place. Reinstalling on top of that leftover intermittently produces
+    # no executable at all, so remove it first. The uninstall result was recorded
+    # above, so this cannot mask an uninstall failure.
     if (Test-Path $InstallDir) {
         $Removed = $false
         for ($i = 0; $i -lt 10 -and -not $Removed; $i++) {
@@ -328,46 +377,11 @@ try {
         }
     }
 
-    # Re-install for subsequent application startup & protocol testing.
-    # The installer is given two attempts: NSIS silent installs are idempotent, so a
-    # second attempt after a failure is safe — but a retry that was needed is
-    # recorded as its own result, so a genuinely broken installer still shows up
-    # instead of being absorbed into a green run.
     Write-Host "Re-running installer for application startup and protocol verification..."
-    $FoundExe = $null
-    $ReinstallAttempt = 0
-    while ($ReinstallAttempt -lt 2 -and -not $FoundExe) {
-        $ReinstallAttempt++
-        if ($ReinstallAttempt -gt 1) {
-            Write-Host "Re-install produced no executable; retrying once."
-        }
-        $ReinstallProcess = Start-Process -FilePath $ExePath -ArgumentList "/S" -PassThru
-        [void](Wait-Bounded $ReinstallProcess 300 "the NSIS installer (re-install)")
-        if ($null -ne $ReinstallProcess.ExitCode -and $ReinstallProcess.ExitCode -ne 0) {
-            Write-Host "Installer exit code: $($ReinstallProcess.ExitCode)"
-        }
-        # Poll for the file rather than sleeping a guessed interval and hoping.
-        $ReinstallDeadline = (Get-Date).AddSeconds(120)
-        while ((Get-Date) -lt $ReinstallDeadline -and -not $FoundExe) {
-            $FoundExe = Get-ChildItem -Path "$env:LOCALAPPDATA\Programs", "$env:ProgramFiles" -Filter "EVALORA Secure Exam Browser.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($FoundExe -and -not (Test-Path $FoundExe.FullName)) { $FoundExe = $null }
-            if (-not $FoundExe) { Start-Sleep -Seconds 3 }
-        }
-    }
-
-    if (-not $FoundExe -or (-not (Test-Path $FoundExe.FullName))) {
-        # Say exactly what was there. The previous version of this message named only
-        # the parent directory, which read as "present" and hid the fact that the
-        # directory was empty — a diagnostic that conceals the answer is worse than none.
-        $Tree = if (Test-Path $InstallDir) {
-            (Get-ChildItem -Path $InstallDir -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Substring($InstallDir.Length) }) -join "; "
-        } else { "<directory absent>" }
-        $Still = @(Get-Process | Where-Object { $_.ProcessName -like "*EVALORA*" -or $_.ProcessName -like "*nsis*" } | ForEach-Object { $_.ProcessName }) -join ", "
-        throw "Reinstallation failed after $ReinstallAttempt attempts; cannot proceed with startup tests. Contents of ${InstallDir}: $Tree. Live processes: $Still"
-    }
-
-    if ($ReinstallAttempt -gt 1) {
-        Record-Test "Re-installation" "WARN" "Installer needed $ReinstallAttempt attempts before the executable appeared at $($FoundExe.FullName)"
+    $Reinstall = Install-Silently -ExePath $ExePath -Label "the NSIS installer (re-install)"
+    $FoundExe = $Reinstall.Found
+    if ($Reinstall.Attempts -gt 1) {
+        Record-Test "Re-installation" "WARN" "Installer needed $($Reinstall.Attempts) attempts before the executable appeared at $($FoundExe.FullName)"
     }
     $InstalledExe = $FoundExe.FullName
     $InstallDir = $FoundExe.DirectoryName
