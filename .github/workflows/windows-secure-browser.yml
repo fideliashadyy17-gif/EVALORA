@@ -293,3 +293,21 @@ jobs:
           path: windows-release-evidence/${{ matrix.mode }}
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Publish the sanitized result for retrieval
+        if: always()
+        uses: actions/github-script@v7
+        env:
+          MODE: ${{ matrix.mode }}
+          TAG: ${{ inputs.release_tag }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const dir = `windows-release-evidence/${process.env.MODE}`;
+            const files = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+            const report = files.map((name) => {
+              const content = fs.readFileSync(`${dir}/${name}`, 'utf8').slice(-12000);
+              return `### ${name}\n\n\`\`\`\n${content}\n\`\`\``;
+            }).join('\n\n');
+            const body = `## Windows release installation acceptance — ${process.env.TAG} / ${process.env.MODE}\n\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n\n${report || 'No evidence files were produced.'}`;
+            await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: 188, body });

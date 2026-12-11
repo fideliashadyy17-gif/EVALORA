@@ -97,7 +97,10 @@ try {
         'result=PASS in-place upgrade and post-upgrade installed-app smoke.'
     }
 } catch {
-    "result=FAIL mode=$Mode target=$TargetVersion error=$($_.Exception.Message)"
+    $failureMessage = [string]$_.Exception.Message
+    "result=FAIL mode=$Mode target=$TargetVersion error=$failureMessage"
+    $escaped = $failureMessage.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A').Replace(':', '%3A').Replace(',', '%2C')
+    Write-Output "::error title=Windows published-installer acceptance failed::$escaped"
     throw
 } finally {
     Stop-Transcript -ErrorAction SilentlyContinue
