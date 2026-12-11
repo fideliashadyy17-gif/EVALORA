@@ -36,6 +36,14 @@ const lifecycleHarness = lifecycleJob.indexOf("node scripts/_phase6-exam-lifecyc
 ok("production lifecycle E2E defaults off as a typed boolean until cleanup is verified", /type:\s*boolean/.test(lifecycleInput) && /default:\s*false/.test(lifecycleInput));
 ok("explicit lifecycle requests fail closed before checkout or browser/data writes", unsafeLifecycleGuard >= 0 && /exit 1/.test(lifecycleJob.slice(unsafeLifecycleGuard)) && lifecycleCheckout > unsafeLifecycleGuard && lifecycleHarness > unsafeLifecycleGuard);
 
+const credentialAuditStart = phase6Workflow.indexOf("Audit protected credential availability");
+const credentialAuditEnd = phase6Workflow.indexOf("uses: actions/checkout@v4", credentialAuditStart);
+const credentialAudit = credentialAuditStart >= 0 ? phase6Workflow.slice(credentialAuditStart, credentialAuditEnd) : "";
+ok("missing protected credentials do not stop anonymous or available-role checks", credentialAudit.includes("available passwords will still run") && !/exit 1/.test(credentialAudit));
+ok("GoTrue diagnostics run only when the optional anon key is present", /Probe GoTrue directly \(diagnostic\)[\s\S]{0,100}if:\s*\$\{\{ env\.NEXT_PUBLIC_SUPABASE_ANON_KEY != '' \}\}/.test(phase6Workflow));
+ok("GoTrue diagnostics skip roles whose protected password is absent", /if \(!password\)[\s\S]{0,120}continue/.test(phase6Workflow));
+ok("GoTrue diagnostics do not print credential lengths", !/password length|apikey\.length/.test(phase6Workflow));
+
 // Only the workflow table holds page paths; the health probe is a URL, not a page.
 const workflowBlock = source.slice(source.indexOf("const WORKFLOWS ="), source.indexOf("async function main()"));
 const paths = [...workflowBlock.matchAll(/path:\s*"([^"]+)"/g)].map((m) => m[1]);

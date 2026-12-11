@@ -233,6 +233,7 @@ export default async function AdminExaminations({
         classes={classOptions}
         organizations={orgOptions}
         showOrgFilter
+        dateFilterTimezone={fmtTimezone}
       />
 
       {category === "competitions" ? (
@@ -382,6 +383,8 @@ export default async function AdminExaminations({
           category: category === "all" ? undefined : category,
           subject: sp.subject,
           class: sp.class,
+          from: sp.from,
+          to: sp.to,
           per: sp.per,
         }}
       />

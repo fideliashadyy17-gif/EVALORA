@@ -171,6 +171,7 @@ export function ExamBrowserHarness() {
         classes={CLASSES}
         organizations={ORGS}
         showOrgFilter
+        dateFilterTimezone="UTC"
       />
 
       {category === "competitions" ? (

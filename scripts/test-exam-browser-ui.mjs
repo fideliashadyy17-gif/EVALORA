@@ -17,6 +17,7 @@
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseDisplayedExamCount } from "./phase6-authenticated-browser-utils.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(resolve(root, p), "utf8");
@@ -26,7 +27,13 @@ let failures = 0;
 
 function ok(label, condition, detail = "") {
   checks += 1;
-  if (!condition) {
+  let passed = false;
+  try {
+    passed = typeof condition === "function" ? Boolean(condition()) : Boolean(condition);
+  } catch {
+    passed = false;
+  }
+  if (!passed) {
     failures += 1;
     console.log(`FAIL  ${label}${detail ? ` — ${detail}` : ""}`);
   }
@@ -78,7 +85,16 @@ ok(
 ok("page sizes are exactly 10 / 20 / 50", browserQuery.includes("export const PAGE_SIZES = [10, 20, 50]"));
 ok("default page size is 20", browserQuery.includes("export const DEFAULT_PAGE_SIZE: PageSize = 20"));
 ok("pagination reports a real range", pagination.includes("Showing"));
+ok("pagination count parser reads the standard range summary", parseDisplayedExamCount("Showing 11–20 of 1,234") === 1234);
+ok("pagination count parser reads the Super Admin platform-wide summary", parseDisplayedExamCount("20 on this page · 1,234 matching platform-wide") === 1234);
+ok("pagination count parser recognizes the filtered empty state", parseDisplayedExamCount("No examinations match these filters") === 0);
+ok("pagination count parser leaves unknown summaries unreadable", parseDisplayedExamCount("Examinations") === null);
 ok("pagination preserves the query string", pagination.includes("URLSearchParams"));
+ok("pagination link builder preserves date filters", pagination.includes("for (const [k, v] of Object.entries(params))") && pagination.includes("next.set(k, v)"));
+for (const [label, src] of [["organisation", orgPage], ["Super Admin", adminPage]]) {
+  ok(`${label}: date filters survive pagination links`, /from:\s*sp\.from/.test(src) && /to:\s*sp\.to/.test(src));
+}
+ok("organisation empty-state treats from/to as active filters", /hasActiveFilters\s*=\s*Boolean\([^;]*sp\.from\s*\|\|\s*sp\.to/.test(orgPage));
 ok("pagination offers previous and next", pagination.includes("Previous") && pagination.includes("Next"));
 ok("empty filtered results have an explicit UI message", pagination.includes("No examinations match these filters"));
 

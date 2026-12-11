@@ -247,7 +247,7 @@ export default async function ExamsPage({
   }
 
   const categoryLabel = EXAM_CATEGORIES.find((c) => c.key === category)?.label ?? "All examinations";
-  const hasActiveFilters = Boolean(sp.q?.trim() || sp.status || sp.subject || sp.class || category !== "all");
+  const hasActiveFilters = Boolean(sp.q?.trim() || sp.status || sp.subject || sp.class || sp.from || sp.to || category !== "all");
 
   return (
     <div className="space-y-6">
@@ -349,6 +349,7 @@ export default async function ExamsPage({
         pageSize={pageSize}
         subjects={subjectOptions}
         classes={classOptions}
+        dateFilterTimezone={fmtTimezone}
       />
 
       {rows.length === 0 ? (
@@ -704,6 +705,8 @@ export default async function ExamsPage({
           category: category === "all" ? undefined : category,
           subject: sp.subject,
           class: sp.class,
+          from: sp.from,
+          to: sp.to,
           per: sp.per,
         }}
       />

@@ -31,6 +31,8 @@ interface Props {
   organizations?: ExamFilterOption[];
   /** Super Admin only: competitions resolve by event, not by subject. */
   showOrgFilter?: boolean;
+  /** The server-side date-filter timezone, exposed so browser evidence can verify day boundaries. */
+  dateFilterTimezone: string;
 }
 
 const STATUS_OPTIONS = [
@@ -57,6 +59,7 @@ export function ExamBrowserFilters({
   classes = [],
   organizations = [],
   showOrgFilter = false,
+  dateFilterTimezone,
 }: Props) {
   const router = useRouter();
   const pathname = usePathname();
@@ -118,7 +121,11 @@ export function ExamBrowserFilters({
     });
 
   return (
-    <div className="rounded-2xl border border-evergreen-950/[0.09] bg-white shadow-[0_1px_2px_rgba(6,37,24,0.03)]">
+    <div
+      data-testid="exam-browser-filters"
+      data-date-filter-timezone={dateFilterTimezone}
+      className="rounded-2xl border border-evergreen-950/[0.09] bg-white shadow-[0_1px_2px_rgba(6,37,24,0.03)]"
+    >
       {/* Category tabs — real counts, computed server-side over the whole scope. */}
       <div className="flex flex-wrap items-center gap-1 border-b border-evergreen-950/[0.07] px-2.5 pt-2.5" role="tablist" aria-label="Examination categories">
         {EXAM_CATEGORIES.map((cat) => {
