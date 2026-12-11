@@ -462,5 +462,14 @@ That run performs the signed-in browser testing in §A.3 where egress exists.
 | `5a4c289` | The suite no longer stops the app before testing it |
 | `a17a486` | Tag pinned to the built commit; this report |
 | `6336cd0` | Re-install waits for the file instead of sleeping |
+| `4f81c61` | That was the wrong diagnosis; the leftover directory is removed instead |
 
-Every one of these was found by running something and reading the result, not by assuming. The three that were my own mistakes (`5574a74`, `5a4c289`, `a17a486`) are in the table on purpose.
+Every one of these was found by running something and reading the result, not by assuming. The four that were my own mistakes (`5574a74`, `5a4c289`, `a17a486`, `6336cd0`) are in the table on purpose.
+
+`6336cd0` deserves a note, because it is the clearest illustration of why the readings matter more than the fixes. A Windows run failed with "Reinstallation failed". The suite slept six seconds before looking for the executable, which is a race; I replaced the sleep with a 120-second deadline and recorded it as fixed. **It was not fixed.** The next run failed identically — and the message I had just written said:
+
+    No executable appeared within 120s. Present under Programs: EVALORA Secure Exam Browser
+
+The directory was present. It contained nothing. So the elapsed time was never the cause: the uninstaller runs with `_?=$InstallDir`, deliberately leaving its directory behind, and reinstalling on top of that leftover intermittently produces no executable at all. The fix (`4f81c61`) removes the leftover directory first, allows one retry while reporting a needed retry as `WARN` rather than absorbing it, and prints the directory tree when it gives up.
+
+Two consecutive validation runs then passed on `4f81c61`. The wrong turn is kept here because a report that showed only the final fix would imply the first diagnosis was right.
