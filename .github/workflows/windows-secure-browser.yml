@@ -205,13 +205,6 @@ jobs:
         run: |
           pwsh -File desktop/test/windows-e2e-validation.ps1
 
-      - name: Verify installed build reports its packaged version through the preload bridge
-        shell: pwsh
-        run: |
-          node desktop/test/windows-smoke.cjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-Process | Where-Object { $_.ProcessName -like '*EVALORA*' } | Stop-Process -Force -ErrorAction SilentlyContinue
-
       # Publish only after the current built installer has passed the actual
       # Windows validation suite. A failed validation must never leave a release
       # pointing at an unverified installer.

@@ -1,5 +1,8 @@
 const { contextBridge, ipcRenderer } = require("electron");
-const { version: appVersion } = require("../package.json");
+const appVersion = ipcRenderer.sendSync("lockdown:get-app-version");
+if (typeof appVersion !== "string" || !/^\d+\.\d+\.\d+$/.test(appVersion)) {
+  throw new Error("The Secure Browser could not verify its packaged application version.");
+}
 
 contextBridge.exposeInMainWorld("__EVALORA_SECURE_LOCKDOWN__", Object.freeze({
   isSecureEnvironment: true,

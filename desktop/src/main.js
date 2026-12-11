@@ -535,6 +535,13 @@ ipcMain.handle("lockdown:disarm-security", async (event) => {
   return { armed: false };
 });
 
+// Version metadata has one source of truth: Electron's packaged app metadata.
+// The sandboxed preload cannot require package.json, so answer a synchronous,
+// non-sensitive version query before any BrowserWindow is created.
+ipcMain.on("lockdown:get-app-version", (event) => {
+  event.returnValue = APP_VERSION;
+});
+
 ipcMain.handle("lockdown:check-integrity", async () => ({
   secure: screen.getAllDisplays().length === 1,
   display_count: screen.getAllDisplays().length,

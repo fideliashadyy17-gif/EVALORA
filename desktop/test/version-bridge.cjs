@@ -17,6 +17,10 @@ Module._load = function (request, parent, isMain) {
         },
       },
       ipcRenderer: {
+        sendSync(channel) {
+          assert.equal(channel, "lockdown:get-app-version");
+          return packageVersion;
+        },
         invoke() {},
         on() {},
         removeListener() {},
