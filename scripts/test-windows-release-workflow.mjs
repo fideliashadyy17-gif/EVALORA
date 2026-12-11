@@ -21,6 +21,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const SOURCE = readFileSync(new URL("../.github/workflows/windows-secure-browser.yml", import.meta.url), "utf8");
+const PUBLISHED_RELEASE_ACCEPTANCE = readFileSync(new URL("../desktop/test/windows-release-acceptance.ps1", import.meta.url), "utf8");
 /** The workflow with comments stripped: what it actually does, not what it says. */
 const ACTIVE = SOURCE.split("\n")
   .filter((line) => !/^\s*#/.test(line))
@@ -56,6 +57,28 @@ test("there is no default release tag", () => {
 test("the release tag is supplied dynamically rather than pinned", () => {
   assert.match(ACTIVE, /tag_name: \$\{\{ inputs\.release_tag \}\}/);
   assert.ok(!/tag_name:\s*v1\.\d+\.\d+/.test(ACTIVE), "a fixed tag must not replace the requested release tag");
+});
+
+test("published-release acceptance inspects and records the downloaded executable's Authenticode status", () => {
+  assert.match(PUBLISHED_RELEASE_ACCEPTANCE, /Get-AuthenticodeSignature -LiteralPath \$Destination/);
+  assert.match(PUBLISHED_RELEASE_ACCEPTANCE, /authenticode_status=\$\(\$signature\.Status\)/);
+  assert.match(PUBLISHED_RELEASE_ACCEPTANCE, /signer_subject=\$signerSubject/);
+  assert.match(PUBLISHED_RELEASE_ACCEPTANCE, /timestamp_subject=\$timestampSubject/);
+  assert.match(PUBLISHED_RELEASE_ACCEPTANCE, /unsigned builds remain installable/i,
+    "signature evidence is reported separately from the already accepted install test");
+});
+
+test("published-release signing verification runs the real release path without rebuilding or publishing", () => {
+  const build = ACTIVE.slice(ACTIVE.indexOf("build-windows:"), ACTIVE.indexOf("candidate-installation-acceptance:"));
+  assert.match(build, /if: github\.event_name != 'workflow_dispatch'.*inputs\.release_tag == ''/,
+    "a dispatch with a nonempty tag skips the build job");
+  assert.match(
+    ACTIVE,
+    /published-release-installation-acceptance:\s+.*?if: github\.event_name == 'workflow_dispatch' && inputs\.publish != true && inputs\.validate_candidate != true && inputs\.release_tag != ''/s,
+    "the install-only job runs for a tag when build/validation/publish inputs remain false",
+  );
+  assert.match(ACTIVE, /windows-release-acceptance\.ps1 -TargetVersion \$target/,
+    "the install-only path checks the published installer script");
 });
 
 test("an existing release is refused, never overwritten", () => {

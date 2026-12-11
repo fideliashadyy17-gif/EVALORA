@@ -29,8 +29,17 @@ function Get-VerifiedReleaseAsset([string]$Tag, [string]$Name, [string]$Destinat
     if (-not $published -or $actual -ne $published) { throw "SHA-256 mismatch for ${Name}: actual=$actual published=$published" }
     $apiDigest = ([string]$asset[0].digest -replace '^sha256:', '').ToLowerInvariant()
     if (-not $apiDigest -or $actual -ne $apiDigest) { throw "GitHub API digest mismatch for ${Name}: actual=$actual API=$apiDigest" }
+
+    # Inspect the exact published executable after its checksum has been
+    # verified. Keep the signature verdict separate from installation
+    # acceptance: unsigned builds remain installable, but they must never be
+    # reported as signed or silently disappear from the evidence.
+    $signature = Get-AuthenticodeSignature -LiteralPath $Destination
+    $signerSubject = if ($signature.SignerCertificate) { $signature.SignerCertificate.Subject } else { 'none' }
+    $timestampSubject = if ($signature.TimeStamperCertificate) { $signature.TimeStamperCertificate.Subject } else { 'none' }
+    Write-Host "Authenticode status=$($signature.Status); signer certificate present=$([bool]$signature.SignerCertificate); timestamp certificate present=$([bool]$signature.TimeStamperCertificate)."
     Write-Host "Downloaded $Name ($($asset[0].size) bytes), SHA-256 $actual, tag $Tag, API digest agrees."
-    "tag=$Tag`nname=$Name`nsize=$($asset[0].size)`nsha256=$actual`nrelease_commit=$($release.target_commitish)`npublished=$($release.published_at)" |
+    "tag=$Tag`nname=$Name`nsize=$($asset[0].size)`nsha256=$actual`nauthenticode_status=$($signature.Status)`nauthenticode_status_message=$($signature.StatusMessage)`nsigner_subject=$signerSubject`ntimestamp_subject=$timestampSubject`nrelease_commit=$($release.target_commitish)`npublished=$($release.published_at)" |
         Out-File (Join-Path $evidence "$($Tag.Replace('/', '_'))-$Name.metadata.txt") -Encoding utf8
     return [pscustomobject]@{ Path = $Destination; Digest = $actual; Release = $release }
 }
