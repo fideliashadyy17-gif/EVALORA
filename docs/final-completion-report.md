@@ -3,7 +3,8 @@
 **Branch** `arena/83c6b25b-evalora`
 **PR** [#251](https://github.com/fideliashadyy17-gif/EVALORA/pull/251) — **MERGED** `1f58c24`
 **PR** [#252](https://github.com/fideliashadyy17-gif/EVALORA/pull/252) — **MERGED** `d32dc0d`
-**PR** [#253](https://github.com/fideliashadyy17-gif/EVALORA/pull/253) — **MERGED** `073a571` = current `main`
+**PR** [#253](https://github.com/fideliashadyy17-gif/EVALORA/pull/253) — **MERGED** `073a571`
+**PR** [#254](https://github.com/fideliashadyy17-gif/EVALORA/pull/254) — **MERGED** `2be6300`
 **Previous** PR #250 merged as `ff09e5a` · **Supabase** `nqxqisjtbfsratgztmch` · **Production** `evalora-edu.online`, `ois.evalora-edu.online`
 
 ---
@@ -349,13 +350,17 @@ verify-landing.mjs            PASS — 0 failing checks, 5 viewports, no overflo
 
 | | |
 |---|---|
+| PR #250 | **MERGED** `ff09e5a78ffa` |
 | PR #251 | **MERGED** `1f58c2465fa399d2ad3718287bb8ae31318a8bf5` |
-| `origin/main` | `1f58c24`, `desktop/package.json` version **1.1.2** confirmed on main |
-| Deployed app | PR #250's work, verified live earlier at `ff09e5a78ffa` on both domains |
+| PR #252 | **MERGED** `d32dc0de1bdda71e52db17bc3cb92c95c0b195cd` |
+| PR #253 | **MERGED** `073a57119eeb86b2f260b7443d642a9edf59145f` |
+| PR #254 | **MERGED** `2be630031afcef2ce5decb4ac8b368c18523cf79` |
+| `origin/main` | all five PRs above merged; `desktop/package.json` version **1.1.2** confirmed on main |
+| Deployed app | verified live at `073a57119eeb` on both domains; PR #254 is documentation only |
 
-## F.2 Production health — confirmed for `1f58c24`
+## F.2 Production health — confirmed
 
-The final merge `d32dc0d` is documentation and test-hardening only (a workflow `target_commitish` pin, the report, and one PowerShell flake fix); it changes no application behaviour. Its deployment is noted at the end of this section.
+Three readings were taken as the merges landed. The first confirms the release commit; the second and third confirm that each later merge actually deployed. PRs #253 and #254 are documentation only, and the point of polling them is that "documentation only" is a claim about the diff which is cheap to confirm and expensive to get wrong.
 
 Read through `pg_net` from inside the database (this environment has no egress), with cache-busting because identical `net.http_get` calls are de-duplicated:
 
@@ -373,7 +378,7 @@ Both domains serve the merged commit. Earlier in this work the same method was u
 
 ### The final state
 
-`main` is `073a571`. Polled after the last merge, both domains serve it:
+The last application-relevant tip was `073a571`; PR #254 on top of it is documentation only. Both domains served `073a571`:
 
 | Domain | HTTP | `build.commit` | `ref` | `env` |
 |---|---|---|---|---|
