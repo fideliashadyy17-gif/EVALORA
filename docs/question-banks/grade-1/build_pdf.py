@@ -639,7 +639,7 @@ def toc_story(pages):
         row("%d.  %s" % (i, t), "%d questions  (%s)" % (len(its), id_runs(its)),
             pages.get("topic:%s" % t), indent=7 * mm)
     row("Part Three", "Answers and worked solutions", pages.get("answers"), bold=True)
-    row("A quick-reference answer table", "All 200 answers on two pages", pages.get("keytable"),
+    row("A quick-reference answer table", "All 200 answers on one page", pages.get("keytable"),
         indent=7 * mm)
     for i, (t, its) in enumerate(pages["groups"], start=1):
         row("%d.  %s" % (i, t), id_runs(its),
