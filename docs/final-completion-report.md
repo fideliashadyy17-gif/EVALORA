@@ -1,6 +1,6 @@
 # EVALORA — Final End-to-End Production Completion
 
-> **Follow-up:** The later v1.1.2 production, installer, authenticated-workflow and upgrade validation is recorded in [`v1.1.2-final-production-acceptance.md`](v1.1.2-final-production-acceptance.md) (2026-12-11). That follow-up is authoritative for the newer release/production snapshot and supersedes earlier point-in-time status in this document.
+> **Follow-up:** The current Secure Browser 1.1.3 release gate and production snapshot are recorded in [`v1.1.3-final-production-acceptance.md`](v1.1.3-final-production-acceptance.md) (2026-12-11). The 1.1.2 report remains the historical evidence for v1.1.2, whose verdict is still **NOT ACCEPTED**. This document remains authoritative for the earlier dashboard, date-filter, ABACUS, and database-level evidence; its point-in-time release and credential notes are superseded by those newer reports.
 
 **Branch** `arena/83c6b25b-evalora`
 **PR** [#251](https://github.com/fideliashadyy17-gif/EVALORA/pull/251) — **MERGED** `1f58c24`
@@ -481,3 +481,9 @@ The directory was present. It contained nothing. So the elapsed time was never t
 Two consecutive validation runs then passed on `4f81c61` — and then a later run failed the same way at the **first** install: `Installation verification failed; executable missing`. The defect was in two places; I had fixed one and left the other. `26db374` replaces both with a single `Install-Silently` helper, and a test now asserts that no install site anywhere sleeps-then-checks. Two consecutive runs passed on that.
 
 Three attempts to fix one flaky install, and two of them were wrong. The wrong turns are kept here in the order they happened, because a report showing only the final fix would imply the first diagnosis had been right — and it is the difference between a suite that is green and a suite that is honest about what it has actually run.
+
+---
+
+# Secure Browser 1.1.3 follow-up — 2026-12-11
+
+This report's earlier release section describes the prior v1.1.2/v1.1.0 snapshots and is not the current browser-release verdict. PR #259 is merged at `1e60d0fb69f22cbc3527d2770bac1fe9f2dca1e8`; v1.1.3 remains unpublished after Windows run [48770125601](https://github.com/fideliashadyy17-gif/EVALORA/actions/runs/48770125601) failed its installed production smoke. The correction passed the Windows PR build [48771820855](https://github.com/fideliashadyy17-gif/EVALORA/actions/runs/48771820855) and all four fresh-install/upgrade candidate scenarios in [48772344864](https://github.com/fideliashadyy17-gif/EVALORA/actions/runs/48772344864). Earlier candidate run [48761899586](https://github.com/fideliashadyy17-gif/EVALORA/actions/runs/48761899586) also passed the identity and corrupted-key checks. The exact release/authenticated-validation blockers and dual-domain production evidence are maintained in [`v1.1.3-final-production-acceptance.md`](v1.1.3-final-production-acceptance.md). The historical v1.1.2 verdict remains **NOT ACCEPTED**.

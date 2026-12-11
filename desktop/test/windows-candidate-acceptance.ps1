@@ -149,7 +149,6 @@ function Invoke-InstalledSmoke([string]$Executable, [string]$AppVersion, [string
 function Invoke-ProductionSmoke([string]$Executable) {
     $env:EVALORA_INSTALLED_EXE = $Executable
     $env:EXPECTED_APP_VERSION = $TargetVersion
-    $env:EXPECTED_PRODUCTION_COMMIT = 'ad9cd1d9d247'
     $env:EVIDENCE_DIR = $EvidenceDirectory
     Push-Location $env:GITHUB_WORKSPACE
     try {

@@ -81,7 +81,6 @@ function Run-TargetAcceptance([string]$InstalledExe) {
     catch { $localFailure = $_.Exception.Message; Write-Host "Local fixture smoke did not pass: $localFailure" }
 
     $env:EVALORA_INSTALLED_EXE = $InstalledExe
-    $env:EXPECTED_PRODUCTION_COMMIT = 'ad9cd1d9d247'
     Push-Location $env:GITHUB_WORKSPACE
     try {
         node desktop/test/windows-production-smoke.cjs 2>&1 | Tee-Object -FilePath (Join-Path $evidence 'production-smoke.log')

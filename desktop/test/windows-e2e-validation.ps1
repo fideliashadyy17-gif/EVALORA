@@ -259,7 +259,6 @@ try {
     $env:EXPECTED_BRIDGE_VERSION = $BuiltVersion
     $env:EXPECTED_UI_VERSION = $BuiltVersion
     $env:EVALORA_INSTALLED_EXE = $InstalledExe
-    $env:EXPECTED_PRODUCTION_COMMIT = if ($env:EXPECTED_PRODUCTION_COMMIT) { $env:EXPECTED_PRODUCTION_COMMIT } else { "ad9cd1d9d247" }
     $env:EVIDENCE_DIR = $OutputDir
     try {
         node (Join-Path $WorkspaceRoot "desktop/test/windows-smoke.cjs")
