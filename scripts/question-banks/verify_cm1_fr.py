@@ -69,9 +69,16 @@ def record(it, ok: bool, why: str) -> None:
 
 def check(it) -> bool:
     """Return True when this item was checked, False when it could not be."""
-    stem = it["stem"]
-    correct = it["options"]["ABCD".index(it["answer"])]
-    s = stem.replace("\\,", "")
+    # The bank is typeset with French typography (curly apostrophe, non-breaking
+    # space before ? ! : ;).  Those are presentation only, so the verifier folds
+    # them back to plain ASCII before matching the printed wording.
+    def plain(t: str) -> str:
+        return (t.replace("\u00a0", " ").replace("\u2019", "'")
+                 .replace("\u2018", "'").replace("\\,", ""))
+
+    stem = plain(it["stem"])
+    correct = plain(it["options"]["ABCD".index(it["answer"])])
+    s = stem
 
     # ── A. bare arithmetic: "Calcule a <op> b" ────────────────────────────
     m = re.match(r"^Calcule \$(\d+)\s*(\\times|\\div|\+|-)\s*\$?(\d+)\$\s*\.?$", s)
@@ -294,7 +301,8 @@ def check(it) -> bool:
         return True
 
     # ── S. duration added: "X h YY et une autre Z h WW" ───────────────────
-    m = re.search(r"(\d+)\$? h \$?(\d+)\$? et une autre (\d+)\$? h \$?(\d+)\$?\. Quelle est la durée totale", s)
+    m = re.search(r"\$?(\d+)\$? h \$?(\d+)\$? et une autre \$?(\d+)\$? h \$?(\d+)\$?\. "
+                  r"Quelle est la durée totale", s)
     if m:
         t = (int(m.group(1)) * 60 + int(m.group(2))) + (int(m.group(3)) * 60 + int(m.group(4)))
         got = digits_of(correct)
@@ -356,6 +364,279 @@ def check(it) -> bool:
         truth = f"division{n // k}"
         got = "division" + digits_of(correct.split("=")[-1])
         record(it, got == truth, f"{n}/{k} = {n // k}, clé {got}")
+        return True
+
+    # ══════════════════════════════════════════════════════════════════════
+    # Second sweep: shapes that the first pass could not address.  Each rule
+    # re-derives the answer from the printed stem alone.
+    # ══════════════════════════════════════════════════════════════════════
+
+    def money(text: str) -> int:
+        return int(re.sub(r"[^\d]", "", text))
+
+    # ── AA. money in, money out ───────────────────────────────────────────
+    m = re.search(r"reçoit \$(\d+)\$ F le lundi et \$(\d+)\$ F le mardi\..*?"
+                  r"dépense ensuite \$(\d+)\$ F", s)
+    if m:
+        a, bb, c = (int(m.group(i)) for i in (1, 2, 3))
+        truth = a + bb - c
+        got = money(correct)
+        record(it, got == truth, f"{a}+{bb}−{c} = {truth}, clé {got}")
+        return True
+
+    # ── AB. stock movements (sell, then restock) ──────────────────────────
+    m = re.search(r"commande \$(\d+)\$ cahiers\. Il en vend \$(\d+)\$ .*?"
+                  r"reçoit \$(\d+)\$", s)
+    if m:
+        a, bb, c = (int(m.group(i)) for i in (1, 2, 3))
+        truth = a - bb + c
+        got = money(correct)
+        record(it, got == truth, f"{a}−{bb}+{c} = {truth}, clé {got}")
+        return True
+
+    # ── AC. a sub-population that grows ───────────────────────────────────
+    m = re.search(r"compte \$(\d+)\$ élèves\. \$(\d+)\$ sont des filles ; \$(\d+)\$ "
+                  r"nouvelles? élèves arrivent", s)
+    if m:
+        total, girls, arriving = (int(m.group(i)) for i in (1, 2, 3))
+        truth = girls + arriving
+        got = money(correct)
+        ok = got == truth and girls + arriving <= total + arriving
+        record(it, ok, f"{girls}+{arriving} = {truth}, clé {got}")
+        return True
+
+    # ── AD. exact sharing into baskets ────────────────────────────────────
+    m = re.search(r"\$(\d+)\$ mangues sont réparties équitablement dans \$(\d+)\$ paniers", s)
+    if m:
+        n, k = int(m.group(1)), int(m.group(2))
+        truth, rem = divmod(n, k)
+        got = money(correct)
+        record(it, got == truth and rem == 0,
+               f"{n}/{k} = {truth} (reste {rem}), clé {got}")
+        return True
+
+    # ── AE. crates of a known mass ────────────────────────────────────────
+    m = re.search(r"transporte \$(\d+)\$ caisses de \$(\d+)\$ kg", s)
+    if m:
+        truth = int(m.group(1)) * int(m.group(2))
+        got = money(correct)
+        record(it, got == truth, f"{m.group(1)}×{m.group(2)} = {truth}, clé {got}")
+        return True
+
+    # ── AF. cartons at a unit price ───────────────────────────────────────
+    m = re.search(r"achète \$(\d+)\$ cartons à \$(\d+)\$ F l'un", s)
+    if m:
+        truth = int(m.group(1)) * int(m.group(2))
+        got = money(correct)
+        record(it, got == truth, f"{m.group(1)}×{m.group(2)} = {truth}, clé {got}")
+        return True
+
+    # ── AG. packing into boxes of n ───────────────────────────────────────
+    m = re.search(r"\$(\d+)\$ stylos sont conditionnés par boîtes de \$(\d+)\$", s)
+    if m:
+        n, k = int(m.group(1)), int(m.group(2))
+        truth, rem = divmod(n, k)
+        got = money(correct)
+        record(it, got == truth and rem == 0,
+               f"{n}/{k} = {truth} (reste {rem}), clé {got}")
+        return True
+
+    # ── AH. part of a surface that survives ───────────────────────────────
+    m = re.search(r"semé aux \$" + FRAC + r"\$ ; la sécheresse détruit \$" + FRAC +
+                  r"\$ de la surface", s)
+    if m:
+        n1, d1, n2, d2 = (int(m.group(i)) for i in (1, 2, 3, 4))
+        truth = Fraction(n1, d1) - Fraction(n2, d2)
+        got = frac_of(correct)
+        record(it, got == truth, f"{n1}/{d1}−{n2}/{d2} = {truth}, clé {got}")
+        return True
+
+    # ── AI. fraction read on two days ─────────────────────────────────────
+    m = re.search(r"a lu \$" + FRAC + r"\$ d'un livre lundi et \$" + FRAC + r"\$ mardi", s)
+    if m:
+        n1, d1, n2, d2 = (int(m.group(i)) for i in (1, 2, 3, 4))
+        truth = Fraction(n1, d1) + Fraction(n2, d2)
+        got = frac_of(correct)
+        record(it, got == truth, f"{n1}/{d1}+{n2}/{d2} = {truth}, clé {got}")
+        return True
+
+    # ── AJ. fraction drunk, then some more ────────────────────────────────
+    m = re.search(r"a bu \$" + FRAC + r"\$ d'une bouteille, puis \$" + FRAC + r"\$ de plus", s)
+    if m:
+        n1, d1, n2, d2 = (int(m.group(i)) for i in (1, 2, 3, 4))
+        truth = Fraction(n1, d1) + Fraction(n2, d2)
+        got = frac_of(correct)
+        record(it, got == truth, f"{n1}/{d1}+{n2}/{d2} = {truth}, clé {got}")
+        return True
+
+    # ── AK. perimeter interrupted by a gate ───────────────────────────────
+    m = re.search(r"carrée de \$(\d+)\$ m de côté est entourée d'une clôture, sauf sur "
+                  r"une ouverture de \$(\d+)\$ m", s)
+    if m:
+        side, gap = int(m.group(1)), int(m.group(2))
+        truth = 4 * side - gap
+        got = money(correct)
+        record(it, got == truth, f"4×{side}−{gap} = {truth}, clé {got}")
+        return True
+
+    # ── AK2. border all the way round a rectangle ─────────────────────────
+    m = re.search(r"piscine rectangulaire mesure \$(\d+)\$ m de longueur et \$(\d+)\$ m "
+                  r"de largeur\. Quelle longueur de bordure", s)
+    if m:
+        L, w = int(m.group(1)), int(m.group(2))
+        truth = 2 * (L + w)
+        got = money(correct)
+        record(it, got == truth, f"2×({L}+{w}) = {truth}, clé {got}")
+        return True
+
+    # ── AL. the parallel/perpendicular theorem, applied ───────────────────
+    # two parallel lines; a third line perpendicular to one of them
+    if ("parallèl" in s and "Que peut-on dire" in s
+            and ("perpendiculairement" in s or "angle droit" in s)):
+        ok = "aussi perpendiculaire" in correct
+        record(it, ok, "théorème des parallèles : la perpendiculaire à l'une est "
+                       f"perpendiculaire à l'autre, clé {correct!r}")
+        return True
+
+    if s.startswith("Comment appelle-t-on deux droites qui se coupent en formant quatre "
+                    "angles droits"):
+        ok = correct == "Des droites perpendiculaires"
+        record(it, ok, f"définition de l'angle droit, clé {correct!r}")
+        return True
+
+    if "Deux droites parallèles peuvent-elles se couper" in s:
+        ok = correct == "Non, jamais"
+        record(it, ok, "des parallèles n'ont aucun point commun, " + f"clé {correct!r}")
+        return True
+
+    # adjacent sides of a rectangle meet at a right angle
+    if "rectangle $ABCD$" in s and "côtés $(AB)$ et $(BC)$" in s:
+        ok = correct == "Ils sont perpendiculaires"
+        record(it, ok, "deux côtés consécutifs d'un rectangle, " + f"clé {correct!r}")
+        return True
+
+    # two lines each perpendicular to the same line are parallel to each other
+    if re.search(r"Une droite \$\(d\)\$ est perpendiculaire à \$\(d_1\)\$ et à \$\(d_2\)\$", s):
+        ok = correct == "Elles sont parallèles"
+        record(it, ok, "deux perpendiculaires à une même droite, " + f"clé {correct!r}")
+        return True
+
+    # opposite sides of a rectangle are parallel
+    if "diagonale $[AC]$" in s and "sont-elles parallèles" in s:
+        ok = correct.startswith("Oui")
+        record(it, ok, "côtés opposés d'un rectangle, " + f"clé {correct!r}")
+        return True
+
+    # doubling both dimensions doubles the perimeter
+    if "Si on double la longueur et la largeur" in s:
+        ok = correct == "Il double"
+        record(it, ok, "2(2L+2l) = 2×2(L+l), " + f"clé {correct!r}")
+        return True
+
+    # ── AM. departure, then legs in minutes ───────────────────────────────
+    m = re.search(r"quitte la maison à \$(\d+)\$ h \$(\d+)\$, marche \$(\d+)\$ minutes "
+                  r".*?attend .*?\$(\d+)\$ minutes.*?roule \$(\d+)\$ minutes", s)
+    if m:
+        start = int(m.group(1)) * 60 + int(m.group(2))
+        walk, wait, ride = int(m.group(3)), int(m.group(4)), int(m.group(5))
+        t = start + walk + wait + ride
+        got = digits_of(correct)
+        record(it, got == hhmm(t), f"{start}+{walk}+{wait}+{ride} = {t} min = {hhmm(t)}, "
+                                   f"clé {got}")
+        return True
+
+    # ── AN. programme plus a following bulletin ───────────────────────────
+    m = re.search(r"commence à \$(\d+)\$ h \$(\d+)\$ et dure \$(\d+)\$ h \$(\d+)\$\. "
+                  r"Elle est suivie d'un journal de \$(\d+)\$ minutes", s)
+    if m:
+        start = int(m.group(1)) * 60 + int(m.group(2))
+        dur = int(m.group(3)) * 60 + int(m.group(4))
+        t = start + dur + int(m.group(5))
+        got = digits_of(correct)
+        record(it, got == hhmm(t), f"{start}+{dur}+{m.group(5)} = {t} min = {hhmm(t)}, "
+                                   f"clé {got}")
+        return True
+
+    # ── AO. a film lengthened by its advertisements ───────────────────────
+    m = re.search(r"film de \$(\d+)\$ h \$(\d+)\$ commence à \$(\d+)\$ h \$(\d+)\$\. .*?"
+                  r"interrompue par \$(\d+)\$ minutes", s)
+    if m:
+        dur = int(m.group(1)) * 60 + int(m.group(2))
+        start = int(m.group(3)) * 60 + int(m.group(4))
+        t = start + dur + int(m.group(5))
+        got = digits_of(correct)
+        record(it, got == hhmm(t), f"{start}+{dur}+{m.group(5)} = {t} min = {hhmm(t)}, "
+                                   f"clé {got}")
+        return True
+
+    # ── AP. strikes between two hours, inclusive ──────────────────────────
+    m = re.search(r"sonne \$(\d+)\$ coups à \$(\d+)\$ h.*?entre \$(\d+)\$ h et "
+                  r"\$(\d+)\$ h", s)
+    if m:
+        # every hour is struck once: the tally is the sum of the hour numbers
+        first_num, h1, _, h2 = (int(m.group(i)) for i in (1, 2, 3, 4))
+        truth = sum(range(h1, h2 + 1))
+        got = money(correct)
+        record(it, got == truth,
+               f"{'+'.join(str(h) for h in range(h1, h2 + 1))} = {truth}, clé {got}")
+        return True
+
+    # ── AQ. workshop, break, workshop ─────────────────────────────────────
+    m = re.search(r"commence à \$(\d+)\$ h \$(\d+)\$ et dure \$(\d+)\$ h \$(\d+)\$\. "
+                  r"Il est suivi d'une pause de \$(\d+)\$ minutes, puis d'un second "
+                  r"atelier de \$(\d+)\$ minutes", s)
+    if m:
+        start = int(m.group(1)) * 60 + int(m.group(2))
+        first = int(m.group(3)) * 60 + int(m.group(4))
+        t = start + first + int(m.group(5)) + int(m.group(6))
+        got = digits_of(correct)
+        record(it, got == hhmm(t), f"{start}+{first}+{m.group(5)}+{m.group(6)} = {t} min "
+                                   f"= {hhmm(t)}, clé {got}")
+        return True
+
+    # ── AR. outward and return legs ───────────────────────────────────────
+    m = re.search(r"dure \$(\d+)\$ h \$(\d+)\$ à l'aller et \$(\d+)\$ h \$(\d+)\$ au retour", s)
+    if m:
+        t = (int(m.group(1)) * 60 + int(m.group(2))
+             + int(m.group(3)) * 60 + int(m.group(4)))
+        got = digits_of(correct)
+        record(it, got == hhmm(t), f"{t} min = {hhmm(t)}, clé {got}")
+        return True
+
+    # ── AS. a watch that runs fast ────────────────────────────────────────
+    m = re.search(r"montre indique \$(\d+)\$ h \$(\d+)\$\. Elle avance de \$(\d+)\$ minutes", s)
+    if m:
+        t = int(m.group(1)) * 60 + int(m.group(2)) - int(m.group(3))
+        got = digits_of(correct)
+        record(it, got == hhmm(t), f"{int(m.group(1)) * 60 + int(m.group(2))}−{m.group(3)} "
+                                   f"= {t} min = {hhmm(t)}, clé {got}")
+        return True
+
+    # ── AT. stock left after a sale ───────────────────────────────────────
+    m = re.search(r"achète \$(\d+)\$ cartons de \$(\d+)\$ savons chacun\. Il en vend \$(\d+)\$", s)
+    if m:
+        truth = int(m.group(1)) * int(m.group(2)) - int(m.group(3))
+        got = money(correct)
+        record(it, got == truth, f"{m.group(1)}×{m.group(2)}−{m.group(3)} = {truth}, clé {got}")
+        return True
+
+    # ── AU. part of a reservoir removed ───────────────────────────────────
+    m = re.search(r"contient \$" + FRAC + r"\$ d'eau\. On en retire \$" + FRAC + r"\$", s)
+    if m:
+        n1, d1, n2, d2 = (int(m.group(i)) for i in (1, 2, 3, 4))
+        truth = Fraction(n1, d1) - Fraction(n2, d2)
+        got = frac_of(correct)
+        record(it, got == truth, f"{n1}/{d1}−{n2}/{d2} = {truth}, clé {got}")
+        return True
+
+    # ── AV. opening hours minus a cleaning break ──────────────────────────
+    m = re.search(r"ouvre à \$(\d+)\$ h \$(\d+)\$ et ferme à \$(\d+)\$ h \$(\d+)\$\. "
+                  r"Elle est fermée \$(\d+)\$ minutes", s)
+    if m:
+        t = ((int(m.group(3)) * 60 + int(m.group(4)))
+             - (int(m.group(1)) * 60 + int(m.group(2))) - int(m.group(5)))
+        got = digits_of(correct)
+        record(it, got == hhmm(t), f"durée ouverte {t} min = {hhmm(t)}, clé {got}")
         return True
 
     return False

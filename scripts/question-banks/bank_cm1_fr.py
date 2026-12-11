@@ -24,6 +24,7 @@ durées, des horaires et leur arithmétique.
 """
 from __future__ import annotations
 
+import re
 from fractions import Fraction
 from math import gcd
 from typing import Dict, List
@@ -60,6 +61,49 @@ def _fill(correct, primary, fallbacks, want=3):
 PASSES = ("La première proposition", "La deuxième proposition")
 
 
+_VOWELS = "aàâeéèêëiîïoôuùûüy"
+
+
+def _de(phrase: str) -> str:
+    """Contraction correcte de « de » devant un groupe nominal.
+
+    « de le poteau » est fautif : on écrit « du poteau ».  De même « de les »
+    devient « des », et « de un / de une » s'élident en « d'un / d'une ».
+    """
+    words = phrase.split(" ", 1)
+    head, tail = words[0], (words[1] if len(words) > 1 else "")
+    low = head.lower()
+    if low == "le":
+        merged = "du"
+    elif low == "les":
+        merged = "des"
+    elif low in ("un", "une"):
+        merged = "d'" + head
+    elif low[:2] in ("l'", "la") and low[0] in "l" and low[1:2] in ("'",):
+        merged = "de " + head
+    else:
+        return "de " + phrase
+    if head[:1].isupper():
+        merged = merged[0].upper() + merged[1:]
+    return merged + ((" " + tail) if tail else "")
+
+
+def _a(phrase: str) -> str:
+    """Contraction correcte de « à » : « à le » → « au », « à les » → « aux »."""
+    words = phrase.split(" ", 1)
+    head, tail = words[0], (words[1] if len(words) > 1 else "")
+    low = head.lower()
+    if low == "le":
+        merged = "au"
+    elif low == "les":
+        merged = "aux"
+    else:
+        return "à " + phrase
+    if head[:1].isupper():
+        merged = merged[0].upper() + merged[1:]
+    return merged + ((" " + tail) if tail else "")
+
+
 def _frb(x: Fraction) -> str:
     """Une fraction en LaTeX, *sans* les délimiteurs $ — pour composer."""
     if x.denominator == 1:
@@ -83,7 +127,9 @@ def _num(x: Fraction) -> str:
             d //= p
     if d == 1:
         val = x.numerator / x.denominator
-        return f"${('%.4f' % val).rstrip('0').rstrip('.')}$"
+        # En français, la virgule est le séparateur décimal : 7,5 et non 7.5.
+        txt = ("%.4f" % val).rstrip("0").rstrip(".").replace(".", ",")
+        return f"${txt}$"
     return _fr(x)
 
 
@@ -599,7 +645,7 @@ def build() -> Dict:
     )
     for ctx, element, other, why in perp_contexts:
         b.add(P, "medium",
-              f"{ctx} Que peut-on dire de {element} par rapport à {other} ?",
+              f"{ctx} Que peut-on dire {_de(element)} par rapport {_a(other)} ?",
               f"{element.capitalize()} est aussi perpendiculaire",
               [f"{element.capitalize()} est parallèle",
                f"{element.capitalize()} est oblique",
@@ -1068,5 +1114,51 @@ def build() -> Dict:
           "Calculer une durée réelle en retirant une interruption.")
 
     section = b.section()
+
+    # Typographie française : l'apostrophe droite (') est remplacée par
+    # l'apostrophe typographique (’), et l'espace insécable est placée avant
+    # « ? », « ! », « : » et « ; ».  Sans cela, un même recueil mélangeait les
+    # deux formes d'apostrophe selon la ligne de code qui avait produit le texte.
+    def _group(t: str) -> str:
+        """Groupe les milliers : 18750 → 18\,750 (usage français).
+
+        Les nombres situés dans un argument de \\frac, de \\sqrt ou dans un
+        exposant ne sont pas touchés : le vérificateur les relit avec une
+        expression régulière qui attend des chiffres nus.
+        """
+        def repl(m):
+            whole, start, end = m.group(0), m.start(), m.end()
+            before = t[:start][-8:]
+            if "\\frac{" in before or "\\sqrt{" in before or "^" in before[-2:]:
+                return whole
+            neg = whole.startswith("-")
+            digits = whole.lstrip("-")
+            out = ""
+            for i, ch in enumerate(reversed(digits)):
+                if i and i % 3 == 0:
+                    out = "\\," + out
+                out = ch + out
+            return ("-" if neg else "") + out
+
+        return re.sub(r"(?<![\d.,\\])\d{4,}(?![\d])", repl, t)
+
+    def _typo(t: str) -> str:
+        if not isinstance(t, str):
+            return t
+        t = t.replace("'", "\u2019")
+        for mark in ("?", "!", ":", ";"):
+            t = t.replace(" " + mark, "\u00a0" + mark)
+        return _group(t)
+
+    for it in section["items"]:
+        it["stem"] = _typo(it["stem"])
+        it["solution"] = _typo(it["solution"])
+        it["skill"] = _typo(it["skill"])
+        it["options"] = [_typo(o) for o in it["options"]]
+
     section["short_aoc"] = SHORT
+    # The French volume asks the renderer for the tighter, flowed layout (see
+    # build_pdf._questions_section).  Publishing the flag here keeps the English
+    # volume byte-identical, because only this bank sets it.
+    section["layout"] = "flowed"
     return section

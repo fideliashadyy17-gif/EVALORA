@@ -445,8 +445,39 @@ class Anchor(Flowable):
         doc.page_map.setdefault(self.key, doc.page)
 
 
+class Bookmark(Flowable):
+    """Zero-height marker that writes a PDF outline (bookmark) entry.
+
+    The entry is keyed to the page the marker lands on, so the viewer's
+    navigation panel matches the printed contents page exactly.
+    """
+
+    def __init__(self, title: str, level: int = 0, key: str = ""):
+        super().__init__()
+        self.title = title
+        self.level = level
+        self.key = key
+
+    def wrap(self, aw, ah):
+        return 0, 0
+
+    _seq = 0
+
+    def draw(self):
+        doc = self.canv._doctemplate
+        if self.key:
+            doc.page_map.setdefault(self.key, doc.page)
+        if not self.key:
+            Bookmark._seq += 1
+            self.key = f"bm{Bookmark._seq}"
+        self.canv.bookmarkPage(self.key)
+        self.canv.addOutlineEntry(self.title, self.key, level=self.level, closed=False)
+
+
 def question_flowables(number: int, it: Dict, st: Dict, show_solution: bool = False,
-                       show_answer: bool = False, figure_mm: float = 104) -> List[Flowable]:
+                       show_answer: bool = False, figure_mm: float = 104,
+                       gap_mm: Optional[float] = 6.2,
+                       aoc_label: str = "") -> List[Flowable]:
     """One question: number + stem, optional figure, four options, optional key."""
     block: List[Flowable] = []
     head = Table(
@@ -496,6 +527,9 @@ def question_flowables(number: int, it: Dict, st: Dict, show_solution: bool = Fa
         block.append(Paragraph(
             f'<font name="{BODY_B}" color="#0a5c36">Answer: {it["answer"]}</font>',
             st["small"]))
+    if show_solution and aoc_label:
+        block.append(Paragraph(
+            f'<font color="#6b7d72" size="8.4">{aoc_label}</font>', st["solution"]))
     if show_solution:
         block.append(Spacer(1, 2.5 * mm))
         block.append(Paragraph(
@@ -505,12 +539,13 @@ def question_flowables(number: int, it: Dict, st: Dict, show_solution: bool = Fa
         block.append(Paragraph(
             f'<font color="#6b7d72" size="8.4">Skill assessed — {it["skill"]}</font>',
             st["solution"]))
-    block.append(Spacer(1, 6.2 * mm))
+    if gap_mm:
+        block.append(Spacer(1, gap_mm * mm))
     return block
 
 
 def key_table(items: Sequence[Dict], st: Dict, columns: int = 8,
-              key_label: str = "Key") -> List[Flowable]:
+              key_label: str = "Key", answer_ratio: float = 0.40) -> List[Flowable]:
     """Compact answer key: number → letter, chunked across the width."""
     chunks = [items[i:i + columns] for i in range(0, len(items), columns)]
     rows = []
@@ -533,7 +568,7 @@ def key_table(items: Sequence[Dict], st: Dict, columns: int = 8,
     pair = 170 / columns * mm
     col_widths = []
     for _ in range(columns):
-        col_widths += [pair * 0.60, pair * 0.40]
+        col_widths += [pair * (1 - answer_ratio), pair * answer_ratio]
     t = Table(rows, colWidths=col_widths, repeatRows=1)
     t.setStyle(TableStyle([
         ("GRID", (0, 0), (-1, -1), 0.35, RULE),

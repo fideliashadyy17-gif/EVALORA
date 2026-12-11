@@ -72,6 +72,9 @@ COPY = {
         "solutions_blurb": "Each solution names the skill it assesses.",
         "answer_word": "Answer",
         "key_short": "Key",
+        "key_dist": "Distribution of correct options —",
+        "key_letters": "A B C D →",
+        "key_dist_note": "No positional pattern rewards guessing.",
         "contents": "Contents",
         "order_title": "How the questions are ordered",
         "skill_word": "Skill assessed",
@@ -116,6 +119,9 @@ COPY = {
         "solutions_blurb": "Chaque solution nomme la compétence évaluée.",
         "answer_word": "Réponse",
         "key_short": "Rép.",
+        "key_dist": "Répartition des bonnes réponses :",
+        "key_letters": "A, B, C, D →",
+        "key_dist_note": "Aucune régularité de position ne permet de deviner.",
         "contents": "Sommaire",
         "order_title": "Comment les questions sont organisées",
         "skill_word": "Compétence évaluée",
@@ -232,6 +238,11 @@ def _build(bank: Dict, out_path: Path, meta: pk.DocMeta, page_map: Dict[str, int
                 f'<font name="DV-Sans-Bold" color="#0a5c36">{name}</font> — '
                 f'{first["band_blurb"][band]}', st["small"]))
             story.append(Spacer(1, 2 * mm))
+    if any(part.get("layout") == "flowed" for _, part in sections):
+        # switch template *before* the break: NextPageTemplate only takes
+        # effect on the following page, so setting it inside the loop below
+        # would leave the part header on the cover's margin-less frame
+        story.append(NextPageTemplate("body"))
     story.append(PageBreak())
 
     # ── parts ───────────────────────────────────────────────────────────
@@ -246,11 +257,13 @@ def _build(bank: Dict, out_path: Path, meta: pk.DocMeta, page_map: Dict[str, int
         story += _part_header(index, lang, copy, meta, part, st)
         story += _how_to_use(copy, st, len(items), meta.class_grade)
         story.append(PageBreak())
-        story += _questions_section(copy, st, items, lang)
+        story += _questions_section(copy, st, items, lang,
+                                    flowed=part.get("layout") == "flowed")
         story.append(PageBreak())
         story += _key_section(copy, st, items, lang)
         story.append(PageBreak())
-        story += _solutions_section(copy, st, items, lang)
+        story += _solutions_section(copy, st, items, lang,
+                                    gap_mm=2.6 if part.get("layout") == "flowed" else 3.4)
         if index < len(sections) - 1:
             story.append(PageBreak())
 
@@ -304,7 +317,7 @@ def _contents(bank: Dict, sections, numbered, st: Dict, page_map: Dict[str, int]
     # new Grade 5 French volume, and to the part language in the published banks
     title = ("Sommaire" if meta_chrome == "fr"
              else COPY.get(sections[0][0], COPY["en"]).get("contents", "Contents"))
-    out = [Spacer(1, 4 * mm),
+    out = [pk.Bookmark(title, 0), Spacer(1, 4 * mm),
            Paragraph(title, st["h2"]), Spacer(1, 2 * mm), t]
     return out
 
@@ -334,8 +347,9 @@ def _how_to_use(copy: Dict, st: Dict, n: int, grade: str) -> List:
     return out
 
 
-def _questions_section(copy: Dict, st: Dict, items: Sequence[Dict], lang: str = "en") -> List:
-    out: List = [pk.Anchor(f"{lang}:questions"),
+def _questions_section(copy: Dict, st: Dict, items: Sequence[Dict], lang: str = "en",
+                       flowed: bool = False) -> List:
+    out: List = [pk.Bookmark(copy["questions"], 0, f"{lang}:questions"),
                  pk.SectionBanner("", copy["questions"], copy["questions_blurb"])]
     out.append(Spacer(1, 5 * mm))
     current_band = None
@@ -346,6 +360,7 @@ def _questions_section(copy: Dict, st: Dict, items: Sequence[Dict], lang: str = 
             out.append(CondPageBreak(60 * mm))
             out.append(Spacer(1, 3 * mm))
             out.append(pk.Rule(1, 0.6, pk.RULE, 2))
+            out.append(pk.Bookmark(copy["band_intro"][band], 1))
             out.append(Paragraph(
                 f'{copy["band_intro"][band]}', st["h2"]))
             out.append(Paragraph(copy["band_blurb"][band], st["small"]))
@@ -361,28 +376,45 @@ def _questions_section(copy: Dict, st: Dict, items: Sequence[Dict], lang: str = 
             out.append(CondPageBreak(128 * mm))
             block = pk.question_flowables(it["_number"], it, st, figure_mm=104)
             out.append(KeepTogether(block))
+        elif flowed:
+            # KeepTogether below already guarantees that a stem never separates
+            # from its options, so this reserve only needs to be small.  A large
+            # reserve (46 mm was used before) pushed a question to the next page
+            # whenever 45 mm happened to remain, printing a hole at the foot of
+            # an otherwise well-filled page.
+            out.append(CondPageBreak(12 * mm))
+            keep = pk.question_flowables(it["_number"], it, st, figure_mm=104,
+                                         gap_mm=None)
+            out.append(KeepTogether(keep))
+            out.append(Spacer(1, 6.2 * mm))
         else:
+            # unchanged path: the published English grade 5 volume keeps its
+            # exact existing layout and file bytes
             out.append(CondPageBreak(46 * mm))
             out += pk.question_flowables(it["_number"], it, st, figure_mm=104)
     return out
 
 
 def _key_section(copy: Dict, st: Dict, items: Sequence[Dict], lang: str = "en") -> List:
-    out: List = [pk.Anchor(f"{lang}:key"),
+    out: List = [pk.Bookmark(copy["key"], 0, f"{lang}:key"),
                  pk.SectionBanner("", copy["key"], copy["key_blurb"])]
     out.append(Spacer(1, 6 * mm))
-    out += pk.key_table(items, st, key_label=copy["key_short"])
+    # "Rép." is wider than "Key"; a slightly wider answer column keeps the
+    # header on one line in the French volume
+    out += pk.key_table(items, st, key_label=copy["key_short"],
+                        answer_ratio=0.52 if lang == "fr" else 0.40)
     out.append(Spacer(1, 6 * mm))
     dist = model.answer_distribution(items)
     out.append(Paragraph(
-        f'<font color="#6b7d72">Distribution of correct options — '
-        f'A {dist["A"]} · B {dist["B"]} · C {dist["C"]} · D {dist["D"]}. '
-        f'No positional pattern rewards guessing.</font>', st["small"]))
+        f'<font color="#6b7d72">{copy["key_dist"]} '
+        f'{copy["key_letters"]} {dist["A"]} · {dist["B"]} · {dist["C"]} · {dist["D"]}. '
+        f'{copy["key_dist_note"]}</font>', st["small"]))
     return out
 
 
-def _solutions_section(copy: Dict, st: Dict, items: Sequence[Dict], lang: str = "en") -> List:
-    out: List = [pk.Anchor(f"{lang}:solutions"),
+def _solutions_section(copy: Dict, st: Dict, items: Sequence[Dict], lang: str = "en",
+                       gap_mm: float = 3.4) -> List:
+    out: List = [pk.Bookmark(copy["solutions"], 0, f"{lang}:solutions"),
                  pk.SectionBanner("", copy["solutions"], copy["solutions_blurb"])]
     out.append(Spacer(1, 5 * mm))
     for it in items:
@@ -398,6 +430,6 @@ def _solutions_section(copy: Dict, st: Dict, items: Sequence[Dict], lang: str = 
         flow.append(Paragraph(
             f'<font color="#6b7d72" size="8.4">{copy["skill_word"]} — {it["skill"]}</font>',
             st["solution"]))
-        flow.append(Spacer(1, 3.4 * mm))
+        flow.append(Spacer(1, gap_mm * mm))
         out.append(KeepTogether(flow))
     return out
