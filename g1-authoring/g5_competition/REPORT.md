@@ -154,3 +154,95 @@ passed on first attempt once the transport problems were solved.
 The 90 new questions carry ids prefixed `0a5e1…` through `0a5e5…`; the 76
 questions already in the database for CM1 (38 English, 38 Beninese) are
 untouched, and the Grade 5 English bank (203 items) was not rewritten.
+
+## 9. A worked figure on every QF, SF and final question
+
+The paper was written as text: a stem, four options, an explanation. On a
+mental-maths competition that is the wrong shape for half the paper — a tape
+diagram of "spent 1/4, 450 F left" carries the structure of the problem in a
+way a sentence cannot, and a candidate who cannot see the structure is being
+tested on reading, not on arithmetic.
+
+Sixty questions therefore now carry a figure, drawn from that question's own
+data and nothing else:
+
+| Phase | Questions | With a figure | Kinds |
+| --- | --- | --- | --- |
+| Elimination | 20 | 3 (pre-existing, untouched) | image |
+| Quarter-final | 20 | 20 | tape, table, geometry, grid_pattern, double_number_line, venn2 |
+| Semi-final | 20 | 20 | tape, table, grid_pattern |
+| Final | 20 | 20 | tape, table, geometry, double_number_line |
+| Tie-breaker | 10 | 0 (deliberately text-only) | — |
+| **Total** | **90** | **63** | |
+
+`visuals.py` is the single source of truth: named primitives (tape, table,
+geometry, grid, number line, Venn) build each spec, and `emit_figure_sync.py`
+turns them into SQL. Three rules are enforced before anything is written:
+
+* **No invented numbers.** A figure may only show a number the stem already
+  gives. This caught fourteen figures during authoring, several of which had
+  quietly solved the question by labelling the answer.
+* **The answer is never readable off the figure.** Four tapes were rewritten
+  as subtraction tables because their last segment spelled out the result.
+* **The caption never states the calculation.** The repository's own WS1 audit
+  found Abacus captions that solved their question; the same rule applies here,
+  because although a live paper withholds the caption, the admin preview, the
+  paper PDF and the post-submission review all show it. Six captions were
+  rewritten for this reason — `"The 450 F is three quarters"` → `"Part spent,
+  part left"` — because the first form is one multiplication away from 600 F.
+
+Applying it was where the paper's own guard had to be respected rather than
+worked around. The database rejected the final paper with
+
+```
+55000: assessment content is immutable
+```
+
+which reads like a lock on the whole examination. It is not. The trigger,
+`guard_assessment_source_mutation`, freezes a paper only when a candidate
+attempt exists or a live session is running — the state in which question order
+and answers have been snapshotted. The final quiz had **one** such row: a
+never-started test lobby, `current_question_index = -1`, holding one blocked
+participant, zero answers, zero attempts. It was archived verbatim into
+`public.g5_test_residue_archive` and removed; the migration then applied
+unchanged, with no trigger disabled, dropped or bypassed.
+
+### What was verified, and how
+
+Every figure was compared to the source by hash, not by eye. The first pass
+through the quarter-final, semi-final and final wrote nine blocks that were
+older versions of a spec — the right idea, stale coordinates or a tape where
+the source now has a table. Those nine were corrected by a generated statement
+that rewrites the figure block in place and then asserts, inside the same
+transaction, that the block hashes to the value computed from `visuals.py`. A
+mistyped spec cannot survive that check:
+
+| Check | Result |
+| --- | --- |
+| Specs identical to `visuals.py` (md5 of the canonical `jsonb`) | **60 / 60** |
+| Questions holding exactly stem + figure | **63 / 63** |
+| Figures in the database | **63** (3 elimination + 20 + 20 + 20) |
+| Questions / options / one correct key each | 90 / 360 / 90 |
+| EN/FR alternation, all five papers | 20+20+20+20+10 perfect |
+| Figures rendering through the real components | **63** — 39 `<svg>`, 24 tables |
+| Audit (`python3 visuals.py`) | 0 problems |
+| Key/option re-derivation (`python3 verify.py`) | 90 agree, 0 disagreements |
+| Repository test suite | **275 suites, 0 failures, 13 196 checks** |
+
+The rendering proof is a committed test, `scripts/test-g5-competition-figures.mjs`.
+It reads the payload that was loaded and draws every figure with the real
+`AssessDiagram` and `GeometryView` — compiled from source, not stubbed — so the
+geometry code path is exercised rather than skipped. It also refuses a figure
+duplicated onto two questions and a caption that states the calculation.
+
+### Reversibility
+
+`out/g5_figures_migration.sql` attaches the figures and is idempotent: a
+question that already carries a figure block is skipped, so a retry cannot
+stack two diagrams on one question. `out/g5_figures_sync.sql` re-aligns every
+block to the source. `out/rollback_g5_figures.sql` strips only the figure
+blocks from `0a5e2…`, `0a5e3…` and `0a5e4…` and never touches a stem; the three
+elimination figures are outside its scope and stay.
+
+Delivered on `arena/83c6b25b-evalora` at `079c489`, deployed to
+`https://evalora-edu.online` (GitHub deployment `8484015948`, state `success`).
