@@ -3,7 +3,8 @@
 **Branch** `arena/83c6b25b-evalora`
 **PR** [#251](https://github.com/fideliashadyy17-gif/EVALORA/pull/251) — **MERGED** `1f58c24`
 **PR** [#252](https://github.com/fideliashadyy17-gif/EVALORA/pull/252) — **MERGED** `d32dc0d`
-**PR** [#253](https://github.com/fideliashadyy17-gif/EVALORA/pull/253) — **MERGED** `073a571` = current `main`
+**PR** [#253](https://github.com/fideliashadyy17-gif/EVALORA/pull/253) — **MERGED** `073a571`
+**PR** [#254](https://github.com/fideliashadyy17-gif/EVALORA/pull/254) — **MERGED** `2be6300`
 **Previous** PR #250 merged as `ff09e5a` · **Supabase** `nqxqisjtbfsratgztmch` · **Production** `evalora-edu.online`, `ois.evalora-edu.online`
 
 ---
@@ -349,13 +350,17 @@ verify-landing.mjs            PASS — 0 failing checks, 5 viewports, no overflo
 
 | | |
 |---|---|
+| PR #250 | **MERGED** `ff09e5a78ffa` |
 | PR #251 | **MERGED** `1f58c2465fa399d2ad3718287bb8ae31318a8bf5` |
-| `origin/main` | `1f58c24`, `desktop/package.json` version **1.1.2** confirmed on main |
-| Deployed app | PR #250's work, verified live earlier at `ff09e5a78ffa` on both domains |
+| PR #252 | **MERGED** `d32dc0de1bdda71e52db17bc3cb92c95c0b195cd` |
+| PR #253 | **MERGED** `073a57119eeb86b2f260b7443d642a9edf59145f` |
+| PR #254 | **MERGED** `2be630031afcef2ce5decb4ac8b368c18523cf79` |
+| `origin/main` | all five PRs above merged; `desktop/package.json` version **1.1.2** confirmed on main |
+| Deployed app | verified live at `073a57119eeb` on both domains; PR #254 is documentation only |
 
-## F.2 Production health — confirmed for `1f58c24`
+## F.2 Production health — confirmed
 
-The final merge `d32dc0d` is documentation and test-hardening only (a workflow `target_commitish` pin, the report, and one PowerShell flake fix); it changes no application behaviour. Its deployment is noted at the end of this section.
+Three readings were taken as the merges landed. The first confirms the release commit; the second and third confirm that each later merge actually deployed. PRs #253 and #254 are documentation only, and the point of polling them is that "documentation only" is a claim about the diff which is cheap to confirm and expensive to get wrong.
 
 Read through `pg_net` from inside the database (this environment has no egress), with cache-busting because identical `net.http_get` calls are de-duplicated:
 
@@ -373,7 +378,7 @@ Both domains serve the merged commit. Earlier in this work the same method was u
 
 ### The final state
 
-`main` is `073a571`. Polled after the last merge, both domains serve it:
+The last application-relevant tip was `073a571`; PR #254 on top of it is documentation only. Both domains served `073a571`:
 
 | Domain | HTTP | `build.commit` | `ref` | `env` |
 |---|---|---|---|---|
@@ -457,5 +462,14 @@ That run performs the signed-in browser testing in §A.3 where egress exists.
 | `5a4c289` | The suite no longer stops the app before testing it |
 | `a17a486` | Tag pinned to the built commit; this report |
 | `6336cd0` | Re-install waits for the file instead of sleeping |
+| `4f81c61` | That was the wrong diagnosis; the leftover directory is removed instead |
 
-Every one of these was found by running something and reading the result, not by assuming. The three that were my own mistakes (`5574a74`, `5a4c289`, `a17a486`) are in the table on purpose.
+Every one of these was found by running something and reading the result, not by assuming. The four that were my own mistakes (`5574a74`, `5a4c289`, `a17a486`, `6336cd0`) are in the table on purpose.
+
+`6336cd0` deserves a note, because it is the clearest illustration of why the readings matter more than the fixes. A Windows run failed with "Reinstallation failed". The suite slept six seconds before looking for the executable, which is a race; I replaced the sleep with a 120-second deadline and recorded it as fixed. **It was not fixed.** The next run failed identically — and the message I had just written said:
+
+    No executable appeared within 120s. Present under Programs: EVALORA Secure Exam Browser
+
+The directory was present. It contained nothing. So the elapsed time was never the cause: the uninstaller runs with `_?=$InstallDir`, deliberately leaving its directory behind, and reinstalling on top of that leftover intermittently produces no executable at all. The fix (`4f81c61`) removes the leftover directory first, allows one retry while reporting a needed retry as `WARN` rather than absorbing it, and prints the directory tree when it gives up.
+
+Two consecutive validation runs then passed on `4f81c61`. The wrong turn is kept here because a report that showed only the final fix would imply the first diagnosis was right.
