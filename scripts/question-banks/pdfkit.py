@@ -334,6 +334,9 @@ class DocMeta:
     aoc_source: str
     version: str = "1.0"
     prepared: str = "December 2026"
+    # language of the document furniture (cover labels, running footer). The
+    # default keeps every already-published bank byte-identical.
+    chrome: str = "en"
 
 
 class BankDocTemplate(BaseDocTemplate):
@@ -386,7 +389,11 @@ class BankDocTemplate(BaseDocTemplate):
         canv.rect(20 * mm, 16 * mm, A4[0] - 40 * mm, 0.5, stroke=0, fill=1)
         canv.setFillColor(MUTED)
         canv.setFont(BODY, 8)
-        canv.drawString(20 * mm, 11 * mm, "Abacus Mental Math Competition — Preparation Question Bank")
+        canv.drawString(
+            20 * mm, 11 * mm,
+            "Abacus Mental Math Competition — Preparation Question Bank"
+            if self.meta.chrome == "en" else
+            "Compétition de calcul mental Abacus — Banque de questions de préparation")
         canv.drawRightString(A4[0] - 20 * mm, 11 * mm, self.meta.version)
         canv.restoreState()
 
@@ -407,7 +414,8 @@ class BankDocTemplate(BaseDocTemplate):
         centre = getattr(doc, "footer_by_part", {}).get(key, "")
         if centre and len(getattr(doc, "footer_by_part", {})) > 1:
             canv.drawCentredString(A4[0] / 2, 10.5 * mm, centre)
-        canv.drawRightString(A4[0] - 20 * mm, 10.5 * mm, f"Page {doc.page}")
+        canv.drawRightString(A4[0] - 20 * mm, 10.5 * mm,
+                             f"{'Page' if self.meta.chrome == 'fr' else 'Page'} {doc.page}")
         canv.restoreState()
 
 
@@ -540,12 +548,34 @@ def key_table(items: Sequence[Dict], st: Dict, columns: int = 8,
 
 
 # ── cover elements ─────────────────────────────────────────────────────────
+COVER_COPY = {
+    "en": {
+        "kicker": "EVALORA · COMPETITION PROGRAMME",
+        "class": "Class", "document": "Document",
+        "contents": "Contents", "scope": "Scope", "version": "Version",
+        "counts": "{n} questions · answer key · fully worked solutions",
+        "aoc_count": "{n} Areas of Concentration, exactly as approved",
+        "aocs_heading": "Areas of Concentration covered",
+    },
+    "fr": {
+        "kicker": "EVALORA · PROGRAMME DE COMPÉTITION",
+        "class": "Classe", "document": "Document",
+        "contents": "Contenu", "scope": "Périmètre", "version": "Version",
+        "counts": "{n} questions · corrigé · solutions entièrement rédigées",
+        "aoc_count": "{n} domaines de concentration, exactement tels qu’approuvés",
+        "aocs_heading": "Domaines de concentration couverts",
+    },
+}
+
+
 def cover_block(meta: DocMeta, st: Dict, language_note: str, counts: Dict[str, int],
-                aocs: Sequence[str], part_note: str = "") -> List[Flowable]:
+                aocs: Sequence[str], part_note: str = "",
+                chrome: str = "en") -> List[Flowable]:
     out: List[Flowable] = []
     many_aocs = len(aocs) > 6
+    cp = COVER_COPY[chrome]
     out.append(Spacer(1, 18 * mm))
-    out.append(Paragraph("EVALORA · COMPETITION PROGRAMME", st["cover_kicker"]))
+    out.append(Paragraph(cp["kicker"], st["cover_kicker"]))
     out.append(Spacer(1, 4 * mm))
     out.append(Paragraph(meta.title.replace("\n", "<br/>"), st["cover_title"]))
     out.append(Spacer(1, 3.5 * mm))
@@ -553,13 +583,14 @@ def cover_block(meta: DocMeta, st: Dict, language_note: str, counts: Dict[str, i
     out.append(Spacer(1, 5 * mm))
     out.append(Rule(1.0, 1.4, ACCENT, 2))
     out.append(Spacer(1, 7 * mm))
+    n_items = len(counts.get("items", [])) if "items" in counts else sum(counts.values())
     facts = [
-        ["Class", (meta.class_grade if meta.class_grade == meta.class_label
-                   else f"{meta.class_grade} — {meta.class_label}")],
-        ["Document", language_note],
-        ["Contents", f"{len(counts.get('items', [])) if 'items' in counts else sum(counts.values())} questions · answer key · fully worked solutions"],
-        ["Scope", f"{len(aocs)} Areas of Concentration, exactly as approved"],
-        ["Version", f"{meta.version} · {meta.prepared}"],
+        [cp["class"], (meta.class_grade if meta.class_grade == meta.class_label
+                       else f"{meta.class_grade} — {meta.class_label}")],
+        [cp["document"], language_note],
+        [cp["contents"], cp["counts"].format(n=n_items)],
+        [cp["scope"], cp["aoc_count"].format(n=len(aocs))],
+        [cp["version"], f"{meta.version} · {meta.prepared}"],
     ]
     rows = [[Paragraph(f'<font name="{BODY_B}" color="#6b7d72">{k}</font>', st["cover_meta"]),
              Paragraph(rich(str(v)), st["cover_sub"])] for k, v in facts]
@@ -577,7 +608,7 @@ def cover_block(meta: DocMeta, st: Dict, language_note: str, counts: Dict[str, i
         out.append(Paragraph(part_note, st["small"]))
     out.append(Spacer(1, 7 * mm))
     out.append(Paragraph(
-        '<font name="DV-Sans-Bold" color="#0a5c36">Areas of Concentration covered</font>', st["body"]))
+        f'<font name="DV-Sans-Bold" color="#0a5c36">{cp["aocs_heading"]}</font>', st["body"]))
     out.append(Spacer(1, 2 * mm))
     if many_aocs:
         half = (len(aocs) + 1) // 2

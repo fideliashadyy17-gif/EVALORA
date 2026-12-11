@@ -497,6 +497,64 @@ def cuboid(spec: Dict) -> str:
     return _svg(w, h, body)
 
 
+def plan_figure(spec: Dict) -> str:
+    """A labelled plan: one or more rectangles, optionally nested.
+
+    Built for the primary-geometry strands — the perimeter of a square or a
+    rectangle, and the perimeter of a rectangular plot with a building inside.
+    Only lengths that the question actually states are drawn; a side whose
+    length the candidate must deduce stays unlabelled, so the figure can never
+    hand over the answer.
+    """
+    shapes: List[Dict] = spec.get("shapes", [])
+    w, h = spec.get("size", (600, 300))
+    pad = 46
+    if not shapes:
+        return _svg(w, h, [])
+    xs = [sh["x"] for sh in shapes] + [sh["x"] + sh["w"] for sh in shapes]
+    ys = [sh["y"] for sh in shapes] + [sh["y"] + sh["h"] for sh in shapes]
+    minx, maxx = min(xs), max(xs)
+    miny, maxy = min(ys), max(ys)
+    spanx = max(maxx - minx, 1)
+    spany = max(maxy - miny, 1)
+    scale = min((w - 2 * pad) / spanx, (h - 2 * pad) / spany)
+
+    def X(v):
+        return pad + (v - minx) * scale
+
+    def Y(v):
+        return h - pad - (v - miny) * scale
+
+    body: List[str] = []
+    for sh in shapes:
+        x0, y0 = X(sh["x"]), Y(sh["y"] + sh["h"])
+        bw, bh = sh["w"] * scale, sh["h"] * scale
+        body.append(_rect(x0, y0, bw, bh, sh.get("fill", "#ffffff"), sh.get("stroke", INK),
+                          sh.get("width", 2.0), rx=0))
+        unit = sh.get("unit", "m")
+        if sh.get("label_top"):
+            body.append(_text(x0 + bw / 2, y0 - 9, sh["label_top"], 14, fill=INK, weight="700"))
+        if sh.get("label_bottom"):
+            body.append(_text(x0 + bw / 2, y0 + bh + 20, sh["label_bottom"], 14, fill=INK, weight="700"))
+        if sh.get("label_left"):
+            body.append(_text(x0 - 10, y0 + bh / 2 + 5, sh["label_left"], 14, anchor="end",
+                              fill=INK, weight="700"))
+        if sh.get("label_right"):
+            body.append(_text(x0 + bw + 10, y0 + bh / 2 + 5, sh["label_right"], 14, anchor="start",
+                              fill=INK, weight="700"))
+        if sh.get("inner"):
+            body.append(_text(x0 + bw / 2, y0 + bh / 2 + 5, sh["inner"], 13, fill=GREY, weight="600"))
+        if sh.get("label_inner_bottom"):
+            body.append(_text(x0 + bw / 2, y0 + bh + 17, sh["label_inner_bottom"], 13,
+                              fill=GREY, weight="700"))
+        if sh.get("tick_marks") and sh.get("label_right") is None:
+            # right-angle ticks make "rectangle" explicit without stating a length
+            body.append(_path(f"M {x0 + bw} {y0} l -10 0 l 0 10", stroke=GREY, width=1.4))
+    if spec.get("caption"):
+        body.append(_text(w / 2, h - 12, spec["caption"], 13, "middle", GREY, "600"))
+    return _svg(w, h, body)
+
+
 def polygon(spec: Dict) -> str:
     """Regular polygon, with radius/apothem/centre markers."""
     n = spec.get("n", 6)
@@ -828,6 +886,7 @@ def dot_pair(spec: Dict) -> str:
 
 
 REGISTRY = {
+    "plan_figure": plan_figure,
     "dot_pair": dot_pair,
     "number_line": number_line,
     "interval_line": interval_line,

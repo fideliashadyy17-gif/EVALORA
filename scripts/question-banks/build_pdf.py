@@ -147,13 +147,40 @@ def _build(bank: Dict, out_path: Path, meta: pk.DocMeta, page_map: Dict[str, int
     band_rank = {band: i for i, band in enumerate(BAND_ORDER)}
     for lang, part in sections:
         lst = []
-        # stable sort: the paper runs Consolidation → Development → Competition
-        ordered = sorted(part["items"],
-                         key=lambda it: band_rank[_band_of(it["difficulty"])])
+        # The paper always runs Consolidation → Development → Competition.
+        #
+        # A bank that supplies short topic labels (the new Grade 5 French
+        # volume) also asks for interleaving: within a band the items are
+        # ordered by skill, so the paper never prints four versions of the same
+        # drill back to back, which is what plain source order produces.
+        # Banks published without those labels keep their exact original order.
+        short = part.get("short_aoc") or {}
+        if short:
+            ordered = []
+            by_band: Dict[str, List[Dict]] = {}
+            for it in part["items"]:
+                by_band.setdefault(_band_of(it["difficulty"]), []).append(it)
+            for band in BAND_ORDER:
+                group = by_band.get(band, [])
+                if not group:
+                    continue
+                # round-robin across skills: take one item from each skill in
+                # turn, so the same drill never appears twice running
+                queues: Dict[str, List[Dict]] = {}
+                for it in group:
+                    queues.setdefault(str(it["skill"]), []).append(it)
+                while any(queues.values()):
+                    for key in list(queues):
+                        if queues[key]:
+                            ordered.append(queues[key].pop(0))
+        else:
+            ordered = sorted(part["items"],
+                             key=lambda it: band_rank[_band_of(it["difficulty"])])
         for it in ordered:
             counter += 1
             it = dict(it)
             it["_number"] = counter
+            it["_short_aoc"] = short
             lst.append(it)
         numbered[lang] = lst
 
@@ -169,7 +196,8 @@ def _build(bank: Dict, out_path: Path, meta: pk.DocMeta, page_map: Dict[str, int
     counts = {"items": [x for lst in numbered.values() for x in lst]}
     story.append(NextPageTemplate("cover"))
     story += pk.cover_block(
-        meta, st, language_note, counts, bank["aocs"], part_note=bank.get("cover_note", "")
+        meta, st, language_note, counts, bank["aocs"],
+        part_note=bank.get("cover_note", ""), chrome=meta.chrome,
     )
     if len(bank["aocs"]) > 6:
         # long AOC lists fill the cover: the contents get their own page
@@ -177,11 +205,15 @@ def _build(bank: Dict, out_path: Path, meta: pk.DocMeta, page_map: Dict[str, int
         story.append(Spacer(1, 16 * mm))
     else:
         story.append(Spacer(1, 8 * mm))
-    story += _contents(bank, sections, numbered, st, page_map)
+    story += _contents(bank, sections, numbered, st, page_map, meta.chrome)
     story.append(Spacer(1, 10 * mm))
     story.append(Paragraph(
         '<font color="#6b7d72" size="8.6">Original questions written for EVALORA. '
-        'Answer key and full solutions are deliberately placed after the questions.</font>',
+        'Answer key and full solutions are deliberately placed after the questions.</font>'
+        if meta.chrome == "en" else
+        '<font color="#6b7d72" size="8.6">Questions originales rédigées pour EVALORA. '
+        'Le corrigé et les solutions détaillées sont volontairement placés après les '
+        'questions.</font>',
         st["small"]))
     if len(bank["aocs"]) > 6:
         first = COPY[sections[0][0]]
@@ -241,7 +273,8 @@ class _SetPart(Flowable):
         doc.current_part = self.key
 
 
-def _contents(bank: Dict, sections, numbered, st: Dict, page_map: Dict[str, int]) -> List:
+def _contents(bank: Dict, sections, numbered, st: Dict, page_map: Dict[str, int],
+              meta_chrome: str = "en") -> List:
     rows = []
     for index, (lang, part) in enumerate(sections):
         copy = COPY[lang]
@@ -267,7 +300,10 @@ def _contents(bank: Dict, sections, numbered, st: Dict, page_map: Dict[str, int]
         ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
         ("LEFTPADDING", (0, 0), (-1, -1), 0),
     ]))
-    title = COPY.get(sections[0][0], COPY["en"]).get("contents", "Contents")
+    # the contents heading belongs to the document furniture (chrome) in the
+    # new Grade 5 French volume, and to the part language in the published banks
+    title = ("Sommaire" if meta_chrome == "fr"
+             else COPY.get(sections[0][0], COPY["en"]).get("contents", "Contents"))
     out = [Spacer(1, 4 * mm),
            Paragraph(title, st["h2"]), Spacer(1, 2 * mm), t]
     return out
@@ -314,8 +350,20 @@ def _questions_section(copy: Dict, st: Dict, items: Sequence[Dict], lang: str = 
                 f'{copy["band_intro"][band]}', st["h2"]))
             out.append(Paragraph(copy["band_blurb"][band], st["small"]))
             out.append(Spacer(1, 3 * mm))
-        out.append(CondPageBreak(46 * mm))
-        out += pk.question_flowables(it["_number"], it, st, figure_mm=104)
+        # only the interleaved edition (which supplies short topic labels)
+        # takes the stricter figure pagination; the published banks keep their
+        # exact existing layout
+        if it.get("figure") and it.get("_short_aoc"):
+            # a figure must stay with its stem and options: asking for enough
+            # room prevents the stem being stranded at the foot of a page with
+            # its diagram and choices overleaf
+            out.append(Spacer(0, 0))
+            out.append(CondPageBreak(128 * mm))
+            block = pk.question_flowables(it["_number"], it, st, figure_mm=104)
+            out.append(KeepTogether(block))
+        else:
+            out.append(CondPageBreak(46 * mm))
+            out += pk.question_flowables(it["_number"], it, st, figure_mm=104)
     return out
 
 
@@ -339,9 +387,10 @@ def _solutions_section(copy: Dict, st: Dict, items: Sequence[Dict], lang: str = 
     out.append(Spacer(1, 5 * mm))
     for it in items:
         flow: List = []
+        label = (it.get("_short_aoc") or {}).get(it["aoc"], it["aoc"])
         flow.append(Paragraph(
             f'<font name="DV-Sans-Bold" color="#0a5c36">{it["_number"]:03d}</font> '
-            f'<font color="#6b7d72" size="8.4">{it["aoc"]}</font>', st["h3"]))
+            f'<font color="#6b7d72" size="8.4">{label}</font>', st["h3"]))
         flow.append(Paragraph(
             f'<font name="DV-Sans-Bold" color="#0a5c36">{copy["answer_word"]}: '
             f'{it["answer"]}</font>', st["solution"]))
