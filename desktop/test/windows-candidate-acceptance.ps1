@@ -181,7 +181,12 @@ try {
         if ($freshKeyFiles.Count -ne 1) { throw "Expected one profile device-key file before corruption test; found $($freshKeyFiles.Count)." }
         $relativeKeyPath = $freshKeyFiles[0].relative_path.Replace('/', [IO.Path]::DirectorySeparatorChar)
         $installedKeyPath = Join-Path $env:APPDATA $relativeKeyPath
-        $corruptBytes = [byte[]](0x76, 0x31, 0x30, 0x00, 0xFF, 0x7F, 0x13)
+        $corruptBytes = [IO.File]::ReadAllBytes($installedKeyPath)
+        if ($corruptBytes.Length -lt 16) { throw 'Installed OS-protected device key is unexpectedly short for corruption testing.' }
+        # Preserve the DPAPI/safeStorage blob shape and length while corrupting
+        # authenticated payload bytes; arbitrary short files do not exercise
+        # the actual Windows decryption failure path.
+        $corruptBytes[$corruptBytes.Length - 1] = $corruptBytes[$corruptBytes.Length - 1] -bxor 0x01
         [IO.File]::WriteAllBytes($installedKeyPath, $corruptBytes)
         $corruptHash = (Get-FileHash -LiteralPath $installedKeyPath -Algorithm SHA256).Hash.ToLowerInvariant()
         $corruptReport = Invoke-InstalledSmoke $installedExe $TargetVersion $TargetVersion $TargetVersion 'candidate-corrupt-key' -AllowIdentityFailure $true

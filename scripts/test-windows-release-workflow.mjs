@@ -158,6 +158,8 @@ test("upgrade identity failures retain the key assertion and emit sanitized prof
     "the real renderer must report fail-closed identity errors to the installed-app harness");
   assert.match(readFileSync("desktop/test/fixture.html", "utf8"), /existing-identity-unavailable-preserved/,
     "the corruption test's result is a sanitized failure class, not an identity or secret");
+  assert.match(readFileSync("desktop/test/windows-candidate-acceptance.ps1", "utf8"), /corruptBytes\[\$corruptBytes\.Length - 1\] = \$corruptBytes\[\$corruptBytes\.Length - 1\] -bxor 0x01/,
+    "Windows corruption coverage must mutate the real DPAPI blob rather than substitute an unrelated short file");
 });
 
 test("every place a version number is written agrees", () => {
