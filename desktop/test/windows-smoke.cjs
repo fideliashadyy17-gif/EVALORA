@@ -10,6 +10,7 @@ const root = path.resolve(__dirname, '..');
 const fixtureHtml = fs.readFileSync(path.join(__dirname, 'fixture.html'));
 const challenges = new Map();
 const reports = [];
+const identityFailures = [];
 const normalize = value => typeof value === 'string' ? value.trim().toUpperCase() : '';
 const proofMessage = proof => JSON.stringify([
   'EVALORA-LOCKDOWN-ATTESTATION-V2', proof.challenge_id, proof.nonce, proof.expires_at,
@@ -34,6 +35,17 @@ const server = http.createServer(async (req, res) => {
     const { public_key_pem, consumed, ...response } = challenge;
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     return res.end(JSON.stringify(response));
+  }
+  if (req.method === 'POST' && url.pathname === '/device-key-failure') {
+    const body = await jsonBody(req);
+    const allowed = new Set(['existing-identity-unavailable-preserved', 'os-key-protection-unavailable']);
+    if (!allowed.has(body.failure)) {
+      res.writeHead(400, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false }));
+    }
+    identityFailures.push(body.failure);
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    return res.end(JSON.stringify({ ok: true }));
   }
   if (req.method === 'POST' && url.pathname === '/report') {
     const body = await jsonBody(req);
@@ -151,9 +163,12 @@ async function closeElectronGracefully(child) {
       app.once('error', error => { clearTimeout(timeout); clearInterval(check); reject(error); });
       check = setInterval(() => {
         if (!reports.length) {
-          if (expectDeviceKeyFailure && sawFailClosedIdentityError()) {
+          if (expectDeviceKeyFailure && (sawFailClosedIdentityError() || identityFailures.length)) {
             clearTimeout(timeout); clearInterval(check);
-            resolve({ device_key_failure_preserved: true });
+            resolve({
+              device_key_failure_preserved: true,
+              device_key_failure_kind: identityFailures[0] || 'existing-identity-unavailable-preserved',
+            });
           }
           return;
         }

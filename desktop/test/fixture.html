@@ -19,5 +19,21 @@
   if (!response.ok || !outcome.ok) throw new Error(outcome.error || 'fixture failed');
 })().catch(async error => {
   document.getElementById('result').textContent = `FAIL ${error.stack || error}`;
+  const message = String(error?.message || error || '');
+  let failure = null;
+  if (message.includes('The stored device identity key cannot be decrypted or is invalid.')) {
+    failure = 'existing-identity-unavailable-preserved';
+  } else if (message.includes('Windows OS-backed key protection is unavailable')) {
+    failure = 'os-key-protection-unavailable';
+  }
+  if (failure) {
+    try {
+      await fetch('/device-key-failure', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ failure }),
+      });
+    } catch {}
+  }
 });
 </script>

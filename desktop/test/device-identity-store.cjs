@@ -140,7 +140,7 @@ test("preserves an existing non-Ed25519 key rather than silently rotating identi
   assert.equal(cryptoModule.generateCalls, 0);
 });
 
-test("fails closed when OS-backed protection is unavailable", (t) => {
+test("preserves an existing identity when OS-backed protection is unavailable", (t) => {
   const sandbox = makeSandbox();
   t.after(sandbox.cleanup);
   fs.mkdirSync(path.dirname(sandbox.keyPath), { recursive: true });
@@ -149,9 +149,21 @@ test("fails closed when OS-backed protection is unavailable", (t) => {
 
   assert.throws(
     () => loadDeviceKeyPair({ keyPath: sandbox.keyPath, safeStorage: { isEncryptionAvailable: () => false } }),
-    /OS-backed key protection is unavailable/,
+    { message: DEVICE_IDENTITY_RECOVERY_ERROR },
   );
   assert.deepEqual(fs.readFileSync(sandbox.keyPath), ciphertext);
+});
+
+test("does not create a new identity when OS-backed protection is unavailable", (t) => {
+  const sandbox = makeSandbox();
+  t.after(sandbox.cleanup);
+  const safeStorage = { isEncryptionAvailable: () => false };
+
+  assert.throws(
+    () => loadDeviceKeyPair({ keyPath: sandbox.keyPath, safeStorage }),
+    /OS-backed key protection is unavailable/,
+  );
+  assert.equal(fs.existsSync(sandbox.keyPath), false);
 });
 
 console.log("Device identity fail-closed tests passed; encrypted bytes are preserved on every existing-key failure path.");

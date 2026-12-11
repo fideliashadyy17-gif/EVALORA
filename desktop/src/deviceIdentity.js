@@ -21,6 +21,7 @@ function loadDeviceKeyPair({
   cryptoModule = crypto,
 }) {
   if (!safeStorage?.isEncryptionAvailable?.()) {
+    if (fsModule.existsSync(keyPath)) throw new Error(DEVICE_IDENTITY_RECOVERY_ERROR);
     throw new Error("Windows OS-backed key protection is unavailable; Secure Browser verification cannot start.");
   }
 

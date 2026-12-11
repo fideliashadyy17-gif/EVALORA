@@ -154,6 +154,10 @@ test("upgrade identity failures retain the key assertion and emit sanitized prof
     "the installed test app must shut down cleanly so Electron can commit its Local State encryption metadata");
   assert.match(smoke, /electron_graceful_shutdown=\$\{graceful\}/,
     "a forced process kill must not count as successful key-persistence validation");
+  assert.match(smoke, /\/device-key-failure/,
+    "the real renderer must report fail-closed identity errors to the installed-app harness");
+  assert.match(readFileSync("desktop/test/fixture.html", "utf8"), /existing-identity-unavailable-preserved/,
+    "the corruption test's result is a sanitized failure class, not an identity or secret");
 });
 
 test("every place a version number is written agrees", () => {
