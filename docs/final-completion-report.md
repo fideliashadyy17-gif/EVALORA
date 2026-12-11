@@ -378,12 +378,12 @@ Both domains serve the merged commit. Earlier in this work the same method was u
 
 ### The final state
 
-`main`'s tip after the last merge was `d232c93`; both domains served it:
+`main`'s tip after the last merge was `835c10a`; both domains served it:
 
 | Domain | HTTP | `build.commit` | `ref` | `env` |
 |---|---|---|---|---|
-| `evalora-edu.online` | 200 | **`d232c93d99bc`** | `main` | `production` |
-| `ois.evalora-edu.online` | 200 | **`d232c93d99bc`** | `main` | `production` |
+| `evalora-edu.online` | 200 | **`835c10aa1bdd`** | `main` | `production` |
+| `ois.evalora-edu.online` | 200 | **`835c10aa1bdd`** | `main` | `production` |
 
 This is the deployed tip of `main`, carrying every correction in this report. **[VERIFIED]**
 
@@ -430,7 +430,7 @@ That run performs the signed-in browser testing in §A.3 where egress exists.
 - Publish runs can no longer be cancelled by an unrelated push
 - `abacus-rebuild-apply` can no longer touch production by default
 - Windows suite now validates the build it produces, cannot hang, and cannot test a dead app
-- Both production domains confirmed serving the final `main` tip `d232c93d99bc` (`ref: main`, `env: production`)
+- Both production domains confirmed serving the final `main` tip `835c10aa1bdd` (`ref: main`, `env: production`)
 - A fourth release-process defect — the tag following the default branch instead of the built commit — found after publishing, corrected, and pinned by a test
 
 ## Verified with authenticated production access
