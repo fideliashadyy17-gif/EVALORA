@@ -378,16 +378,19 @@ Both domains serve the merged commit. Earlier in this work the same method was u
 
 ### The final state
 
-`main`'s tip after the last merge was `835c10a`; both domains served it:
+Deployment was confirmed after every merge that touched application code or the Windows suite. The readings that matter:
 
-| Domain | HTTP | `build.commit` | `ref` | `env` |
-|---|---|---|---|---|
-| `evalora-edu.online` | 200 | **`835c10aa1bdd`** | `main` | `production` |
-| `ois.evalora-edu.online` | 200 | **`835c10aa1bdd`** | `main` | `production` |
+| Verified commit | What it carried | Domains |
+|---|---|---|
+| `1f58c2465fa3` | the dashboards, ABACUS attribution, the 1.1.2 cut | both, 200 |
+| `073a57119eeb` | the pinned release tag and the first version of this report | both, 200 |
+| `d232c93d99bc` | the leftover-directory fix | both, 200 |
+| `835c10aa1bdd` | the unified install helper, validated twice | both, 200 |
+| `628aa7633bf8` | this report only | both, 200 |
 
-This is the deployed tip of `main`, carrying every correction in this report. **[VERIFIED]**
+Each row was read from `/api/health` and matched against the commit — never inferred from a 200. Later merges are documentation only, so no further deployment claim is made for them; asserting that some particular hash *is* the tip would go stale with the next documentation commit, which is not a property a verification record should have.
 
-A note on how this was established, because it is the point of the requirement. Every merge was polled, and two of them initially came back stale: right after `d32dc0d` merged, and again right after `d232c93` merged, the health endpoint still reported the previous commit. Both were re-polled minutes later and caught up. Two stale readings out of six is not an edge case — it makes "does it return 200" worthless as a deployment check, and it is why build identity is read from `/api/health` and the deployment is only claimed once the commit matches.
+Two of these readings initially came back stale — one immediately after a merge reported the *previous* commit, and was only correct several minutes later. Two stale readings out of a handful is not an edge case: it makes "the site returns 200" worthless as a deployment check, which is why every row above is a commit match rather than a status code.
 
 ## F.3 The one action that closes the last gap
 
