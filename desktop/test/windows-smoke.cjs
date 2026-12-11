@@ -124,17 +124,20 @@ async function closeElectronGracefully(child) {
     try {
       const pid = Number(child.pid);
       if (!Number.isInteger(pid) || pid <= 0) throw new Error('Invalid Electron process id');
-      const script = `$target = Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if ($target) { [void]$target.CloseMainWindow() }`;
-      await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 5000 });
-    } catch {
-      // A missing window handle is reported by the bounded wait below; the
-      // caller will fail the acceptance rather than treat a forced kill as a
-      // clean profile shutdown.
+      const script = `$target = Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if ($target) { $handle = [Int64]$target.MainWindowHandle; $accepted = $target.CloseMainWindow(); Write-Output ("process=present;main_window_handle={0};close_main_window={1}" -f $handle, $accepted) } else { Write-Output 'process=missing' }`;
+      const { stdout } = await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 5000 });
+      const summary = String(stdout || '').trim().replace(/\s+/g, ' ').replace(/[^\x20-\x7e]/g, '?');
+      console.log(`electron_close_request=${summary || 'no-output'}`);
+    } catch (error) {
+      // Do not treat a failed close request as a graceful shutdown. Preserve a
+      // bounded wait for process exit, then fail the acceptance after fallback.
+      console.log(`electron_close_request_error=${error?.code || error?.name || 'unknown'}`);
     }
   } else {
     child.kill('SIGTERM');
   }
   if (await waitForChildExit(child, 10_000)) return true;
+  console.log('electron_process_exit_timeout_ms=10000');
   if (!child.killed) child.kill();
   await waitForChildExit(child, 2_000);
   return false;
@@ -142,12 +145,14 @@ async function closeElectronGracefully(child) {
 
 (async () => {
   let app;
+  let appLogText = '';
+  let appOutputClosed = false;
   try {
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(3000, '127.0.0.1', resolve); });
     const exe = findInstalledExe();
     if (!exe) throw new Error('Installed Electron executable not found under %LOCALAPPDATA%\\Programs');
-    app = spawn(exe, [], { env: { ...process.env, EVALORA_HOST: 'http://127.0.0.1:3000' }, windowsHide: false, stdio: ['ignore', 'pipe', 'pipe'] });
-    let appLogText = '';
+    app = spawn(exe, [], { env: { ...process.env, EVALORA_HOST: 'http://127.0.0.1:3000', EVALORA_TEST_SHUTDOWN_DIAGNOSTICS: '1' }, windowsHide: false, stdio: ['ignore', 'pipe', 'pipe'] });
+    app.once('close', () => { appOutputClosed = true; });
     const captureAppLog = chunk => {
       // Keep bounded, sanitized diagnostic output only; Electron stdout/stderr
       // can otherwise contain unrelated environment details.
@@ -198,6 +203,15 @@ async function closeElectronGracefully(child) {
   } finally {
     if (app) {
       const graceful = await closeElectronGracefully(app);
+      if (!appOutputClosed) {
+        await new Promise((resolve) => {
+          const timer = setTimeout(() => { app.removeListener('close', onClose); resolve(); }, 2000);
+          function onClose() { clearTimeout(timer); appOutputClosed = true; resolve(); }
+          app.once('close', onClose);
+        });
+      }
+      const stages = [...new Set([...appLogText.matchAll(/electron_shutdown_stage=([a-z-]+)/g)].map((match) => match[1]))];
+      console.log(`electron_shutdown_stages=${stages.length ? stages.join(',') : 'none'}`);
       console.log(`electron_graceful_shutdown=${graceful}`);
       if (!graceful) process.exitCode = 1;
     }

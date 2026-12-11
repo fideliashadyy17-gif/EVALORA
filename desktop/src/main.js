@@ -7,6 +7,10 @@ const crypto = require("crypto");
 
 const APP_VERSION = app.getVersion();
 const DEFAULT_EVALORA_HOST = (process.env.EVALORA_HOST || "https://evalora-edu.online").replace(/\/$/, "");
+const shutdownDiagnosticsEnabled = process.env.EVALORA_TEST_SHUTDOWN_DIAGNOSTICS === "1";
+function reportShutdownStage(stage) {
+  if (shutdownDiagnosticsEnabled) console.log(`electron_shutdown_stage=${stage}`);
+}
 const ALLOWED_HOSTS = new Set([
   new URL(DEFAULT_EVALORA_HOST).host,
   "evalora-edu.online",
@@ -482,11 +486,13 @@ function createWindow() {
   mainWindow.on("leave-full-screen", () => recordNativeSecurityInterruption("leave-full-screen"));
 
   mainWindow.on("close", () => {
+    reportShutdownStage("window-close");
     // Intentional window closure is not an examination interruption.
     appExiting = true;
     securityArmed = false;
   });
   mainWindow.on("closed", () => {
+    reportShutdownStage("window-closed");
     mainWindow = null;
     securityArmed = false;
     securitySession = null;
@@ -558,7 +564,10 @@ app.whenReady().then(() => {
   if (securityOutbox.size()) scheduleSecurityFlush(2000);
 });
 
+app.on("before-quit", () => reportShutdownStage("before-quit"));
+
 app.on("will-quit", () => {
+  reportShutdownStage("will-quit");
   appExiting = true;
   securityArmed = false;
   persistSecurityOutbox();
@@ -566,5 +575,6 @@ app.on("will-quit", () => {
 });
 
 app.on("window-all-closed", () => {
+  reportShutdownStage("window-all-closed");
   app.quit();
 });
