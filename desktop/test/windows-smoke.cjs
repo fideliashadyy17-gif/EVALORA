@@ -102,22 +102,28 @@ function walk(dir) {
     const exe = findInstalledExe();
     if (!exe) throw new Error('Installed Electron executable not found under %LOCALAPPDATA%\\Programs');
     app = spawn(exe, [], { env: { ...process.env, EVALORA_HOST: 'http://127.0.0.1:3000' }, windowsHide: false, stdio: ['ignore', 'pipe', 'pipe'] });
-    const appLogChunks = [];
+    let appLogText = '';
     const captureAppLog = chunk => {
       // Keep bounded, sanitized diagnostic output only; Electron stdout/stderr
       // can otherwise contain unrelated environment details.
-      if (appLogChunks.reduce((size, value) => size + value.length, 0) < 64 * 1024) {
-        appLogChunks.push(chunk.toString('utf8'));
-      }
+      if (appLogText.length < 64 * 1024) appLogText += chunk.toString('utf8');
     };
+    const sawFailClosedIdentityError = () => appLogText.includes('device_identity_load=failed; existing profile was not modified.');
     app.stdout.on('data', captureAppLog);
     app.stderr.on('data', captureAppLog);
+    const expectDeviceKeyFailure = process.env.EXPECT_DEVICE_KEY_FAILURE === 'true';
     const outcome = await new Promise((resolve, reject) => {
       let check;
       const timeout = setTimeout(() => { clearInterval(check); reject(new Error('Installed Secure Browser fixture timed out')); }, 60_000);
       app.once('error', error => { clearTimeout(timeout); clearInterval(check); reject(error); });
       check = setInterval(() => {
-        if (!reports.length) return;
+        if (!reports.length) {
+          if (expectDeviceKeyFailure && sawFailClosedIdentityError()) {
+            clearTimeout(timeout); clearInterval(check);
+            resolve({ device_key_failure_preserved: true });
+          }
+          return;
+        }
         clearTimeout(timeout); clearInterval(check);
         const value = reports[0];
         if (!value.ok || !value.signature_valid || !value.replay_rejected ||
@@ -129,10 +135,16 @@ function walk(dir) {
         } else resolve(value);
       }, 100);
     });
-    const keyDecryptWarning = appLogChunks.join('').includes('Could not decrypt existing device key; regenerating fresh OS key:');
+    const keyDecryptWarning = appLogText.includes('Could not decrypt existing device key; regenerating fresh OS key:');
+    const failClosedIdentityError = sawFailClosedIdentityError();
     console.log(`electron_device_key_decrypt_warning=${keyDecryptWarning}`);
+    console.log(`electron_device_key_fail_closed=${failClosedIdentityError}`);
     if (process.env.EVALORA_SMOKE_REPORT_PATH) {
       fs.writeFileSync(process.env.EVALORA_SMOKE_REPORT_PATH, `${JSON.stringify(outcome, null, 2)}\n`);
+    }
+    if (outcome.device_key_failure_preserved) {
+      console.log('PASS: installed app rejected the existing profile identity and failed closed without replacing it.');
+      return;
     }
     console.log(`PASS: installed Windows Electron app launched; packaged=${outcome.app_version}, preload=${outcome.bridge_app_version}, rendered UI=${outcome.ui_app_version}, OS-protected key, Ed25519 proof, exam/candidate/session binding and one-use replay rejection verified.`);
   } finally {

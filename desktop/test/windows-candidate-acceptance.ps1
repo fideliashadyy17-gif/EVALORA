@@ -61,10 +61,38 @@ function Get-DeviceKeyFileInventory([string]$Label) {
     if ($root -and (Test-Path $root)) {
         $inventory = @(Get-ChildItem -LiteralPath $root -Filter 'device-key.dpapi' -File -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
             $relative = [IO.Path]::GetRelativePath($root, $_.FullName).Replace('\', '/')
+            $localStatePath = Join-Path $_.DirectoryName 'Local State'
+            $localState = [ordered]@{ exists = $false }
+            if (Test-Path -LiteralPath $localStatePath) {
+                $localStateFile = Get-Item -LiteralPath $localStatePath
+                $localState.exists = $true
+                $localState.bytes = $localStateFile.Length
+                $localState.sha256 = (Get-FileHash -LiteralPath $localStatePath -Algorithm SHA256).Hash.ToLowerInvariant()
+                try {
+                    $stateJson = Get-Content -LiteralPath $localStatePath -Raw | ConvertFrom-Json
+                    $encodedKey = [string]$stateJson.os_crypt.encrypted_key
+                    if ($encodedKey) {
+                        $wrappedKey = [Convert]::FromBase64String($encodedKey)
+                        $prefixLength = [Math]::Min(5, $wrappedKey.Length)
+                        $localState.os_crypt_key_present = $true
+                        $localState.os_crypt_key_bytes = $wrappedKey.Length
+                        $localState.os_crypt_key_wrapper = [Text.Encoding]::ASCII.GetString($wrappedKey, 0, $prefixLength)
+                        $localState.os_crypt_key_sha256 = (Get-FileHash -InputStream ([IO.MemoryStream]::new($wrappedKey)) -Algorithm SHA256).Hash.ToLowerInvariant()
+                    }
+                    if ($null -ne $stateJson.os_crypt.audit_enabled) {
+                        $localState.os_crypt_audit_enabled = [bool]$stateJson.os_crypt.audit_enabled
+                    } else {
+                        $localState.os_crypt_audit_enabled = $false
+                    }
+                } catch {
+                    $localState.parseable = $false
+                }
+            }
             [pscustomobject]@{
                 relative_path = $relative
                 bytes = $_.Length
                 sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                local_state = [pscustomobject]$localState
             }
         })
     }
@@ -90,11 +118,12 @@ function Install-And-Verify([string]$Path, [string]$Version) {
     return $found[0].FullName
 }
 
-function Invoke-InstalledSmoke([string]$Executable, [string]$AppVersion, [string]$BridgeVersion, [string]$UiVersion, [string]$Name) {
+function Invoke-InstalledSmoke([string]$Executable, [string]$AppVersion, [string]$BridgeVersion, [string]$UiVersion, [string]$Name, [bool]$AllowIdentityFailure = $false) {
     $env:EVALORA_INSTALLED_EXE = $Executable
     $env:EXPECTED_APP_VERSION = $AppVersion
     $env:EXPECTED_BRIDGE_VERSION = $BridgeVersion
     $env:EXPECTED_UI_VERSION = $UiVersion
+    $env:EXPECT_DEVICE_KEY_FAILURE = 'true'
     $env:EVALORA_HOST = 'http://127.0.0.1:3000'
     $env:EVALORA_SMOKE_REPORT_PATH = Join-Path $EvidenceDirectory "$Name.json"
     Push-Location $env:GITHUB_WORKSPACE
@@ -107,6 +136,10 @@ function Invoke-InstalledSmoke([string]$Executable, [string]$AppVersion, [string
         Start-Sleep -Seconds 2
     }
     $report = Get-Content -Raw $env:EVALORA_SMOKE_REPORT_PATH | ConvertFrom-Json
+    if ($report.device_key_failure_preserved -eq $true) {
+        if (-not $AllowIdentityFailure) { throw "Installed app rejected its existing device identity during $Name." }
+        return $report
+    }
     if ($report.app_version -ne $AppVersion -or $report.bridge_app_version -ne $BridgeVersion -or $report.ui_app_version -ne $UiVersion) {
         throw "Version chain mismatch for ${Name}: packaged=$($report.app_version), bridge=$($report.bridge_app_version), UI=$($report.ui_app_version)."
     }
@@ -134,8 +167,29 @@ try {
     if ($Mode -eq 'fresh-install') {
         if ((Find-InstalledExe).Count -ne 0) { throw 'Fresh-install runner is not clean: existing Secure Browser executable found.' }
         $installedExe = Install-And-Verify $candidate.Path $TargetVersion
-        $null = Invoke-InstalledSmoke $installedExe $TargetVersion $TargetVersion $TargetVersion 'candidate-fresh'
+        $freshReport = Invoke-InstalledSmoke $installedExe $TargetVersion $TargetVersion $TargetVersion 'candidate-fresh'
         Invoke-ProductionSmoke $installedExe
+        $relaunchReport = Invoke-InstalledSmoke $installedExe $TargetVersion $TargetVersion $TargetVersion 'candidate-fresh-relaunch'
+        if ($relaunchReport.device_key_fingerprint -ne $freshReport.device_key_fingerprint) {
+            throw 'Device identity fingerprint changed across repeated fresh-install application launches.'
+        }
+
+        # Exercise the real installed application with a deliberately corrupted
+        # encrypted key on this disposable runner. The app must refuse to rotate
+        # it, and the exact injected bytes must still exist after the failed use.
+        $freshKeyFiles = @(Get-DeviceKeyFileInventory 'before-corrupt-key-test')
+        if ($freshKeyFiles.Count -ne 1) { throw "Expected one profile device-key file before corruption test; found $($freshKeyFiles.Count)." }
+        $relativeKeyPath = $freshKeyFiles[0].relative_path.Replace('/', [IO.Path]::DirectorySeparatorChar)
+        $installedKeyPath = Join-Path $env:APPDATA $relativeKeyPath
+        $corruptBytes = [byte[]](0x76, 0x31, 0x30, 0x00, 0xFF, 0x7F, 0x13)
+        [IO.File]::WriteAllBytes($installedKeyPath, $corruptBytes)
+        $corruptHash = (Get-FileHash -LiteralPath $installedKeyPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $corruptReport = Invoke-InstalledSmoke $installedExe $TargetVersion $TargetVersion $TargetVersion 'candidate-corrupt-key' -AllowIdentityFailure $true
+        $afterCorruptHash = (Get-FileHash -LiteralPath $installedKeyPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($corruptReport.device_key_failure_preserved -ne $true -or $afterCorruptHash -ne $corruptHash) {
+            throw 'Corrupted-key scenario did not fail closed while preserving the exact profile bytes.'
+        }
+        Write-Host "corrupted_key_fail_closed=true`ncorrupted_key_sha256_before=$corruptHash`ncorrupted_key_sha256_after=$afterCorruptHash"
         Write-Host 'result=PASS mode=fresh-install version=1.1.3'
     } else {
         $oldInstallerPath = Join-Path $env:TEMP 'EVALORA-Secure-Browser-1.1.1-Setup.exe'
@@ -151,9 +205,19 @@ try {
         if ($after.Count -ne 1) { throw "Upgrade produced $($after.Count) executable installations; expected exactly one." }
         if ($candidateExe -ne $oldExe) { throw "Upgrade changed path: before=$oldExe after=$candidateExe." }
 
-        $keyFilesBeforeCandidateLaunch = Get-DeviceKeyFileInventory 'before-candidate-launch'
-        $candidateReport = Invoke-InstalledSmoke $candidateExe $TargetVersion $TargetVersion $TargetVersion 'candidate-upgrade'
-        $keyFilesAfterCandidateLaunch = Get-DeviceKeyFileInventory 'after-candidate-launch'
+        $keyFilesBeforeCandidateLaunch = @(Get-DeviceKeyFileInventory 'before-candidate-launch')
+        $candidateReport = Invoke-InstalledSmoke $candidateExe $TargetVersion $TargetVersion $TargetVersion 'candidate-upgrade' -AllowIdentityFailure $true
+        $keyFilesAfterCandidateLaunch = @(Get-DeviceKeyFileInventory 'after-candidate-launch')
+        if ($candidateReport.device_key_failure_preserved -eq $true) {
+            $baselineCipherHash = [string]$baselineKeyFiles[0].sha256
+            $beforeLaunchCipherHash = [string]$keyFilesBeforeCandidateLaunch[0].sha256
+            $afterLaunchCipherHash = [string]$keyFilesAfterCandidateLaunch[0].sha256
+            Write-Host "candidate_safe_storage_decrypt_failed=true`nbaseline_ciphertext_sha256=$baselineCipherHash`nbefore_candidate_ciphertext_sha256=$beforeLaunchCipherHash`nafter_candidate_ciphertext_sha256=$afterLaunchCipherHash"
+            if ($baselineCipherHash -ne $beforeLaunchCipherHash -or $beforeLaunchCipherHash -ne $afterLaunchCipherHash) {
+                throw 'Candidate failed closed, but the original encrypted device-key bytes changed during upgrade.'
+            }
+            throw 'Candidate failed closed because safeStorage could not open the existing 1.1.1 device identity; original encrypted bytes were preserved.'
+        }
         if ($candidateReport.device_key_fingerprint -ne $oldReport.device_key_fingerprint) {
             Write-Host "baseline_device_key_fingerprint=$($oldReport.device_key_fingerprint)`ncandidate_device_key_fingerprint=$($candidateReport.device_key_fingerprint)"
             Write-Host "device_key_files_baseline=$((ConvertTo-Json -InputObject @($baselineKeyFiles) -Compress -Depth 4))"
@@ -163,13 +227,18 @@ try {
             throw 'The device identity key fingerprint changed during the in-place upgrade.'
         }
         Invoke-ProductionSmoke $candidateExe
-        Write-Host "upgrade=in-place`ninstallation_path_preserved=true`nonly_one_installation=true`nprofile_device_key_preserved=true"
+        $upgradeRelaunchReport = Invoke-InstalledSmoke $candidateExe $TargetVersion $TargetVersion $TargetVersion 'candidate-upgrade-relaunch'
+        if ($upgradeRelaunchReport.device_key_fingerprint -ne $candidateReport.device_key_fingerprint -or
+            $upgradeRelaunchReport.device_key_fingerprint -ne $oldReport.device_key_fingerprint) {
+            throw 'Device identity fingerprint changed across post-upgrade application relaunches.'
+        }
+        Write-Host "upgrade=in-place`ninstallation_path_preserved=true`nonly_one_installation=true`nprofile_device_key_preserved=true`nrelaunch_fingerprint_preserved=true"
         Write-Host 'result=PASS mode=upgrade-from-1.1.1 version=1.1.3'
     }
 } catch {
     Write-Host "result=FAIL mode=$Mode error=$($_.Exception.Message)"
     throw
 } finally {
-    Remove-Item Env:\EVALORA_INSTALLED_EXE, Env:\EXPECTED_APP_VERSION, Env:\EXPECTED_BRIDGE_VERSION, Env:\EXPECTED_UI_VERSION, Env:\EVALORA_HOST, Env:\EVALORA_SMOKE_REPORT_PATH, Env:\EXPECTED_PRODUCTION_COMMIT, Env:\EVIDENCE_DIR -ErrorAction SilentlyContinue
+    Remove-Item Env:\EVALORA_INSTALLED_EXE, Env:\EXPECTED_APP_VERSION, Env:\EXPECTED_BRIDGE_VERSION, Env:\EXPECTED_UI_VERSION, Env:\EXPECT_DEVICE_KEY_FAILURE, Env:\EVALORA_HOST, Env:\EVALORA_SMOKE_REPORT_PATH, Env:\EXPECTED_PRODUCTION_COMMIT, Env:\EVIDENCE_DIR -ErrorAction SilentlyContinue
     Stop-Transcript -ErrorAction SilentlyContinue
 }

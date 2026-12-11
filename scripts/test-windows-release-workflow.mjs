@@ -135,6 +135,13 @@ test("upgrade identity failures retain the key assertion and emit sanitized prof
   assert.match(acceptance, /Get-DeviceKeyFileInventory 'after-baseline'/);
   assert.match(acceptance, /Get-DeviceKeyFileInventory 'before-candidate-launch'/);
   assert.match(acceptance, /Get-DeviceKeyFileInventory 'after-candidate-launch'/);
+  assert.match(acceptance, /Local State/);
+  assert.match(acceptance, /os_crypt_key_wrapper/,
+    "the report records only the safeStorage wrapper marker and never the wrapped key");
+  assert.match(acceptance, /os_crypt_key_sha256/,
+    "the report compares only a digest of the DPAPI-wrapped Chromium profile key");
+  assert.match(acceptance, /candidate_safe_storage_decrypt_failed=true/);
+  assert.match(acceptance, /candidateReport\.device_key_failure_preserved\s+-eq\s+\$true/);
   assert.ok(acceptance.includes('GetRelativePath($root, $_.FullName)'),
     "profile evidence must use paths relative to APPDATA rather than print the account path");
   assert.ok(acceptance.includes('Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256'),

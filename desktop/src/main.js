@@ -1,5 +1,6 @@
 const { app, BrowserWindow, globalShortcut, screen, ipcMain, dialog, safeStorage } = require("electron");
 const { classifyWindowInterruption, createSecurityOutbox } = require("./securityMonitor");
+const { loadDeviceKeyPair: loadProfileDeviceKeyPair } = require("./deviceIdentity");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
@@ -141,30 +142,15 @@ function parseCommandLineArgs(argv) {
 
 function loadDeviceKeyPair() {
   if (keyPairCache) return keyPairCache;
-  if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows OS-backed key protection is unavailable; Secure Browser verification cannot start.");
-  fs.mkdirSync(path.dirname(PROFILE_KEY_PATH), { recursive: true });
-  if (fs.existsSync(PROFILE_KEY_PATH)) {
-    try {
-      const privatePem = safeStorage.decryptString(fs.readFileSync(PROFILE_KEY_PATH));
-      const privateKey = crypto.createPrivateKey(privatePem);
-      if (privateKey.asymmetricKeyType === "ed25519") {
-        const publicKey = crypto.createPublicKey(privateKey);
-        const publicPem = publicKey.export({ type: "spki", format: "pem" }).toString();
-        keyPairCache = { privateKey, publicKey, publicPem };
-        return keyPairCache;
-      }
-    } catch (e) {
-      console.warn("Could not decrypt existing device key; regenerating fresh OS key:", e);
-      try { fs.unlinkSync(PROFILE_KEY_PATH); } catch {}
-    }
+  try {
+    keyPairCache = loadProfileDeviceKeyPair({ keyPath: PROFILE_KEY_PATH, safeStorage });
+    return keyPairCache;
+  } catch (error) {
+    // Never rotate an existing device identity on decrypt or parse failure.
+    // Keep diagnostics free of ciphertext, private material, or profile paths.
+    console.error("device_identity_load=failed; existing profile was not modified.");
+    throw error;
   }
-  const pair = crypto.generateKeyPairSync("ed25519");
-  const privatePem = pair.privateKey.export({ type: "pkcs8", format: "pem" }).toString();
-  const publicPem = pair.publicKey.export({ type: "spki", format: "pem" }).toString();
-  const encrypted = safeStorage.encryptString(privatePem);
-  fs.writeFileSync(PROFILE_KEY_PATH, encrypted, { mode: 0o600, flag: "wx" });
-  keyPairCache = { privateKey: pair.privateKey, publicKey: pair.publicKey, publicPem };
-  return keyPairCache;
 }
 
 function candidateBinding(context = {}) {
