@@ -92,6 +92,24 @@
       }
     },
     {
+      "class": "Grade 5",
+      "language": "fr",
+      "items": 200,
+      "errors": [],
+      "checksum": "4a7829103ee53c27417525a8cd95933a47059750220e600dc177915d4b25424a",
+      "difficulties": {
+        "medium": 95,
+        "hard": 74,
+        "easy": 31
+      },
+      "answers": {
+        "A": 51,
+        "B": 55,
+        "C": 44,
+        "D": 50
+      }
+    },
+    {
       "class": "Grade 6",
       "language": "en",
       "items": 213,
