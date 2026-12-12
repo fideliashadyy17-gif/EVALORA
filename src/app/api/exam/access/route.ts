@@ -10,6 +10,16 @@ import {
 } from "@/lib/lockdown";
 import { verifyAndConsumeLockdownChallenge } from "@/lib/lockdownAttestation";
 import { createAdminClient } from "@/lib/supabase/server";
+import {
+  ABUSE_LIMITS,
+  getClientIp,
+  getUserAgent,
+  isThrottled,
+  noteProtocolRejection,
+  protocolFloodCheck,
+  recordAuthFailure,
+  tooManyRequests,
+} from "@/lib/security/rateLimit";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requestFormatter } from "@/lib/formattingRequest";
@@ -29,13 +39,31 @@ const Body = z.object({
  * server — resuming never gains time.
  */
 export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const flood = protocolFloodCheck("exam.access", ip);
+  if (flood.exceeded) return tooManyRequests(flood.retryAfter);
+
   const rawJson = await request.json().catch(() => null);
   const parsed = Body.safeParse(rawJson);
-  if (!parsed.success) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  if (!parsed.success) {
+    noteProtocolRejection("exam.access", ip);
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
   const examCode = parsed.data.exam_code.trim().toUpperCase();
   const candidateCode = parsed.data.candidate_code.trim().toUpperCase();
 
   const admin = createAdminClient();
+  // Formatting-independent scope so dropping hyphens/spaces cannot multiply an
+  // attacker's failure budget. Only a SHA-256 digest of this value is stored.
+  const abuseCtx = {
+    route: "exam.access",
+    ip,
+    scope: examCode.replace(/[^A-Z0-9]/g, ""),
+    userAgent: getUserAgent(request),
+  };
+  const gate = await isThrottled(admin, abuseCtx, ABUSE_LIMITS.examAccess);
+  if (gate.throttled) return tooManyRequests(gate.retryAfter);
+
   const { data: exactExam } = await admin.from("exams").select("*").eq("access_code", examCode).maybeSingle();
   let exam = exactExam;
   if (!exam) {
@@ -43,7 +71,22 @@ export async function POST(request: Request) {
     const { data: codedExams } = await admin.from("exams").select("*").not("access_code", "is", null);
     exam = (codedExams ?? []).find((row) => accessCodeMatches(examCode, row.access_code as string | null)) ?? null;
   }
-  if (!exam) return NextResponse.json({ error: "Examination not found. Check the exam code." }, { status: 404 });
+  if (!exam) {
+    await recordAuthFailure(admin, abuseCtx, ABUSE_LIMITS.examAccess);
+    return NextResponse.json({ error: "Examination not found. Check the exam code." }, { status: 404 });
+  }
+
+  // Canonical exam scope: O/0, I/1 and hyphen/space variants all resolve to
+  // this one budget, so transcription ambiguity cannot multiply guesses.
+  const canonicalAbuseCtx = {
+    ...abuseCtx,
+    scope: String(exam.access_code ?? examCode).toUpperCase().replace(/[^A-Z0-9]/g, ""),
+    organizationId: (exam as { organization_id?: string | null }).organization_id ?? null,
+  };
+  if (canonicalAbuseCtx.scope !== abuseCtx.scope) {
+    const canonicalGate = await isThrottled(admin, canonicalAbuseCtx, ABUSE_LIMITS.examAccess);
+    if (canonicalGate.throttled) return tooManyRequests(canonicalGate.retryAfter);
+  }
 
   // Guard against accessing archived or deleted examinations
   if (exam.deleted_at || (exam.settings as Record<string, unknown> | null)?.archived)
@@ -117,8 +160,10 @@ export async function POST(request: Request) {
     candidate =
       (examCandidates ?? []).find((row) => accessCodeMatches(candidateCode, row.access_code as string | null)) ?? null;
   }
-  if (!candidate)
+  if (!candidate) {
+    await recordAuthFailure(admin, canonicalAbuseCtx, ABUSE_LIMITS.examAccess);
     return NextResponse.json({ error: "Candidate code not recognized for this examination." }, { status: 404 });
+  }
 
   // A candidate may own several attempts: the first one, then one per approved
   // retake. Resume the active attempt; a submitted paper is only followed by a

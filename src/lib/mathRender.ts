@@ -38,7 +38,31 @@ export function docHasCorruptedMath(doc: RichDoc | null | undefined): boolean {
 }
 
 /**
+ * Escapes a string for safe insertion into an HTML fragment.
+ *
+ * Every consumer of `renderMathAndFormatting` renders through
+ * `dangerouslySetInnerHTML` (MathText, RichContent). Prose MUST therefore be
+ * entity-encoded before any generated tag is added; otherwise a question,
+ * imported document or rich-text node containing `<img onerror=…>`, `<svg
+ * onload=…>` or `<script>` executes in every candidate, marker and
+ * administrator browser that displays it (stored XSS).
+ */
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
  * Safe KaTeX string renderer that will not throw.
+ *
+ * `trust: false` keeps KaTeX from emitting raw HTML/URL commands, and KaTeX
+ * entity-encodes `\text{…}` content itself. If the renderer still throws, the
+ * fallback is escaped plain text — NEVER the raw TeX string, which would
+ * re-open an HTML-injection sink.
  */
 function safeKatex(tex: string, displayMode: boolean): string {
   try {
@@ -47,15 +71,25 @@ function safeKatex(tex: string, displayMode: boolean): string {
       throwOnError: false,
       trust: false,
       strict: false,
+      // Bound macro expansion so crafted TeX cannot exhaust CPU on render.
+      maxExpand: 500,
     });
   } catch {
-    return tex;
+    return escapeHtml(tex);
   }
 }
 
 /**
  * Renders mathematical expressions, converts markdown artifacts cleanly,
  * and formats question marks discreetly in the presentation layer.
+ *
+ * Security contract: the returned HTML contains ONLY
+ *   • KaTeX output produced with `trust: false`,
+ *   • the fixed `<span>`, `<strong>` and `<br/>` tags generated below,
+ *   • entity-encoded author prose.
+ * Math and currency are lifted into placeholders BEFORE prose is escaped so
+ * LaTeX operators (`<`, `>`, `&`) keep their exact meaning inside KaTeX while
+ * any HTML in the surrounding text is neutralised.
  */
 export function renderMathAndFormatting(text: string): string {
   if (!text) return "";
@@ -115,36 +149,38 @@ export function renderMathAndFormatting(text: string): string {
     }
   });
 
-  // 5. Present question marks cleanly and discreetly:
+  // 5. Neutralise every author-controlled HTML entity in the prose BEFORE any
+  // tag is generated. Only the placeholders above survive this step, so the
+  // markup emitted below is exclusively our own fixed tags.
+  s = escapeHtml(s);
+
+  // 6. Present question marks cleanly and discreetly:
   // e.g. **[2 marks]**, [2 marks], [10 marks], [10 mks], [3], [4] -> (2 marks)
   s = s.replace(/(?<!\\)\*{0,2}\[(\d+)\s*(?:marks?|mks?)?\]\*{0,2}/gi, (_, pts: string) => {
     const n = parseInt(pts, 10);
     return `<span class="exam-mark-discreet text-xs font-normal text-ink-soft opacity-85 ml-1 inline-block">(${n} mark${n === 1 ? "" : "s"})</span>`;
   });
 
-  // 6. Clean triple or more asterisks formatting artifacts (e.g. *** dividers)
+  // 7. Clean triple or more asterisks formatting artifacts (e.g. *** dividers)
   s = s.replace(/\*{3,}/g, "");
 
-  // 7. Handle Markdown bold: **text**
+  // 8. Handle Markdown bold: **text** (the captured prose is already escaped)
   s = s.replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>");
 
-  // 8. Clean any stray leftover double asterisks
+  // 9. Clean any stray leftover double asterisks
   s = s.replace(/\*\*/g, "");
-
-  // 9. Escape raw < when not part of generated HTML tags
-  s = s.replace(/<(?![a-zA-Z/])/g, "&lt;");
 
   // 10. Handle line breaks
   s = s.replace(/\n/g, "<br/>");
 
-  // 11. Restore math blocks
+  // 11. Restore math blocks (safe KaTeX HTML, already entity-encoded by KaTeX)
   for (const [key, rendered] of mathMap.entries()) {
     s = s.replace(key, () => rendered);
   }
 
-  // 12. Restore protected currency
+  // 12. Restore protected currency (escaped like any other author text)
   for (const [key, curr] of currencyMap.entries()) {
-    s = s.replace(key, () => curr);
+    s = s.replace(key, () => escapeHtml(curr));
   }
 
   return s;

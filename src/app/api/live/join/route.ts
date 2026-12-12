@@ -1,5 +1,15 @@
 import { AVATAR_KEYS } from "@/lib/avatars";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
+import {
+  ABUSE_LIMITS,
+  getClientIp,
+  getUserAgent,
+  isThrottled,
+  noteProtocolRejection,
+  protocolFloodCheck,
+  recordAuthFailure,
+  tooManyRequests,
+} from "@/lib/security/rateLimit";
 import { createHash } from "crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -116,16 +126,37 @@ async function resolveCode(
 
 /** Guest join for a live quiz / competition. Identity = access token. */
 export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const flood = protocolFloodCheck("live.join", ip);
+  if (flood.exceeded) return tooManyRequests(flood.retryAfter);
+
   const parsed = Body.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  if (!parsed.success) {
+    noteProtocolRejection("live.join", ip);
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
   const { code, display_name, participant_ref, qualification_token, avatar_key } = parsed.data;
 
   const admin = createAdminClient();
+  const abuseCtx = {
+    route: "live.join",
+    ip,
+    scope: code.trim().toUpperCase().replace(/[^A-Z0-9]/g, ""),
+    userAgent: getUserAgent(request),
+  };
+  const gate = await isThrottled(admin, abuseCtx, ABUSE_LIMITS.liveJoin);
+  if (gate.throttled) return tooManyRequests(gate.retryAfter);
+
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   const authUserId = auth.user?.id ?? null;
   const resolved = await resolveCode(admin, code.trim().toUpperCase());
-  if ("error" in resolved) return NextResponse.json({ error: resolved.error }, { status: resolved.status });
+  if ("error" in resolved) {
+    // Only an UNKNOWN code is evidence of code guessing; an expired, full or
+    // closed session is a legitimate state a real class can hit together.
+    if (resolved.status === 404) await recordAuthFailure(admin, abuseCtx, ABUSE_LIMITS.liveJoin);
+    return NextResponse.json({ error: resolved.error }, { status: resolved.status });
+  }
   const { session, competition, accessCodeId, restrictionOrgId, restrictionClassId } = resolved.target;
 
   if (session.status === "ended")
@@ -158,8 +189,18 @@ export async function POST(request: Request) {
       p_student_id: null,
     });
     const admission = (verdict ?? null) as { allowed?: boolean; reason?: string } | null;
-    if (admissionError || !admission?.allowed)
+    if (admissionError || !admission?.allowed) {
+      // A supplied-but-rejected qualification token is a forged credential;
+      // a missing token is just the qualification gate doing its job.
+      if (qualification_token?.trim()) {
+        await recordAuthFailure(
+          admin,
+          { ...abuseCtx, organizationId: restrictionOrgId ?? null },
+          ABUSE_LIMITS.liveJoin,
+        );
+      }
       return NextResponse.json({ error: admission?.reason ?? "Admission is restricted to approved, qualified candidates." }, { status: 403 });
+    }
     if (qualification_token?.trim())
       tokenHash = createHash("sha256").update(qualification_token.trim(), "utf8").digest("hex");
   }

@@ -105,6 +105,17 @@ const APPROVED_MIGRATIONS = [
   // instead of inheriting one from the event. See
   // docs/competition-phase-attribution.md.
   "supabase/migrations/20261211090000_competition_phase_attribution_index.sql",
+  // 2026-12-12: reviewed security-hardening migrations. They bind AI-agent
+  // credential RPCs to the authenticated actor and service_role, force RLS on
+  // the G5 archive, drop the arbitrary-SQL test helper, revoke client
+  // TRUNCATE/TRIGGER drift, add the service-role-only abuse counters, audit
+  // out-of-band privilege changes on profiles, and make reporting views run
+  // with security_invoker=true without profile PII. No exam, question,
+  // attempt, user or organization row is modified or deleted.
+  "supabase/migrations/20261212120000_security_hardening_2026_12_12.sql",
+  "supabase/migrations/20261212123000_security_privilege_monitoring.sql",
+  "supabase/migrations/20261212130000_security_view_invoker_isolation.sql",
+  "supabase/migrations/20261212133000_security_org_logo_bucket_limits.sql",
 ];
 
 check("Zero undeclared database migrations introduced", () => {

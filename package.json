@@ -41,7 +41,7 @@
     "livekit-server-sdk": "^2.19.2",
     "lucide-react": "^1.68.0",
     "mammoth": "^1.13.0",
-    "mathlive": "^0.104.2",
+    "mathlive": "^0.111.4",
     "next": "15.5.29",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
@@ -67,5 +67,8 @@
     "react-test-renderer": "19.1.0",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "overrides": {
+    "postcss": "8.5.32"
   }
 }

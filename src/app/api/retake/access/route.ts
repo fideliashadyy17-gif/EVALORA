@@ -8,6 +8,16 @@ import {
 import { recordRetakeAudit, startRetakeAttempt } from "@/lib/examRetakeServer";
 import { getSessionContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
+import {
+  ABUSE_LIMITS,
+  getClientIp,
+  getUserAgent,
+  isThrottled,
+  noteProtocolRejection,
+  protocolFloodCheck,
+  recordAuthFailure,
+  tooManyRequests,
+} from "@/lib/security/rateLimit";
 import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -28,20 +38,41 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
  * `retake_request_id`. The original attempt is never modified.
  */
 export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const flood = protocolFloodCheck("retake.access", ip);
+  if (flood.exceeded) return tooManyRequests(flood.retryAfter);
+
   const body = (await request.json().catch(() => null)) as
     | { request_id?: string; first_name?: string; last_name?: string; code?: string }
     | null;
-  if (!body) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  if (!body) {
+    noteProtocolRejection("retake.access", ip);
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
 
   const requestId = String(body.request_id ?? "").trim();
-  if (!UUID_RE.test(requestId)) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  if (!UUID_RE.test(requestId)) {
+    noteProtocolRejection("retake.access", ip);
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
 
   const ctx = await getSessionContext().catch(() => null);
-  if (!ctx) return NextResponse.json({ error: "Sign in to use this retake." }, { status: 401 });
+  if (!ctx) {
+    noteProtocolRejection("retake.access", ip);
+    return NextResponse.json({ error: "Sign in to use this retake." }, { status: 401 });
+  }
   if (ctx.profile.status !== "active")
     return NextResponse.json({ error: "This account is not active." }, { status: 403 });
 
   const admin = createAdminClient();
+  const abuseCtx = {
+    route: "retake.access",
+    ip,
+    scope: requestId,
+    userAgent: getUserAgent(request),
+  };
+  const gate = await isThrottled(admin, abuseCtx, ABUSE_LIMITS.retakeAccess);
+  if (gate.throttled) return tooManyRequests(gate.retryAfter);
   const { data: row } = await admin
     .from("exam_retake_requests")
     .select(
@@ -98,6 +129,7 @@ export async function POST(request: Request) {
   const exam = record.exams;
   const candidate = record.exam_candidates;
   if (!exam || !candidate) return NextResponse.json({ error: "This retake was not found." }, { status: 404 });
+  const tenantAbuseCtx = { ...abuseCtx, organizationId: exam.organization_id ?? null };
 
   const { data: student } = record.student_id
     ? await admin.from("students").select("id,user_id,full_name").eq("id", record.student_id).maybeSingle()
@@ -106,7 +138,11 @@ export async function POST(request: Request) {
   const ownedBySession =
     record.requested_by === ctx.profile.id ||
     (student?.user_id != null && student.user_id === ctx.profile.id);
-  if (!ownedBySession) return NextResponse.json({ error: "This retake was not found." }, { status: 404 });
+  if (!ownedBySession) {
+    // Cross-account approval probing (IDOR attempt) counts against the caller.
+    await recordAuthFailure(admin, tenantAbuseCtx, ABUSE_LIMITS.retakeAccess);
+    return NextResponse.json({ error: "This retake was not found." }, { status: 404 });
+  }
 
   const problem = retakeAccessProblem(record, await countAttempts(admin, record.id));
   if (problem) {
@@ -121,6 +157,7 @@ export async function POST(request: Request) {
     lastName: candidate.last_name,
     fullName: candidate.full_name || student?.full_name || null,
   })) {
+    await recordAuthFailure(admin, tenantAbuseCtx, ABUSE_LIMITS.retakeAccess);
     return NextResponse.json(
       { error: "The first and last name do not match the student this retake was approved for.", field: "name" },
       { status: 403 },
@@ -129,6 +166,7 @@ export async function POST(request: Request) {
 
   const typedCode = normalizeRetakeCode(body.code);
   if (!typedCode || typedCode !== normalizeRetakeCode(record.retake_code)) {
+    await recordAuthFailure(admin, tenantAbuseCtx, ABUSE_LIMITS.retakeAccess);
     return NextResponse.json(
       { error: "That retake code is not correct for this approval.", field: "code" },
       { status: 403 },

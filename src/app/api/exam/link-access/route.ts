@@ -25,6 +25,16 @@ import {
 } from "@/lib/lockdown";
 import { verifyAndConsumeLockdownChallenge } from "@/lib/lockdownAttestation";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
+import {
+  ABUSE_LIMITS,
+  getClientIp,
+  getUserAgent,
+  isThrottled,
+  noteProtocolRejection,
+  protocolFloodCheck,
+  recordAuthFailure,
+  tooManyRequests,
+} from "@/lib/security/rateLimit";
 import { genCode } from "@/lib/utils";
 import { createHash } from "crypto";
 import { NextResponse } from "next/server";
@@ -184,18 +194,42 @@ async function resolveExamForJoin(
  * a browser key whose hash prevents duplicate/conflicting attempts.
  */
 export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const flood = protocolFloodCheck("exam.link_access", ip);
+  if (flood.exceeded) return tooManyRequests(flood.retryAfter);
+
   const parsed = Body.safeParse(await request.json().catch(() => null));
-  if (!parsed.success)
+  if (!parsed.success) {
+    noteProtocolRejection("exam.link_access", ip);
     return NextResponse.json({ error: "Enter the access code, first name, last name and a valid class." }, { status: 400 });
+  }
   const { invite_token, access_code, first_name, last_name, guest_key, class_id, class_name, identity, ignore_auth_session } = parsed.data;
   const admin = createAdminClient();
   const prodScope = serviceRoleScope(admin);
+  const abuseCtx = {
+    route: "exam.link_access",
+    ip,
+    scope: invite_token
+      ? `tok:${invite_token}`
+      : `code:${normalizeCode(access_code).replace(/[^A-Z0-9]/g, "")}`,
+    userAgent: getUserAgent(request),
+  };
+  const gate = await isThrottled(admin, abuseCtx, ABUSE_LIMITS.examLinkAccess);
+  if (gate.throttled) return tooManyRequests(gate.retryAfter);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const exam: any = await resolveExamForJoin(admin, invite_token, access_code);
 
-  if (!exam)
+  if (!exam) {
+    await recordAuthFailure(admin, abuseCtx, ABUSE_LIMITS.examLinkAccess);
     return NextResponse.json({ error: "Examination not found. Please check your access code." }, { status: 404 });
+  }
+  // Same scope as the pre-check above (check and failure accounting MUST share
+  // one key); the tenant id is attached only to file an actionable audit event.
+  const tenantAbuseCtx = {
+    ...abuseCtx,
+    organizationId: (exam.organization_id as string | null) ?? null,
+  };
 
   if (exam.deleted_at || (exam.settings as Record<string, unknown> | null)?.archived)
     return NextResponse.json({ error: "This examination has been archived or removed and is no longer accessible." }, { status: 410 });
@@ -350,6 +384,7 @@ export async function POST(request: Request) {
       (row) => row.source !== "shared_link" && accessCodeMatches(access_code, (row.access_code as string | null) ?? null),
     ) ?? null;
     if (!codeHit) {
+      await recordAuthFailure(admin, tenantAbuseCtx, ABUSE_LIMITS.examLinkAccess);
       return NextResponse.json(
         {
           error:
@@ -359,6 +394,7 @@ export async function POST(request: Request) {
       );
     }
     if (!matchesPersonName(codeHit, first_name, last_name)) {
+      await recordAuthFailure(admin, tenantAbuseCtx, ABUSE_LIMITS.examLinkAccess);
       return NextResponse.json(
         {
           error:

@@ -27,7 +27,7 @@ function makeTables() {
       id: EXAM_ID, organization_id: "org1", quiz_id: "quiz1",
       title: "ZZ LOAD TEST (in-memory, delete after)", status: "open",
       starts_at: null, ends_at: null, shared_link_enabled: true,
-      invite_token: TOKEN, invite_expires_at: "2026-12-12T00:00:00Z",
+      invite_token: TOKEN, invite_expires_at: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
       invite_activates_at: null, invite_no_expiry: false, invite_disabled_at: null,
       event_id: null, class_id: CLASS_ID, duration_minutes: 60,
       access_code: CODE, access_code_hash: sha256(CODE),
