@@ -19,6 +19,7 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { loadMemberProfileMap, memberDisplayName } from "@/lib/memberProfiles";
 
 export type CheckStatus = "ok" | "warning" | "failing" | "unknown";
 
@@ -95,10 +96,16 @@ async function runCheck(
  */
 async function checkUnassignedTeachers(ctx: Ctx): Promise<Omit<DiagnosticFinding, "key" | "title">> {
   const { supabase, organizationId } = ctx;
-  const { data: coverage } = await supabase
+  // `assignment_coverage` is a security_invoker view without profile PII (see
+  // 20261212130000_security_view_invoker_isolation.sql). Under prof_select,
+  // profiles only exposes the caller's own row, so joining it in the view used
+  // to bypass RLS as the view owner. Display names are instead resolved from
+  // the org-scoped teacher ids returned by the caller's own RLS.
+  const { data: coverage, error: coverageError } = await supabase
     .from("assignment_coverage")
-    .select("teacher_id, full_name, email, subject_assignments, homeroom_assignments, unrestricted")
+    .select("teacher_id, subject_assignments, homeroom_assignments, unrestricted")
     .eq("organization_id", organizationId);
+  if (coverageError) throw new Error(coverageError.message);
 
   const teachers = (coverage ?? []).filter((row) => row.unrestricted === true || (
     Number(row.subject_assignments ?? 0) === 0 && Number(row.homeroom_assignments ?? 0) === 0
@@ -106,7 +113,11 @@ async function checkUnassignedTeachers(ctx: Ctx): Promise<Omit<DiagnosticFinding
   if (!teachers.length) {
     return { status: "ok", evidence: `All ${(coverage ?? []).length} teaching staff hold at least one assignment.` };
   }
-  const names = teachers.slice(0, 5).map((t) => t.full_name || t.email || t.teacher_id).join(", ");
+  const profiles = await loadMemberProfileMap(teachers.map((row) => row.teacher_id));
+  const names = teachers
+    .slice(0, 5)
+    .map((row) => memberDisplayName(profiles.get(row.teacher_id), row.teacher_id))
+    .join(", ");
   return {
     status: "warning",
     evidence: `${teachers.length} of ${(coverage ?? []).length} teaching staff have no class or subject assignment: ${names}${teachers.length > 5 ? ", …" : ""}.`,

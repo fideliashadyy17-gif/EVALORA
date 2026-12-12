@@ -191,6 +191,22 @@ export interface EffectiveBrand {
  * changes. Returns "" for an uncustomized brand — the stylesheet's own values
  * then apply untouched.
  */
+/**
+ * Defence in depth for the `<style dangerouslySetInnerHTML>` sink in
+ * src/app/layout.tsx. Config writes already validate colours as hex and fonts
+ * through FONT_STACKS; re-normalising here guarantees that even out-of-band or
+ * legacy data can never emit `</style>`, CSS rules or arbitrary font stacks.
+ */
+function safeCssHex(value: unknown, fallback: string): string {
+  const raw = typeof value === "string" ? value.trim() : "";
+  return /^#[0-9a-f]{3,8}$/i.test(raw) ? raw.toLowerCase() : fallback;
+}
+
+function safeFontStack(value: unknown, fallback: string): string {
+  const stacks = new Set(Object.values(FONT_STACKS));
+  return typeof value === "string" && stacks.has(value) ? value : fallback;
+}
+
 export function brandCssVariables(brand: EffectiveBrand): string {
   if (!brand.customized) return "";
   const evergreen = evergreenRamp(brand.colors.primary);
@@ -198,12 +214,12 @@ export function brandCssVariables(brand: EffectiveBrand): string {
   const lines: string[] = [":root{"];
   for (const shade of EVERGREEN_SHADES) lines.push(`--color-evergreen-${shade}:${evergreen[shade]};`);
   for (const shade of GOLD_SHADES) lines.push(`--color-gold-${shade}:${gold[shade]};`);
-  lines.push(`--color-cream:${brand.colors.cream};`);
-  lines.push(`--color-ink:${brand.colors.ink};`);
-  lines.push(`--color-ink-soft:${brand.colors.inkSoft};`);
-  lines.push(`--color-paper:${brand.colors.paper};`);
-  lines.push(`--font-display:${brand.fonts.display};`);
-  lines.push(`--font-sans:${brand.fonts.sans};`);
+  lines.push(`--color-cream:${safeCssHex(brand.colors.cream, "#f5f3ec")};`);
+  lines.push(`--color-ink:${safeCssHex(brand.colors.ink, "#16241c")};`);
+  lines.push(`--color-ink-soft:${safeCssHex(brand.colors.inkSoft, "#46564c")};`);
+  lines.push(`--color-paper:${safeCssHex(brand.colors.paper, "#ffffff")};`);
+  lines.push(`--font-display:${safeFontStack(brand.fonts.display, FONT_STACKS.fraunces)};`);
+  lines.push(`--font-sans:${safeFontStack(brand.fonts.sans, FONT_STACKS.public_sans)};`);
   lines.push("}");
   return lines.join("");
 }

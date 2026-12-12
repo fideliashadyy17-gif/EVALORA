@@ -188,5 +188,40 @@ for (const [name, src] of [
   check(`${name} keeps logo aspect (w-auto + max-w)`, src.includes("w-auto") && src.includes("max-w-"));
 }
 
+// ── Brand CSS sink (defence in depth against style-tag breakout) ────────
+const paletteFile = path.resolve("scripts/__virtual_palette.cjs");
+const paletteJs = ts.transpileModule(readFileSync("src/lib/config/palette.ts", "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const paletteMod = new Module(paletteFile);
+paletteMod.filename = paletteFile;
+paletteMod.paths = Module._nodeModulePaths(path.dirname(paletteFile));
+paletteMod._compile(paletteJs, paletteFile);
+const { brandCssVariables, FONT_STACKS } = paletteMod.exports;
+
+const hostileCss = brandCssVariables({
+  customized: true,
+  colors: {
+    primary: "#0a5c36",
+    accent: "#c9a227",
+    cream: "#fff}</style><script>alert(1)</script>",
+    ink: "red;position:fixed;inset:0",
+    inkSoft: "#46564c",
+    paper: "</style><img src=x onerror=alert(1)>",
+  },
+  fonts: {
+    display: "Arial;}</style><script>alert(1)</script>",
+    sans: "url(https://attacker.example/x.woff)",
+  },
+});
+check("brandCssVariables never emits </style> or attacker CSS/HTML", !/<\/style|<script|onerror|attacker\.example|position:fixed/i.test(hostileCss));
+check("brandCssVariables falls back to safe hex and bundled font stacks", hostileCss.includes("--color-cream:#f5f3ec;") && hostileCss.includes("--color-ink:#16241c;") && hostileCss.includes("--color-paper:#ffffff;") && hostileCss.includes(FONT_STACKS.fraunces));
+const legitimateCss = brandCssVariables({
+  customized: true,
+  colors: { primary: "#0a5c36", accent: "#c9a227", cream: "#F5F3EC", ink: "#16241c", inkSoft: "#46564c", paper: "#ffffff" },
+  fonts: { display: FONT_STACKS.fraunces, sans: FONT_STACKS.system_sans },
+});
+check("brandCssVariables preserves legitimate colours and font stacks", legitimateCss.includes("--color-cream:#f5f3ec;") && legitimateCss.includes(FONT_STACKS.system_sans) && !legitimateCss.includes("<"));
+
 console.log(`\n${passed} paper-builder checks passed${failed ? `, ${failed} failed` : ""}.`);
 process.exit(failed === 0 ? 0 : 1);
