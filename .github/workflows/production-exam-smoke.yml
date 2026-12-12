@@ -81,43 +81,57 @@ jobs:
             fi
           }
           hdrs=$(mktemp)
-          page_status=$(curl -sS -L -o /dev/null -D "$hdrs" -w '%{http_code}' "$BASE/exam-access" --max-time 30)
+          sso_body=$(mktemp)
+          # Do NOT follow redirects here: a protected preview 302s to Vercel's SSO
+          # page, whose own 200 + CSP must never be mistaken for the app's.
+          page_status=$(curl -sS -o "$sso_body" -D "$hdrs" -w '%{http_code}' "$BASE/exam-access" --max-time 30)
           hdr_text=$(tr -d '\r' < "$hdrs")
-          rm -f "$hdrs"
-          csp=$(printf '%s\n' "$hdr_text" | grep -i '^content-security-policy:' || true)
-          expect_re "exam page reachable (/exam-access -> $page_status)" "^200$" "$page_status"
-          expect_re "CSP default-src 'self'" "default-src 'self'" "$csp"
-          expect_re "CSP object-src 'none'" "object-src 'none'" "$csp"
-          expect_re "CSP allows the pdf.js/Tesseract worker origin" "worker-src[^;]*cdn\.jsdelivr\.net" "$csp"
-          expect_re "X-Content-Type-Options nosniff" "^x-content-type-options:[[:space:]]*nosniff" "$hdr_text"
-          expect_re "anti-clickjacking X-Frame-Options" "^x-frame-options:[[:space:]]*SAMEORIGIN" "$hdr_text"
-          expect_re "Referrer-Policy never leaks exam URLs cross-origin" "^referrer-policy:[[:space:]]*strict-origin-when-cross-origin" "$hdr_text"
-          expect_re "Permissions-Policy scopes camera/mic/screen to self" "^permissions-policy:.*camera=\(self\).*microphone=\(self\).*display-capture=\(self\)" "$hdr_text"
-          if printf '%s\n' "$hdr_text" | grep -qi '^x-powered-by:'; then
-            echo "FAIL  X-Powered-By header is still exposed"; fail=1
-          else
-            echo "PASS  X-Powered-By header is absent"
+          sso_text=$(head -c 4000 "$sso_body" || true)
+          rm -f "$hdrs" "$sso_body"
+          sso_protected=0
+          if printf '%s\n%s' "$hdr_text" "$sso_text" | grep -qiE 'vercel_auth_enabled|Protected by Vercel Authentication|Protected deployment|^location:[[:space:]]*https://vercel\.com/sso'; then
+            sso_protected=1
           fi
-          case "$BASE" in
-            *evalora-edu.online*)
-              expect_re "HSTS enforced on the production domain" "^strict-transport-security:[[:space:]]*max-age=" "$hdr_text"
-              expect_re "production CSP restricts framing to self" "frame-ancestors 'self';" "$csp"
-              expect_re "production CSP upgrades insecure subresources" "upgrade-insecure-requests" "$csp"
-              if printf '%s' "$csp" | grep -qi 'e2b\.app'; then
-                echo "FAIL  production CSP unexpectedly allows preview frame ancestors"; fail=1
-              else
-                echo "PASS  production CSP has no preview frame ancestors"
-              fi
-              ;;
-            *)
-              expect_re "preview CSP keeps review iframe embedding" "frame-ancestors 'self' https://arena\.ai" "$csp"
-              ;;
-          esac
-          font_status=$(curl -sS -o /dev/null -w '%{http_code}' "$BASE/mathlive/fonts/KaTeX_Main-Regular.woff2" --max-time 30)
-          expect_re "local MathLive font served (no CDN dependency)" "^200$" "$font_status"
-          probe "malformed credential body is rejected before any database work" "^400$" POST "/api/exam/access" "{}"
-          health_json=$(curl -sS --max-time 20 "$BASE/api/health" || true)
-          echo "INFO  deployed build: $(printf '%s' "$health_json" | jq -c '.build // "<not reported>"' 2>/dev/null || echo '<unparseable>')"
+          csp=$(printf '%s\n' "$hdr_text" | grep -i '^content-security-policy:' || true)
+          if [ "$sso_protected" -eq 1 ]; then
+            echo "FAIL  $BASE sits behind Vercel Authentication (SSO), not the public app — app header probes skipped. Run against https://evalora-edu.online or an unprotected deployment."
+            fail=1
+          fi
+          expect_re "exam page reachable (/exam-access -> $page_status)" "^200$" "$page_status"
+          if [ "$sso_protected" -eq 0 ]; then
+            expect_re "CSP default-src 'self'" "default-src 'self'" "$csp"
+            expect_re "CSP object-src 'none'" "object-src 'none'" "$csp"
+            expect_re "CSP allows the pdf.js/Tesseract worker origin" "worker-src[^;]*cdn\.jsdelivr\.net" "$csp"
+            expect_re "X-Content-Type-Options nosniff" "^x-content-type-options:[[:space:]]*nosniff" "$hdr_text"
+            expect_re "anti-clickjacking X-Frame-Options" "^x-frame-options:[[:space:]]*SAMEORIGIN" "$hdr_text"
+            expect_re "Referrer-Policy never leaks exam URLs cross-origin" "^referrer-policy:[[:space:]]*strict-origin-when-cross-origin" "$hdr_text"
+            expect_re "Permissions-Policy scopes camera/mic/screen to self" "^permissions-policy:.*camera=\(self\).*microphone=\(self\).*display-capture=\(self\)" "$hdr_text"
+            if printf '%s\n' "$hdr_text" | grep -qi '^x-powered-by:'; then
+              echo "FAIL  X-Powered-By header is still exposed"; fail=1
+            else
+              echo "PASS  X-Powered-By header is absent"
+            fi
+            case "$BASE" in
+              *evalora-edu.online*)
+                expect_re "HSTS enforced on the production domain" "^strict-transport-security:[[:space:]]*max-age=" "$hdr_text"
+                expect_re "production CSP restricts framing to self" "frame-ancestors 'self';" "$csp"
+                expect_re "production CSP upgrades insecure subresources" "upgrade-insecure-requests" "$csp"
+                if printf '%s' "$csp" | grep -qi 'e2b\.app'; then
+                  echo "FAIL  production CSP unexpectedly allows preview frame ancestors"; fail=1
+                else
+                  echo "PASS  production CSP has no preview frame ancestors"
+                fi
+                ;;
+              *)
+                expect_re "preview CSP keeps review iframe embedding" "frame-ancestors 'self' https://arena\.ai" "$csp"
+                ;;
+            esac
+            font_status=$(curl -sS -o /dev/null -w '%{http_code}' "$BASE/mathlive/fonts/KaTeX_Main-Regular.woff2" --max-time 30)
+            expect_re "local MathLive font served (no CDN dependency)" "^200$" "$font_status"
+            probe "malformed credential body is rejected before any database work" "^400$" POST "/api/exam/access" "{}"
+            health_json=$(curl -sS --max-time 20 "$BASE/api/health" || true)
+            echo "INFO  deployed build: $(printf '%s' "$health_json" | jq -c '.build // "<not reported>"' 2>/dev/null || echo '<unparseable>')"
+          fi
 
           exit $fail
 
