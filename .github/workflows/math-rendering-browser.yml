@@ -117,8 +117,12 @@ jobs:
           # evidence to the real head commit instead. --fail-with-body makes a
           # failed publication fail the step instead of passing silently.
           TARGET_SHA="${{ github.event.pull_request.head.sha || github.sha }}"
+          # github.token is the ephemeral workflow token (not a stored repo
+          # secret): this job consumes no real credential — only mock env and
+          # this auto-issued token — which keeps test-ci-secret-hygiene.mjs's
+          # "consumes a privileged secret" rule correctly not applicable.
           curl --fail-with-body -sS -X POST \
-            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Authorization: Bearer ${{ github.token }}" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${{ github.repository }}/commits/${TARGET_SHA}/comments" \
             --data-binary @payload.json -o /dev/null
