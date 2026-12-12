@@ -16,6 +16,10 @@ on:
         description: "Deployment under test"
         required: false
         default: "https://ois.evalora-edu.online"
+      exercise_rate_limit:
+        description: "If 'true', also send ONE synthetic nonexistent-code admission and print its expected distributed-counter key (no exam/attempt data is touched)"
+        required: false
+        default: "false"
 
 permissions:
   contents: write
@@ -134,6 +138,45 @@ jobs:
           fi
 
           exit $fail
+
+      - name: Optional single-request distributed rate-limit proof
+        if: ${{ inputs.exercise_rate_limit == 'true' }}
+        env:
+          BASE: ${{ inputs.base_url || 'https://ois.evalora-edu.online' }}
+        run: |
+          set -euo pipefail
+          # Opt-in ONLY (default off): the step above stays strictly read-only.
+          # One admission attempt with a 24-character random synthetic code.
+          # accessCodeMatches() is strict canonical equality, so this cannot
+          # match a real examination, and no candidate/attempt row can be
+          # created without a valid candidate_code. The unknown-exam path runs
+          # isThrottled + recordAuthFailure and answers a uniform 404, writing
+          # only SHA-256 counter rows that expire after 15 minutes. Printing
+          # the expected scope_global key lets an operator confirm the deployed
+          # bundle really executed the counter RPC, then delete that one row.
+          CODE="ZZXQKV$(node -e 'process.stdout.write(require("node:crypto").randomBytes(9).toString("hex").toUpperCase())')"
+          read -r SCOPE SGKEY < <(node -e '
+            const crypto = require("node:crypto");
+            const digest = (...parts) => crypto.createHash("sha256").update(parts.map((p) => `${p.length}:${p}`).join("|"), "utf8").digest("hex");
+            const scope = process.argv[1].trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+            process.stdout.write(`${scope} rl:v1:exam.access:sg:${digest(scope)}\n`);
+          ' "$CODE")
+          out=$(mktemp)
+          status=$(curl -sS -o "$out" -w '%{http_code}' -X POST "$BASE/api/exam/access" \
+            -H 'Content-Type: application/json' \
+            --data-binary "{\"exam_code\":\"$CODE\",\"candidate_code\":\"$CODE\"}" --max-time 30)
+          {
+            if [ "$status" = "404" ]; then
+              echo "PASS  synthetic unknown-code admission uniformly refused -> 404"
+            else
+              echo "FAIL  synthetic unknown-code admission -> $status (wanted 404; 401=SSO, 429=throttled, 500=error)"
+            fi
+            echo "RATE_LIMIT_PROOF_KEY=$SGKEY"
+            echo "RATE_LIMIT_PROOF_HTTP=$status"
+          } | tee -a smoke-results.txt
+          head -c 160 "$out"; echo
+          rm -f "$out"
+          test "$status" = "404"
 
       - name: Publish smoke evidence as a commit comment
         if: always()
