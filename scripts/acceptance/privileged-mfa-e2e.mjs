@@ -368,24 +368,15 @@ try {
   };
   const PNG_1PX = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
-  const bucketConfig = async (bucket, jwt) => {
-    const res = await fetch(`${SUPABASE_URL}/storage/v1/bucket/${bucket}`, { headers: { apikey: ANON_KEY, Authorization: `Bearer ${jwt}` } });
-    return { status: res.status, json: await res.json().catch(() => null) };
-  };
-
-  await check("live Storage: payment-proofs is private (10 MiB / 6 MIME), lets allowed PNG reach RLS (403 on a foreign prefix) but refuses GIF/SVG (400) and >10 MiB", async () => {
+  await check("live Storage: payment-proofs lets an allowed PNG reach RLS (403 on a foreign prefix) but refuses GIF/SVG (400 MIME) and >10 MiB before any write", async () => {
     const jwt = reenrolledSubject.jwt; // owner DEMO at AAL2, pre-reset
-    const cfg = await bucketConfig("payment-proofs", jwt);
-    assert(cfg.status === 200 && cfg.json?.public === false, `bucket config: ${cfg.status} ${JSON.stringify(cfg.json)}`);
-    assert(cfg.json.file_size_limit === 10485760, `file_size_limit=${cfg.json.file_size_limit}`);
-    const mimes = cfg.json.allowed_mime_types ?? [];
-    assert(mimes.length === 6 && ["image/png", "image/jpeg", "image/webp", "application/pdf", "image/heic", "image/heif"].every((m) => mimes.includes(m)), `allowed_mime_types=${JSON.stringify(mimes)}`);
-
     // Zero-residue proof that an ALLOWED mime passes the MIME gate: on another
     // user's prefix the PNG is stopped by RLS (403), NOT by the allowlist
     // (400), while GIF/SVG on that SAME prefix are refused 400 BEFORE RLS.
-    // payment-proofs deliberately has no DELETE policy, so we never persist a
-    // probe object (no S3 orphan, nothing for teardown to clean).
+    // GET /storage/v1/bucket/:id is an admin endpoint that intentionally hides
+    // buckets from user JWTs (NoSuchBucket), so bucket config (public=false,
+    // 10 MiB, 6 MIME) is attested by the operator SQL probe instead; here we
+    // prove enforcement behaviour over HTTPS. No object is persisted.
     const stamp = `${runTag}-${Date.now()}`;
     const foreign = `00000000-0000-4000-8000-000000000099/mfa-probe-${stamp}`;
     const png = await storageObject("payment-proofs", `${foreign}.png`, jwt, { method: "POST", headers: { "Content-Type": "image/png" }, body: PNG_1PX });
@@ -394,30 +385,29 @@ try {
     assert(gif.status === 400, `GIF on the same prefix must be refused by MIME (400), got ${gif.status} ${JSON.stringify(gif.json)}`);
     const svg = await storageObject("payment-proofs", `${foreign}.svg`, jwt, { method: "POST", headers: { "Content-Type": "image/svg+xml" }, body: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>') });
     assert(svg.status === 400, `active SVG must be refused 400, got ${svg.status} ${JSON.stringify(svg.json)}`);
-    // Size ceiling on our OWN valid prefix: nothing is written when refused.
     const big = Buffer.concat([PNG_1PX, Buffer.alloc(11 * 1024 * 1024, 0)]);
     const tooBig = await storageObject("payment-proofs", `${subject.id}/mfa-probe-${stamp}-big.png`, jwt, { method: "POST", headers: { "Content-Type": "image/png" }, body: big });
     assert(tooBig.status === 400 || tooBig.status === 413, `11 MiB PNG must be refused by the 10 MiB ceiling, got ${tooBig.status} ${JSON.stringify(tooBig.json)}`);
-    return `public=false · limit=10485760 · 6 MIME · allowed PNG→403 RLS vs GIF ${gif.status}/SVG ${svg.status} MIME on identical prefix · 11 MiB own-prefix ${tooBig.status} · zero object written`;
+    return `allowed PNG → 403 RLS vs GIF ${gif.status} / SVG ${svg.status} MIME on the identical prefix · 11 MiB on own valid prefix → ${tooBig.status} · zero object written`;
   });
 
-  await check("live Storage: student-imports accepts CSV, rejects active HTML MIME and >10 MiB, and is deletable by the org manager", async () => {
+  await check("live Storage: student-imports accepts CSV privately, rejects active HTML MIME and >10 MiB, and is deletable by the org manager", async () => {
     const jwt = reenrolledSubject.jwt;
-    const cfg = await bucketConfig("student-imports", jwt);
-    assert(cfg.status === 200 && cfg.json?.public === false && cfg.json.file_size_limit === 10485760, `student-imports config: ${cfg.status} ${JSON.stringify(cfg.json)}`);
-    const mimes = cfg.json.allowed_mime_types ?? [];
-    assert(mimes.length === 11 && ["text/csv", "text/plain", "application/pdf", "application/msword"].every((m) => mimes.includes(m)), `student-imports MIME=${JSON.stringify(mimes)}`);
     const stamp = `${runTag}-${Date.now()}`;
     const okPath = `${DEMO_ORG}/mfa-probe-${stamp}.csv`;
     const ok = await storageObject("student-imports", okPath, jwt, { method: "POST", headers: { "Content-Type": "text/csv", "x-upsert": "false" }, body: Buffer.from("external_id,full_name\nMFA-PROBE-1,Probe Student\n") });
     assert(ok.status === 200, `valid CSV must upload, got ${ok.status} ${JSON.stringify(ok.json)}`);
+    // Private-bucket proof on a REAL object: anonymous public URL must fail.
+    const anonRead = await fetch(`${SUPABASE_URL}/storage/v1/object/public/student-imports/${okPath}`);
+    await anonRead.arrayBuffer().catch(() => null);
+    assert([400, 403, 404].includes(anonRead.status), `private student-imports object became publicly readable: HTTP ${anonRead.status}`);
     const html = await storageObject("student-imports", `${DEMO_ORG}/mfa-probe-${stamp}.html`, jwt, { method: "POST", headers: { "Content-Type": "text/html" }, body: Buffer.from("<script>alert(1)</script>") });
     assert(html.status === 400, `HTML must be refused by the student-imports allowlist, got ${html.status} ${JSON.stringify(html.json)}`);
     const tooBig = await storageObject("student-imports", `${DEMO_ORG}/mfa-probe-${stamp}-big.csv`, jwt, { method: "POST", headers: { "Content-Type": "text/csv" }, body: Buffer.alloc(11 * 1024 * 1024, 0x20) });
     assert(tooBig.status === 400 || tooBig.status === 413, `11 MiB CSV must be refused, got ${tooBig.status} ${JSON.stringify(tooBig.json)}`);
     const del = await storageObject("student-imports", okPath, jwt, { method: "DELETE" });
     assert(del.status === 200, `org manager cleanup failed: ${del.status} ${JSON.stringify(del.json)}`);
-    return `CSV 200 on <org>/ prefix · HTML ${html.status} · 11 MiB ${tooBig.status} · cleanup DELETE ${del.status}`;
+    return `CSV 200 on <org>/ prefix · anonymous read of the real object ${anonRead.status} (private) · HTML ${html.status} · 11 MiB ${tooBig.status} · cleanup DELETE ${del.status}`;
   });
 
   await check("5 failed codes lock recovery for 15 minutes; even the CORRECT code is refused without extending the lock", async () => {
@@ -510,9 +500,10 @@ try {
       await p.locator('input[name="email"]').fill(account.email);
       await p.locator('input[name="password"]').fill(account.password);
       await Promise.all([
-        p.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 60_000 }),
+        p.waitForURL((u) => u.origin === new URL(BASE).origin && !u.pathname.startsWith("/login"), { timeout: 60_000 }),
         p.locator('button[type="submit"]').first().click(),
       ]);
+      assert(new URL(p.url()).origin === new URL(BASE).origin, `uiLogin ended off-site at ${p.url()}`);
     };
 
     let uiCodes = [];
@@ -549,6 +540,8 @@ try {
       const ctx2 = await browser.newContext({ baseURL: BASE, ignoreHTTPSErrors: true });
       const p2 = await ctx2.newPage();
       p2.setDefaultTimeout(45_000);
+      await uiLogin(p2, uiSubject);
+      assert(!p2.url().startsWith("about:"), "uiLogin returned without navigating");
       // Accept BOTH routing paths: LoginForm's client-side AAL probe redirects
       // straight to ?mode=challenge, while its documented fail-closed fallback
       // goes via /auth/resolve (requireUser → buildMfaUrl("challenge")), which
