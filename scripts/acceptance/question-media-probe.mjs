@@ -256,7 +256,14 @@ export async function runQuestionMediaProbe(spec, { base = BASE, log = console.l
 
   const upload = async (path, jwt, { filename, mime, body, upsert = false }) => {
     const form = new FormData();
-    form.append("cacheControl", "3600");
+    // Run 49088656062 lesson: question-media is a PUBLIC bucket served through
+    // a CDN. Uploading a probe object with cacheControl=3600 keeps its public
+    // URL answering HTTP 200 from the edge cache for up to an hour AFTER the
+    // storage.objects row has been deleted, which made the HTTPS teardown
+    // proof wait for cache expiry. Probe objects must be non-cacheable so the
+    // teardown is observable immediately. (Real question images are immutable
+    // and keep the application's normal caching behaviour.)
+    form.append("cacheControl", "0");
     form.append("", new Blob([body], { type: mime }), filename);
     const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${urlKey(path)}`, {
       method: "POST", signal: AbortSignal.timeout(45_000),
@@ -449,19 +456,41 @@ export async function verifyQuestionMediaCleanup(spec, { log = console.log, publ
     const discovered = await discoverPublicSupabaseConfig({ base: BASE, log: () => {} });
     SUPABASE_URL = discovered.url; ANON_KEY = discovered.key;
   }
+  // Phase A — every synthetic key must stop serving bytes. ANY non-200 answer
+  // proves the object is not served (400 origin miss, 404 router, 403 edge
+  // refusal of an encoded key); a 200 carrying our exact PNG bytes means the
+  // object (or a still-valid CDN entry) is still publicly available.
   const statuses = [];
   for (const key of [spec.object_path, spec.shadow_object_path, spec.shadow_normalised_path]) {
-    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${urlKey(key)}`, { signal: AbortSignal.timeout(30_000) });
-    await res.arrayBuffer().catch(() => null);
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${urlKey(key)}`, {
+      signal: AbortSignal.timeout(30_000), headers: { "Cache-Control": "no-cache" },
+    });
+    const body = Buffer.from(await res.arrayBuffer().catch(() => Buffer.alloc(0)));
     statuses.push(res.status);
-    if (![400, 404].includes(res.status)) throw new Error(`probe key is still publicly served (${key}): HTTP ${res.status}`);
+    if (res.status === 200 && body.equals(PNG_1PX)) {
+      throw new Error(`key still serves the probe bytes (${key}): HTTP 200 (origin row present or CDN cache not yet revalidated)`);
+    }
+    if (res.status === 200) throw new Error(`unexpected HTTP 200 while checking deleted key ${key}`);
   }
+  log(`QUESTION-MEDIA-TEARDOWN-OBJECTS unservable: ${statuses.join("/")}`);
+  // Phase B — GoTrue closure is checked ONCE per verification, with bounded
+  // spacing and 429 backoff, so a deleted-account probe never hammers Auth.
   for (const account of spec.accounts) {
-    const client = createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data, error } = await client.auth.signInWithPassword({ email: account.email, password: account.password });
-    if (data?.session) throw new Error(`synthetic ${account.kind} account can still authenticate after teardown`);
-    if (error?.status === 429 || (error?.status ?? 0) >= 500) throw new Error(`GoTrue throttled teardown verification (${error.status}); retry`);
-    await sleep(300);
+    let closed = false;
+    let lastStatus = null;
+    for (let attempt = 1; attempt <= 5 && !closed; attempt += 1) {
+      const client = createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { data, error } = await client.auth.signInWithPassword({ email: account.email, password: account.password });
+      if (data?.session) throw new Error(`synthetic ${account.kind} account can still authenticate after teardown`);
+      lastStatus = error?.status ?? null;
+      if (lastStatus === 429 || (lastStatus ?? 0) >= 500) {
+        await sleep(30_000);
+        continue;
+      }
+      closed = true; // 400 invalid_credentials / 403 banned: account is gone
+    }
+    if (!closed) throw new Error(`GoTrue kept throttling/erroring (${lastStatus}) while confirming ${account.kind} closure`);
+    await sleep(1500);
   }
   log(`PASS post-teardown HTTPS: 3 keys unservable (${statuses.join("/")}) · all 3 synthetic accounts rejected by GoTrue`);
   return { objectStatuses: statuses, accountsClosed: 3 };
@@ -565,7 +594,14 @@ export async function runQuestionMediaRendezvous({
       log(`\nQUESTION-MEDIA FINAL: ${totalPassed} PASS / ${outcome.failed} FAIL (${outcome.results.length} storage checks + live teardown proof, run ${spec.run_tag})`);
       return { ...outcome, passed: totalPassed, teardown: proof };
     } catch (error) {
+      // Always surface the exact blocker in the log (and therefore in the
+      // published commit comment) — never diagnose a wait loop blindly again.
+      log(`QUESTION-MEDIA-TEARDOWN-POLL waiting: ${String(error?.message ?? error).slice(0, 220)}`);
       if (Date.now() >= teardownDeadline) {
+        // publishTeardownRequest() is called once on the first iteration; emit a
+        // precise terminal diagnostic in the step log instead of exiting with
+        // only the last published waiting comment as evidence.
+        console.error(`QUESTION-MEDIA TEARDOWN TIMEOUT: ${error?.message ?? error}`);
         throw new Error(`teardown was not confirmed within ${Math.round(teardownWaitMs / 60000)} min: ${error?.message ?? error}`);
       }
       await sleep(/throttled/.test(String(error?.message)) ? 30_000 : 15_000);

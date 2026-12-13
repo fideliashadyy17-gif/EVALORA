@@ -82,6 +82,9 @@ for (const required of [
 ok(src.includes("multipart") || src.includes("FormData"), "uploads use browser-faithful multipart/form-data (required for metadata.size / quota trigger)");
 ok(src.includes("QUESTION-MEDIA FINAL:") && src.includes("QUESTION-MEDIA-TEARDOWN-REQUEST"), "a green rendezvous verdict requires the live HTTPS teardown proof");
 ok(src.includes("all 3 synthetic accounts rejected by GoTrue"), "teardown verification proves both unservable keys AND closed accounts");
+ok(src.includes('form.append("cacheControl", "0")') && !src.includes('form.append("cacheControl", "3600")'), "public-bucket probe objects are non-cacheable so teardown is observable immediately (run 49088656062 lesson)");
+ok(src.includes('"Cache-Control": "no-cache"') && src.includes("QUESTION-MEDIA-TEARDOWN-POLL waiting:"), "teardown polls bypass edge cache and always log the exact blocker");
+ok(src.includes("res.status === 200 && body.equals(PNG_1PX)"), "any non-200 refusal counts as unservable, while a cached 200 of our bytes is caught explicitly");
 assert.equal(urlKey("../a/b.png"), "..%2fa/b.png");
 assert.equal(urlKey("./a/b.png"), ".%2fa/b.png");
 assert.equal(urlKey("org/tag/../shadow.png"), "org/tag/..%2fshadow.png");
