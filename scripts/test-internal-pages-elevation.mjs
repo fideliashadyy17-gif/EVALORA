@@ -131,6 +131,7 @@ const APPROVED_MIGRATIONS = [
   // Content-Types. No audit row or stored object is modified or deleted.
   "supabase/migrations/20261213123000_security_audit_storage_hardening.sql",
   "supabase/migrations/20261213140000_security_audit_logs_fk_anonymisation.sql",
+  "supabase/migrations/20261213150000_fix_storage_quota_permission_probe.sql",
 ];
 
 check("Zero undeclared database migrations introduced", () => {

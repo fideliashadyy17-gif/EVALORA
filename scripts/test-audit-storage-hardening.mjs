@@ -90,4 +90,19 @@ assert(/errcode = '42501'/.test(fkFix));
 assert(!/DROP TRIGGER|DISABLE TRIGGER|session_replication_role/.test(fkFix), "no weakening of the trigger installation");
 pass("FK anonymisation fix permits only actor_id→NULL with all 7 evidentiary columns bit-for-bit unchanged; 42501 retained");
 
+// Live run 49075745532: storage-api's rolled-back testPermission() INSERT
+// probe carries no metadata.size, so requiring it on every insert broke 100%
+// of student-imports/question-media uploads (500 P0001). The fix must let
+// size-less probes through while still rejecting forged sizes and enforcing
+// the byte quota on every authoritative write.
+const quotaFix = readFileSync("supabase/migrations/20261213150000_fix_storage_quota_permission_probe.sql", "utf8");
+assert(/CREATE OR REPLACE FUNCTION public\.enforce_org_storage_quota\(\)/.test(quotaFix));
+assert(quotaFix.includes("if not (new.metadata ? 'size') or jsonb_typeof(new.metadata -> 'size') = 'null' then"));
+assert(/Uploaded object size is missing or invalid\./.test(quotaFix), "forged/malformed size still rejected");
+assert(/reached its plan storage limit/.test(quotaFix), "quota enforcement retained");
+assert(/org_has_storage\(v_org\)/.test(quotaFix), "entitlement gate retained");
+assert(!/DROP TRIGGER|DISABLE TRIGGER/.test(quotaFix));
+assert(registry.includes('"supabase/migrations/20261213150000_fix_storage_quota_permission_probe.sql"'));
+pass("storage quota fix only exempts size-less rolled-back permission probes; forged sizes, quota and entitlement checks retained");
+
 console.log(`\naudit & storage hardening: ${checks} checks passed`);
