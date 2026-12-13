@@ -506,14 +506,37 @@ try {
     page.setDefaultTimeout(45_000);
 
     const uiLogin = async (p, account) => {
-      await p.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
-      await p.locator('input[name="email"]').fill(account.email);
-      await p.locator('input[name="password"]').fill(account.password);
-      await Promise.all([
-        p.waitForURL((u) => u.origin === new URL(BASE).origin && !u.pathname.startsWith("/login"), { timeout: 60_000 }),
-        p.locator('button[type="submit"]').first().click(),
-      ]);
-      assert(new URL(p.url()).origin === new URL(BASE).origin, `uiLogin ended off-site at ${p.url()}`);
+      // Run 49077104486 flaked on the 4th rapid Chromium login of the same
+      // account with a blind 60s waitForURL. Observe the real GoTrue response,
+      // back off on 429 rate-limiting, retry briefly on transient slowness and
+      // always fail with an actionable diagnosis instead of a bare timeout.
+      let lastDiag = "no attempt ran";
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        let tokenStatus = null;
+        const onResp = (r) => { if (r.url().includes("/auth/v1/token")) tokenStatus = r.status(); };
+        p.on("response", onResp);
+        try {
+          await p.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
+          await p.locator('input[name="email"]').fill(account.email);
+          await p.locator('input[name="password"]').fill(account.password);
+          await p.locator('button[type="submit"]').first().click();
+          try {
+            await p.waitForURL((u) => u.origin === new URL(BASE).origin && !u.pathname.startsWith("/login"), { timeout: 25_000 });
+            return;
+          } catch {
+            const formText = (await p.locator("form").first().innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 220);
+            lastDiag = `attempt ${attempt}: url=${p.url()} tokenStatus=${tokenStatus} form="${formText}"`;
+            if (tokenStatus === 429 || /too many|temporarily unavailable/i.test(formText)) {
+              await p.waitForTimeout(attempt * 20_000);
+            } else if (attempt < 3) {
+              await p.waitForTimeout(5_000);
+            }
+          }
+        } finally {
+          p.off("response", onResp);
+        }
+      }
+      throw new Error(`uiLogin(${account.kind}) failed after retries — ${lastDiag}`);
     };
 
     let uiCodes = [];
