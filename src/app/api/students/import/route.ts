@@ -8,20 +8,30 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { requestFormatter } from "@/lib/formattingRequest";
+import { STUDENT_IMPORT_BUCKET, isExpectedImportStoragePath } from "@/lib/studentImportArchive";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_RECORDS = 2000;
 const CHUNK = 200;
+/** A batch still "processing" after this delay belongs to a dead request and may be resumed. */
+const PROCESSING_STALE_MS = 10 * 60 * 1000;
 
 interface ImportPayload {
   organization_id?: string;
   batch_id?: string;
   duplicate_mode?: "skip" | "update";
   default_class_id?: string;
-  file?: { name?: string; type?: string; hash?: string; storage_path?: string | null };
+  file?: { name?: string; type?: string; hash?: string; size?: number; storage_path?: string | null };
   records?: StudentImportRecord[];
+}
+
+interface StoredBatch {
+  id: string; created_by: string | null; kind: string | null; status: string | null;
+  file_hash: string | null; created_at: string; total_rows: number | null;
+  imported_count: number | null; updated_count: number | null; skipped_count: number | null; failed_count: number | null;
+  report: { summary?: Record<string, number>; rows?: RowReport[]; error?: string } | null;
 }
 
 interface RowReport {
@@ -76,11 +86,80 @@ export async function POST(request: Request) {
   const fileHash = body.file?.hash?.slice(0, 128) || null;
   const batchId = body.batch_id && /^[0-9a-f-]{36}$/i.test(body.batch_id) ? body.batch_id : crypto.randomUUID();
 
-  // ── Idempotency: same file hash already completed for this school ─
+  // ── Authoritative archive gate ───────────────────────────────────
+  // An import may NEVER be recorded as successful when its original file was
+  // not stored. The path must be this exact org+batch's deterministic key and
+  // the object must actually exist in the private bucket (checked through the
+  // caller's own RLS-scoped session — never a service-role bypass).
+  const storagePath = typeof body.file?.storage_path === "string" ? body.file.storage_path.trim() : "";
+  if (!storagePath) {
+    return NextResponse.json({
+      ok: false, code: "archive_missing",
+      error: "The original file was not saved to the school archive, so nothing was imported. Retry the import — the wizard will store the file first.",
+    }, { status: 400 });
+  }
+  if (!isExpectedImportStoragePath(storagePath, orgId, batchId)) {
+    return NextResponse.json({
+      ok: false, code: "archive_invalid",
+      error: "The archive reference does not match this school and import batch. Nothing was imported; start the import again.",
+    }, { status: 400 });
+  }
+  const { data: archivedInfo, error: archivedError } = await supabase.storage
+    .from(STUDENT_IMPORT_BUCKET).info(storagePath);
+  if (archivedError || !archivedInfo) {
+    return NextResponse.json({
+      ok: false, code: "archive_missing",
+      error: "The original file is not present in the school archive (it may have been removed). Nothing was imported; start the import again to upload a fresh copy.",
+    }, { status: 400 });
+  }
+  const declaredSize = typeof body.file?.size === "number" && Number.isFinite(body.file.size) ? body.file.size : null;
+  const archivedSize = (archivedInfo as { metadata?: { size?: unknown } }).metadata?.size;
+  if (declaredSize !== null && typeof archivedSize === "number" && archivedSize !== declaredSize) {
+    return NextResponse.json({
+      ok: false, code: "archive_mismatch",
+      error: "The archived file does not match the register being imported (size mismatch). Nothing was imported; start over with a fresh upload.",
+    }, { status: 400 });
+  }
+
+  // ── Resume semantics for a retried batch (stable client batch_id) ─
+  const { data: ownBatchRaw } = await supabase.from("import_batches")
+    .select("id, created_by, kind, status, file_hash, created_at, total_rows, imported_count, updated_count, skipped_count, failed_count, report")
+    .eq("id", batchId).eq("organization_id", orgId).maybeSingle();
+  const ownBatch = (ownBatchRaw ?? null) as StoredBatch | null;
+  if (ownBatch) {
+    if (ownBatch.kind !== "students" || ownBatch.created_by !== ctx.user.id) {
+      return NextResponse.json({ ok: false, code: "batch_conflict", error: "This import batch identifier is already in use. Start the import again." }, { status: 409 });
+    }
+    if (ownBatch.status === "completed") {
+      if (fileHash && ownBatch.file_hash && ownBatch.file_hash !== fileHash) {
+        return NextResponse.json({ ok: false, code: "batch_conflict", error: "This import batch was already completed with a different file. Start a new import for the new file." }, { status: 409 });
+      }
+      // The first attempt actually finished (its answer was lost in transit):
+      // return the recorded outcome instead of importing a second time.
+      const rows = ownBatch.report?.rows ?? [];
+      return NextResponse.json({
+        ok: true, resumed: true, batchId,
+        total: ownBatch.total_rows ?? rows.length,
+        imported: ownBatch.imported_count ?? 0, updated: ownBatch.updated_count ?? 0,
+        skipped: ownBatch.skipped_count ?? 0, failed: ownBatch.failed_count ?? 0,
+        report: rows,
+      });
+    }
+    if (ownBatch.status === "processing" && Date.now() - new Date(ownBatch.created_at).getTime() < PROCESSING_STALE_MS) {
+      return NextResponse.json({
+        ok: false, code: "import_in_progress",
+        error: "This exact import is already being processed. Wait a moment, then press “Retry import” — your file is already archived and will not be uploaded twice.",
+      }, { status: 409 });
+    }
+  }
+
+  // ── Idempotency: same file hash already completed for this school in
+  // ANOTHER batch (a deliberate re-import of the same register) ────────
   if (fileHash) {
     const { data: prior } = await supabase.from("import_batches")
       .select("id, file_name, created_at, imported_count")
-      .eq("organization_id", orgId).eq("file_hash", fileHash).eq("status", "completed").maybeSingle();
+      .eq("organization_id", orgId).eq("file_hash", fileHash).eq("status", "completed")
+      .neq("id", batchId).maybeSingle();
     if (prior) {
       return NextResponse.json({
         ok: false, duplicateFile: true, batchId: prior.id,
@@ -89,12 +168,33 @@ export async function POST(request: Request) {
     }
   }
 
-  await supabase.from("import_batches").insert({
-    id: batchId, organization_id: orgId, created_by: ctx.user.id, kind: "students",
+  const batchRow = {
+    organization_id: orgId, created_by: ctx.user.id, kind: "students",
     file_name: body.file?.name?.slice(0, 200) ?? null, file_type: body.file?.type?.slice(0, 30) ?? null,
-    file_hash: fileHash, storage_path: body.file?.storage_path ?? null,
+    file_hash: fileHash, storage_path: storagePath,
     status: "processing", total_rows: records.length,
-  });
+    imported_count: 0, updated_count: 0, skipped_count: 0, failed_count: 0,
+    report: null, completed_at: null,
+  };
+  if (ownBatch) {
+    // Resume a failed batch or one whose worker died mid-flight.
+    const { error: resumeError } = await supabase.from("import_batches")
+      .update({ ...batchRow, created_at: new Date().toISOString() }).eq("id", batchId).eq("organization_id", orgId);
+    if (resumeError) {
+      return NextResponse.json({ ok: false, code: "batch_resume_failed", error: "The previous import attempt could not be resumed. Please try again." }, { status: 500 });
+    }
+  } else {
+    const { error: insertError } = await supabase.from("import_batches").insert({ id: batchId, ...batchRow });
+    if (insertError) {
+      if (insertError.code === "23505") {
+        return NextResponse.json({
+          ok: false, code: "import_in_progress",
+          error: "This exact import is already being processed. Wait a moment, then press “Retry import”.",
+        }, { status: 409 });
+      }
+      return NextResponse.json({ ok: false, error: "The import batch could not be opened. No students were imported." }, { status: 500 });
+    }
+  }
 
   const failBatch = async (message: string, status = 500) => {
     await supabase.from("import_batches").update({

@@ -1,0 +1,153 @@
+name: Question media HTTPS probe
+
+# Dedicated live acceptance probe for the `question-media` bucket ONLY.
+# It never runs the privileged-MFA or LiveKit suites and never changes any
+# migration, RLS policy, bucket setting or real user's data.
+#
+# Credential model (identical to the sealed LiveKit / privileged-MFA runs):
+# the job reads NO GitHub secret at all. The public Supabase URL + anon key
+# (NEXT_PUBLIC_* values already shipped to every browser) are discovered from
+# the site's own JS bundles and validated against GoTrue /auth/v1/settings.
+# The runner generates three disposable @question-media-probe.invalid
+# accounts, seals them to a single-run RSA PUBLIC key supplied at dispatch
+# (RSA-OAEP-SHA-256 + AES-256-GCM) and publishes ONLY ciphertext as a commit
+# comment. The operator opens it locally, applies provision-sql in ONE
+# transaction, and afterwards teardown-sql (total_residue must be 0) +
+# verify-cleanup. Exactly one 68-byte PNG is written, inside the DEMO org.
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Deployed production origin (public domain, never an SSO preview)"
+        required: false
+        default: "https://evalora-edu.online"
+        type: string
+      seal_public_key:
+        description: "Single-run RSA PUBLIC key (PEM) — never a private key or any user credential"
+        required: true
+        type: string
+      foreign_org_id:
+        description: "Optional UUID of another storage-enabled organisation used only as a refused cross-tenant prefix"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: question-media-probe-production
+  cancel-in-progress: false
+
+jobs:
+  question-media:
+    name: Live question-media — RLS, MIME, size, read and immutability
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: authenticated-validation
+      url: https://evalora-edu.online
+    env:
+      SEAL_PUBLIC_KEY: ${{ inputs.seal_public_key }}
+      BASE_URL: ${{ inputs.base_url || 'https://evalora-edu.online' }}
+      FOREIGN_ORG_ID: ${{ inputs.foreign_org_id }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Require a single-run RSA PUBLIC key (refuse private material)
+        run: |
+          if [ -z "${SEAL_PUBLIC_KEY:-}" ]; then
+            echo "::error::seal_public_key is required: generate a single-run keypair locally (live-proctoring-fixture.mjs keygen) and pass ONLY the PUBLIC key."
+            exit 1
+          fi
+          if grep -q "PRIVATE KEY" <<< "$SEAL_PUBLIC_KEY"; then
+            echo "::error::a PRIVATE key was supplied to seal_public_key. Refusing private material as a workflow input."
+            exit 1
+          fi
+          if ! grep -q "BEGIN.*PUBLIC KEY" <<< "$SEAL_PUBLIC_KEY"; then
+            echo "::error::seal_public_key is not a PEM PUBLIC key."
+            exit 1
+          fi
+          echo "Sealed-rendezvous mode: no repository secret is read; only ciphertext will be published."
+
+      - name: Install dependencies and syntax-check the probe
+        run: |
+          npm ci --no-audit --no-fund
+          node --check scripts/acceptance/question-media-probe.mjs
+          node scripts/test-question-media-probe.mjs
+
+      - name: Wait until production serves THIS commit (no mid-run Vercel cutover)
+        run: |
+          want="${GITHUB_SHA:0:12}"
+          for i in $(seq 1 60); do
+            body=$(curl -fsS --max-time 15 "$BASE_URL/api/health?t=$i" || true)
+            commit=$(printf '%s' "$body" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);console.log(j.ok?String(j.build?.commit||""):"")}catch{console.log("")}})')
+            if [ -n "$commit" ] && [ "$commit" = "$want" ]; then
+              echo "production serves this run's commit $commit"
+              echo "TESTED_PROD_COMMIT=$commit" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            echo "health poll $i: commit=${commit:-unavailable} want=$want"
+            sleep 10
+          done
+          echo "::error::production never served $want; refusing to attribute probe results to the wrong deployment"
+          exit 1
+
+      - name: Run the live question-media HTTPS probe
+        id: run
+        run: |
+          mkdir -p logs
+          set +e
+          node scripts/acceptance/question-media-probe.mjs rendezvous > logs/question-media-probe.log 2>&1
+          rc=$?
+          echo "exit=$rc"
+          grep -E "^(PASS|FAIL|QUESTION-MEDIA|# qm-|Single synthetic|Next:)" logs/question-media-probe.log || tail -n 40 logs/question-media-probe.log
+          exit $rc
+
+      - name: Publish the evidence as a commit comment
+        if: always()
+        run: |
+          set +e
+          mkdir -p logs
+          test -f logs/question-media-probe.log || echo "no log produced" > logs/question-media-probe.log
+          {
+            echo "question-media live HTTPS acceptance — real GoTrue user JWTs, multipart Storage API"
+            echo '```'
+            echo "commit      : ${{ github.sha }}"
+            echo "deployment  : $BASE_URL"
+            echo "prod commit : ${TESTED_PROD_COMMIT:-not-checked}"
+            echo "step outcome: ${{ steps.run.outcome }}"
+            echo
+            grep -E "^(PASS|FAIL|QUESTION-MEDIA|Single synthetic|Next:)" logs/question-media-probe.log
+            echo '```'
+            echo "Operator: apply teardown-sql in ONE transaction, require total_residue = 0, then verify-cleanup."
+          } > /tmp/qm-body.md
+          jq -Rs '{body: (.[0:60000])}' /tmp/qm-body.md > /tmp/qm-payload.json
+          curl --fail-with-body -sS -o /dev/null -w 'comment http %{http_code}\n' -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            --data-binary @/tmp/qm-payload.json
+
+      - name: Upload the run log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: question-media-probe-log
+          path: logs/question-media-probe.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Fail the job unless every check passed
+        if: always()
+        run: |
+          if [ "${{ steps.run.outcome }}" != "success" ]; then
+            echo "::error::question-media probe reported failures — see the commit comment."
+            exit 1
+          fi
+          grep -E "^QUESTION-MEDIA SUMMARY: [0-9]+ PASS / 0 FAIL" logs/question-media-probe.log
