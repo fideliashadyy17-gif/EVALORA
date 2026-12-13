@@ -1,44 +1,48 @@
 /**
  * privileged-mfa-e2e.mjs — LIVE end-to-end proof of privileged TOTP MFA.
  *
- * Runs on a GitHub Actions runner (outbound access to Supabase + the public
- * site) inside the protected `authenticated-validation` environment. It uses
- * the EXISTING repository/environment secrets only; every test password is
- * generated at runtime and never logged, no TOTP secret or recovery code is
- * ever printed, and every synthetic row is removed in a `finally` teardown
- * (append-only audit_logs are intentionally preserved as evidence).
+ * Provisioning modes (neither can skip silently):
+ *   1. service-key      — NEXT_PUBLIC_SUPABASE_URL + NEXT_PUBLIC_SUPABASE_ANON_KEY
+ *                         + SUPABASE_SERVICE_ROLE_KEY exist: the harness
+ *                         provisions AND tears down itself, gating on residue 0.
+ *   2. sealed-rendezvous — the GitHub environment holds NO Supabase secrets.
+ *                         Dispatch with a single-run RSA PUBLIC key
+ *                         (`seal_public_key`). The runner generates five
+ *                         disposable accounts, seals the spec (RSA-OAEP-SHA-256
+ *                         + AES-256-GCM), publishes ONLY ciphertext as a commit
+ *                         comment and waits until the operator's COMMIT makes
+ *                         the probe account able to sign in through GoTrue.
+ *                         The operator then applies teardown-sql + residue-sql.
  *
- * Layer A — real GoTrue sessions + raw PostgREST with `authenticated` JWTs
- *   (NOT the BYPASSRLS connector): proves RESTRICTIVE RLS actually blocks a
- *   privileged AAL1 token and opens at AAL2, while an ordinary teacher at AAL1
- *   is unaffected. Also exercises enrolment, recovery single-use + committed
- *   failure counters, persistent lockout, agent delegation and admin reset.
+ * EVERY verification below uses real GoTrue sessions and raw PostgREST with
+ * `authenticated` user JWTs (NEVER a BYPASSRLS connection), plus real Chromium
+ * against the public deployment. When env credentials are absent, the public
+ * Supabase URL + anon key are discovered from the site's own public JS bundles
+ * (they are NEXT_PUBLIC_* values shipped to every browser) and validated
+ * against GoTrue's public /auth/v1/settings endpoint before any use.
  *
- * Layer B — real Chromium against https://evalora-edu.online: login → server
- *   gate → UI enrolment → recovery-code sheet → fresh-login AAL2 challenge →
- *   the real /api/security/mfa/recover HTTP contract with SSR cookies.
- *
- * Required env:
- *   NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY,
- *   SUPABASE_SERVICE_ROLE_KEY
- * Optional: BASE_URL (default https://evalora-edu.online), SKIP_BROWSER=1
+ * No password, TOTP secret or recovery code is ever logged.
  */
 
 import { createClient } from "@supabase/supabase-js";
-import { createHmac, randomBytes } from "node:crypto";
+import { createHmac } from "node:crypto";
+import {
+  buildMfaSpec, sealMfaSpec, formatMfaComment, PRIMARY_SA_ID,
+} from "./privileged-mfa-fixture.mjs";
+import { discoverPublicSupabaseConfig } from "./public-supabase-config.mjs";
 
-const SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/$/, "");
-const ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 const BASE = (process.env.BASE_URL ?? "https://evalora-edu.online").replace(/\/$/, "");
 const DEMO_ORG = "de000000-0000-4000-8000-000000000001";
-const PRIMARY_SA = "3c3ed712-f409-4aa1-a645-816418e22ec4";
-const RUN_TAG = `mfa-e2e-${Date.now().toString(36)}`;
+const SEAL_PUBLIC_KEY = (process.env.SEAL_PUBLIC_KEY ?? "").trim();
+const RENDEZVOUS_WAIT_MS = Number(process.env.RENDEZVOUS_WAIT_MS ?? 20 * 60_000);
+const COMMENT_URL = process.env.GITHUB_REPOSITORY && process.env.GITHUB_SHA
+  ? `https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/commits/${process.env.GITHUB_SHA}/comments`
+  : null;
 
-if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
-  console.error("::error::NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are required.");
-  process.exit(2);
-}
+let SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/$/, "");
+let ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const results = [];
 let failed = 0;
@@ -47,10 +51,8 @@ function line(name, status, detail = "") {
   console.log(`${status.padEnd(4)} ${name}${detail ? ` :: ${detail}` : ""}`);
 }
 async function check(name, fn) {
-  try {
-    const detail = await fn();
-    line(name, "PASS", detail ?? "");
-  } catch (error) {
+  try { line(name, "PASS", (await fn()) ?? ""); }
+  catch (error) {
     failed += 1;
     line(name, "FAIL", String(error?.message ?? error).slice(0, 300));
     console.error(error);
@@ -58,7 +60,7 @@ async function check(name, fn) {
 }
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
 
-// ── RFC 6238 TOTP (no external dependency) ──────────────────────────────────
+// ── RFC 6238 TOTP (cross-checked against an independent implementation) ──────
 const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 function base32Decode(input) {
   const clean = input.toUpperCase().replace(/=+$/g, "").replace(/\s+/g, "");
@@ -67,8 +69,7 @@ function base32Decode(input) {
   for (const ch of clean) {
     const idx = B32.indexOf(ch);
     if (idx < 0) throw new Error("invalid base32 secret");
-    value = (value << 5) | idx;
-    bits += 5;
+    value = (value << 5) | idx; bits += 5;
     if (bits >= 8) { out.push((value >>> (bits - 8)) & 0xff); bits -= 8; }
   }
   return Buffer.from(out);
@@ -78,16 +79,13 @@ function totp(secret, stepOffset = 0) {
   const buf = Buffer.alloc(8);
   buf.writeBigUInt64BE(BigInt(counter));
   const hmac = createHmac("sha1", base32Decode(secret)).update(buf).digest();
-  const offset = hmac[hmac.length - 1] & 0x0f;
-  const code = ((hmac[offset] & 0x7f) << 24) | (hmac[offset + 1] << 16) | (hmac[offset + 2] << 8) | hmac[offset + 3];
+  const o = hmac[hmac.length - 1] & 0x0f;
+  const code = ((hmac[o] & 0x7f) << 24) | (hmac[o + 1] << 16) | (hmac[o + 2] << 8) | hmac[o + 3];
   return String(code % 1_000_000).padStart(6, "0");
 }
 
-// ── Clients ─────────────────────────────────────────────────────────────────
-const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-const newUserClient = () => createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-
 const jwtPayload = (jwt) => JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString("utf8"));
+
 const rest = async (path, jwt, init = {}) => {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     ...init,
@@ -96,8 +94,10 @@ const rest = async (path, jwt, init = {}) => {
   const text = await res.text();
   let json = null;
   try { json = text ? JSON.parse(text) : null; } catch { json = { raw: text.slice(0, 200) }; }
-  return { status: res.status, json, headers: res.headers };
+  return { status: res.status, json };
 };
+const rpc = (name, jwt, body = {}) => rest(`rpc/${name}`, jwt, { method: "POST", body: JSON.stringify(body) });
+const newUserClient = () => createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
 async function login(email, password) {
   const client = newUserClient();
@@ -106,71 +106,84 @@ async function login(email, password) {
   return { client, jwt: data.session.access_token, payload: jwtPayload(data.session.access_token) };
 }
 
-/** Enrols a TOTP factor and steps the session up to a real AAL2 token. */
 async function enrollAndVerify(client, friendlyName) {
   const { data: enr, error: enrErr } = await client.auth.mfa.enroll({ factorType: "totp", friendlyName });
   if (enrErr || !enr?.totp?.secret) throw new Error(`enroll failed: ${enrErr?.message}`);
   let lastErr = null;
-  // Retry across a 30s boundary: never log the secret or the code.
   for (const offset of [0, -1, 1]) {
     const { data: ch, error: chErr } = await client.auth.mfa.challenge({ factorId: enr.id });
     if (chErr) throw new Error(`challenge failed: ${chErr.message}`);
     const { error: vErr } = await client.auth.mfa.verify({ factorId: enr.id, challengeId: ch.id, code: totp(enr.totp.secret, offset) });
     if (!vErr) {
       const { data: s } = await client.auth.getSession();
-      const jwt = s.session.access_token;
-      const payload = jwtPayload(jwt);
+      const payload = jwtPayload(s.session.access_token);
       assert(payload.aal === "aal2", `expected aal2 after verify, got ${payload.aal}`);
-      return { factorId: enr.id, jwt, secret: enr.totp.secret };
+      return { factorId: enr.id, jwt: s.session.access_token, secret: enr.totp.secret };
     }
     lastErr = vErr;
   }
   throw new Error(`verify failed across time steps: ${lastErr?.message}`);
 }
 
-/** Self-profile rename probe: `prof_update` permits id = auth.uid(), so the ONLY extra barrier is mfa_privileged_update. */
+/**
+ * Self-profile rename probe. `prof_update` permits id = auth.uid() and SELECT
+ * is deliberately untouched by the MFA migration, so BOTH the write attempt
+ * and the read-back run under the caller's OWN `authenticated` JWT.
+ */
 async function profileWriteProbe(jwt, userId, marker) {
   const reply = await rest(`profiles?id=eq.${userId}&select=id,full_name`, jwt, {
-    method: "PATCH",
-    headers: { Prefer: "return=representation" },
-    body: JSON.stringify({ full_name: marker }),
+    method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ full_name: marker }),
   });
   const rows = Array.isArray(reply.json) ? reply.json.length : 0;
-  const { data: stored } = await admin.from("profiles").select("full_name").eq("id", userId).single();
-  return { http: reply.status, rows, applied: stored?.full_name === marker, body: reply.json };
+  const readBack = await rest(`profiles?id=eq.${userId}&select=full_name`, jwt);
+  const stored = Array.isArray(readBack.json) ? readBack.json[0]?.full_name : null;
+  return { http: reply.status, rows, applied: stored === marker };
 }
 
-// ── Synthetic identities (all inside the is_demo DEMO organization) ─────────
-const passwordFor = () => `${randomBytes(18).toString("base64url")}Aa1!`;
-const subjects = [];
-async function makeAccount(kind) {
-  const email = `${RUN_TAG}-${kind}@mfa-e2e.evalora.test`;
-  const password = passwordFor();
-  const { data, error } = await admin.auth.admin.createUser({
-    email, password, email_confirm: true,
-    user_metadata: { full_name: `MFA E2E ${kind}`, is_demo: true },
+// ── Provisioning (two modes) ────────────────────────────────────────────────
+let admin = null;
+let accounts = [];
+let sealedMode = false;
+const byKind = (kind) => accounts.find((a) => a.kind === kind);
+
+async function publishSealedRequest(spec) {
+  assert(COMMENT_URL && process.env.GH_TOKEN, "sealed mode requires GH_TOKEN + GITHUB_REPOSITORY + GITHUB_SHA");
+  const sealed = sealMfaSpec(SEAL_PUBLIC_KEY, spec);
+  const body = formatMfaComment({ spec, sealed, runId: process.env.GITHUB_RUN_ID ?? "local", commit: process.env.GITHUB_SHA ?? "local" });
+  const res = await fetch(COMMENT_URL, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.GH_TOKEN}`, Accept: "application/vnd.github+json", "Content-Type": "application/json" },
+    body: JSON.stringify({ body }),
   });
-  if (error || !data.user) throw new Error(`createUser(${kind}): ${error?.message}`);
-  const id = data.user.id;
-  const record = { kind, id, email, password };
-  subjects.push(record);
-  const { error: profErr } = await admin.from("profiles").update({ full_name: `MFA E2E ${kind}`, status: "active" }).eq("id", id);
-  if (profErr) throw new Error(`profile init ${kind}: ${profErr.message}`);
-  if (kind === "admin") {
-    const { error: e } = await admin.from("profiles").update({ platform_role: "super_admin", is_primary: false }).eq("id", id);
-    if (e) throw new Error(`promote admin: ${e.message}`);
-  } else if (kind === "teacher") {
-    await admin.from("organization_members").insert({ organization_id: DEMO_ORG, user_id: id, role: "teacher", status: "active" });
-  } else {
-    const { error: e } = await admin.from("organization_members").insert({ organization_id: DEMO_ORG, user_id: id, role: "owner", status: "active" });
-    if (e) throw new Error(`owner membership ${kind}: ${e.message}`);
-  }
-  return record;
+  assert(res.status === 201, `publishing the sealed rendezvous comment failed: HTTP ${res.status}`);
+  console.log(`MFA-RENDEZVOUS-REQUEST published (ciphertext only) for ${spec.run_tag}; waiting up to ${Math.round(RENDEZVOUS_WAIT_MS / 60000)} min for operator provisioning`);
 }
 
-async function teardown() {
-  console.log("\n── teardown (FK-safe, audit_logs preserved) ──");
-  const ids = subjects.map((s) => s.id);
+async function waitForOperatorProvisioning(spec) {
+  const probe = byKindFrom(spec, "teacher");
+  const deadline = Date.now() + RENDEZVOUS_WAIT_MS;
+  let attempts = 0;
+  while (Date.now() < deadline) {
+    attempts += 1;
+    const client = newUserClient();
+    const { data, error } = await client.auth.signInWithPassword({ email: probe.email, password: probe.password });
+    if (data?.session) {
+      const status = await rpc("security_my_mfa_status", data.session.access_token);
+      if (status.status === 200 && status.json?.authenticated === true) {
+        console.log(`MFA-RENDEZVOUS-READY after ${attempts} probe(s); fixture is live`);
+        return;
+      }
+    }
+    // Back off harder on any throttling; a not-yet-created account simply 400s.
+    await sleep(error?.status === 429 ? 30_000 : 10_000);
+  }
+  throw new Error(`operator did not provision ${spec.run_tag} within ${Math.round(RENDEZVOUS_WAIT_MS / 60000)} minutes`);
+}
+const byKindFrom = (spec, kind) => spec.accounts.find((a) => a.kind === kind);
+
+async function teardownServiceKey() {
+  console.log("\n── teardown (service-key mode, audit_logs preserved) ──");
+  const ids = accounts.map((a) => a.id);
   let residue = 0;
   if (ids.length) {
     await admin.from("notifications").delete().in("user_id", ids);
@@ -178,17 +191,11 @@ async function teardown() {
     await admin.from("security_mfa_recovery_codes").delete().in("user_id", ids);
     await admin.from("security_mfa_recovery_state").delete().in("user_id", ids);
     await admin.from("security_privileged_grants").delete().in("user_id", ids);
-    for (const s of subjects) {
-      const { error } = await admin.auth.admin.deleteUser(s.id);
-      if (error) console.error(`deleteUser ${s.kind}: ${error.message}`);
-    }
-    const counts = {};
+    for (const a of accounts) await admin.auth.admin.deleteUser(a.id);
     for (const [table, col] of [["profiles", "id"], ["organization_members", "user_id"], ["security_privileged_grants", "user_id"], ["security_mfa_recovery_codes", "user_id"], ["notifications", "user_id"]]) {
       const { count } = await admin.from(table).select("*", { count: "exact", head: true }).in(col, ids);
-      counts[table] = count ?? -1;
       residue += count ?? 0;
     }
-    console.log(`residue by table: ${JSON.stringify(counts)}`);
   }
   line("teardown: synthetic accounts removed, zero residue (audit trail retained)", residue === 0 ? "PASS" : "FAIL", `total_residue=${residue}`);
   if (residue !== 0) failed += 1;
@@ -197,115 +204,130 @@ async function teardown() {
 // ═══════════════════════════════════════════════════════════════════════════
 let browser = null;
 try {
-  await check("DEMO guard: target organization is synthetic and MFA is already active", async () => {
-    const { data: org } = await admin.from("organizations").select("id,is_demo,status").eq("id", DEMO_ORG).single();
-    assert(org?.is_demo === true, "refusing to run against a non-demo organization");
-    const { data: cfg } = await admin.from("platform_settings").select("value").eq("key", "security_privileged_mfa").single();
-    assert(cfg?.value?.enabled === true, "security_privileged_mfa is not enabled in production");
-    return `org is_demo=true · enforced_at=${cfg.value.enforced_at}`;
-  });
+  if (!SUPABASE_URL || !ANON_KEY) {
+    const discovered = await discoverPublicSupabaseConfig({ base: BASE, log: (m) => console.log(m) });
+    SUPABASE_URL = discovered.url; ANON_KEY = discovered.key;
+  }
+  if (SERVICE_KEY) {
+    admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { buildMfaSpec: build } = await import("./privileged-mfa-fixture.mjs");
+    const spec = build(`mfa-run-${process.env.GITHUB_RUN_ID ?? Date.now()}`);
+    for (const a of spec.accounts) {
+      const { data, error } = await admin.auth.admin.createUser({ email: a.email, password: a.password, email_confirm: true, user_metadata: { full_name: `MFA ${spec.run_tag}` } });
+      if (error || !data.user) throw new Error(`createUser(${a.kind}): ${error?.message}`);
+      await admin.from("profiles").update({ status: "active" }).eq("id", data.user.id);
+      if (a.kind === "admin") await admin.from("profiles").update({ platform_role: "super_admin", is_primary: false }).eq("id", data.user.id);
+      else await admin.from("organization_members").insert({ organization_id: DEMO_ORG, user_id: data.user.id, role: a.kind === "teacher" ? "teacher" : "owner", status: "active" });
+      accounts.push({ ...a, id: data.user.id });
+    }
+    console.log(`mode service-key · provisioned ${accounts.length} disposable accounts`);
+  } else if (SEAL_PUBLIC_KEY) {
+    sealedMode = true;
+    const spec = buildMfaSpec(`mfa-run-${process.env.GITHUB_RUN_ID ?? Date.now()}`);
+    accounts = spec.accounts;
+    await publishSealedRequest(spec);
+    await waitForOperatorProvisioning(spec);
+    console.log(`mode sealed-rendezvous · fixture ${spec.run_tag} provisioned by operator`);
+  } else {
+    throw new Error("no SUPABASE_SERVICE_ROLE_KEY and no SEAL_PUBLIC_KEY: dispatch with seal_public_key (single-run RSA PUBLIC key) instead of skipping verification.");
+  }
 
-  const [subject, adminActor, teacher, lockSubject, uiSubject] = await Promise.all([
-    makeAccount("subject"), makeAccount("admin"), makeAccount("teacher"), makeAccount("lock"), makeAccount("ui"),
-  ]);
-  console.log(`provisioned 5 disposable accounts under ${RUN_TAG} (no credentials logged)`);
-
-  // ── A1. Newly promoted owner: NO grace window ─────────────────────────────
-  await check("newly promoted privileged owner gets NO grace window (enrolment required immediately)", async () => {
-    const { data } = await admin.rpc("security_mfa_status", { p_user: subject.id, p_aal: "aal1" });
-    assert(data.is_privileged && data.enrollment_required && !data.in_grace && !data.mfa_satisfied, JSON.stringify(data));
-    return `is_privileged=true · in_grace=false · action=${data.action}`;
-  });
-
+  const subject = byKind("subject"), adminActor = byKind("admin"), teacher = byKind("teacher"), lockSubject = byKind("lock"), uiSubject = byKind("ui");
   const s1 = await login(subject.email, subject.password);
+  const adminLogin = await login(adminActor.email, adminActor.password);
+
+  await check("DEMO guard and active MFA policy read through an authenticated super-admin JWT", async () => {
+    assert(adminLogin.payload.role === "authenticated", "admin JWT is not an authenticated user token");
+    const org = await rest(`organizations?id=eq.${DEMO_ORG}&select=id,is_demo`, adminLogin.jwt);
+    assert(org.json?.[0]?.is_demo === true, "refusing to run against a non-demo organization");
+    const cfg = await rest("platform_settings?key=eq.security_privileged_mfa&select=value", adminLogin.jwt);
+    assert(cfg.json?.[0]?.value?.enabled === true, "security_privileged_mfa is not enabled");
+    return `org is_demo=true · grace_ends_at=${cfg.json[0].value.grace_ends_at}`;
+  });
+
   await check("GoTrue issues a genuine `authenticated` AAL1 user JWT", async () => {
     assert(s1.payload.role === "authenticated" && s1.payload.aal === "aal1", JSON.stringify({ role: s1.payload.role, aal: s1.payload.aal }));
     return `role=authenticated · aal=aal1`;
   });
 
-  // ── A2. Negative PostgREST RLS proof (real authenticated role, no BYPASSRLS)
-  await check("PostgREST RLS blocks a privileged AAL1 write (0 rows, stored value unchanged)", async () => {
-    const probe = await profileWriteProbe(s1.jwt, subject.id, `BLOCKED-${RUN_TAG}`);
+  await check("newly promoted privileged owner gets NO grace window (enrolment required immediately)", async () => {
+    const st = await rpc("security_my_mfa_status", s1.jwt);
+    const d = st.json;
+    assert(d.is_privileged && d.enrollment_required && !d.in_grace && !d.mfa_satisfied, JSON.stringify(d));
+    return `is_privileged=true · in_grace=false · action=${d.action}`;
+  });
+
+  await check("PostgREST RLS blocks a privileged AAL1 write (0 rows, read-back unchanged)", async () => {
+    const probe = await profileWriteProbe(s1.jwt, subject.id, `BLOCKED-${Date.now()}`);
     assert(probe.rows === 0 && !probe.applied, `AAL1 write was not blocked: ${JSON.stringify(probe)}`);
-    const status = await rest("rpc/security_my_mfa_status", s1.jwt, { method: "POST", body: "{}" });
-    assert(status.json?.mfa_satisfied === false, `my_mfa_status: ${JSON.stringify(status.json)}`);
-    return `HTTP ${probe.http} with 0 affected rows · mfa_satisfied=false under the authenticated role`;
+    return `HTTP ${probe.http} with 0 affected rows under the real authenticated role (no BYPASSRLS)`;
   });
 
   await check("privileged SECURITY DEFINER RPC refuses AAL1 with SQLSTATE 42501 mfa_required", async () => {
-    const a1 = await login(adminActor.email, adminActor.password);
-    const reply = await rest("rpc/access_save_role", a1.jwt, {
-      method: "POST",
-      body: JSON.stringify({ p_slug: "e2e_role", p_name: "E2E", p_description: null, p_organization_id: null, p_active: true, p_permission_keys: [], p_create: true }),
-    });
+    const reply = await rpc("access_save_role", adminLogin.jwt, { p_slug: "e2e_role", p_name: "E2E", p_description: null, p_organization_id: null, p_active: true, p_permission_keys: [], p_create: true });
     assert(reply.json?.code === "42501" && /mfa_required/.test(reply.json?.message ?? ""), JSON.stringify(reply.json));
     return `HTTP ${reply.status} · 42501 mfa_required`;
   });
 
   await check("anonymous and cross-user RPC surfaces stay closed", async () => {
-    const anon = await rest("rpc/security_my_mfa_status", ANON_KEY, { method: "POST", body: "{}" });
+    const anon = await rpc("security_my_mfa_status", ANON_KEY);
     assert(anon.status === 401 || anon.status === 403, `anon my_mfa_status answered ${anon.status}`);
-    const cross = await rest("rpc/security_mfa_status", s1.jwt, { method: "POST", body: JSON.stringify({ p_user: PRIMARY_SA, p_aal: "aal1" }) });
+    const cross = await rpc("security_mfa_status", s1.jwt, { p_user: PRIMARY_SA_ID, p_aal: "aal1" });
     assert(cross.status === 401 || cross.status === 403, `authenticated caller read arbitrary status: ${cross.status}`);
     return `anon=${anon.status} · service-role-only status RPC=${cross.status}`;
   });
 
-  // ── A3. Ordinary users are NOT gated ─────────────────────────────────────
   await check("ordinary teacher at AAL1 still writes through the same RESTRICTIVE policies", async () => {
     const t = await login(teacher.email, teacher.password);
-    const probe = await profileWriteProbe(t.jwt, teacher.id, `TEACHER-${RUN_TAG}`);
+    const probe = await profileWriteProbe(t.jwt, teacher.id, `TEACHER-${Date.now()}`);
     assert(probe.rows === 1 && probe.applied, `ordinary teacher was impacted: ${JSON.stringify(probe)}`);
     return `1 row updated at aal1 — zero impact on non-privileged accounts`;
   });
 
-  // ── A4. Enrolment → real AAL2 opens the gate ──────────────────────────────
   const s1Enrolled = await enrollAndVerify(s1.client, "E2E subject #1");
   await check("TOTP enrolment upgrades to AAL2 and the SAME PostgREST write now succeeds", async () => {
-    const probe = await profileWriteProbe(s1Enrolled.jwt, subject.id, `AAL2-${RUN_TAG}`);
+    const probe = await profileWriteProbe(s1Enrolled.jwt, subject.id, `AAL2-${Date.now()}`);
     assert(probe.rows === 1 && probe.applied, `AAL2 write failed: ${JSON.stringify(probe)}`);
-    const status = await rest("rpc/security_my_mfa_status", s1Enrolled.jwt, { method: "POST", body: "{}" });
-    assert(status.json?.mfa_satisfied === true && status.json?.current_aal === "aal2", JSON.stringify(status.json));
+    const st = await rpc("security_my_mfa_status", s1Enrolled.jwt);
+    assert(st.json?.mfa_satisfied === true && st.json?.current_aal === "aal2", JSON.stringify(st.json));
     return `1 row updated with aal=aal2 · mfa_satisfied=true`;
   });
 
-  // ── A5. Recovery-code rotation requires AAL2 ─────────────────────────────
   let subjectCodes = [];
   await check("recovery-code generation requires AAL2 and returns 10 single-use codes", async () => {
     const fresh = await login(subject.email, subject.password);
-    const low = await rest("rpc/security_generate_mfa_recovery_codes", fresh.jwt, { method: "POST", body: "{}" });
+    const low = await rpc("security_generate_mfa_recovery_codes", fresh.jwt);
     assert(low.json?.code === "42501" && /aal2_required/.test(low.json?.message ?? ""), `aal1 rotation: ${JSON.stringify(low.json)}`);
-    const ok = await rest("rpc/security_generate_mfa_recovery_codes", s1Enrolled.jwt, { method: "POST", body: "{}" });
+    const ok = await rpc("security_generate_mfa_recovery_codes", s1Enrolled.jwt);
     subjectCodes = ok.json?.codes ?? [];
     assert(subjectCodes.length === 10 && subjectCodes.every((c) => /^[A-Z0-9]{5}(-[A-Z0-9]{5}){3}$/.test(c)), `codes shape invalid (count=${subjectCodes.length})`);
     return `aal1 refused 42501 · aal2 issued 10 well-formed codes`;
   });
 
-  // ── A6. Fresh password sign-in demands an immediate AAL2 challenge ───────
   const s2 = await login(subject.email, subject.password);
   await check("after re-login, existing TOTP requires an immediate challenge (grace does NOT apply)", async () => {
-    const status = await rest("rpc/security_my_mfa_status", s2.jwt, { method: "POST", body: "{}" });
-    assert(status.json?.action === "challenge" && status.json?.aal2_required === true, JSON.stringify(status.json));
-    const blocked = await profileWriteProbe(s2.jwt, subject.id, `RELOGIN-BLOCKED-${RUN_TAG}`);
+    const st = await rpc("security_my_mfa_status", s2.jwt);
+    assert(st.json?.action === "challenge" && st.json?.aal2_required === true, JSON.stringify(st.json));
+    const blocked = await profileWriteProbe(s2.jwt, subject.id, `RELOGIN-BLOCKED-${Date.now()}`);
     assert(blocked.rows === 0 && !blocked.applied, "AAL1 re-login could still write");
     const { data: ch } = await s2.client.auth.mfa.challenge({ factorId: s1Enrolled.factorId });
     const { error } = await s2.client.auth.mfa.verify({ factorId: s1Enrolled.factorId, challengeId: ch.id, code: totp(s1Enrolled.secret) });
     assert(!error, `challenge verify: ${error?.message}`);
     const { data: sess } = await s2.client.auth.getSession();
-    const open = await profileWriteProbe(sess.session.access_token, subject.id, `RELOGIN-AAL2-${RUN_TAG}`);
+    const open = await profileWriteProbe(sess.session.access_token, subject.id, `RELOGIN-AAL2-${Date.now()}`);
     assert(open.rows === 1 && open.applied, "post-challenge write failed");
     return `aal1 blocked → TOTP challenge → aal2 write accepted`;
   });
 
-  // ── A7. Recovery: committed failure counter + single-use code ────────────
   const goodCode = subjectCodes[0];
   await check("recovery failures COMMIT their counter; a valid code resets factors and forfeits grace", async () => {
-    const bad1 = await rest("rpc/security_recover_mfa_with_code", s2.jwt, { method: "POST", body: JSON.stringify({ p_code: "AAAAA-BBBBB-CCCCC-DDDDD" }) });
-    const bad2 = await rest("rpc/security_recover_mfa_with_code", s2.jwt, { method: "POST", body: JSON.stringify({ p_code: "AAAAA-BBBBB-CCCCC-DDDDD" }) });
+    const bad1 = await rpc("security_recover_mfa_with_code", s2.jwt, { p_code: "AAAAA-BBBBB-CCCCC-DDDDD" });
+    const bad2 = await rpc("security_recover_mfa_with_code", s2.jwt, { p_code: "AAAAA-BBBBB-CCCCC-DDDDD" });
     assert(bad1.json?.attempts_remaining === 4 && bad2.json?.attempts_remaining === 3, `counter not persisted: ${bad1.json?.attempts_remaining} → ${bad2.json?.attempts_remaining}`);
-    const ok = await rest("rpc/security_recover_mfa_with_code", s2.jwt, { method: "POST", body: JSON.stringify({ p_code: goodCode }) });
+    const ok = await rpc("security_recover_mfa_with_code", s2.jwt, { p_code: goodCode });
     assert(ok.json?.reset === true && ok.json?.action === "enroll" && ok.json?.codes_remaining === 9, JSON.stringify(ok.json));
-    const { data: after } = await admin.rpc("security_mfa_status", { p_user: subject.id, p_aal: "aal1" });
-    assert(!after.has_verified_totp && after.enrollment_required && !after.in_grace, JSON.stringify(after));
+    const after = await rpc("security_my_mfa_status", s2.jwt);
+    assert(!after.json.has_verified_totp && after.json.enrollment_required && !after.json.in_grace, JSON.stringify(after.json));
     return `4 → 3 attempts persisted · reset=true · factor removed · grace forfeited · 9 codes left`;
   });
 
@@ -313,80 +335,70 @@ try {
   await check("a consumed recovery code can NEVER be replayed after re-enrolment", async () => {
     const s3 = await login(subject.email, subject.password);
     reenrolledSubject = await enrollAndVerify(s3.client, "E2E subject #2");
-    const replay = await rest("rpc/security_recover_mfa_with_code", s3.jwt, { method: "POST", body: JSON.stringify({ p_code: goodCode }) });
+    const replay = await rpc("security_recover_mfa_with_code", s3.jwt, { p_code: goodCode });
     assert(replay.json?.reset === false && replay.json?.error === "invalid_or_used_recovery_code", JSON.stringify(replay.json));
     return `replayed code refused uniformly (invalid_or_used_recovery_code)`;
   });
 
-  // ── A8. Agent delegation ──────────────────────────────────────────────────
   await check("machine-agent delegation is refused without TOTP and allowed once TOTP is verified", async () => {
-    const { data: without } = await admin.rpc("security_mfa_status", { p_user: lockSubject.id, p_aal: "delegated" });
-    assert(without.delegation_allowed === false, JSON.stringify(without));
-    const { data: withTotp } = await admin.rpc("security_mfa_status", { p_user: subject.id, p_aal: "delegated" });
-    assert(withTotp.delegation_allowed === true, JSON.stringify(withTotp));
+    const lockLogin = await login(lockSubject.email, lockSubject.password);
+    const without = await rpc("security_my_mfa_status", lockLogin.jwt);
+    assert(without.json.delegation_allowed === false, JSON.stringify(without.json));
+    const withTotp = await rpc("security_my_mfa_status", reenrolledSubject.jwt);
+    assert(withTotp.json.delegation_allowed === true, JSON.stringify(withTotp.json));
     return `delegation_allowed: false → true after verified TOTP`;
   });
 
-  // ── A9. Persistent lockout: 5 failures / 15 min, no DoS extension ─────────
   await check("5 failed codes lock recovery for 15 minutes; even the CORRECT code is refused without extending the lock", async () => {
     const l = await login(lockSubject.email, lockSubject.password);
-    const enrolled = await enrollAndVerify(l.client, "E2E lock");
-    const { data: gen } = await l.client.rpc("security_generate_mfa_recovery_codes");
+    await enrollAndVerify(l.client, "E2E lock");
+    const { data: gen, error: genErr } = await l.client.rpc("security_generate_mfa_recovery_codes");
+    assert(!genErr && gen?.codes?.length === 10, `lock code generation: ${genErr?.message}`);
     const realCode = gen.codes[0];
-    const l1 = await login(lockSubject.email, lockSubject.password); // back to aal1
+    const l1 = await login(lockSubject.email, lockSubject.password);
     let last = null;
-    for (let i = 0; i < 5; i += 1) {
-      last = (await rest("rpc/security_recover_mfa_with_code", l1.jwt, { method: "POST", body: JSON.stringify({ p_code: "ZZZZZ-YYYYY-XXXXX-WWWWW" }) })).json;
-    }
+    for (let i = 0; i < 5; i += 1) last = (await rpc("security_recover_mfa_with_code", l1.jwt, { p_code: "ZZZZZ-YYYYY-XXXXX-WWWWW" })).json;
     assert(last?.error === "recovery_locked" && last?.locked_until, JSON.stringify(last));
-    const lockedUntil = last.locked_until;
-    const correctWhileLocked = (await rest("rpc/security_recover_mfa_with_code", l1.jwt, { method: "POST", body: JSON.stringify({ p_code: realCode }) })).json;
-    assert(correctWhileLocked?.error === "recovery_locked" && correctWhileLocked.locked_until === lockedUntil, JSON.stringify(correctWhileLocked));
-    void enrolled;
+    const correctWhileLocked = (await rpc("security_recover_mfa_with_code", l1.jwt, { p_code: realCode })).json;
+    assert(correctWhileLocked?.error === "recovery_locked" && correctWhileLocked.locked_until === last.locked_until, JSON.stringify(correctWhileLocked));
     return `5th failure → recovery_locked · correct code also refused · locked_until unchanged (anti-DoS)`;
   });
 
-  // ── A10. Audited admin reset + revocation of already-issued AAL2 JWTs ────
   await check("admin reset enforces AAL2, primary-SA and non-SA guards, then revokes sessions AND live AAL2 tokens", async () => {
-    const adminLogin = await login(adminActor.email, adminActor.password);
     const low = await adminLogin.client.rpc("security_admin_reset_mfa", { p_target: subject.id, p_reason: "Documented E2E recovery rehearsal" });
     assert(/aal2_required/.test(low.error?.message ?? ""), `AAL1 reset: ${low.error?.message}`);
     const adminAal2 = await enrollAndVerify(adminLogin.client, "E2E admin actor");
 
-    const primary = await adminLogin.client.rpc("security_admin_reset_mfa", { p_target: PRIMARY_SA, p_reason: "Documented E2E recovery rehearsal" });
+    const primary = await adminLogin.client.rpc("security_admin_reset_mfa", { p_target: PRIMARY_SA_ID, p_reason: "Documented E2E recovery rehearsal" });
     assert(/Primary Super Admin/.test(primary.error?.message ?? ""), `primary guard: ${primary.error?.message}`);
-
     const selfNonSa = await s2.client.rpc("security_admin_reset_mfa", { p_target: subject.id, p_reason: "Documented E2E recovery rehearsal" });
     assert(/Super Admin required/.test(selfNonSa.error?.message ?? ""), `non-SA guard: ${selfNonSa.error?.message}`);
-
     const shortReason = await adminLogin.client.rpc("security_admin_reset_mfa", { p_target: subject.id, p_reason: "short" });
     assert(/at least 10 characters/.test(shortReason.error?.message ?? ""), `reason guard: ${shortReason.error?.message}`);
 
-    // Capture a STILL-SIGNED AAL2 token of the subject BEFORE the reset, using
-    // the factor re-enrolled in the replay test above.
+    // A STILL-SIGNED AAL2 token of the subject, captured BEFORE the reset.
     const s5 = await login(subject.email, subject.password);
     const { data: ch, error: chErr } = await s5.client.auth.mfa.challenge({ factorId: reenrolledSubject.factorId });
     if (chErr) throw new Error(`pre-reset challenge: ${chErr.message}`);
     const { error: vErr } = await s5.client.auth.mfa.verify({ factorId: reenrolledSubject.factorId, challengeId: ch.id, code: totp(reenrolledSubject.secret) });
     if (vErr) throw new Error(`pre-reset verify: ${vErr.message}`);
-    const { data: preSession } = await s5.client.auth.getSession();
-    const preReset = { jwt: preSession.session.access_token };
-    assert(jwtPayload(preReset.jwt).aal === "aal2", "pre-reset token is not aal2");
+    const preResetJwt = (await s5.client.auth.getSession()).data.session.access_token;
+    assert(jwtPayload(preResetJwt).aal === "aal2", "pre-reset token is not aal2");
 
     const reset = await adminLogin.client.rpc("security_admin_reset_mfa", { p_target: subject.id, p_reason: "Documented E2E recovery rehearsal" });
     assert(reset.data?.reset === true && !reset.error, `reset failed: ${reset.error?.message ?? JSON.stringify(reset.data)}`);
 
-    const stale = await profileWriteProbe(preReset.jwt, subject.id, `STALE-AAL2-${RUN_TAG}`);
+    const stale = await profileWriteProbe(preResetJwt, subject.id, `STALE-AAL2-${Date.now()}`);
     assert(stale.rows === 0 && !stale.applied, "a pre-reset AAL2 JWT could still write after admin reset!");
-    const { count: auditRows } = await admin.from("audit_logs").select("*", { count: "exact", head: true }).eq("action", "security.mfa_admin_reset").eq("entity_id", subject.id);
-    assert((auditRows ?? 0) >= 1, "no critical admin-reset audit row");
+    // Read the critical audit row through the super-admin's own AAL2 JWT.
+    const audit = await rest(`audit_logs?action=eq.security.mfa_admin_reset&entity_id=eq.${subject.id}&select=id&limit=1`, adminAal2.jwt);
+    assert(Array.isArray(audit.json) && audit.json.length >= 1, `no admin-reset audit row visible to super_admin: ${JSON.stringify(audit.json)}`);
     const { data: refreshed, error: refreshErr } = await s5.client.auth.refreshSession();
     assert(refreshErr || !refreshed.session, "refresh token survived admin reset");
-    void adminAal2;
-    return `all 4 guards enforced · reset=true · pre-reset AAL2 JWT now writes 0 rows · refresh token revoked · critical audit recorded`;
+    return `all 4 guards enforced · reset=true · pre-reset AAL2 JWT writes 0 rows · refresh revoked · critical audit read via AAL2 JWT`;
   });
 
-  // ── Layer B: real browser on the public deployment ───────────────────────
+  // ── Layer B: real Chromium on the public deployment ──────────────────────
   if (process.env.SKIP_BROWSER !== "1") {
     const { chromium } = await import("playwright");
     browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
@@ -419,8 +431,6 @@ try {
       await page.getByRole("button", { name: /Set up authenticator app/i }).click();
       const secret = (await page.getByTestId("mfa-secret").innerText()).trim();
       uiTotpSecret = secret;
-      // A 30-second TOTP step can roll over mid-submission: retry with the new
-      // step's code before declaring a failure.
       for (let attempt = 0; attempt < 3; attempt += 1) {
         await page.getByTestId("mfa-enroll-code").fill(totp(secret));
         await page.getByTestId("mfa-enroll-verify").click();
@@ -428,7 +438,6 @@ try {
         if (done) break;
         if (attempt === 2) throw new Error("UI enrolment did not reach the recovery-code sheet after 3 time steps");
       }
-      await page.getByTestId("mfa-recovery-codes").waitFor({ timeout: 30_000 });
       uiCodes = (await page.getByTestId("mfa-recovery-codes").innerText()).match(/[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}/g) ?? [];
       assert(uiCodes.length === 10, `expected 10 codes on screen, found ${uiCodes.length}`);
       await page.getByTestId("mfa-codes-saved").check();
@@ -443,10 +452,6 @@ try {
       p2.setDefaultTimeout(45_000);
       await uiLogin(p2, uiSubject);
       await p2.waitForURL(/\/settings\/security\?.*mode=challenge/, { timeout: 60_000 });
-      const { data: factors } = await admin.rpc("security_mfa_status", { p_user: uiSubject.id, p_aal: "aal1" });
-      assert(factors.has_verified_totp, "UI subject lost its factor unexpectedly");
-      // RFC 6238 code derived from the secret captured during UI enrolment
-      // (never persisted server-side in plaintext, never logged here either).
       for (let attempt = 0; attempt < 3; attempt += 1) {
         await p2.getByTestId("mfa-challenge-code").fill(totp(uiTotpSecret));
         await p2.getByTestId("mfa-challenge-verify").click();
@@ -464,9 +469,7 @@ try {
       p3.setDefaultTimeout(45_000);
       await uiLogin(p3, uiSubject);
       await p3.waitForURL(/mode=challenge/, { timeout: 60_000 });
-      const post = (code) => p3.request.post(`${BASE}/api/security/mfa/recover`, {
-        data: { code }, headers: { Origin: BASE, "Content-Type": "application/json" },
-      });
+      const post = (code) => p3.request.post(`${BASE}/api/security/mfa/recover`, { data: { code }, headers: { Origin: BASE, "Content-Type": "application/json" } });
       const bad = await post("nope");
       assert(bad.status() === 400, `malformed code → ${bad.status()}`);
       const wrong = await post("AAAAA-BBBBB-CCCCC-DDDDD");
@@ -488,7 +491,11 @@ try {
   console.error(fatal);
 } finally {
   if (browser) await browser.close().catch(() => {});
-  await teardown();
+  if (admin) await teardownServiceKey();
+  else if (sealedMode) {
+    line("fixture teardown leaves zero synthetic residue", "SKIP", "sealed-rendezvous: operator applies teardown-sql + residue-sql and publishes total_residue=0");
+    console.log("MFA-RENDEZVOUS-COMPLETE — operator: teardown-sql + residue-sql for the sealed fixture");
+  }
 }
 
 const passed = results.filter((r) => r.status === "PASS").length;

@@ -216,16 +216,88 @@ pass("migration registered; clock_timestamp, committed lockout, varchar cast, RE
 const e2eWorkflow = readFileSync(".github/workflows/privileged-mfa-acceptance.yml", "utf8");
 const e2eOn = e2eWorkflow.slice(e2eWorkflow.indexOf("\non:"), e2eWorkflow.indexOf("\npermissions:"));
 assert(!/^\s+(push|pull_request):/m.test(e2eOn), "live MFA acceptance is operator-dispatched only");
-assert(!/inputs:/.test(e2eOn), "no credential may travel as a workflow_dispatch input");
+assert(/seal_public_key/.test(e2eOn), "sealed-rendezvous mode uses a single-run PUBLIC key when GitHub has no Supabase secrets");
+assert(!/SERVICE_ROLE_KEY\s*:/.test(e2eOn), "no credential may travel as a workflow_dispatch input");
+assert(/a PRIVATE key was supplied to seal_public_key/.test(e2eWorkflow), "private key material is refused as an input");
 assert(/name: authenticated-validation/.test(e2eWorkflow));
-assert(/secrets\.NEXT_PUBLIC_SUPABASE_ANON_KEY/.test(e2eWorkflow) && /secrets\.SUPABASE_SERVICE_ROLE_KEY/.test(e2eWorkflow));
-assert(/grep -q "total_residue=0"/.test(e2eWorkflow), "job cannot go green without a zero-residue teardown");
+assert(/grep -E "\^MFA-E2E SUMMARY: \[0-9\]\+ PASS \/ 0 FAIL"/.test(e2eWorkflow), "job cannot go green with a failing check");
+assert(/audit_logs are\s*\n?#?\s*intentionally retained/.test(e2eWorkflow) || /audit_logs are.*retained/s.test(e2eWorkflow));
 const e2e = readFileSync("scripts/acceptance/privileged-mfa-e2e.mjs", "utf8");
 assert(/is_demo === true, "refusing to run against a non-demo organization"/.test(e2e));
-assert(/} finally {\s*if \(browser\)[\s\S]*await teardown\(\);/.test(e2e), "teardown runs even on failure");
-assert(/audit_logs are intentionally preserved|audit_logs are intentionally retained/.test(e2eWorkflow));
+assert(/teardownServiceKey\(\)/.test(e2e) && /else if \(sealedMode\)/.test(e2e), "service-key mode always tears down; sealed mode delegates to the operator");
+assert(/auth\/v1\/settings/.test(e2e), "discovered public anon key is validated against GoTrue before use");
 assert(!/console\.(log|error)\([^)]*\b(password|secret|goodCode|realCode|uiTotpSecret)\b/.test(e2e), "never log passwords, TOTP secrets or recovery codes");
-assert(/payload\.role === "authenticated"/.test(e2e), "RLS proof uses a real authenticated JWT, not service_role");
-pass("live MFA E2E is dispatch-only, secret-free in inputs, DEMO-confined, teardown-guaranteed and never logs credentials");
+assert(/s1\.payload\.role === "authenticated"/.test(e2e), "RLS proof uses a real authenticated JWT, not service_role");
+pass("live MFA E2E is dispatch-only, public-key-only in inputs, DEMO-confined, dual-mode and never logs credentials");
+
+// ── 5. Sealed MFA fixture: crypto round-trip, validation and SQL safety ──────
+{
+  const { generateKeyPairSync } = await import("node:crypto");
+  const fx = await import("../scripts/acceptance/privileged-mfa-fixture.mjs");
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 3072 });
+  const privPem = privateKey.export({ type: "pkcs8", format: "pem" });
+  const pubPem = publicKey.export({ type: "spki", format: "pem" });
+  const spec = fx.buildMfaSpec("mfa-run-49070508388");
+  assert.equal(spec.accounts.length, 5);
+  const sealed = fx.sealMfaSpec(pubPem, spec);
+  for (const a of spec.accounts) {
+    assert(!sealed.includes(a.password) && !sealed.includes(a.email), "plaintext leaked into ciphertext");
+  }
+  const comment = fx.formatMfaComment({ spec, sealed, runId: "49070508388", commit: "abc123" });
+  for (const a of spec.accounts) assert(!comment.includes(a.password) && !comment.includes(a.email), "secret in public comment");
+  const opened = fx.openMfaSpec(privPem, fx.extractSealed(comment));
+  assert.deepEqual(opened, spec, "sealed MFA fixture round-trips");
+  const tampered = sealed.slice(0, -4) + (sealed.endsWith("AAAA") ? "BBBB" : "AAAA");
+  assert.throws(() => fx.openMfaSpec(privPem, tampered), /Unsupported state|auth|tag|decrypt/i);
+  assert.throws(() => fx.validateMfaSpec({ ...spec, org_id: "0a400000-0000-4000-8000-000000000001" }), /DEMO/);
+  const evil = structuredClone(spec);
+  evil.accounts[0].email = "victim@example.com";
+  assert.throws(() => fx.validateMfaSpec(evil), /non-synthetic email/);
+  const inj = structuredClone(spec);
+  inj.accounts[1].password = "x'.repeat(10);DROP TABLE profiles;--Aa1!0123456789";
+  const injSql = fx.mfaProvisionSql(fx.validateMfaSpec(inj));
+  assert(injSql.includes("''"), "SQL string literals are single-quote escaped");
+  const teardown = fx.mfaTeardownSql(spec);
+  const order = ["notifications", "security_mfa_recovery_codes", "security_mfa_recovery_state", "security_privileged_grants", "organization_members", "profiles", "auth.users"];
+  let cursor = -1;
+  for (const t of order) {
+    const at = teardown.indexOf(`DELETE FROM ${t === "auth.users" ? "auth.users" : `public.${t}`}`);
+    assert(at > cursor, `teardown order broken at ${t}`);
+    cursor = at;
+  }
+  assert(!/DELETE FROM public\.audit_logs/.test(teardown), "append-only audit evidence is preserved");
+  assert(/total_residue/.test(fx.mfaResidueSql(spec)));
+  pass("sealed MFA fixture: RSA round-trip + tamper refusal, DEMO confinement, synthetic emails, SQL escaping, FK-safe teardown");
+}
+
+// ── 6. Public Supabase config discovery across lazy Turbopack chunks ─────────
+{
+  const { discoverPublicSupabaseConfig } = await import("../scripts/acceptance/public-supabase-config.mjs");
+  const ref = "abcdefghij1234567890";
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const goodJwt = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${b64({ iss: "supabase", ref, role: "anon" })}.c2ln`;
+  const foreignJwt = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${b64({ iss: "supabase", ref: "zzzzzzzzzzzzzzzzzzzz", role: "anon" })}.c2ln`;
+  const pages = {
+    "/login": `<html><script src="/_next/static/chunks/app-login.js"></script><script>self.__next_f.push([1,"/_next/static/chunks/runtime.js"])</script></html>`,
+    "/_next/static/chunks/app-login.js": `/* login form */`,
+    // The Supabase client chunk is ONLY named inside the Turbopack chunk table:
+    "/_next/static/chunks/runtime.js": `const map={420:"static/chunks/lazy-supabase.js"};`,
+    "/_next/static/chunks/lazy-supabase.js": `createClient("https://${ref}.supabase.co","${goodJwt}");const decoy="${foreignJwt}";`,
+  };
+  const fetchImpl = async (url, init = {}) => {
+    if (url === `https://${ref}.supabase.co/auth/v1/settings`) {
+      const ok = init.headers?.apikey === goodJwt;
+      return { status: ok ? 200 : 401, ok };
+    }
+    const path = new URL(url).pathname;
+    if (pages[path]) return { ok: true, status: 200, text: async () => pages[path] };
+    if (path === "/" || path === "/exam-access") return { ok: true, status: 200, text: async () => "<html></html>" };
+    return { ok: false, status: 404, text: async () => "" };
+  };
+  const found = await discoverPublicSupabaseConfig({ base: "https://evalora-edu.online", fetchImpl });
+  assert.equal(found.url, `https://${ref}.supabase.co`);
+  assert.equal(found.key, goodJwt, "foreign-project JWT must be ignored");
+  pass("public config discovery follows lazy Turbopack chunk tables, matches JWT ref to the URL and validates via GoTrue");
+}
 
 console.log(`\nprivileged MFA: ${checks} checks passed`);
