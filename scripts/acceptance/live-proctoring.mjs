@@ -229,6 +229,8 @@ async function signIn(page, email, password, tag = "supervisor") {
         error: parsed?.error ?? null,
         error_code: parsed?.error_code ?? null,
         msg: typeof parsed?.msg === "string" ? parsed.msg.slice(0, 160) : null,
+        // Error responses never carry tokens; capture GoTrue's raw 4xx/5xx text.
+        ...(response.status() >= 400 ? { raw: text.replace(/\s+/g, " ").slice(0, 200) } : {}),
       };
     }).catch(() => {});
   };

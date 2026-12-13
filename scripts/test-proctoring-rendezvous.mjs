@@ -113,6 +113,10 @@ for (const s of spec.staff) {
 assert.ok(provision.includes("UPDATE public.profiles SET status = 'active'"));
 assert.ok(provision.includes("rendezvous fixture id collision"), "refuses id collisions instead of clobbering");
 assert.ok(provision.includes("is_demo = true"), "SQL refuses to write synthetic fixtures into a non-demo (real school) organization");
+assert.ok(
+  provision.includes("confirmation_token, recovery_token, email_change, email_change_token_new"),
+  "GoTrue non-pointer string columns are seeded as '' (prevents HTTP 500 NULL-to-string scan on password login)",
+);
 pass("provision-sql: one transaction, GoTrue bcrypt + sub identity shape, active profiles, collision guard");
 
 const quoted = structuredClone(spec);

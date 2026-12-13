@@ -304,9 +304,13 @@ export function provisionSql(spec) {
   validateSpec(spec);
   const examIds = [spec.exam.id, spec.lockdown_exam.id];
   const staffIds = spec.staff.map((s) => s.id);
+  // GoTrue scans confirmation_token / recovery_token / email_change /
+  // email_change_token_new into NON-POINTER Go strings. Leaving them SQL NULL
+  // makes /auth/v1/token fail with HTTP 500 ("converting NULL to string") even
+  // though bcrypt and confirmed_at are correct; GoTrue itself writes ''.
   const usersSql = spec.staff
     .map(
-      (s) => `(${u(s.id)}, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', ${q(s.email)}, crypt(${q(s.password)}, gen_salt('bf', 10)), now(), ${j({ provider: "email", providers: ["email"] })}, ${j({ full_name: s.full_name })}, now(), now())`,
+      (s) => `(${u(s.id)}, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', ${q(s.email)}, crypt(${q(s.password)}, gen_salt('bf', 10)), now(), '', '', '', '', ${j({ provider: "email", providers: ["email"] })}, ${j({ full_name: s.full_name })}, now(), now())`,
     )
     .join(",\n  ");
   const identitiesSql = spec.staff
@@ -362,7 +366,7 @@ VALUES
     .map((c) => `(${u(c.id)}, ${u(c.exam_id)}, ${q(c.full_name)}, ${q(c.access_code)}, ${q(c.status)})`)
     .join(",\n  ")};
 
-INSERT INTO auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+INSERT INTO auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, confirmation_token, recovery_token, email_change, email_change_token_new, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 VALUES
   ${usersSql};
 
