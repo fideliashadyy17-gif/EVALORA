@@ -87,9 +87,16 @@ const manifestJson = JSON.stringify(publicManifest(spec));
 for (const secret of secrets) assert.ok(!manifestJson.includes(secret), "plaintext leaked into the public manifest");
 pass("no admission code, staff password or email appears in ciphertext, comment header or public manifest");
 
-const lastChar = sealed.at(-1);
-const tampered = `${sealed.slice(0, -1)}${lastChar === "A" ? "B" : "A"}`;
-assert.throws(() => openSpec(privateKey, tampered));
+// Flip a real GCM authentication-tag byte (last 16 bytes of the ciphertext
+// payload), NOT the trailing base64 character: its low bits may be pure
+// padding, which Buffer.from(..., 'base64') silently discards, producing an
+// intermittent false failure (~1/16 of runs depending on payload length).
+const seg = sealed.split(".");
+const raw = Buffer.from(seg[3], "base64url");
+raw[raw.length - 1] ^= 0x01;
+seg[3] = raw.toString("base64url");
+const tampered = seg.join(".");
+assert.throws(() => openSpec(privateKey, tampered), /Unsupported state|auth|tag|decrypt/i);
 const otherKey = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
 assert.throws(() => openSpec(otherKey.privateKey, sealed));
 assert.throws(() => extractSealed("no marker here"));

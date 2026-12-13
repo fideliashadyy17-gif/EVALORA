@@ -181,8 +181,10 @@ export function mfaResidueSql(spec) {
     ["auth.users", "id"], ["auth.identities", "user_id"], ["auth.mfa_factors", "user_id"], ["auth.sessions", "user_id"],
   ];
   const sum = tables.map(([t, c]) => `(SELECT count(*) FROM ${t} WHERE ${c} IN (${list}))`).join(" + ");
+  // Count by entity_id, not actor_id: ON DELETE SET NULL anonymises actor_id
+  // when the synthetic admin profile is removed (migration 20261213140000).
   return `SELECT (${sum}) AS total_residue,
-  (SELECT count(*) FROM public.audit_logs WHERE action = 'security.mfa_admin_reset' AND actor_id = ${u(spec.accounts.find((a) => a.kind === "admin").id)}) AS retained_admin_reset_audit_rows;`;
+  (SELECT count(*) FROM public.audit_logs WHERE action = 'security.mfa_admin_reset' AND entity_id = ${u(spec.accounts.find((a) => a.kind === "subject").id)}) AS retained_admin_reset_audit_rows;`;
 }
 
 // ── CLI ─────────────────────────────────────────────────────────────────────

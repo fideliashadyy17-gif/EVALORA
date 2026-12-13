@@ -247,7 +247,13 @@ pass("live MFA E2E is dispatch-only, public-key-only in inputs, DEMO-confined, d
   for (const a of spec.accounts) assert(!comment.includes(a.password) && !comment.includes(a.email), "secret in public comment");
   const opened = fx.openMfaSpec(privPem, fx.extractSealed(comment));
   assert.deepEqual(opened, spec, "sealed MFA fixture round-trips");
-  const tampered = sealed.slice(0, -4) + (sealed.endsWith("AAAA") ? "BBBB" : "AAAA");
+  // Flip a real GCM tag byte inside the v1.<wrapped>.<iv>.<ct+tag> envelope —
+  // never the trailing base64url character, whose padding bits are ignored.
+  const seg = sealed.split(".");
+  const rawTag = Buffer.from(seg[3], "base64url");
+  rawTag[rawTag.length - 1] ^= 0x01;
+  seg[3] = rawTag.toString("base64url");
+  const tampered = seg.join(".");
   assert.throws(() => fx.openMfaSpec(privPem, tampered), /Unsupported state|auth|tag|decrypt/i);
   assert.throws(() => fx.validateMfaSpec({ ...spec, org_id: "0a400000-0000-4000-8000-000000000001" }), /DEMO/);
   const evil = structuredClone(spec);
