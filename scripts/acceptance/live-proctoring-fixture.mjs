@@ -47,8 +47,13 @@ import { pathToFileURL } from "node:url";
 
 const AAD = Buffer.from("evalora-proctoring-rendezvous:v1", "utf8");
 export const RENDEZVOUS_MARKER = "EVALORA-RENDEZVOUS-REQUEST v1";
-export const DEMO_ORG_PRIMARY = "0a400000-0000-4000-8000-000000000001";
-export const DEMO_ORG_SECOND = "de000000-0000-4000-8000-000000000001";
+// Verified against production public.organizations on 2026-12-13:
+//   de000000… = 'demo'  EVALORA DEMO ACADEMY, is_demo = true   → ALL synthetic content
+//   0a400000… = 'ois'   Oak International School, is_demo = false → second institution
+//               used ONLY for a temporary cross-tenant supervisor membership.
+// provisionSql() additionally refuses to run unless org_primary has is_demo = true.
+export const DEMO_ORG_PRIMARY = "de000000-0000-4000-8000-000000000001";
+export const DEMO_ORG_SECOND = "0a400000-0000-4000-8000-000000000001";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CODE_RE = /^[A-Z0-9]{4,32}$/;
@@ -320,6 +325,9 @@ BEGIN;
 
 DO $$
 BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.organizations WHERE id = ${u(spec.org_primary)} AND is_demo = true) THEN
+    RAISE EXCEPTION 'refusing to provision synthetic fixtures: org_primary % is not an is_demo organization', ${q(spec.run_tag)};
+  END IF;
   IF EXISTS (SELECT 1 FROM public.exams WHERE id IN (${inList(examIds)}))
      OR EXISTS (SELECT 1 FROM public.quizzes WHERE id = ${u(spec.quiz.id)})
      OR EXISTS (SELECT 1 FROM auth.users WHERE id IN (${inList(staffIds)})) THEN

@@ -36,6 +36,8 @@ const yaml = require("js-yaml");
 let checks = 0;
 const pass = (m) => { checks += 1; console.log(`  ✓ ${m}`); };
 
+assert.equal(DEMO_ORG_PRIMARY, "de000000-0000-4000-8000-000000000001", "synthetic content defaults to EVALORA DEMO ACADEMY (is_demo=true), never OIS");
+assert.equal(DEMO_ORG_SECOND, "0a400000-0000-4000-8000-000000000001", "second institution is membership-only for cross-tenant denial");
 const spec = buildFixtureSpec({ runTag: "proctor-run-123456", now: Date.UTC(2026, 11, 13, 3, 0, 0) });
 assert.equal(validateSpec(spec), spec);
 assert.equal(spec.candidates.length, 2);
@@ -110,6 +112,7 @@ for (const s of spec.staff) {
 }
 assert.ok(provision.includes("UPDATE public.profiles SET status = 'active'"));
 assert.ok(provision.includes("rendezvous fixture id collision"), "refuses id collisions instead of clobbering");
+assert.ok(provision.includes("is_demo = true"), "SQL refuses to write synthetic fixtures into a non-demo (real school) organization");
 pass("provision-sql: one transaction, GoTrue bcrypt + sub identity shape, active profiles, collision guard");
 
 const quoted = structuredClone(spec);

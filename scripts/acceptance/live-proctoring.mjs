@@ -43,10 +43,11 @@ const BASE = (process.env.BASE ?? "https://evalora-edu.online").replace(/\/+$/, 
 const OUT_DIR = process.env.OUT_DIR ?? "artifacts/live-proctoring";
 const SUPA = (process.env.SUPA_URL ?? "").replace(/\/+$/, "");
 const SUPA_KEY = process.env.SUPA_SERVICE_KEY ?? "";
-const ORG_PRIMARY = process.env.ORG_PRIMARY ?? "0a400000-0000-4000-8000-000000000001";
-const ORG_SECOND = process.env.ORG_SECOND ?? "de000000-0000-4000-8000-000000000001";
+const ORG_PRIMARY = process.env.ORG_PRIMARY ?? "de000000-0000-4000-8000-000000000001"; // EVALORA DEMO ACADEMY (is_demo=true)
+const ORG_SECOND = process.env.ORG_SECOND ?? "0a400000-0000-4000-8000-000000000001"; // second institution (membership only)
 const HEADLESS = process.env.HEADLESS !== "0";
 const ONLY_SETUP = /^(1|true)$/i.test(process.env.ONLY_SETUP ?? "");
+const ONLY_AUTH = /^(1|true)$/i.test(process.env.ONLY_AUTH ?? "");
 const RUN_TAG = process.env.RUN_TAG ?? `proctor-${Date.now().toString(36)}`;
 
 // Legacy explicit-fixture mode (kept for compatibility with archived runs).
@@ -216,30 +217,60 @@ async function supervisorBadge(page) {
 }
 
 async function signIn(page, email, password, tag = "supervisor") {
-  await page.goto(`${BASE}/login`, { waitUntil: "networkidle", timeout: 60_000 });
-  await page.waitForFunction(
-    () => {
-      const form = document.querySelector("form");
-      return Boolean(form && Object.keys(form).some((key) => key.startsWith("__reactProps$")));
-    },
-    null,
-    { timeout: 30_000 },
-  );
-  await page.fill('input[name="email"]', email);
-  await page.fill('input[name="password"]', password);
-  await page.click('button[type="submit"]');
-  await sleep(1500);
-  if (/password=/.test(page.url())) throw new Error("the sign-in form submitted natively (GET) — a password must never reach a URL");
-  const landed = await waitFor(async () => {
-    if (/\/login/.test(page.url())) return null;
-    await page.waitForLoadState("domcontentloaded").catch(() => {});
-    return { url: page.url() };
-  }, 60_000);
-  if (!landed) {
-    const text = await page.evaluate(() => document.body.innerText.replace(/\s+/g, " ").slice(0, 300)).catch(() => "?");
-    throw new Error(`${tag} sign-in did not complete at ${page.url()} :: ${text}`);
+  // Capture the exact GoTrue verdict (never the request body / credentials).
+  let authDiag = null;
+  const onAuthResponse = (response) => {
+    if (!response.url().includes("/auth/v1/token")) return;
+    void response.text().then((text) => {
+      let parsed = null;
+      try { parsed = JSON.parse(text); } catch {}
+      authDiag = {
+        status: response.status(),
+        error: parsed?.error ?? null,
+        error_code: parsed?.error_code ?? null,
+        msg: typeof parsed?.msg === "string" ? parsed.msg.slice(0, 160) : null,
+      };
+    }).catch(() => {});
+  };
+  page.on("response", onAuthResponse);
+  try {
+    await page.goto(`${BASE}/login`, { waitUntil: "networkidle", timeout: 60_000 });
+    await page.waitForFunction(
+      () => {
+        const form = document.querySelector('form:has(input[name="password"])');
+        return Boolean(form && Object.keys(form).some((key) => key.startsWith("__reactProps$")));
+      },
+      null,
+      { timeout: 30_000 },
+    );
+    const form = page.locator('form:has(input[name="password"])').first();
+    await form.locator('input[name="email"]').fill(email);
+    await form.locator('input[name="password"]').fill(password);
+    await form.locator('button[type="submit"]').first().click();
+    await sleep(1500);
+    if (/password=/.test(page.url())) throw new Error("the sign-in form submitted natively (GET) — a password must never reach a URL");
+    const landed = await waitFor(async () => {
+      if (/\/login/.test(page.url())) return null;
+      await page.waitForLoadState("domcontentloaded").catch(() => {});
+      return { url: page.url() };
+    }, 60_000);
+    if (!landed) {
+      const detail = await page.evaluate(() => {
+        const alerts = [...document.querySelectorAll('[role="alert"], [aria-live], form p, form div')]
+          .map((n) => (n.innerText ?? "").trim())
+          .filter((t) => t && t.length < 240 && /invalid|confirm|rate|unavailable|error|suspend|attempt|password|verify/i.test(t));
+        return { url: location.href, forms: document.querySelectorAll("form").length, alert: alerts[0] ?? null };
+      }).catch(() => ({ url: "?", forms: -1, alert: null }));
+      console.log(`AUTH-DIAG ${tag} ${JSON.stringify({ ...detail, gotrue: authDiag })}`);
+      throw new Error(`${tag} sign-in did not complete at ${detail.url} :: alert=${detail.alert ?? "none"} :: gotrue=${JSON.stringify(authDiag)}`);
+    }
+    if (authDiag && authDiag.status >= 400) {
+      console.log(`AUTH-DIAG ${tag} landed despite auth response ${JSON.stringify(authDiag)}`);
+    }
+    return { url: landed.url };
+  } finally {
+    page.off("response", onAuthResponse);
   }
-  return { url: landed.url };
 }
 
 // ── Supabase service-role helpers (fixture only, DEMO tenant) ───────────────
@@ -321,7 +352,7 @@ async function admitCandidate(examCode, candidate, { probe = false } = {}) {
     `real admission for ${candidate.label} failed: ${admission.status} ${admission.text.slice(0, 300)}`);
   const granted = { candidateId: candidate.id, attempt: admission.json.attempt_id, token: admission.json.access_token };
   fixture[candidate.label] = granted;
-  fixture.attemptIds.push(granted.attempt);
+  if (!fixture.attemptIds.includes(granted.attempt)) fixture.attemptIds.push(granted.attempt);
   console.log(`admitted candidate ${candidate.label}: attempt ${granted.attempt}`);
   return admission;
 }
@@ -344,6 +375,10 @@ async function provisionFixture() {
   // Single source of truth shared with sealed-rendezvous mode.
   const spec = buildFixtureSpec({ runTag: RUN_TAG, orgPrimary: ORG_PRIMARY, orgSecond: ORG_SECOND });
   fixture.staff = spec.staff;
+
+  // Hard safety guard: synthetic content may NEVER be written into a real school.
+  const orgCheck = await adminCall("GET", `/rest/v1/organizations?id=eq.${ORG_PRIMARY}&select=id,is_demo`, null, { quiet: true });
+  assert(orgCheck.json?.[0]?.is_demo === true, `refusing to provision: ORG_PRIMARY ${ORG_PRIMARY} is not an is_demo organization`);
 
   const quiz = await adminCall("POST", "/rest/v1/quizzes", spec.quiz);
   assert(quiz.status < 300, `quiz insert failed: ${quiz.body.slice(0, 300)}`);
@@ -423,7 +458,8 @@ async function provisionViaRendezvous() {
     probes += 1;
     const reply = await admitCandidate(fixture.examCode, one, { probe: true }).catch((error) => ({ status: 0, text: String(error) }));
     if (reply.status === 200) {
-      await admitCandidate(fixture.examCode, one);
+      // A 200 probe already recorded ONE; a repeat call would only re-prove resume.
+      if (!fixture.ONE) await admitCandidate(fixture.examCode, one);
       await admitCandidate(fixture.examCode, two);
       ATTEMPT = fixture.ONE.attempt;
       TOKEN = fixture.ONE.token;
@@ -664,6 +700,17 @@ try {
   if (ONLY_SETUP) {
     line("provisioning-only probe", "PASS", "fixture and staff created; tearing down");
     throw new Error("ONLY_SETUP");
+  }
+
+  if (ONLY_AUTH) {
+    await check("auth probe: primary supervisor sign-in", async () => (await signIn(supervisorPage, supPrimary.email, supPrimary.password)).url);
+    if (supSecond?.email) {
+      await check("auth probe: second-institution supervisor sign-in", async () => (await signIn(otherPage, supSecond.email, supSecond.password, "second institution")).url);
+    }
+    if (adminPrimary?.email) {
+      await check("auth probe: org admin sign-in", async () => (await signIn(adminPage, adminPrimary.email, adminPrimary.password, "org admin")).url);
+    }
+    throw new Error("ONLY_AUTH");
   }
 
   // ── A. Both candidates publish real moving video ──────────────────────────
@@ -964,7 +1011,8 @@ try {
     });
   }
 } catch (error) {
-  const sentinel = ONLY_SETUP && String(error?.message ?? "") === "ONLY_SETUP";
+  const message = String(error?.message ?? "");
+  const sentinel = (ONLY_SETUP && message === "ONLY_SETUP") || (ONLY_AUTH && message === "ONLY_AUTH");
   if (!sentinel) line("unexpected harness failure", "FAIL", String(error?.stack ?? error).slice(0, 600));
 } finally {
   await browser.close().catch(() => {});

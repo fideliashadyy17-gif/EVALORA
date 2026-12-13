@@ -56,6 +56,10 @@ on:
         description: "If 'true', only verify fixture provisioning + teardown (no browser scenario)"
         required: false
         default: "false"
+      auth_only:
+        description: "If 'true', stop after diagnosing the three temporary staff sign-ins"
+        required: false
+        default: "false"
       seal_public_key:
         description: "Optional single-run RSA PUBLIC key (PEM) for sealed-rendezvous mode when no service-role secret is configured"
         required: false
@@ -80,6 +84,7 @@ jobs:
     env:
       BASE: ${{ inputs.base_url || 'https://evalora-edu.online' }}
       ONLY_SETUP: ${{ inputs.setup_only || 'false' }}
+      ONLY_AUTH: ${{ inputs.auth_only || 'false' }}
       CANDIDATE_BROWSER: chromium
       SUPERVISOR_BROWSER: chromium
       HEADLESS: "1"
@@ -156,7 +161,7 @@ jobs:
             echo "setup_only  : $ONLY_SETUP"
             echo "step outcome: ${{ steps.run.outcome }}"
             echo
-            grep -E "^(RESULT|SUMMARY|target|admitted|RENDEZVOUS-|exit=)" logs/live-proctoring.log || cat logs/live-proctoring.log
+            grep -E "^(RESULT|SUMMARY|target|admitted|RENDEZVOUS-|AUTH-DIAG|exit=)" logs/live-proctoring.log || cat logs/live-proctoring.log
             echo '```'
           } > /tmp/body.md
           jq -Rs '{body: (.[0:60000])}' /tmp/body.md > /tmp/payload.json
