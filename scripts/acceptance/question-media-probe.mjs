@@ -173,8 +173,10 @@ BEGIN;
 -- Supabase's stock storage.protect_delete() trigger blocks accidental direct
 -- SQL deletes. Its INTENDED administrative escape hatch is this transaction-
 -- scoped setting (SET LOCAL only; no global setting change and no trigger
--- tampering of any kind). Removing the storage.objects row immediately unpublishes
--- the object (every Storage read resolves the row first) and frees the quota.
+-- tampering of any kind). Removing the storage.objects row removes the object at
+-- ORIGIN (every origin read resolves the row first) and frees the quota. A public
+-- bucket's CDN edge cache is NOT invalidated by a SQL delete; the runner proves
+-- origin removal with a cache-busted request and reports any stale edge HIT honestly.
 SET LOCAL storage.allow_delete_query = 'true';
 
 DO $$
@@ -442,13 +444,40 @@ export async function runQuestionMediaProbe(spec, { base = BASE, log = console.l
   return { results, passed, failed, objectPath: spec.object_path };
 }
 
+const readPublicObject = async (supabaseUrl, key, cacheBuster = null, fetchImpl = fetch) => {
+  const url = `${supabaseUrl}/storage/v1/object/public/${BUCKET}/${urlKey(key)}${cacheBuster ? `?qm-teardown=${encodeURIComponent(cacheBuster)}` : ""}`;
+  const res = await fetchImpl(url, { signal: AbortSignal.timeout(30_000), headers: { "Cache-Control": "no-cache" } });
+  const body = Buffer.from(await res.arrayBuffer().catch(() => Buffer.alloc(0)));
+  const cf = res.headers.get("cf-cache-status") ?? res.headers.get("x-cache") ?? "none";
+  const age = res.headers.get("age") ?? "0";
+  return {
+    status: res.status, servesProbeBytes: res.status === 200 && body.equals(PNG_1PX),
+    isProbeBytes: body.equals(PNG_1PX), edgeHit: /hit/i.test(cf) || Number(age) > 0,
+    describe: `HTTP ${res.status} cf-cache-status=${cf} age=${age}s cache-control=${res.headers.get("cache-control") ?? "none"}`,
+  };
+};
+
 /**
- * Full HTTPS teardown proof (no SQL, no secret):
- *  - none of the synthetic object keys is served anymore (main key, opaque
- *    '..' key, and its URL-normalised alias);
- *  - all three synthetic accounts are rejected by GoTrue.
+ * Full HTTPS teardown proof (no SQL, no secret).
+ *
+ * Runs 49088656062 + 49092086386 proved a crucial public-bucket fact: the
+ * operator teardown deletes the storage.objects row in SQL (clients have no
+ * DELETE right by design), which removes the object at ORIGIN immediately but
+ * does NOT trigger Storage-API/CDN edge invalidation. A public URL already
+ * cached by the CDN can therefore keep serving the 70-byte synthetic pixel
+ * from the edge for its TTL, ignoring cacheControl=0 and request no-cache.
+ *
+ * The proof is therefore split honestly in two:
+ *  A. ORIGIN (decisive): a unique cache-busting query string changes the CDN
+ *     cache key and forces an origin fetch, which must refuse every key.
+ *     cf-cache-status / age / cache-control are published as evidence.
+ *  B. EDGE (observation): the canonical URL is probed once. A stale HIT of the
+ *     synthetic pixel is REPORTED as a CDN-cache note (not a DB residue); a
+ *     200 served by ORIGIN (MISS/no cache) contradicts phase A and FAILS.
+ *  C. AUTH: all three synthetic accounts must be rejected by GoTrue.
+ * Physical S3 erasure is not observable from outside and is never claimed.
  */
-export async function verifyQuestionMediaCleanup(spec, { log = console.log, publicConfig = null } = {}) {
+export async function verifyQuestionMediaCleanup(spec, { log = console.log, publicConfig = null, fetchImpl = fetch, signInImpl = null } = {}) {
   validateQuestionMediaSpec(spec);
   let SUPABASE_URL = (publicConfig?.url ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/$/, "");
   let ANON_KEY = publicConfig?.key ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
@@ -456,31 +485,43 @@ export async function verifyQuestionMediaCleanup(spec, { log = console.log, publ
     const discovered = await discoverPublicSupabaseConfig({ base: BASE, log: () => {} });
     SUPABASE_URL = discovered.url; ANON_KEY = discovered.key;
   }
-  // Phase A — every synthetic key must stop serving bytes. ANY non-200 answer
-  // proves the object is not served (400 origin miss, 404 router, 403 edge
-  // refusal of an encoded key); a 200 carrying our exact PNG bytes means the
-  // object (or a still-valid CDN entry) is still publicly available.
+  // Phase A — ORIGIN proof via a unique cache key for every synthetic path.
   const statuses = [];
+  const originEvidence = [];
   for (const key of [spec.object_path, spec.shadow_object_path, spec.shadow_normalised_path]) {
-    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${urlKey(key)}`, {
-      signal: AbortSignal.timeout(30_000), headers: { "Cache-Control": "no-cache" },
-    });
-    const body = Buffer.from(await res.arrayBuffer().catch(() => Buffer.alloc(0)));
-    statuses.push(res.status);
-    if (res.status === 200 && body.equals(PNG_1PX)) {
-      throw new Error(`key still serves the probe bytes (${key}): HTTP 200 (origin row present or CDN cache not yet revalidated)`);
+    const r = await readPublicObject(SUPABASE_URL, key, `${spec.run_tag}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`, fetchImpl);
+    originEvidence.push(r.describe);
+    if (r.servesProbeBytes) {
+      throw new Error(r.edgeHit
+        ? `CDN still serves ${key} even on a unique cache-busted URL (${r.describe}); cannot prove origin yet`
+        : `ORIGIN still serves deleted key ${key} (${r.describe}) — teardown incomplete`);
     }
-    if (res.status === 200) throw new Error(`unexpected HTTP 200 while checking deleted key ${key}`);
+    if (r.status === 200) throw new Error(`unexpected HTTP 200 while checking deleted key ${key} (${r.describe})`);
+    statuses.push(r.status);
   }
-  log(`QUESTION-MEDIA-TEARDOWN-OBJECTS unservable: ${statuses.join("/")}`);
-  // Phase B — GoTrue closure is checked ONCE per verification, with bounded
+  log(`QUESTION-MEDIA-TEARDOWN-ORIGIN all 3 keys refused at origin: ${originEvidence.join(" | ")}`);
+  // Phase B — EDGE observation on the canonical URL that was read before teardown.
+  const edgeNotes = [];
+  const edge = await readPublicObject(SUPABASE_URL, spec.object_path, null, fetchImpl);
+  if (edge.servesProbeBytes) {
+    if (!edge.edgeHit) throw new Error(`ORIGIN serves the canonical URL after origin proof (${edge.describe})`);
+    edgeNotes.push(`CDN edge still serves the cached 70-byte synthetic pixel (${edge.describe}) — SQL row deletion does not purge the public CDN; origin is clean, no account/DB residue`);
+    log(`QUESTION-MEDIA-CDN-NOTE ${edgeNotes[0]}`);
+  } else if (edge.status === 200) {
+    throw new Error(`unexpected HTTP 200 on canonical URL after teardown (${edge.describe})`);
+  } else {
+    edgeNotes.push(`canonical public URL unservable everywhere (${edge.describe})`);
+  }
+  // Phase C — GoTrue closure is checked ONCE per verification, with bounded
   // spacing and 429 backoff, so a deleted-account probe never hammers Auth.
   for (const account of spec.accounts) {
     let closed = false;
     let lastStatus = null;
     for (let attempt = 1; attempt <= 5 && !closed; attempt += 1) {
-      const client = createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-      const { data, error } = await client.auth.signInWithPassword({ email: account.email, password: account.password });
+      const { data, error } = await (signInImpl
+        ? signInImpl(account)
+        : createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
+          .auth.signInWithPassword({ email: account.email, password: account.password }));
       if (data?.session) throw new Error(`synthetic ${account.kind} account can still authenticate after teardown`);
       lastStatus = error?.status ?? null;
       if (lastStatus === 429 || (lastStatus ?? 0) >= 500) {
@@ -492,8 +533,8 @@ export async function verifyQuestionMediaCleanup(spec, { log = console.log, publ
     if (!closed) throw new Error(`GoTrue kept throttling/erroring (${lastStatus}) while confirming ${account.kind} closure`);
     await sleep(1500);
   }
-  log(`PASS post-teardown HTTPS: 3 keys unservable (${statuses.join("/")}) · all 3 synthetic accounts rejected by GoTrue`);
-  return { objectStatuses: statuses, accountsClosed: 3 };
+  log(`PASS post-teardown HTTPS: origin refuses all 3 keys (${statuses.join("/")}, cache-busted) · ${edgeNotes[0]} · all 3 synthetic accounts rejected by GoTrue`);
+  return { objectStatuses: statuses, originEvidence, edgeObservations: edgeNotes, accountsClosed: 3 };
 }
 
 // ── Sealed rendezvous (GitHub runner holds NO Supabase secret) ──────────────
