@@ -103,15 +103,24 @@ jobs:
           # Vercel cut production over to the new commit mid-run, swapping
           # Next.js chunk URLs under the open pages. Require three identical,
           # healthy /api/health reads 10s apart before touching the browser.
-          last=""; stable=0
+          # Prefer serving THIS run's exact commit (otherwise three reads of
+          # the OLD commit could pass right before Vercel cuts over mid-run).
+          # After 6 min, fall back to the stability rule for manual dispatches
+          # on an older commit whose SHA will never reach production.
+          want="${GITHUB_SHA:0:12}"; last=""; stable=0
           for i in $(seq 1 48); do
-            body=$(curl -fsS --max-time 15 "$BASE_URL/api/health" || true)
+            body=$(curl -fsS --max-time 15 "$BASE_URL/api/health?t=$i" || true)
             commit=$(printf '%s' "$body" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);console.log(j.ok?String(j.build?.commit||""):"")}catch{console.log("")}})')
+            if [ -n "$commit" ] && [ "$commit" = "$want" ]; then
+              echo "production serves this run's commit $commit"
+              echo "TESTED_PROD_COMMIT=$commit" >> "$GITHUB_ENV"
+              exit 0
+            fi
             if [ -n "$commit" ] && [ "$commit" = "$last" ]; then stable=$((stable+1)); else stable=0; fi
             last="$commit"
-            echo "health poll $i: commit=${commit:-unavailable} stable=$stable/2"
-            if [ "$stable" -ge 2 ]; then
-              echo "deployment stable at $commit (run commit ${GITHUB_SHA:0:12})"
+            echo "health poll $i: commit=${commit:-unavailable} want=$want stable=$stable/2"
+            if [ "$i" -ge 36 ] && [ "$stable" -ge 2 ]; then
+              echo "::warning::production serves $commit (not $want) but is stable; proceeding for this manual dispatch"
               echo "TESTED_PROD_COMMIT=$commit" >> "$GITHUB_ENV"
               exit 0
             fi
@@ -142,6 +151,7 @@ jobs:
             echo '```'
             echo "commit      : ${{ github.sha }}"
             echo "deployment  : $BASE_URL"
+            echo "prod commit : ${TESTED_PROD_COMMIT:-not-checked}"
             echo "mode        : ${{ steps.mode.outputs.mode }}"
             echo "step outcome: ${{ steps.run.outcome }}"
             echo
