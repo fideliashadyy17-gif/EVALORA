@@ -1,92 +1,146 @@
 name: Live proctoring acceptance — candidate to supervisor video
 
-# Drives the deployed application in two independent browser sessions: a
-# candidate that publishes camera video, and a real staff/supervisor session
-# that subscribes to it through the supervision UI. The camera is Chromium's
-# synthetic capture device (a runner has no physical camera); everything else —
-# sign-in, grants, the LiveKit room, the subscriptions — is production.
+# Drives the DEPLOYED production application in independent Chromium sessions:
+# two simultaneous candidates publishing camera video, a real staff supervisor
+# session and an org-admin session subscribing through the production UI, an
+# early submission proving active LiveKit revocation (with a positive control),
+# reconnection, authorization boundaries and the Secure Browser admission gate.
 #
-# The fixture (paper, examination, candidate, attempt) was removed with the
-# 2026-12-06 phase; the ids below are therefore dead until it is recreated —
-# see docs/PRODUCTION_ACCEPTANCE_LIVE_PROCTORING_FINAL.md §7 for its shape.
+# The camera is Chromium's synthetic capture device (a runner has no physical
+# camera); everything else — sign-in, admission, grants, the LiveKit room, the
+# subscriptions, submission, revocation — is production. This suite never claims
+# the physical-camera criterion nor the Windows Secure Browser binary on real
+# hardware.
 #
-# The script provisions two temporary staff accounts (the institution's
-# supervisor, and a supervisor of a second institution, to prove the tenant
-# boundary) through the same identity store the application signs in against,
-# and removes them again even when the run fails.
+# The fixture (paper, question, proctored exam, lockdown-gated exam, two
+# candidates, two real attempts via /api/exam/access) and the three temporary
+# staff accounts (demo supervisor, second-institution supervisor, demo org
+# admin) are AUTO-PROVISIONED at the start of the run inside the DEMO tenant and
+# DELETED in `finally`, with a zero-residue assertion. No persistent fixture can
+# be "purged" out from under this suite again, and no real student data is
+# touched. Chromium only (per acceptance scope; Firefox legs are retired).
+#
+# Provisioning modes (both refuse to skip silently):
+#   1. service-key      — NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY
+#                         exist in the protected environment; the harness
+#                         provisions AND tears down itself and gates on 0 residue.
+#   2. sealed-rendezvous — no service-role secret is configured; dispatch with a
+#                         single-run RSA PUBLIC key (`seal_public_key`). The
+#                         runner encrypts the whole synthetic fixture to that key
+#                         (RSA-OAEP-SHA-256 + AES-256-GCM), publishes ONLY the
+#                         ciphertext as a commit comment, and waits on the real
+#                         /api/exam/access route. The operator decrypts locally,
+#                         applies scripts/acceptance/live-proctoring-fixture.mjs
+#                         `provision-sql` in one transaction, and after the run
+#                         applies `teardown-sql` + `residue-sql` and publishes
+#                         the zero-residue SQL proof. No privileged key is ever
+#                         stored in GitHub, no plaintext credential is printed,
+#                         and the synthetic exam window self-closes after 90 min.
 
 on:
   push:
+    # Targets the DEPLOYED production build: run automatically on main only.
+    # Feature branches use workflow_dispatch (e.g. setup_only=true).
+    branches:
+      - main
     paths:
       - ".github/workflows/live-proctoring-acceptance.yml"
       - "scripts/acceptance/live-proctoring.mjs"
   workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Deployed production origin (public domain, never an SSO preview)"
+        required: false
+        default: "https://evalora-edu.online"
+      setup_only:
+        description: "If 'true', only verify fixture provisioning + teardown (no browser scenario)"
+        required: false
+        default: "false"
+      auth_only:
+        description: "If 'true', stop after diagnosing the three temporary staff sign-ins"
+        required: false
+        default: "false"
+      seal_public_key:
+        description: "Optional single-run RSA PUBLIC key (PEM) for sealed-rendezvous mode when no service-role secret is configured"
+        required: false
+        default: ""
 
 permissions:
   contents: write
 
 env:
-  # The fixture lives in the DEMO tenant and touches no real examination data.
-  # The apex domain is used because the tenant is resolved from the hostname.
-  BASE: https://evalora-edu.online
-  EXAM: a11cea01-0000-4000-8000-000000000001
-  ATTEMPT: a11ceaa1-0000-4000-8000-0000000000a1
-  TOKEN: a11ceab1-0000-4000-8000-0000000000b1
-  SUP_EMAIL: arena-supervisor@arena-acceptance.invalid
-  SUP2_EMAIL: arena-supervisor-second@arena-acceptance.invalid
+  EXAM: ""
+  ATTEMPT: ""
+  TOKEN: ""
 
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      # One leg at a time: both legs drive the SAME synthetic attempt, and two
-      # candidate connections with the same LiveKit identity evict each other.
-      max-parallel: 1
-      matrix:
-        include:
-          - candidate: chromium
-            supervisor: chromium
-            headless: "1"
-          - candidate: firefox
-            supervisor: chromium
-            headless: "0"
-          - candidate: firefox
-            supervisor: firefox
-            headless: "0"
+    timeout-minutes: 35
+    # Privileged credential lives ONLY in the protected environment.
+    environment:
+      name: authenticated-validation
+      url: https://evalora-edu.online
+    env:
+      BASE: ${{ inputs.base_url || 'https://evalora-edu.online' }}
+      ONLY_SETUP: ${{ inputs.setup_only || 'false' }}
+      ONLY_AUTH: ${{ inputs.auth_only || 'false' }}
+      CANDIDATE_BROWSER: chromium
+      SUPERVISOR_BROWSER: chromium
+      HEADLESS: "1"
+      RUN_TAG: proctor-run-${{ github.run_id }}
+      RENDEZVOUS_WAIT_MS: "1200000"
+      # Public RSA key only — never a credential. The matching decryption key
+      # is generated for one run by the operator and never enters GitHub.
+      SEAL_PUBLIC_KEY: ${{ inputs.seal_public_key }}
+      SUPA_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPA_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
+          cache: npm
 
-      - name: Install Playwright and both browsers
+      - name: Select a credential-safe provisioning mode, or refuse loudly
         run: |
-          npm i --no-save playwright@1.49.1
-          npx playwright install --with-deps chromium firefox
+          case "$BASE" in
+            https://evalora-edu.online|https://ois.evalora-edu.online) ;;
+            *) echo "::error::BASE must be a public production domain, never an SSO-protected preview ($BASE)"; exit 1 ;;
+          esac
+          if [ -n "${SUPA_URL:-}" ] && [ -n "${SUPA_SERVICE_KEY:-}" ]; then
+            echo "mode=service-key: protected SUPA_SERVICE_ROLE_KEY present; harness self-provisions and self-cleans"
+          elif [ -n "${SEAL_PUBLIC_KEY:-}" ]; then
+            echo "mode=sealed-rendezvous: no service-role secret; fixture travels only as RSA/AES ciphertext to the single-run operator key"
+          else
+            echo "::error::SUPA_SERVICE_KEY (SUPABASE_SERVICE_ROLE_KEY) is missing from the protected 'authenticated-validation' environment and no SEAL_PUBLIC_KEY was supplied. Configure NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY in that environment, or dispatch with a single-run seal_public_key. Refusing to skip verification silently."
+            exit 1
+          fi
+          echo "target $BASE (ONLY_SETUP=$ONLY_SETUP)"
 
-      - name: Two-session proctoring run
+      - name: Install dependencies and Chromium
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm i --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+          node --check scripts/acceptance/live-proctoring.mjs
+          node --check scripts/acceptance/live-proctoring-fixture.mjs
+
+      - name: Two-session proctoring, multi-candidate and revocation run
         id: run
         continue-on-error: true
         env:
-          CANDIDATE_BROWSER: ${{ matrix.candidate }}
-          HEADLESS: ${{ matrix.headless }}
-          SUPERVISOR_BROWSER: ${{ matrix.supervisor }}
-          # The two temporary accounts are fixtures of this acceptance phase and
-          # are deleted when it closes. Their password is derived here, not
-          # stored: sha256 of this passphrase seeded the bcrypt hash in the
-          # database when the accounts were created.
-          SUP_PASSPHRASE: arena-live-proctoring-2026-12-06
+          # Used ONLY to publish the RSA/AES-sealed fixture request on this
+          # commit in sealed-rendezvous mode; unused in service-key mode.
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p logs artifacts/live-proctoring
-          SUP_PASS=$(printf '%s' "$SUP_PASSPHRASE" | sha256sum | cut -d' ' -f1)
-          export SUP_PASS
-          export SUP2_PASS="$SUP_PASS"
-          # A display is needed for the headful Firefox leg; harmless otherwise.
-          xvfb-run -a node scripts/acceptance/live-proctoring.mjs > logs/live-proctoring.log 2>&1
+          set +e
+          node scripts/acceptance/live-proctoring.mjs > logs/live-proctoring.log 2>&1
           rc=$?
+          set -e
           cat logs/live-proctoring.log
           echo "exit=$rc"
           exit $rc
@@ -94,36 +148,48 @@ jobs:
       - name: Publish the evidence as a commit comment
         if: always()
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set +e
           test -f logs/live-proctoring.log || echo "no log produced" > logs/live-proctoring.log
           {
-            echo "Live proctoring acceptance — candidate to supervisor"
+            echo "Live proctoring acceptance — candidate to supervisor video (Chromium)"
             echo '```'
             echo "commit      : ${{ github.sha }}"
-            echo "browsers    : candidate ${{ matrix.candidate }}, supervisor ${{ matrix.supervisor }}"
-            echo "deployment  : ${{ env.BASE }}"
-            echo "exam        : ${{ env.EXAM }}"
-            echo "attempt     : ${{ env.ATTEMPT }}"
+            echo "browsers    : candidate chromium, supervisor chromium (headless)"
+            echo "deployment  : $BASE"
+            echo "setup_only  : $ONLY_SETUP"
             echo "step outcome: ${{ steps.run.outcome }}"
             echo
-            cat logs/live-proctoring.log
+            grep -E "^(RESULT|SUMMARY|target|admitted|RENDEZVOUS-|AUTH-DIAG|exit=)" logs/live-proctoring.log || cat logs/live-proctoring.log
             echo '```'
           } > /tmp/body.md
           jq -Rs '{body: (.[0:60000])}' /tmp/body.md > /tmp/payload.json
-          curl -sS -o /tmp/reply.json -w 'comment http %{http_code}\n' -X POST \
+          TARGET_SHA="${{ github.event.pull_request.head.sha || github.sha }}"
+          curl --fail-with-body -sS -o /dev/null -w 'comment http %{http_code}\n' -X POST \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            "https://api.github.com/repos/${{ github.repository }}/commits/${TARGET_SHA}/comments" \
             --data-binary @/tmp/payload.json
-          head -c 200 /tmp/reply.json
 
       - name: Keep the screenshots as an artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: live-proctoring-screenshots-${{ matrix.candidate }}
+          name: live-proctoring-screenshots-chromium
           path: artifacts/live-proctoring
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 14
+
+      - name: Fail the job when any acceptance check failed
+        if: always()
+        run: |
+          if [ "${{ steps.run.outcome }}" != "success" ]; then
+            echo "::error::live proctoring acceptance reported failures — see the commit comment and log above."
+            exit 1
+          fi
+          if ! grep -q "^SUMMARY .* 0 FAIL" logs/live-proctoring.log; then
+            echo "::error::live proctoring log does not contain a clean '0 FAIL' summary."
+            exit 1
+          fi
+          grep "^SUMMARY" logs/live-proctoring.log
