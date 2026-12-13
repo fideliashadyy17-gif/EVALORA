@@ -128,6 +128,10 @@ jobs:
             echo
             grep -E "^(PASS|FAIL|QUESTION-MEDIA|Synthetic teardown keys|Next:)" logs/question-media-probe.log
             echo '```'
+            echo "Last log lines (diagnostic tail, no credentials are ever logged):"
+            echo '```'
+            tail -n 12 logs/question-media-probe.log
+            echo '```'
             echo "Green requires BOTH every storage check and the live HTTPS teardown proof; operator SQL attests total_residue = 0."
           } > /tmp/qm-body.md
           jq -Rs '{body: (.[0:60000])}' /tmp/qm-body.md > /tmp/qm-payload.json
