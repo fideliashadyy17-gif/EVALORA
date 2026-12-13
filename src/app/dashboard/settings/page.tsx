@@ -2,7 +2,7 @@ import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
 import { SettingsSubNav } from "@/components/dashboard/InternalNav";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
 import { LogoUpload } from "@/components/LogoUpload";
-import { activeOrg, requireUser } from "@/lib/auth";
+import { activeOrg, requireUser, requireUserForSecuritySettings } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
@@ -89,7 +89,9 @@ async function updateOrg(formData: FormData) {
 
 async function changePassword(formData: FormData) {
   "use server";
-  await requireUser();
+  // Account-security operation: stays reachable while a privileged account is
+  // gated for TOTP enrolment, so the user can never be locked out of recovery.
+  await requireUserForSecuritySettings();
   const password = String(formData.get("password") ?? "");
   if (password.length < 8) redirect("/dashboard/settings?e=password");
   const supabase = await createClient();
@@ -280,6 +282,17 @@ export default async function SettingsPage({
                 <Button type="submit" variant="outline" className="h-10 text-xs">Update password</Button>
               </div>
             </form>
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-evergreen-950/[0.07] pt-5">
+              <div>
+                <h3 className="text-[13.5px] font-semibold text-[#062518]">Authenticator (two-factor authentication)</h3>
+                <p className="mt-1 text-xs text-ink-soft">
+                  TOTP authenticator app, AAL2 verification and single-use recovery codes. Mandatory for Super Admins and organization owners.
+                </p>
+              </div>
+              <Link href="/settings/security" className="inline-flex items-center rounded-lg border border-evergreen-700/50 bg-white px-4 py-2 text-xs font-semibold text-evergreen-800 hover:bg-evergreen-50">
+                Manage authenticator →
+              </Link>
+            </div>
           </Card>
         </section>
 

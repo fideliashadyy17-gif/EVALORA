@@ -38,14 +38,16 @@ name: Live proctoring acceptance — candidate to supervisor video
 #                         and the synthetic exam window self-closes after 90 min.
 
 on:
-  push:
-    # Targets the DEPLOYED production build: run automatically on main only.
-    # Feature branches use workflow_dispatch (e.g. setup_only=true).
-    branches:
-      - main
-    paths:
-      - ".github/workflows/live-proctoring-acceptance.yml"
-      - "scripts/acceptance/live-proctoring.mjs"
+  # DECISION (2026-12-13): deliberately `workflow_dispatch`-only, NOT on.push.
+  # This suite drives the DEPLOYED production build and refuses to run (or to
+  # skip silently) without either (a) SUPABASE_SERVICE_ROLE_KEY in the
+  # protected `authenticated-validation` environment — intentionally absent —
+  # or (b) a single-run operator RSA public key for sealed-rendezvous mode,
+  # which only a human dispatch can supply. A push trigger could therefore
+  # only produce a guaranteed red run on every merge (observed on run
+  # 49063146072), and could also race the Vercel rollout of the new SHA.
+  # Runbook: confirm the target SHA with `production-version.yml`, then
+  # dispatch this workflow with a fresh `seal_public_key`.
   workflow_dispatch:
     inputs:
       base_url:

@@ -11,6 +11,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { submitPayment } from "./actions";
 import { requestFormatter } from "@/lib/formattingRequest";
+import { PAYMENT_PROOF_ACCEPT } from "@/lib/security/fileSniff";
 
 export const metadata: Metadata = { title: "Billing & Plan" };
 export const dynamic = "force-dynamic";
@@ -249,7 +250,7 @@ export default async function BillingPage({
                 <Input name="transaction_ref" required placeholder="e.g. MP260404.1032.A12345" />
               </Field>
               <Field label="Payment proof (optional, image/PDF ≤ 5 MB)">
-                <Input name="proof" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" />
+                <Input name="proof" type="file" accept={PAYMENT_PROOF_ACCEPT} />
               </Field>
               <Button type="submit" variant="primary" className="w-full py-2.5 text-xs">Submit for verification</Button>
               <p className="text-[11.5px] leading-relaxed text-ink-soft">

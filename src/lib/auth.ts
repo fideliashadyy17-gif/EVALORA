@@ -4,6 +4,7 @@ import { createClient } from "./supabase/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OrgRole } from "./brand";
 import { getTenantSlugFromHost } from "./tenant";
+import { checkPrivilegedMfa, isMfaBlocked, privilegedDelegationAllowedForUser, sessionIsPrivileged } from "./security/privilegedMfaServer";
 
 /** Cookie that puts the Super Admin inside a chosen organization workspace. */
 export const ADMIN_ORG_COOKIE = "evalora_admin_org";
@@ -203,10 +204,30 @@ export async function getSessionContext(): Promise<SessionContext | null> {
   return resolveSessionContext(null).catch(() => null);
 }
 
-export async function requireUser() {
+/**
+ * Authentication WITHOUT the privileged-MFA gate.
+ *
+ * Reserved for the small set of account-security surfaces that must stay
+ * reachable while a privileged account is gated: TOTP enrolment/challenge,
+ * single-use recovery, password change and sign-out. Gating those would
+ * deadlock the user out of the very flow that unlocks the account.
+ * Everything else MUST use `requireUser()` / `requireSuperAdmin()`.
+ */
+export async function requireUserForSecuritySettings() {
   const ctx = await getSessionContext();
   if (!ctx) redirect("/login");
   if (ctx.profile.status === "suspended") redirect("/login?error=suspended");
+  return ctx;
+}
+
+export async function requireUser() {
+  const ctx = await requireUserForSecuritySettings();
+  // Mandatory TOTP/AAL2 for active super_admins and organization owners.
+  // Server actions mutate through the service-role client (which bypasses
+  // RLS), so the gate belongs in this authorization primitive, not only in
+  // layouts. Non-privileged users short-circuit with zero extra queries.
+  const gate = await checkPrivilegedMfa(ctx);
+  if (isMfaBlocked(gate)) redirect(gate.redirectTo);
   return ctx;
 }
 
@@ -266,6 +287,16 @@ export async function sessionContextForUser(
       .maybeSingle(),
   ]);
   if (!profile || !membership) return null;
+  // Rule 4: an external agent cannot answer an interactive AAL2 challenge.
+  // Refuse to build a service-role session for a privileged human who has
+  // neither a verified TOTP factor nor an active initial grace window.
+  const probeCtx = {
+    profile: profile as unknown as SessionContext["profile"],
+    memberships: [membership as unknown as SessionContext["memberships"][number]],
+  } as SessionContext;
+  if (sessionIsPrivileged(probeCtx) && !(await privilegedDelegationAllowedForUser(supabase, userId))) {
+    return null;
+  }
   const row = membership as unknown as SessionContext["memberships"][number];
   return {
     user: { id: profile.id as string, email: (profile.email as string) ?? "" },

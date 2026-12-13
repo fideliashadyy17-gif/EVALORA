@@ -9,6 +9,7 @@ import {
   type ScoreAdjustmentRequestPayload,
 } from "@/lib/scoreAdjustmentsServer";
 import { createAdminClient } from "@/lib/supabase/server";
+import { privilegedMfaApiRefusal } from "@/lib/security/privilegedMfaServer";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,16 @@ async function requireSuperAdminApi() {
     return {
       ok: false as const,
       response: NextResponse.json({ error: "Super Admin privileges required." }, { status: 403, headers: NO_STORE }),
+    };
+  }
+  // This handler mutates via the service role (RLS-bypassing): enforce the
+  // privileged TOTP/AAL2 gate here as well, returning JSON (423/503), never a
+  // redirect that an API client would mistake for a successful response.
+  const refusal = await privilegedMfaApiRefusal(ctx);
+  if (refusal) {
+    return {
+      ok: false as const,
+      response: NextResponse.json(refusal.body, { status: refusal.status, headers: NO_STORE }),
     };
   }
   return { ok: true as const, ctx };

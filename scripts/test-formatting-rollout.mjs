@@ -299,6 +299,7 @@ const INLINE_ALLOWLIST = {
   "src/components/response/StructuredResponseEditor.tsx": "candidate save indicator inside a live examination",
   "src/lib/examBrowserQuery.ts": "zone arithmetic, not presentation: the pinned-locale `en-US` Intl read exists only to measure a named zone's UTC offset so the date filter's boundaries land on real local midnights (DST included). The parts it reads are fed to `Date.UTC` and never rendered — every date a reader sees goes through the page's configured formatter",
   "src/components/charts/InteractiveCharts.tsx": "chart axis and tooltip ticks inside a fixed-size SVG canvas: the geometry is computed from the label width, so a locale that lengthens digits would collide labels with no reflow available. English digits are pinned deliberately and only for the tick label; table and card values use the caller's configured formatter",
+  "src/components/security/MfaSecurityCenter.tsx": "account-security interstitial mounted outside any tenant FormattingProvider (deliberately reachable while a privileged account is gated): the absolute grace deadline is shown in the user\'s device locale, while the authoritative countdown is computed server-side from SQL clock_timestamp()",
   "src/app/dev/exam-browser/harness-client.tsx": "development harness fixture for the screenshot suite, not a product surface: it renders hard-coded rows and never touches a real examination, so it must not appear in the shipped bundle (the /dev route is what the screenshots load)",
 };
 

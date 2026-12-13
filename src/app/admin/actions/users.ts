@@ -2,7 +2,7 @@
 
 import { audit, FLASH_COOKIE, fstr, requireSuperAdmin } from "@/lib/admin";
 import { sendNotification } from "@/lib/notificationDelivery";
-import { createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -124,6 +124,48 @@ export async function setSuperAdminRole(formData: FormData) {
   await audit(ctx, grant ? "user.super_admin_granted" : "user.super_admin_revoked", "profiles", id, null, { email: target!.email });
   revalidatePath(`/admin/users/${id}`);
   redirect(`/admin/users/${id}?ok=${grant ? "admin_granted" : "admin_revoked"}`);
+}
+
+/**
+ * Audited administrative MFA recovery for a user who lost BOTH their device
+ * and all 10 recovery codes.
+ *
+ * `requireSuperAdmin()` already enforces that the ACTOR holds AAL2 + verified
+ * TOTP. The SQL RPC additionally enforces: documented reason (>=10 chars),
+ * Primary Super Admin protection, and Primary-only reset of another platform
+ * administrator. On success it deletes the user's factors and recovery codes,
+ * forfeits any grace window, revokes every session/refresh token, writes a
+ * `critical` audit row and notifies the recovered account.
+ */
+export async function resetUserMfa(formData: FormData) {
+  await requireSuperAdmin();
+  const id = String(formData.get("id") ?? "");
+  const reason = fstr(formData, "reason", 500) ?? "";
+  const back = `/admin/users/${id}`;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) redirect("/admin/users");
+  // ConfirmField serialises value="yes"; native checkboxes default to "on".
+  // An unchecked box is simply absent from FormData — test presence.
+  const confirmed = formData.get("confirm");
+  if (confirmed !== "yes" && confirmed !== "on") redirect(`${back}?e=mfa_confirm`);
+  if (reason.trim().length < 10) redirect(`${back}?e=mfa_reason`);
+
+  // Call through the ACTOR's JWT (not the service role): the RPC checks
+  // auth.uid(), auth.jwt()->>'aal' and is_super_admin() itself.
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("security_admin_reset_mfa", { p_target: id, p_reason: reason });
+  if (error || !(data as { reset?: boolean } | null)?.reset) {
+    const msg = error?.message ?? "";
+    const code = /Primary Super Admin/.test(msg)
+      ? "mfa_primary"
+      : /aal2_required/.test(msg)
+        ? "mfa_aal2"
+        : /Only the Primary/.test(msg)
+          ? "primary_only"
+          : "mfa_reset_failed";
+    redirect(`${back}?e=${code}`);
+  }
+  revalidatePath(back);
+  redirect(`${back}?ok=mfa_reset`);
 }
 
 export async function userMembershipOp(formData: FormData) {

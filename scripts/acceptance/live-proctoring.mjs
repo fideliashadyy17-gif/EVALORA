@@ -555,10 +555,14 @@ async function tryLiveKitJoin(page, serverUrl, jwt) {
     page.__lkRouted = true;
   }
   await page.goto(`${BASE}/api/health`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-  if (!page.__lkInjected) {
+  // Re-inject on EVERY call: page.goto() above creates a brand-new document,
+  // so a `__lkInjected` flag cached on the Page object outlives the JS realm
+  // and left `window.LivekitClient` undefined on the second probe (run
+  // 49063720296 positive control). The route itself DOES survive navigation.
+  if (!(await page.evaluate(() => typeof window.LivekitClient?.Room === "function"))) {
     await page.addScriptTag({ url: "/__lk-probe.js" });
-    page.__lkInjected = true;
   }
+  await page.waitForFunction(() => typeof window.LivekitClient?.Room === "function", null, { timeout: 15_000 });
   return page.evaluate(async ({ url, token }) => {
     const room = new window.LivekitClient.Room();
     let outcome = "pending";

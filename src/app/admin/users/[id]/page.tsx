@@ -9,6 +9,7 @@ import { notFound } from "next/navigation";
 import { setUserStatus } from "../../actions";
 import {
   deleteUserAccount,
+  resetUserMfa,
   sendPasswordResetAdmin,
   setSuperAdminRole,
   updateUserAdmin,
@@ -82,6 +83,12 @@ export default async function UserDetailPage({
           role: "That role change is not allowed.",
           reset_failed: "The reset email could not be sent.",
           delete_failed: "The account could not be deleted.",
+          mfa_reset: "Authenticator reset. All of the user's sessions were revoked, any grace window was forfeited, and the user was notified to re-enrol. The reset is recorded in the critical security audit trail.",
+          mfa_confirm: "Tick the confirmation box to reset this account's authenticator.",
+          mfa_reason: "A documented recovery reason of at least 10 characters is required (ticket / identity-verification reference).",
+          mfa_primary: "The Primary Super Admin cannot be reset here — use the documented dual-control recovery runbook.",
+          mfa_aal2: "Complete your own AAL2 authenticator challenge before resetting another account.",
+          mfa_reset_failed: "The authenticator reset could not be completed. No change was applied.",
         }}
       />
 
@@ -154,6 +161,35 @@ export default async function UserDetailPage({
           </Card>
         </Section>
       )}
+
+      <Section
+        title="Multi-factor authentication recovery"
+        hint="Use only when the user lost both their authenticator and all recovery codes, after verifying their identity out-of-band."
+      >
+        <Card className="p-5">
+          {user.is_primary ? (
+            <p className="text-sm text-ink-soft">
+              The Primary Super Admin is protected from self-service MFA reset. Follow the documented dual-control
+              recovery runbook instead.
+            </p>
+          ) : (
+            <form action={resetUserMfa} className="space-y-3">
+              <input type="hidden" name="id" value={id} />
+              <Field label="Documented recovery reason (ticket / identity verification reference)" hint="Minimum 10 characters. Stored in the critical security audit log and shown to the user.">
+                <Input name="reason" required minLength={10} maxLength={500} placeholder="e.g. Ticket SEC-2417 — identity verified by video call with two administrators" />
+              </Field>
+              <ConfirmField label="I verified this user's identity out-of-band. Remove their authenticator and recovery codes, revoke all sessions and require immediate re-enrolment." />
+              <div>
+                <Button type="submit" variant="danger">Reset authenticator &amp; revoke sessions</Button>
+              </div>
+              <p className="text-xs text-ink-soft">
+                Requires your own AAL2 session. Resetting another platform Super Admin is restricted to the Primary
+                Super Admin.
+              </p>
+            </form>
+          )}
+        </Card>
+      </Section>
 
       <Section title="Organization memberships">
         <Card className="mb-4 p-5">

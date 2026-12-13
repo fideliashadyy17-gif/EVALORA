@@ -1,5 +1,6 @@
 import { DashboardChrome } from "@/components/dashboard/DashboardChrome";
 import { FormattingProvider } from "@/components/formatting/FormattingProvider";
+import { PrivilegedMfaBanner } from "@/components/security/PrivilegedMfaBanner";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { requestFormatConfig } from "@/lib/formattingRequest";
 import { getCapabilities } from "@/lib/capabilities";
@@ -110,6 +111,7 @@ export default async function DashboardLayout({
 
   return (
     <>
+      <PrivilegedMfaBanner ctx={ctx} />
       {ctx.adminOrgContext && (
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-gold-500 px-4 py-2 text-center text-sm font-medium text-evergreen-950">
           <span>

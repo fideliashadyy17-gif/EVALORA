@@ -64,6 +64,17 @@ export function LoginForm({
       setBusy(false);
     }
     if (signInError) {
+      const mfaError = signInError as { message: string; code?: string; status?: number };
+      // Deployments that refuse low-AAL password sessions answer with an MFA
+      // challenge error instead of a session: route to the TOTP step, never
+      // misreport it as a bad password.
+      if (mfaError.code === "mfa_required" || /aal2|multi.?factor|mfa/i.test(mfaError.message) && !/invalid/i.test(mfaError.message)) {
+        const challenge = new URL("/settings/security", window.location.origin);
+        challenge.searchParams.set("mode", "challenge");
+        if (next) challenge.searchParams.set("next", next);
+        window.location.assign(challenge.pathname + challenge.search);
+        return;
+      }
       setMessage(
         signInError.message.toLowerCase().includes("unavailable")
           ? "Sign-in is temporarily unavailable. Please try again in a moment."
@@ -74,6 +85,24 @@ export function LoginForm({
             : "Invalid email or password. Please try again.",
       );
       return;
+    }
+    // Accounts that already own a verified TOTP factor must step up to AAL2
+    // immediately after password sign-in (GoTrue always starts at aal1).
+    // Unenrolled privileged accounts are routed by /auth/resolve, which reads
+    // the server-side policy (enrolment gate or one-time grace window).
+    try {
+      const supabase = createClient();
+      const { data: assurance } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (assurance?.nextLevel === "aal2" && assurance.currentLevel !== "aal2") {
+        const challenge = new URL("/settings/security", window.location.origin);
+        challenge.searchParams.set("mode", "challenge");
+        if (next) challenge.searchParams.set("next", next);
+        window.location.assign(challenge.pathname + challenge.search);
+        return;
+      }
+    } catch {
+      // Fail through to /auth/resolve: the server-side gate re-checks AAL2
+      // from the signed JWT, so a client-side probe failure grants nothing.
     }
     // A full navigation guarantees the server reads the new session and picks
     // the destination from verified role and membership records.

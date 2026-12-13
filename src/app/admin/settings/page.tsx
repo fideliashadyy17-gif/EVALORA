@@ -1,4 +1,5 @@
 import { Badge, Button, ButtonLink, Card, Field, PageTitle, Textarea } from "@/components/ui";
+import { PrivilegedMfaBanner } from "@/components/security/PrivilegedMfaBanner";
 import { getPaymentConfig } from "@/lib/admin";
 import { requireSuperAdmin } from "@/lib/auth";
 import { BRAND } from "@/lib/brand";
@@ -43,7 +44,7 @@ export default async function AdminSettings({
 }: {
   searchParams: Promise<{ saved?: string; e?: string; ok?: string }>;
 }) {
-  await requireSuperAdmin();
+  const ctx = await requireSuperAdmin();
   const sp = await searchParams;
   const admin = createAdminClient();
   const { data } = await admin.from("platform_settings").select("*").order("key");
@@ -79,6 +80,20 @@ export default async function AdminSettings({
           Invalid JSON syntax — no changes were written to the database.
         </p>
       )}
+
+      <Card className="mb-6 border-amber-200/70 bg-amber-50/40 p-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-evergreen-900">Account security — privileged MFA</h2>
+            <p className="mt-0.5 text-xs text-evergreen-700">
+              Active Super Admins and organization owners authenticate with TOTP (AAL2) and single-use recovery codes.
+              Open Account security to enrol, rotate, regenerate codes or review grace status.
+            </p>
+          </div>
+          <ButtonLink href="/settings/security" variant="outline">Account security</ButtonLink>
+        </div>
+        <PrivilegedMfaBanner ctx={ctx} />
+      </Card>
 
       <Card className="mb-6 p-6">
         <div className="flex flex-wrap items-start justify-between gap-2">

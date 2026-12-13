@@ -58,7 +58,7 @@ const otherPages = allPages.filter(
   (p) => !p.startsWith("src/app/admin/") && !p.startsWith("src/app/dashboard/"),
 );
 
-check("route inventory accounts for all 221 page.tsx routes (104 admin, 78 dashboard, 39 public/auth/student/portal)", () => {
+check("route inventory accounts for all 222 page.tsx routes (104 admin, 78 dashboard, 40 public/auth/student/portal)", () => {
   // 95 = 89 + the five Platform Control Center surfaces added for the centralized
   //      configuration architecture: /admin/control-center (global defaults),
   //      /admin/control-center/organizations (per-organization overrides list),
@@ -138,9 +138,13 @@ check("route inventory accounts for all 221 page.tsx routes (104 admin, 78 dashb
   // 39 = 38 + /competitions/areas-of-concentration/[token], the tokenized
   //      teacher portal. It sits outside /admin on purpose: a teacher opens a
   //      link, not the Committee's console, and the token is what scopes it.
-  assert.equal(otherPages.length, 39, `expected 39 public/student/portal pages, found ${otherPages.length}`);
-  // 221 product routes; the fifteen harness pages are counted separately at the top.
-  assert.equal(allPages.length, 221);
+  // 40 = 39 + /settings/security, the privileged TOTP/AAL2 and recovery
+  //      interstitial. It sits outside BOTH protected shells on purpose: an
+  //      account gated out of /admin and /dashboard must still reach the
+  //      enrolment/challenge/recovery surface that lifts the gate.
+  assert.equal(otherPages.length, 40, `expected 40 public/student/portal pages, found ${otherPages.length}`);
+  // 222 product routes; the fifteen harness pages are counted separately at the top.
+  assert.equal(allPages.length, 222);
 });
 
 check("the landing page counts the question types the registry actually offers", () => {
@@ -283,4 +287,4 @@ check("Student & candidate entry surfaces expose <main> landmarks and cross-link
   assert.ok(!pricingSrc.includes("<table"), "pricing/page.tsx should use <DataTable>");
 });
 
-console.log(`✓ platform redesign & 221-route audit — ${passed} checks passed`);
+console.log(`✓ platform redesign & 222-route audit — ${passed} checks passed`);

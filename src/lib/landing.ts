@@ -591,7 +591,7 @@ export const DEPLOYMENT_FACTS = [
   // drift: adding a page fails the suite until the claim below moves with it.
   // (It had drifted — this said 185 while the tree held 189, and nothing
   // checked, because "asserted, not typed in by hand" was not yet true.)
-  { k: "Product routes", v: "221" },
+  { k: "Product routes", v: "222" },
 ];
 
 export const FOOTNOTES = [

@@ -10,6 +10,7 @@ import { getProofUrl, reviewPayment } from "../../actions";
 import { setPaymentStatusAdmin, updatePayment } from "../../actions/payments";
 import { ConfirmField, Notice, Section, StatusBadge, Table } from "../../ui";
 import { requestFormatter } from "@/lib/formattingRequest";
+import { PAYMENT_PROOF_ACCEPT } from "@/lib/security/fileSniff";
 
 export const metadata: Metadata = { title: "Payment" };
 export const dynamic = "force-dynamic";
@@ -64,6 +65,8 @@ export default async function PaymentDetailPage({
         ok={sp.ok}
         e={sp.e}
         messages={{
+          "proof-type": "Unsupported or corrupted receipt file. Upload a real PNG, JPEG, WebP, PDF or HEIC photo.",
+          "proof-size": "The receipt exceeds the 10 MB limit.",
           recorded: "Payment recorded.",
           saved: "Payment updated (before/after values are in the audit trail).",
           status_refunded: "Payment marked refunded.",
@@ -157,7 +160,7 @@ export default async function PaymentDetailPage({
                 ))}
               </Select>
             </Field>
-            <Field label="Replace proof"><Input name="proof" type="file" /></Field>
+            <Field label="Replace proof"><Input name="proof" type="file" accept={PAYMENT_PROOF_ACCEPT} /></Field>
             <Field label="Description"><Input name="description" defaultValue={p.description ?? ""} /></Field>
             <Field label="Administrative notes" className="sm:col-span-2"><Textarea name="admin_note" rows={2} defaultValue={p.admin_note ?? ""} /></Field>
             <div className="sm:col-span-2"><Button type="submit">Save payment</Button></div>

@@ -1,0 +1,78 @@
+// test-audit-storage-hardening.mjs
+//
+// Proves content-sniffed private uploads and the audit/storage migration
+// contract. The trigger's real effect against BYPASSRLS roles is rehearsed
+// transactionally against production (UPDATE/DELETE/TRUNCATE all refused).
+
+import { installTypeScriptLoader } from "./_harness-modules.mjs";
+await installTypeScriptLoader();
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const {
+  sniffPaymentProof,
+  studentImportContentType,
+  PAYMENT_PROOF_MIMES,
+  STUDENT_IMPORT_BUCKET_MIMES,
+} = await import("../src/lib/security/fileSniff.ts");
+
+let checks = 0;
+const pass = (m) => { checks += 1; console.log(`  ✓ ${m}`); };
+const bytes = (arr) => new Uint8Array(arr);
+const text = (s) => new TextEncoder().encode(s);
+
+assert.deepEqual(sniffPaymentProof(bytes([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])), { mime: "image/png", ext: "png" });
+assert.deepEqual(sniffPaymentProof(bytes([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0])), { mime: "image/jpeg", ext: "jpg" });
+assert.deepEqual(sniffPaymentProof(text("RIFF\u0000\u0000\u0000\u0000WEBPVP8 "),), { mime: "image/webp", ext: "webp" });
+assert.deepEqual(sniffPaymentProof(text("%PDF-1.7\n%\xE2\xE3\xCF\xD3\n")), { mime: "application/pdf", ext: "pdf" });
+assert.deepEqual(sniffPaymentProof(text("\u0000\u0000\u0000\u0018ftypheic\u0000\u0000\u0000\u0000")), { mime: "image/heic", ext: "heic" });
+assert.deepEqual(sniffPaymentProof(text("\u0000\u0000\u0000\u0018ftypmif1\u0000\u0000\u0000\u0000")), { mime: "image/heif", ext: "heic" });
+pass("real PNG, JPEG, WebP, PDF, HEIC and HEIF headers are identified with canonical extensions");
+
+// Attack shapes: active content renamed to an image/PDF, polyglots, truncation.
+assert.equal(sniffPaymentProof(text("<html><script>alert(1)</script>")), null);
+assert.equal(sniffPaymentProof(text("<?xml version=\"1.0\"?><svg onload=alert(1)>")), null);
+assert.equal(sniffPaymentProof(text("\u0000\u0000\u0000\u0018ftypisom\u0000\u0000\u0000\u0000")), null, "generic MP4 is not a receipt image");
+assert.equal(sniffPaymentProof(text("  %PDF-1.7")), null, "leading garbage before %PDF- refused");
+assert.equal(sniffPaymentProof(bytes([0x89, 0x50])), null, "truncated header refused");
+assert.equal(sniffPaymentProof(text("GIF89a\u0000\u0000\u0000\u0000")), null, "GIF not in receipt allowlist");
+pass("HTML, SVG, generic MP4, GIF, padded-PDF polyglots and truncated files are all refused");
+
+for (const [name, mime] of Object.entries({
+  "register.csv": "text/csv",
+  "register.XLSX": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "scan.pdf": "application/pdf",
+  "notes.txt": "text/plain",
+  "legacy.doc": "application/msword",
+})) assert.equal(studentImportContentType(name), mime, name);
+assert.equal(studentImportContentType("payload.html"), null);
+assert.equal(studentImportContentType("script.svg"), null);
+assert(STUDENT_IMPORT_BUCKET_MIMES.includes("text/csv") && STUDENT_IMPORT_BUCKET_MIMES.includes("application/pdf"));
+pass("student import Content-Type is derived only from the whitelisted extension set");
+
+// Bucket allowlists must exactly cover what the application can emit.
+const sql = readFileSync("supabase/migrations/20261213123000_security_audit_storage_hardening.sql", "utf8");
+for (const mime of PAYMENT_PROOF_MIMES) assert(sql.includes(`'${mime}'`), `bucket allows ${mime}`);
+for (const mime of Object.values({ csv: "text/csv", txt: "text/plain", xls: "application/vnd.ms-excel", doc: "application/msword" })) {
+  assert(sql.includes(`'${mime}'`), `student-imports allows ${mime}`);
+}
+assert(!/FORCE ROW LEVEL SECURITY\s*;/i.test(sql), "no FORCE RLS theatre on BYPASSRLS-owned audit_logs");
+assert(/BEFORE UPDATE OR DELETE ON public\.audit_logs/.test(sql));
+assert(/BEFORE TRUNCATE ON public\.audit_logs/.test(sql));
+assert(/REVOKE UPDATE, DELETE, TRUNCATE, TRIGGER ON TABLE public\.audit_logs FROM PUBLIC, anon, authenticated/.test(sql));
+pass("migration installs row + statement append-only triggers, keeps client revocations, sets both bucket allowlists");
+
+const adminPayments = readFileSync("src/app/admin/actions/payments.ts", "utf8");
+const billing = readFileSync("src/app/dashboard/billing/actions.ts", "utf8");
+const wizard = readFileSync("src/components/StudentImportWizard.tsx", "utf8");
+assert(/sniffPaymentProofFile\(file\)/.test(adminPayments) && /contentType: sniffed!\.mime/.test(adminPayments));
+assert(/sniffPaymentProofFile\(proof\)/.test(billing) && /contentType: sniffed\.mime/.test(billing));
+assert(/studentImportContentType\(file\.name\)/.test(wizard) && /upsert: false, contentType/.test(wizard));
+assert(!/proof\.name\.split\("\."\)/.test(billing), "stored extension never comes from the user filename");
+pass("both receipt uploaders sniff content and derive extension/MIME; wizard normalises import Content-Type");
+
+const registry = readFileSync("scripts/test-internal-pages-elevation.mjs", "utf8");
+assert(registry.includes('"supabase/migrations/20261213123000_security_audit_storage_hardening.sql"'));
+pass("migration declared in APPROVED_MIGRATIONS");
+
+console.log(`\naudit & storage hardening: ${checks} checks passed`);

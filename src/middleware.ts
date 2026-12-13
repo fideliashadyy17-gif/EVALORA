@@ -3,7 +3,11 @@ import { getTenantSlugFromHost } from "@/lib/tenant";
 import { isMaintenanceOpenPath, parseMaintenanceState, type MaintenanceState } from "@/lib/maintenance";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PRIVATE = ["/supervision", "/dashboard", "/admin", "/onboarding", "/student", "/workspaces"];
+// /settings hosts /settings/security (TOTP enrolment, AAL2 challenge, recovery):
+// it MUST go through the Edge session-refresh path, otherwise a privileged user
+// whose access token just expired could not complete the MFA flow that unlocks
+// their account (Server Components cannot write refreshed cookies).
+const PRIVATE = ["/supervision", "/dashboard", "/admin", "/onboarding", "/student", "/workspaces", "/settings"];
 const AUTH_PAGES = ["/login", "/register"];
 
 /**
