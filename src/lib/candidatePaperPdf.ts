@@ -2580,6 +2580,88 @@ export class PaperLayout {
       return;
     }
 
+    if (spec.kind === "number_line" && spec.numberLine) {
+      const nl = spec.numberLine;
+      const cardW = Math.min(maxW, 430);
+      const cardX = x + (maxW - cardW) / 2;
+      const titleH = title ? 16 : 0;
+      const cardH = 118 + titleH;
+      this.ensure(cardH + 6);
+      const topY = this.y;
+      const bottomY = topY - cardH;
+      this.page.drawRectangle({ x: cardX, y: bottomY, width: cardW, height: cardH, color: C_WHITE, borderColor: C_RULE, borderWidth: 0.7 });
+      if (title) {
+        this.page.drawText(this.truncate(title, cardW - 18, this.fontBold, 8.8), {
+          x: cardX + 9,
+          y: topY - 13,
+          size: 8.8,
+          font: this.fontBold,
+          color: C_EVERGREEN_DARK,
+        });
+      }
+      const plotX = cardX + 34;
+      const plotW = cardW - 68;
+      const axisY = bottomY + 62;
+      const sx = (v: number) => plotX + ((v - nl.min) / Math.max(1e-6, nl.max - nl.min)) * plotW;
+      const ticks = nl.ticks?.length ? nl.ticks : niceTicks(nl.min, nl.max, 8).map((v) => ({ at: v, label: fmtNum(v) }));
+      this.page.drawLine({ start: { x: plotX, y: axisY }, end: { x: plotX + plotW, y: axisY }, thickness: 1.2, color: C_INK });
+      for (const t of ticks) {
+        const px = sx(t.at);
+        this.page.drawLine({ start: { x: px, y: axisY - 5 }, end: { x: px, y: axisY + 5 }, thickness: 0.8, color: C_INK });
+        const lbl = t.label ?? fmtNum(t.at);
+        const lw = this.fontRegular.widthOfTextAtSize(lbl, 7);
+        this.page.drawText(lbl, { x: px - lw / 2, y: axisY + 16, size: 7, font: this.fontRegular, color: C_MUTED });
+      }
+      if (nl.interval) {
+        const from = sx(nl.interval.from);
+        const to = sx(nl.interval.to);
+        this.page.drawRectangle({
+          x: Math.min(from, to),
+          y: axisY - 26,
+          width: Math.max(2, Math.abs(to - from)),
+          height: 52,
+          color: C_GOLD_SOFT,
+          borderColor: C_GOLD,
+          borderWidth: 0.8,
+        });
+        for (const [at, closed, label] of [
+          [nl.interval.from, nl.interval.fromClosed !== false, nl.interval.fromLabel],
+          [nl.interval.to, nl.interval.toClosed !== false, nl.interval.toLabel],
+        ] as const) {
+          const px = sx(at);
+          this.page.drawRectangle({
+            x: px - 3.5,
+            y: axisY - 3.5,
+            width: 7,
+            height: 7,
+            color: closed ? C_EVERGREEN : C_WHITE,
+            borderColor: C_EVERGREEN,
+            borderWidth: 1.2,
+          });
+          const lbl = label ?? fmtNum(at);
+          const lw = this.fontBold.widthOfTextAtSize(lbl, 8);
+          this.page.drawText(lbl, { x: px - lw / 2, y: axisY - 16, size: 8, font: this.fontBold, color: C_INK });
+        }
+      }
+      for (const p of nl.points ?? []) {
+        const px = sx(p.at);
+        this.page.drawRectangle({
+          x: px - 3.5,
+          y: axisY - 3.5,
+          width: 7,
+          height: 7,
+          color: p.open ? C_WHITE : C_EVERGREEN,
+          borderColor: C_EVERGREEN,
+          borderWidth: 1.2,
+        });
+        const lbl = p.label ?? fmtNum(p.at);
+        const lw = this.fontBold.widthOfTextAtSize(lbl, 8);
+        this.page.drawText(lbl, { x: px - lw / 2, y: axisY - 16, size: 8, font: this.fontBold, color: C_INK });
+      }
+      this.y = bottomY - 8;
+      return;
+    }
+
     if (spec.kind === "box_plot" && (spec.boxPlots?.length || spec.fiveNumber)) {
       const series = spec.boxPlots?.length
         ? spec.boxPlots

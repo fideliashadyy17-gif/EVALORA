@@ -149,6 +149,9 @@ def main() -> int:
             if phase is None:
                 continue
             phase = arrange(phase, surplus)
+            if cls == "Grade 10 — MYP 5":
+                from grade10_figures import attach_figures
+                phase = attach_figures(phase)
             phases[phase_key] = phase
             problems += validate(phase)
             plan = seq_langs((cls, phase_key))

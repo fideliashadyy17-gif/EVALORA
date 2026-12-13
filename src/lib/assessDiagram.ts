@@ -14,12 +14,14 @@
  *   grid_pattern       rectangular grids of tiles/pipes, optionally with a border ring
  *   term_graph         term-number graph (points, optionally joined)
  *   table              a plain data table
+ *   number_line        a single number line with ticks, points and an optional
+ *                      shaded interval (open or closed bounds)
  */
 
 export const ASSESS_DIAGRAM_KINDS = [
   "tape", "double_number_line", "venn2", "stem_leaf", "box_plot",
   "cumulative_curve", "histogram", "shape_pattern", "grid_pattern",
-  "term_graph", "table",
+  "term_graph", "table", "number_line",
 ] as const;
 export type AssessDiagramKind = (typeof ASSESS_DIAGRAM_KINDS)[number];
 
@@ -54,6 +56,15 @@ export interface AssessDiagramSpec {
   // table
   columns?: string[];
   rows?: string[][];
+  // number_line
+  numberLine?: {
+    min: number;
+    max: number;
+    unit?: string;
+    ticks?: { at: number; label?: string }[];
+    interval?: { from: number; to: number; fromClosed?: boolean; toClosed?: boolean; fromLabel?: string; toLabel?: string };
+    points?: { at: number; label?: string; open?: boolean }[];
+  };
 }
 
 export type VennRegion = "leftOnly" | "both" | "rightOnly" | "outside" | "left" | "right" | "union";
@@ -189,6 +200,42 @@ export function normaliseAssessDiagram(raw: unknown): AssessDiagramSpec | null {
   if (Array.isArray(raw.columns)) spec.columns = raw.columns.slice(0, 24).map((c) => s(c));
   if (Array.isArray(raw.rows)) {
     spec.rows = raw.rows.slice(0, 24).map((r) => (Array.isArray(r) ? r : []).slice(0, 24).map((c) => s(c)));
+  }
+  if (isRecord(raw.numberLine)) {
+    const nl = raw.numberLine;
+    const min = n(nl.min);
+    const max = n(nl.max);
+    if (min !== null && max !== null && max > min) {
+      const line: NonNullable<AssessDiagramSpec["numberLine"]> = { min, max };
+      if (typeof nl.unit === "string" && nl.unit.trim()) line.unit = s(nl.unit);
+      if (Array.isArray(nl.ticks)) {
+        line.ticks = nl.ticks.slice(0, 40).flatMap((t) => {
+          if (!isRecord(t)) return [];
+          const at = n(t.at);
+          return at === null ? [] : [{ at, label: s(t.label) }];
+        });
+      }
+      if (isRecord(nl.interval)) {
+        const from = n(nl.interval.from); const to = n(nl.interval.to);
+        if (from !== null && to !== null) {
+          line.interval = {
+            from, to,
+            fromClosed: nl.interval.fromClosed !== false,
+            toClosed: nl.interval.toClosed !== false,
+            ...(s(nl.interval.fromLabel) ? { fromLabel: s(nl.interval.fromLabel) } : {}),
+            ...(s(nl.interval.toLabel) ? { toLabel: s(nl.interval.toLabel) } : {}),
+          };
+        }
+      }
+      if (Array.isArray(nl.points)) {
+        line.points = nl.points.slice(0, 24).flatMap((p) => {
+          if (!isRecord(p)) return [];
+          const at = n(p.at);
+          return at === null ? [] : [{ at, label: s(p.label), open: p.open === true }];
+        });
+      }
+      spec.numberLine = line;
+    }
   }
   return spec;
 }
