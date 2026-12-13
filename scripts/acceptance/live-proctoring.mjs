@@ -29,8 +29,13 @@
 
 import { chromium } from "playwright";
 import { mkdirSync, existsSync, readFileSync } from "node:fs";
-import { randomBytes, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
+import {
+  buildFixtureSpec,
+  formatRendezvousComment,
+  publicManifest,
+  sealSpec,
+} from "./live-proctoring-fixture.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -41,7 +46,7 @@ const SUPA_KEY = process.env.SUPA_SERVICE_KEY ?? "";
 const ORG_PRIMARY = process.env.ORG_PRIMARY ?? "0a400000-0000-4000-8000-000000000001";
 const ORG_SECOND = process.env.ORG_SECOND ?? "de000000-0000-4000-8000-000000000001";
 const HEADLESS = process.env.HEADLESS !== "0";
-const ONLY_SETUP = process.env.ONLY_SETUP === "1";
+const ONLY_SETUP = /^(1|true)$/i.test(process.env.ONLY_SETUP ?? "");
 const RUN_TAG = process.env.RUN_TAG ?? `proctor-${Date.now().toString(36)}`;
 
 // Legacy explicit-fixture mode (kept for compatibility with archived runs).
@@ -50,13 +55,28 @@ let ATTEMPT = process.env.ATTEMPT ?? "";
 let TOKEN = process.env.TOKEN ?? "";
 const LEGACY = Boolean(EXAM && ATTEMPT && TOKEN);
 const AUTO_FIXTURE = !LEGACY && process.env.AUTO_FIXTURE !== "0";
+// Sealed rendezvous: used when CI has no service-role secret. The runner seals
+// the whole synthetic fixture to a single-run operator PUBLIC key (never a
+// credential), publishes only ciphertext, and waits on the real admission route.
+const SEAL_PUBLIC_KEY = (process.env.SEAL_PUBLIC_KEY ?? "").trim();
+const RENDEZVOUS = AUTO_FIXTURE && Boolean(SEAL_PUBLIC_KEY);
+const RENDEZVOUS_WAIT_MS = Number(process.env.RENDEZVOUS_WAIT_MS ?? 1_200_000);
+const RENDEZVOUS_COMMENT_URL =
+  process.env.RENDEZVOUS_COMMENT_URL ??
+  (process.env.GITHUB_REPOSITORY && process.env.GITHUB_SHA
+    ? `https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/commits/${process.env.GITHUB_SHA}/comments`
+    : "");
 
 if (!LEGACY && !AUTO_FIXTURE) {
   console.error("Provide EXAM/ATTEMPT/TOKEN, or leave them empty for auto-provisioning (AUTO_FIXTURE=1).");
   process.exit(2);
 }
-if (AUTO_FIXTURE && (!SUPA || !SUPA_KEY)) {
-  console.error("Auto-provisioning requires SUPA_URL and SUPA_SERVICE_KEY (demo-tenant synthetic fixture only).");
+if (AUTO_FIXTURE && !RENDEZVOUS && (!SUPA || !SUPA_KEY)) {
+  console.error("Auto-provisioning requires SUPA_URL and SUPA_SERVICE_KEY, or SEAL_PUBLIC_KEY for sealed-rendezvous mode.");
+  process.exit(2);
+}
+if (RENDEZVOUS && (!RENDEZVOUS_COMMENT_URL || !process.env.GH_TOKEN)) {
+  console.error("Sealed rendezvous requires GH_TOKEN and a commit-comments URL (GITHUB_REPOSITORY + GITHUB_SHA).");
   process.exit(2);
 }
 if (!AUTO_FIXTURE && !process.env.SUP_EMAIL && (!SUPA || !SUPA_KEY)) {
@@ -258,27 +278,52 @@ async function adminCall(method, path, body, { quiet = false } = {}) {
   return { status: response.status, body: text, json };
 }
 
-async function createStaff(label, organizationId, role) {
-  const email = `arena-${label}-${RUN_TAG}-${randomBytes(3).toString("hex")}@arena-acceptance.invalid`;
-  const password = randomBytes(18).toString("base64url");
+async function createStaff(member) {
+  const { email, password, role } = member;
   const user = await adminCall("POST", "/auth/v1/admin/users", {
     email,
     password,
     email_confirm: true,
-    user_metadata: { full_name: `ARENA ACCEPTANCE ${role.toUpperCase()}` },
+    user_metadata: { full_name: member.full_name },
   });
   const id = user.json?.id;
   assert(id, `could not create ${role} account: ${user.body.slice(0, 300)}`);
   createdUserIds.push(id);
-  const member = await adminCall("POST", "/rest/v1/organization_members", {
-    organization_id: organizationId,
+  const membership = await adminCall("POST", "/rest/v1/organization_members", {
+    organization_id: member.organization_id,
     user_id: id,
     role,
     status: "active",
   });
-  assert(member.status < 300, `could not add ${role} membership: ${member.body.slice(0, 300)}`);
+  assert(membership.status < 300, `could not add ${role} membership: ${membership.body.slice(0, 300)}`);
   await adminCall("PATCH", `/rest/v1/profiles?id=eq.${id}`, { status: "active" }, { quiet: true });
-  return { id, email, password, role };
+  return { ...member, id };
+}
+
+function applySpecToFixture(spec) {
+  fixture.quizId = spec.quiz.id;
+  fixture.questionId = spec.question.id;
+  fixture.examId = spec.exam.id;
+  fixture.lockdownExamId = spec.lockdown_exam.id;
+  fixture.examCode = spec.exam.access_code;
+  fixture.candidateIds = [spec.lockdown_candidate.id, ...spec.candidates.map((c) => c.id)];
+  fixture.lockdownCodes = {
+    exam_code: spec.lockdown_exam.access_code,
+    candidate_code: spec.lockdown_candidate.access_code,
+  };
+  EXAM = spec.exam.id;
+}
+
+async function admitCandidate(examCode, candidate, { probe = false } = {}) {
+  const admission = await appPost("/api/exam/access", { exam_code: examCode, candidate_code: candidate.access_code });
+  if (probe && admission.status !== 200) return admission;
+  assert(admission.status === 200 && admission.json?.attempt_id && admission.json?.access_token,
+    `real admission for ${candidate.label} failed: ${admission.status} ${admission.text.slice(0, 300)}`);
+  const granted = { candidateId: candidate.id, attempt: admission.json.attempt_id, token: admission.json.access_token };
+  fixture[candidate.label] = granted;
+  fixture.attemptIds.push(granted.attempt);
+  console.log(`admitted candidate ${candidate.label}: attempt ${granted.attempt}`);
+  return admission;
 }
 
 async function appPost(path, body) {
@@ -296,120 +341,104 @@ async function appPost(path, body) {
 }
 
 async function provisionFixture() {
-  const suffix = randomBytes(5).toString("hex").toUpperCase();
-  fixture.examCode = `ARNP${suffix}`; // ≤32 chars, uppercase-stable
-  const now = Date.now();
+  // Single source of truth shared with sealed-rendezvous mode.
+  const spec = buildFixtureSpec({ runTag: RUN_TAG, orgPrimary: ORG_PRIMARY, orgSecond: ORG_SECOND });
+  fixture.staff = spec.staff;
 
-  const quiz = await adminCall("POST", "/rest/v1/quizzes", {
-    organization_id: ORG_PRIMARY,
-    title: `ARENA LIVE PROCTORING ${RUN_TAG} (synthetic, safe to delete)`,
-    status: "published",
-  });
-  fixture.quizId = quiz.json?.[0]?.id;
-  assert(fixture.quizId, `quiz insert failed: ${quiz.body.slice(0, 300)}`);
+  const quiz = await adminCall("POST", "/rest/v1/quizzes", spec.quiz);
+  assert(quiz.status < 300, `quiz insert failed: ${quiz.body.slice(0, 300)}`);
 
-  const question = await adminCall("POST", "/rest/v1/questions", {
-    organization_id: ORG_PRIMARY,
-    type: "single_choice",
-    prompt: "Synthetic proctoring fixture: 2 + 2 = ?",
-    status: "published",
-    review_status: "approved",
-    points: 1,
-  });
-  fixture.questionId = question.json?.[0]?.id;
-  assert(fixture.questionId, `question insert failed: ${question.body.slice(0, 300)}`);
+  const question = await adminCall("POST", "/rest/v1/questions", spec.question);
+  assert(question.status < 300, `question insert failed: ${question.body.slice(0, 300)}`);
 
-  const opts = await adminCall("POST", "/rest/v1/question_options", [
-    { question_id: fixture.questionId, label: "3", is_correct: false, position: 0 },
-    { question_id: fixture.questionId, label: "4", is_correct: true, position: 1 },
-  ]);
+  const opts = await adminCall("POST", "/rest/v1/question_options", spec.options);
   assert(opts.status < 300, `options insert failed: ${opts.body.slice(0, 300)}`);
 
-  const link = await adminCall("POST", "/rest/v1/quiz_questions", {
-    quiz_id: fixture.quizId,
-    question_id: fixture.questionId,
-    position: 0,
-  });
+  const link = await adminCall("POST", "/rest/v1/quiz_questions", spec.quiz_question);
   assert(link.status < 300, `quiz_questions insert failed: ${link.body.slice(0, 300)}`);
 
-  const exam = await adminCall("POST", "/rest/v1/exams", {
-    organization_id: ORG_PRIMARY,
-    quiz_id: fixture.quizId,
-    title: `ARENA LIVE PROCTORING ${RUN_TAG} (synthetic, safe to delete)`,
-    status: "open",
-    duration_minutes: 60,
-    starts_at: new Date(now - 3_600_000).toISOString(),
-    ends_at: new Date(now + 6 * 3_600_000).toISOString(),
-    access_code: fixture.examCode,
-    settings: {
-      proctoring: true,
-      require_screen_share: false,
-      pass_mark_percent: 50,
-      randomize_options: false,
-      randomize_questions: false,
-      results_published: false,
-      lockdown: { enabled: false },
-      integrity: { enabled: true, tabSwitch: true, focusLoss: true, fullscreen: false, clipboard: true, sound: true, warnAfter: 3, reviewAfter: 4 },
-    },
-  });
-  fixture.examId = exam.json?.[0]?.id;
-  assert(fixture.examId, `exam insert failed: ${exam.body.slice(0, 300)}`);
-  EXAM = fixture.examId;
+  const exam = await adminCall("POST", "/rest/v1/exams", spec.exam);
+  assert(exam.status < 300, `exam insert failed: ${exam.body.slice(0, 300)}`);
 
   // Separate lockdown-gated synthetic exam to prove Secure Browser enforcement.
-  const lockdownExam = await adminCall("POST", "/rest/v1/exams", {
-    organization_id: ORG_PRIMARY,
-    quiz_id: fixture.quizId,
-    title: `ARENA SECURE BROWSER GATE ${RUN_TAG} (synthetic, safe to delete)`,
-    status: "open",
-    duration_minutes: 60,
-    starts_at: new Date(now - 3_600_000).toISOString(),
-    ends_at: new Date(now + 6 * 3_600_000).toISOString(),
-    access_code: `ARNSB${suffix}`,
-    settings: {
-      proctoring: false,
-      lockdown: { enabled: true, require_app: true, min_app_version: "1.0.0" },
-    },
-  });
-  fixture.lockdownExamId = lockdownExam.json?.[0]?.id;
-  assert(fixture.lockdownExamId, `lockdown exam insert failed: ${lockdownExam.body.slice(0, 300)}`);
-  const lockCand = await adminCall("POST", "/rest/v1/exam_candidates", {
-    exam_id: fixture.lockdownExamId,
-    full_name: "ARENA SECURE BROWSER CANDIDATE (synthetic)",
-    access_code: `ARNSBC${suffix}`,
-    status: "registered",
-  });
-  const lockCandId = lockCand.json?.[0]?.id;
-  assert(lockCandId, `lockdown candidate insert failed: ${lockCand.body.slice(0, 300)}`);
-  fixture.candidateIds.push(lockCandId);
-  fixture.lockdownCodes = { exam_code: `ARNSB${suffix}`, candidate_code: `ARNSBC${suffix}` };
+  const lockdownExam = await adminCall("POST", "/rest/v1/exams", spec.lockdown_exam);
+  assert(lockdownExam.status < 300, `lockdown exam insert failed: ${lockdownExam.body.slice(0, 300)}`);
+  const lockCand = await adminCall("POST", "/rest/v1/exam_candidates", spec.lockdown_candidate);
+  assert(lockCand.status < 300, `lockdown candidate insert failed: ${lockCand.body.slice(0, 300)}`);
+
+  applySpecToFixture(spec);
 
   // Two real candidates admitted through the REAL admission route.
-  for (const [index, label] of [[1, "ONE"], [2, "TWO"]]) {
-    const candidateCode = `ARNC${index}${suffix}`;
-    const cand = await adminCall("POST", "/rest/v1/exam_candidates", {
-      exam_id: EXAM,
-      full_name: `ARENA LIVE PROCTOR CANDIDATE ${label} (synthetic ${RUN_TAG})`,
-      access_code: candidateCode,
-      status: "registered",
-    });
-    const candId = cand.json?.[0]?.id;
-    assert(candId, `candidate ${label} insert failed: ${cand.body.slice(0, 300)}`);
-    fixture.candidateIds.push(candId);
-
-    const admission = await appPost("/api/exam/access", { exam_code: fixture.examCode, candidate_code: candidateCode });
-    assert(admission.status === 200 && admission.json?.attempt_id && admission.json?.access_token,
-      `real admission for ${label} failed: ${admission.status} ${admission.text.slice(0, 300)}`);
-    fixture.attemptIds.push(admission.json.attempt_id);
-    fixture[label] = {
-      candidateId: candId,
-      attempt: admission.json.attempt_id,
-      token: admission.json.access_token,
-    };
-    console.log(`admitted candidate ${label}: attempt ${admission.json.attempt_id}`);
+  for (const candidate of spec.candidates) {
+    const cand = await adminCall("POST", "/rest/v1/exam_candidates", candidate);
+    assert(cand.status < 300, `candidate ${candidate.label} insert failed: ${cand.body.slice(0, 300)}`);
+    await admitCandidate(fixture.examCode, candidate);
   }
   ATTEMPT = fixture.ONE.attempt;
   TOKEN = fixture.ONE.token;
+}
+
+async function publishRendezvousRequest(body) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= 4; attempt += 1) {
+    try {
+      const response = await fetch(RENDEZVOUS_COMMENT_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${process.env.GH_TOKEN}`,
+          Accept: "application/vnd.github+json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ body }),
+      });
+      if (response.status === 201) return;
+      lastError = `HTTP ${response.status} ${(await response.text()).slice(0, 200)}`;
+    } catch (error) {
+      lastError = String(error?.message ?? error);
+    }
+    await sleep(3000 * attempt);
+  }
+  throw new Error(`could not publish the sealed rendezvous request: ${lastError}`);
+}
+
+async function provisionViaRendezvous() {
+  const spec = buildFixtureSpec({ runTag: RUN_TAG, orgPrimary: ORG_PRIMARY, orgSecond: ORG_SECOND });
+  fixture.staff = spec.staff;
+  applySpecToFixture(spec);
+  console.log(`RENDEZVOUS-FIXTURE ${JSON.stringify(publicManifest(spec))}`);
+
+  const sealed = sealSpec(SEAL_PUBLIC_KEY, spec);
+  await publishRendezvousRequest(
+    formatRendezvousComment({ spec, sealed, runId: process.env.GITHUB_RUN_ID ?? "local", commit: process.env.GITHUB_SHA ?? "local" }),
+  );
+  console.log(`RENDEZVOUS-REQUEST published (ciphertext only); waiting up to ${Math.round(RENDEZVOUS_WAIT_MS / 60000)} min for operator provisioning`);
+
+  // Poll gently: a missing exam records ONE auth failure against a 60/15 min
+  // per-code budget. 30 s => at most 40 probes in 20 min, and a 429 stops the
+  // run immediately instead of ever pressuring the distributed limiter.
+  const deadline = Date.now() + RENDEZVOUS_WAIT_MS;
+  const [one, two] = spec.candidates;
+  let probes = 0;
+  while (Date.now() < deadline) {
+    probes += 1;
+    const reply = await admitCandidate(fixture.examCode, one, { probe: true }).catch((error) => ({ status: 0, text: String(error) }));
+    if (reply.status === 200) {
+      await admitCandidate(fixture.examCode, one);
+      await admitCandidate(fixture.examCode, two);
+      ATTEMPT = fixture.ONE.attempt;
+      TOKEN = fixture.ONE.token;
+      console.log(`RENDEZVOUS-READY after ${probes} probe(s); fixture is live`);
+      return;
+    }
+    if (reply.status === 429) {
+      throw new Error("admission probing was rate-limited (429) — refusing to pressure the limiter; increase the polling interval");
+    }
+    if (![0, 404, 500, 502, 503, 504].includes(reply.status)) {
+      throw new Error(`unexpected admission response while waiting for provisioning: ${reply.status} ${String(reply.text).slice(0, 240)}`);
+    }
+    await sleep(30_000);
+  }
+  throw new Error(`fixture was not provisioned within ${Math.round(RENDEZVOUS_WAIT_MS / 60000)} min (${probes} probes)`);
 }
 
 async function teardownFixture() {
@@ -507,7 +536,7 @@ async function tryLiveKitJoin(page, serverUrl, jwt) {
 
 // ── main ────────────────────────────────────────────────────────────────────
 
-console.log(`target ${BASE} · run ${RUN_TAG} · mode ${AUTO_FIXTURE ? "auto-provisioned fixture" : "legacy fixture"}`);
+console.log(`target ${BASE} · run ${RUN_TAG} · mode ${RENDEZVOUS ? "sealed-rendezvous fixture" : AUTO_FIXTURE ? "auto-provisioned fixture" : "legacy fixture"}`);
 console.log(`candidate browser chromium · supervisor browser chromium · headless ${HEADLESS}`);
 
 const browser = await chromium.launch({
@@ -605,21 +634,30 @@ let supPrimary, supSecond, adminPrimary;
 
 try {
   // ── 0. Provisioning ───────────────────────────────────────────────────────
-  if (AUTO_FIXTURE) {
+  if (RENDEZVOUS) {
+    const ready = await check("sealed fixture is provisioned and both candidates are admitted through /api/exam/access", async () => {
+      await provisionViaRendezvous();
+      return `exam ${EXAM}, attempts ${fixture.attemptIds.length}, lockdown exam ${fixture.lockdownExamId}`;
+    });
+    if (!ready) throw new Error("sealed rendezvous provisioning did not complete; aborting before any video step");
+    [supPrimary, supSecond, adminPrimary] = fixture.staff;
+  } else if (AUTO_FIXTURE) {
     await check("synthetic fixture provisions and both candidates are admitted through /api/exam/access", async () => {
       await provisionFixture();
       return `exam ${EXAM}, attempts ${fixture.attemptIds.length}, lockdown exam ${fixture.lockdownExamId}`;
     });
-    supPrimary = await createStaff("supervisor-primary", ORG_PRIMARY, "supervisor");
-    supSecond = await createStaff("supervisor-second", ORG_SECOND, "supervisor");
-    adminPrimary = await createStaff("admin-primary", ORG_PRIMARY, "admin");
+    if (!fixture.ONE || !fixture.TWO) throw new Error("fixture provisioning did not complete; aborting before any video step");
+    supPrimary = await createStaff(fixture.staff[0]);
+    supSecond = await createStaff(fixture.staff[1]);
+    adminPrimary = await createStaff(fixture.staff[2]);
     console.log("temporary staff accounts created (supervisor, cross-tenant supervisor, org admin)");
   } else {
     supPrimary = { email: process.env.SUP_EMAIL, password: process.env.SUP_PASS };
     supSecond = { email: process.env.SUP2_EMAIL, password: process.env.SUP2_PASS };
     if (SUPA && SUPA_KEY && (!supPrimary.email || !supPrimary.password)) {
-      supPrimary = await createStaff("supervisor-primary", ORG_PRIMARY, "supervisor");
-      supSecond = await createStaff("supervisor-second", ORG_SECOND, "supervisor");
+      const legacySpec = buildFixtureSpec({ runTag: RUN_TAG, orgPrimary: ORG_PRIMARY, orgSecond: ORG_SECOND });
+      supPrimary = await createStaff(legacySpec.staff[0]);
+      supSecond = await createStaff(legacySpec.staff[1]);
     }
   }
 
@@ -930,7 +968,16 @@ try {
   if (!sentinel) line("unexpected harness failure", "FAIL", String(error?.stack ?? error).slice(0, 600));
 } finally {
   await browser.close().catch(() => {});
-  if (AUTO_FIXTURE && SUPA && SUPA_KEY) {
+  if (RENDEZVOUS) {
+    // The runner holds no privileged key by design: the operator applies the
+    // spec's FK-safe teardown-sql + residue-sql and publishes that SQL proof.
+    console.log(`RENDEZVOUS-COMPLETE run_tag=${RUN_TAG} exam=${EXAM} quiz=${fixture.quizId}`);
+    line(
+      "fixture teardown leaves zero synthetic residue",
+      "SKIP",
+      "sealed-rendezvous mode: operator applies teardown-sql + residue-sql (exact synthetic ids) and publishes the zero-residue proof",
+    );
+  } else if (AUTO_FIXTURE && SUPA && SUPA_KEY) {
     try {
       const residual = await teardownFixture();
       line("fixture teardown leaves zero synthetic residue", residual === 0 ? "PASS" : "FAIL", `${residual} residual row(s)`);

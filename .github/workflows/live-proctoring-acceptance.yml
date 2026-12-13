@@ -19,6 +19,23 @@ name: Live proctoring acceptance — candidate to supervisor video
 # DELETED in `finally`, with a zero-residue assertion. No persistent fixture can
 # be "purged" out from under this suite again, and no real student data is
 # touched. Chromium only (per acceptance scope; Firefox legs are retired).
+#
+# Provisioning modes (both refuse to skip silently):
+#   1. service-key      — NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY
+#                         exist in the protected environment; the harness
+#                         provisions AND tears down itself and gates on 0 residue.
+#   2. sealed-rendezvous — no service-role secret is configured; dispatch with a
+#                         single-run RSA PUBLIC key (`seal_public_key`). The
+#                         runner encrypts the whole synthetic fixture to that key
+#                         (RSA-OAEP-SHA-256 + AES-256-GCM), publishes ONLY the
+#                         ciphertext as a commit comment, and waits on the real
+#                         /api/exam/access route. The operator decrypts locally,
+#                         applies scripts/acceptance/live-proctoring-fixture.mjs
+#                         `provision-sql` in one transaction, and after the run
+#                         applies `teardown-sql` + `residue-sql` and publishes
+#                         the zero-residue SQL proof. No privileged key is ever
+#                         stored in GitHub, no plaintext credential is printed,
+#                         and the synthetic exam window self-closes after 90 min.
 
 on:
   push:
@@ -39,6 +56,10 @@ on:
         description: "If 'true', only verify fixture provisioning + teardown (no browser scenario)"
         required: false
         default: "false"
+      seal_public_key:
+        description: "Optional single-run RSA PUBLIC key (PEM) for sealed-rendezvous mode when no service-role secret is configured"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -62,6 +83,11 @@ jobs:
       CANDIDATE_BROWSER: chromium
       SUPERVISOR_BROWSER: chromium
       HEADLESS: "1"
+      RUN_TAG: proctor-run-${{ github.run_id }}
+      RENDEZVOUS_WAIT_MS: "1200000"
+      # Public RSA key only — never a credential. The matching decryption key
+      # is generated for one run by the operator and never enters GitHub.
+      SEAL_PUBLIC_KEY: ${{ inputs.seal_public_key }}
       SUPA_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       SUPA_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
     steps:
@@ -72,17 +98,21 @@ jobs:
           node-version: "22"
           cache: npm
 
-      - name: Refuse to run without the protected fixture credentials
+      - name: Select a credential-safe provisioning mode, or refuse loudly
         run: |
-          if [ -z "${SUPA_URL:-}" ] || [ -z "${SUPA_SERVICE_KEY:-}" ]; then
-            echo "::error::SUPA_URL / SUPA_SERVICE_KEY are missing — configure them in the protected 'authenticated-validation' environment; refusing to skip verification silently."
-            exit 1
-          fi
           case "$BASE" in
             https://evalora-edu.online|https://ois.evalora-edu.online) ;;
             *) echo "::error::BASE must be a public production domain, never an SSO-protected preview ($BASE)"; exit 1 ;;
           esac
-          echo "protected credentials present; target $BASE (ONLY_SETUP=$ONLY_SETUP)"
+          if [ -n "${SUPA_URL:-}" ] && [ -n "${SUPA_SERVICE_KEY:-}" ]; then
+            echo "mode=service-key: protected SUPA_SERVICE_ROLE_KEY present; harness self-provisions and self-cleans"
+          elif [ -n "${SEAL_PUBLIC_KEY:-}" ]; then
+            echo "mode=sealed-rendezvous: no service-role secret; fixture travels only as RSA/AES ciphertext to the single-run operator key"
+          else
+            echo "::error::SUPA_SERVICE_KEY (SUPABASE_SERVICE_ROLE_KEY) is missing from the protected 'authenticated-validation' environment and no SEAL_PUBLIC_KEY was supplied. Configure NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY in that environment, or dispatch with a single-run seal_public_key. Refusing to skip verification silently."
+            exit 1
+          fi
+          echo "target $BASE (ONLY_SETUP=$ONLY_SETUP)"
 
       - name: Install dependencies and Chromium
         run: |
@@ -91,10 +121,15 @@ jobs:
           npm i --no-save playwright@1.49.1
           npx playwright install --with-deps chromium
           node --check scripts/acceptance/live-proctoring.mjs
+          node --check scripts/acceptance/live-proctoring-fixture.mjs
 
       - name: Two-session proctoring, multi-candidate and revocation run
         id: run
         continue-on-error: true
+        env:
+          # Used ONLY to publish the RSA/AES-sealed fixture request on this
+          # commit in sealed-rendezvous mode; unused in service-key mode.
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p logs artifacts/live-proctoring
           set +e
@@ -121,7 +156,7 @@ jobs:
             echo "setup_only  : $ONLY_SETUP"
             echo "step outcome: ${{ steps.run.outcome }}"
             echo
-            grep -E "^(RESULT|SUMMARY|target|admitted|exit=)" logs/live-proctoring.log || cat logs/live-proctoring.log
+            grep -E "^(RESULT|SUMMARY|target|admitted|RENDEZVOUS-|exit=)" logs/live-proctoring.log || cat logs/live-proctoring.log
             echo '```'
           } > /tmp/body.md
           jq -Rs '{body: (.[0:60000])}' /tmp/body.md > /tmp/payload.json
