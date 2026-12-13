@@ -12,8 +12,11 @@ name: Question media HTTPS probe
 # accounts, seals them to a single-run RSA PUBLIC key supplied at dispatch
 # (RSA-OAEP-SHA-256 + AES-256-GCM) and publishes ONLY ciphertext as a commit
 # comment. The operator opens it locally, applies provision-sql in ONE
-# transaction, and afterwards teardown-sql (total_residue must be 0) +
-# verify-cleanup. Exactly one 68-byte PNG is written, inside the DEMO org.
+# transaction, and afterwards teardown-sql (total_residue must be 0). The
+# runner then PROVES the teardown over HTTPS (every key unservable + all three
+# accounts rejected by GoTrue) before allowing a green verdict. Only tiny
+# synthetic 1x1 PNGs are ever written, inside the DEMO org, under deterministic
+# keys that teardown-sql deletes exhaustively.
 
 on:
   workflow_dispatch:
@@ -44,7 +47,7 @@ jobs:
   question-media:
     name: Live question-media — RLS, MIME, size, read and immutability
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     environment:
       name: authenticated-validation
       url: https://evalora-edu.online
@@ -106,7 +109,7 @@ jobs:
           node scripts/acceptance/question-media-probe.mjs rendezvous > logs/question-media-probe.log 2>&1
           rc=$?
           echo "exit=$rc"
-          grep -E "^(PASS|FAIL|QUESTION-MEDIA|# qm-|Single synthetic|Next:)" logs/question-media-probe.log || tail -n 40 logs/question-media-probe.log
+          grep -E "^(PASS|FAIL|QUESTION-MEDIA|# qm-|Synthetic teardown keys|Next:)" logs/question-media-probe.log || tail -n 40 logs/question-media-probe.log
           exit $rc
 
       - name: Publish the evidence as a commit comment
@@ -123,9 +126,9 @@ jobs:
             echo "prod commit : ${TESTED_PROD_COMMIT:-not-checked}"
             echo "step outcome: ${{ steps.run.outcome }}"
             echo
-            grep -E "^(PASS|FAIL|QUESTION-MEDIA|Single synthetic|Next:)" logs/question-media-probe.log
+            grep -E "^(PASS|FAIL|QUESTION-MEDIA|Synthetic teardown keys|Next:)" logs/question-media-probe.log
             echo '```'
-            echo "Operator: apply teardown-sql in ONE transaction, require total_residue = 0, then verify-cleanup."
+            echo "Green requires BOTH every storage check and the live HTTPS teardown proof; operator SQL attests total_residue = 0."
           } > /tmp/qm-body.md
           jq -Rs '{body: (.[0:60000])}' /tmp/qm-body.md > /tmp/qm-payload.json
           curl --fail-with-body -sS -o /dev/null -w 'comment http %{http_code}\n' -X POST \
@@ -150,4 +153,4 @@ jobs:
             echo "::error::question-media probe reported failures — see the commit comment."
             exit 1
           fi
-          grep -E "^QUESTION-MEDIA SUMMARY: [0-9]+ PASS / 0 FAIL" logs/question-media-probe.log
+          grep -E "^QUESTION-MEDIA FINAL: [0-9]+ PASS / 0 FAIL" logs/question-media-probe.log

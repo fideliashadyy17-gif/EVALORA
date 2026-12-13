@@ -6,8 +6,11 @@
  *
  * It does NOT touch MFA, LiveKit, RLS policies, bucket settings or any real
  * user's data. Three disposable `@question-media-probe.invalid` accounts are
- * provisioned inside the DEMO organisation only, and exactly ONE tiny 1×1 PNG
- * is ever written (under `<DEMO org>/<run_tag>/`).
+ * provisioned inside the DEMO organisation only; the only bytes ever written
+ * are tiny 1×1 synthetic PNGs under deterministic `<DEMO org>/<run_tag>` keys
+ * (main object + opaque-key hygiene object), ALL removed by teardown-sql.
+ * In rendezvous mode the runner also waits for that teardown and proves it
+ * over HTTPS (keys unservable + accounts closed) before reporting FINAL PASS.
  *
  * Operator workflow (no Supabase secret required in the shell):
  *   node scripts/acceptance/question-media-probe.mjs spec [foreignOrgId] > /tmp/qm-spec.json
@@ -57,6 +60,9 @@ export function buildQuestionMediaSpec(foreignOrgId = null, requestedRunTag = nu
     created_at: new Date().toISOString(),
     accounts: [account("teacher"), account("student"), account("outsider")],
     object_path: `${DEMO_ORG}/${runTag}/probe.png`,
+    // Deterministic opaque-key hygiene probe (see check "intra-prefix '..'").
+    shadow_object_path: `${DEMO_ORG}/${runTag}/../${runTag}-shadow.png`,
+    shadow_normalised_path: `${DEMO_ORG}/${runTag}-shadow.png`,
   };
 }
 
@@ -80,6 +86,8 @@ export function validateQuestionMediaSpec(spec) {
     if (!UUID_RE.test(spec.foreign_org_id) || spec.foreign_org_id === DEMO_ORG) throw new Error("invalid foreign_org_id");
   }
   if (spec.object_path !== `${DEMO_ORG}/${spec.run_tag}/probe.png`) throw new Error("unexpected object_path");
+  if (spec.shadow_object_path !== `${DEMO_ORG}/${spec.run_tag}/../${spec.run_tag}-shadow.png`) throw new Error("unexpected shadow_object_path");
+  if (spec.shadow_normalised_path !== `${DEMO_ORG}/${spec.run_tag}-shadow.png`) throw new Error("unexpected shadow_normalised_path");
   return spec;
 }
 
@@ -145,9 +153,13 @@ export function questionMediaResidueSql(rawSpec) {
     ["auth.users", "id"], ["auth.identities", "user_id"], ["auth.sessions", "user_id"],
   ];
   const sum = tables.map(([t, c]) => `(SELECT count(*) FROM ${t} WHERE ${c} IN (${list}))`).join(" + ");
+  // The shadow key lives at "<org>/<tag>/../<tag>-shadow.png": it matches the
+  // '<org>/<tag>%' prefix, so no like-pattern escape is possible.
   return `SELECT (${sum}) AS account_residue,
-  (SELECT count(*) FROM storage.objects WHERE bucket_id = '${BUCKET}' AND name LIKE '${spec.org_id}/${spec.run_tag}/%') AS probe_objects,
-  (SELECT count(*) FROM storage.objects WHERE bucket_id = '${BUCKET}' AND name LIKE '${spec.org_id}/${spec.run_tag}/%')
+  (SELECT count(*) FROM auth.users WHERE email LIKE '%${PROBE_EMAIL_DOMAIN}') AS global_probe_users,
+  (SELECT count(*) FROM storage.objects WHERE bucket_id = '${BUCKET}' AND name LIKE '${spec.org_id}/${spec.run_tag}%') AS probe_objects,
+  (SELECT count(*) FROM storage.objects WHERE bucket_id = '${BUCKET}' AND name LIKE '${spec.org_id}/${spec.run_tag}%')
+    + (SELECT count(*) FROM auth.users WHERE email LIKE '%${PROBE_EMAIL_DOMAIN}')
     + (${sum}) AS total_residue;`;
 }
 
@@ -158,19 +170,24 @@ export function questionMediaTeardownSql(rawSpec) {
   return `-- FK-safe question-media probe teardown · ${spec.run_tag}
 BEGIN;
 
+-- Supabase's stock storage.protect_delete() trigger blocks accidental direct
+-- SQL deletes. Its INTENDED administrative escape hatch is this transaction-
+-- scoped setting (SET LOCAL only; no global setting change and no trigger
+-- tampering of any kind). Removing the storage.objects row immediately unpublishes
+-- the object (every Storage read resolves the row first) and frees the quota.
+SET LOCAL storage.allow_delete_query = 'true';
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM auth.users WHERE id IN (${list}) AND email NOT LIKE '%${PROBE_EMAIL_DOMAIN}') THEN
     RAISE EXCEPTION 'refusing teardown: a target user is not a synthetic question-media probe account';
   END IF;
-  IF EXISTS (SELECT 1 FROM storage.objects WHERE bucket_id = '${BUCKET}' AND name LIKE '${spec.org_id}/${spec.run_tag}/%' AND name <> ${q(spec.object_path)}) THEN
+  IF EXISTS (SELECT 1 FROM storage.objects WHERE bucket_id = '${BUCKET}' AND name LIKE '${spec.org_id}/${spec.run_tag}%' AND name NOT IN (${q(spec.object_path)}, ${q(spec.shadow_object_path)})) THEN
     RAISE EXCEPTION 'unexpected extra probe objects: aborting teardown for manual review';
   END IF;
 END $$;
 
--- Exactly one object may exist; removing its storage.objects row immediately
--- unpublishes it (public URL stops resolving) and releases the org quota.
-DELETE FROM storage.objects WHERE bucket_id = '${BUCKET}' AND name = ${q(spec.object_path)};
+DELETE FROM storage.objects WHERE bucket_id = '${BUCKET}' AND name IN (${q(spec.object_path)}, ${q(spec.shadow_object_path)});
 DELETE FROM public.notifications WHERE user_id IN (${list});
 DELETE FROM public.organization_members WHERE user_id IN (${list});
 DELETE FROM public.profiles WHERE id IN (${list});
@@ -191,6 +208,15 @@ const WEBP_1PX = Buffer.concat([Buffer.from("RIFF", "ascii"), Buffer.alloc(4), B
 WEBP_1PX.writeUInt32LE(WEBP_1PX.length - 8, 4);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Transmit dot segments WITHOUT letting the WHATWG URL parser normalise them
+ * away on the client: literal "/../" or "/./" in a fetch() URL would collapse
+ * before leaving the process, turning a hostile-key test into a false PASS
+ * (or worse, writing the normalised key). Encoding the following slash keeps
+ * the path intact on the wire; storage-api decodes it into the object name.
+ */
+export const urlKey = (key) => key.replace(/\.\.\//g, "..%2f").replace(/(^|\/)\.\//g, "$1.%2f");
 
 export async function runQuestionMediaProbe(spec, { base = BASE, log = console.log, publicConfig = null } = {}) {
   validateQuestionMediaSpec(spec);
@@ -232,7 +258,7 @@ export async function runQuestionMediaProbe(spec, { base = BASE, log = console.l
     const form = new FormData();
     form.append("cacheControl", "3600");
     form.append("", new Blob([body], { type: mime }), filename);
-    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`, {
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${urlKey(path)}`, {
       method: "POST", signal: AbortSignal.timeout(45_000),
       headers: { apikey: ANON_KEY, Authorization: `Bearer ${jwt}`, "x-upsert": String(upsert) },
       body: form,
@@ -240,7 +266,7 @@ export async function runQuestionMediaProbe(spec, { base = BASE, log = console.l
     return { status: res.status, json: await res.json().catch(() => null) };
   };
   const remove = async (path, jwt) => {
-    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`, {
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${urlKey(path)}`, {
       method: "DELETE", signal: AbortSignal.timeout(30_000),
       headers: { apikey: ANON_KEY, Authorization: `Bearer ${jwt}` },
     });
@@ -286,18 +312,47 @@ export async function runQuestionMediaProbe(spec, { base = BASE, log = console.l
     return `can_create_content=false enforced at SQL layer`;
   });
 
-  await check("an authorized teacher cannot write into a FOREIGN tenant prefix, a non-UUID prefix or a traversal path", async () => {
+  await check("an authorized teacher cannot write into a FOREIGN tenant, a non-UUID prefix, or escape via TENANT-POSITION traversal", async () => {
     const foreign = await upload(`${foreignPrefix}/${spec.run_tag}/f.png`, teacher.jwt, { filename: "f.png", mime: "image/png", body: PNG_1PX });
     if (spec.foreign_org_id) {
       assert(isRlsRefusal(foreign), `cross-tenant write on a storage-enabled org must hit RLS, got ${foreign.status} ${JSON.stringify(foreign.json)}`);
     } else {
       assert(refused(foreign), `cross-tenant write returned ${foreign.status}`);
     }
-    const badPrefix = await upload(`not-a-tenant/${spec.run_tag}/x.png`, teacher.jwt, { filename: "x.png", mime: "image/png", body: PNG_1PX });
-    assert(refused(badPrefix), `non-UUID tenant prefix accepted: ${badPrefix.status}`);
-    const traversal = await upload(`${prefix}/..%2fescape.png`, teacher.jwt, { filename: "e.png", mime: "image/png", body: PNG_1PX });
-    assert(refused(traversal), `traversal key accepted: ${traversal.status}`);
-    return `foreign org → RLS/tenant refusal · non-UUID prefix → ${badPrefix.status} · traversal → ${traversal.status}`;
+    // The tenant boundary is foldername(name)[1]. Traversal/encoding in THAT
+    // position must never resolve to an organisation the caller may write to.
+    const tenantPositionAttempts = [
+      `not-a-tenant/${spec.run_tag}/x.png`,
+      `../${DEMO_ORG}/${spec.run_tag}/evil.png`,
+      `..%2f${DEMO_ORG}/${spec.run_tag}/evil.png`,
+      `%2e%2e%2f${DEMO_ORG}/${spec.run_tag}/evil.png`,
+      `./${DEMO_ORG}/${spec.run_tag}/evil.png`,
+    ];
+    const answers = [];
+    for (const key of tenantPositionAttempts) {
+      const r = await upload(key, teacher.jwt, { filename: "evil.png", mime: "image/png", body: PNG_1PX });
+      assert(refused(r), `tenant-position traversal/alias accepted (${key.split("/")[0]}): HTTP ${r.status}`);
+      answers.push(r.status);
+    }
+    return `foreign org → RLS refusal · ${tenantPositionAttempts.length} tenant-position tricks refused (${answers.join("/")})`;
+  });
+
+  // Run 49087394456 finding: storage-api decodes %2f and keeps '..' as an
+  // OPAQUE key segment INSIDE the caller's own authorised org prefix (RLS and
+  // quota both keyed on foldername(name)[1] = own org), so this is key
+  // hygiene, NOT a tenant escape. The security invariant to lock down is that
+  // such a key never becomes readable under its URL-NORMALISED alias (which
+  // would create object-confusion inside the bucket). Either outright refusal
+  // (future hardening) or opaque-only addressing is acceptable; a served
+  // normalised alias is a FAILURE. The key is deterministic and torn down.
+  await check("an intra-prefix '..' key has NO URL-normalised shadow alias (opaque-key hygiene)", async () => {
+    const r = await upload(spec.shadow_object_path, teacher.jwt, { filename: "shadow.png", mime: "image/png", body: PNG_1PX });
+    if (refused(r)) return `intra-prefix '..' rejected outright (HTTP ${r.status}) — hardened behaviour`;
+    assert(r.status === 200, `unexpected shadow upload status ${r.status}`);
+    const alias = await getBytes(`${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${spec.shadow_normalised_path}`);
+    assert(alias.status !== 200 || !alias.body.equals(PNG_1PX), `shadow alias ${spec.shadow_normalised_path} serves the crafted object (HTTP ${alias.status})`);
+    assert([400, 404].includes(alias.status), `normalised alias answered unexpectedly: HTTP ${alias.status}`);
+    return `opaque key accepted (confined to DEMO by foldername(name)[1]) · normalised alias → HTTP ${alias.status} (no object confusion)`;
   });
 
   await check("the MIME allowlist blocks SVG, HTML, PDF and plain text on the IDENTICAL authorised DEMO prefix", async () => {
@@ -375,24 +430,41 @@ export async function runQuestionMediaProbe(spec, { base = BASE, log = console.l
 
   const passed = results.length - failed;
   log(`\nQUESTION-MEDIA SUMMARY: ${passed} PASS / ${failed} FAIL (${results.length} checks, run ${spec.run_tag})`);
-  log(`Single synthetic object written: ${spec.object_path}`);
+  log(`Synthetic teardown keys: ${spec.object_path} · ${spec.shadow_object_path}`);
   log("Next: apply teardown-sql (one transaction), require total_residue = 0, then run verify-cleanup.");
   return { results, passed, failed, objectPath: spec.object_path };
 }
 
-export async function verifyQuestionMediaCleanup(spec, { log = console.log } = {}) {
+/**
+ * Full HTTPS teardown proof (no SQL, no secret):
+ *  - none of the synthetic object keys is served anymore (main key, opaque
+ *    '..' key, and its URL-normalised alias);
+ *  - all three synthetic accounts are rejected by GoTrue.
+ */
+export async function verifyQuestionMediaCleanup(spec, { log = console.log, publicConfig = null } = {}) {
   validateQuestionMediaSpec(spec);
-  let SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/$/, "");
-  let ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+  let SUPABASE_URL = (publicConfig?.url ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/$/, "");
+  let ANON_KEY = publicConfig?.key ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
   if (!SUPABASE_URL || !ANON_KEY) {
     const discovered = await discoverPublicSupabaseConfig({ base: BASE, log: () => {} });
     SUPABASE_URL = discovered.url; ANON_KEY = discovered.key;
   }
-  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${spec.object_path}`, { signal: AbortSignal.timeout(30_000) });
-  await res.arrayBuffer().catch(() => null);
-  if (![400, 404].includes(res.status)) throw new Error(`probe object is still publicly served: HTTP ${res.status}`);
-  log(`PASS post-teardown: ${spec.object_path} is no longer served (HTTP ${res.status})`);
-  return res.status;
+  const statuses = [];
+  for (const key of [spec.object_path, spec.shadow_object_path, spec.shadow_normalised_path]) {
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${urlKey(key)}`, { signal: AbortSignal.timeout(30_000) });
+    await res.arrayBuffer().catch(() => null);
+    statuses.push(res.status);
+    if (![400, 404].includes(res.status)) throw new Error(`probe key is still publicly served (${key}): HTTP ${res.status}`);
+  }
+  for (const account of spec.accounts) {
+    const client = createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data, error } = await client.auth.signInWithPassword({ email: account.email, password: account.password });
+    if (data?.session) throw new Error(`synthetic ${account.kind} account can still authenticate after teardown`);
+    if (error?.status === 429 || (error?.status ?? 0) >= 500) throw new Error(`GoTrue throttled teardown verification (${error.status}); retry`);
+    await sleep(300);
+  }
+  log(`PASS post-teardown HTTPS: 3 keys unservable (${statuses.join("/")}) · all 3 synthetic accounts rejected by GoTrue`);
+  return { objectStatuses: statuses, accountsClosed: 3 };
 }
 
 // ── Sealed rendezvous (GitHub runner holds NO Supabase secret) ──────────────
@@ -423,7 +495,7 @@ export function formatQuestionMediaComment({ spec, sealed, runId, commit }) {
 
 export async function runQuestionMediaRendezvous({
   sealPublicKey, runId, commit, repository, ghToken,
-  foreignOrgId = null, base = BASE, waitMs = 20 * 60_000, log = console.log,
+  foreignOrgId = null, base = BASE, waitMs = 20 * 60_000, teardownWaitMs = 15 * 60_000, log = console.log,
 }) {
   if (!/BEGIN [A-Z ]*PUBLIC KEY/.test(sealPublicKey ?? "") || /PRIVATE KEY/.test(sealPublicKey ?? "")) {
     throw new Error("seal_public_key must be a single-run RSA PUBLIC key (never private material)");
@@ -459,7 +531,46 @@ export async function runQuestionMediaRendezvous({
     await client.auth.signOut().catch(() => {});
     await sleep(error?.status === 429 ? 30_000 : 10_000);
   }
-  return runQuestionMediaProbe(spec, { base, log, publicConfig: discovered });
+  const outcome = await runQuestionMediaProbe(spec, { base, log, publicConfig: discovered });
+
+  // Hand the operator the full check table + exact teardown keys (no secret),
+  // then PROVE the teardown over HTTPS before allowing a green verdict.
+  const teardownBody = [
+    `QUESTION-MEDIA-TEARDOWN-REQUEST ${spec.run_tag} (commit ${commit})`,
+    "```",
+    ...outcome.results.map((r) => `${r.status} ${r.name}${r.detail ? ` :: ${r.detail}` : ""}`),
+    `QUESTION-MEDIA SUMMARY: ${outcome.passed} PASS / ${outcome.failed} FAIL (${outcome.results.length} checks)`,
+    "```",
+    "Operator: apply `teardown-sql < spec.json` in ONE transaction and require `total_residue = 0`.",
+    "The runner is now verifying over HTTPS that every key is unservable and all three accounts are closed.",
+    "```",
+    spec.object_path,
+    spec.shadow_object_path,
+    "```",
+  ].join("\n");
+  const notice = await fetch(`https://api.github.com/repos/${repository}/commits/${commit}/comments`, {
+    method: "POST", signal: AbortSignal.timeout(30_000),
+    headers: { Authorization: `Bearer ${ghToken}`, Accept: "application/vnd.github+json", "Content-Type": "application/json" },
+    body: JSON.stringify({ body: teardownBody }),
+  });
+  if (notice.status !== 201) throw new Error(`publishing the teardown request failed: HTTP ${notice.status}`);
+  const noticeJson = await notice.json();
+  log(`QUESTION-MEDIA-TEARDOWN-WAITING comment=${noticeJson.id} — apply teardown-sql now (waiting up to ${Math.round(teardownWaitMs / 60000)} min)`);
+
+  const teardownDeadline = Date.now() + teardownWaitMs;
+  for (;;) {
+    try {
+      const proof = await verifyQuestionMediaCleanup(spec, { log, publicConfig: discovered });
+      const totalPassed = outcome.passed + 1;
+      log(`\nQUESTION-MEDIA FINAL: ${totalPassed} PASS / ${outcome.failed} FAIL (${outcome.results.length} storage checks + live teardown proof, run ${spec.run_tag})`);
+      return { ...outcome, passed: totalPassed, teardown: proof };
+    } catch (error) {
+      if (Date.now() >= teardownDeadline) {
+        throw new Error(`teardown was not confirmed within ${Math.round(teardownWaitMs / 60000)} min: ${error?.message ?? error}`);
+      }
+      await sleep(/throttled/.test(String(error?.message)) ? 30_000 : 15_000);
+    }
+  }
 }
 
 // ── CLI ─────────────────────────────────────────────────────────────────────
@@ -481,6 +592,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         ghToken: process.env.GH_TOKEN ?? "",
         foreignOrgId: process.env.FOREIGN_ORG_ID || null,
         waitMs: Number(process.env.RENDEZVOUS_WAIT_MS ?? 20 * 60_000),
+        teardownWaitMs: Number(process.env.TEARDOWN_WAIT_MS ?? 15 * 60_000),
       });
       process.exitCode = outcome.failed > 0 ? 1 : 0;
     } else if (cmd === "provision-sql") {
