@@ -1,0 +1,118 @@
+// Offline safety + coverage checks for the live question-media HTTPS probe.
+// No network: validates the fixture generator, its transactional SQL and the
+// probe's enforcement matrix so CI can catch a dangerous edit before any run.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { generateKeyPairSync } from "node:crypto";
+import { createRequire } from "node:module";
+import {
+  DEMO_ORG, buildQuestionMediaSpec, extractSealed, formatQuestionMediaComment,
+  openQuestionMediaSpec, questionMediaProvisionSql, questionMediaResidueSql,
+  questionMediaTeardownSql, runQuestionMediaRendezvous, sealQuestionMediaSpec, validateQuestionMediaSpec,
+} from "./acceptance/question-media-probe.mjs";
+
+let checks = 0;
+const ok = (cond, label) => { assert.ok(cond, label); checks += 1; console.log(`  ✓ ${label}`); };
+
+const FOREIGN = "b5d3df2e-d4fd-42c3-ab9a-d57ce4fde4fd";
+const spec = buildQuestionMediaSpec(FOREIGN);
+validateQuestionMediaSpec(spec);
+
+ok(spec.org_id === DEMO_ORG && spec.object_path === `${DEMO_ORG}/${spec.run_tag}/probe.png`, "spec is pinned to the DEMO org and a single run-scoped object");
+ok(spec.accounts.length === 3 && new Set(spec.accounts.map((a) => a.id)).size === 3, "three distinct synthetic accounts");
+ok(spec.accounts.every((a) => a.email.endsWith("@question-media-probe.invalid") && a.password.length >= 16), "non-routable .invalid emails and strong random passwords");
+ok(!readFileSync("scripts/acceptance/question-media-probe.mjs", "utf8").includes("service_role"), "probe never references a service_role key");
+
+for (const bad of [
+  { ...spec, org_id: FOREIGN },
+  { ...spec, object_path: `${DEMO_ORG}/other/probe.png` },
+  { ...spec, accounts: spec.accounts.slice(0, 2) },
+  { ...spec, accounts: [{ ...spec.accounts[0], email: "real-user@example.com" }, ...spec.accounts.slice(1)] },
+  { ...spec, foreign_org_id: DEMO_ORG },
+  { ...spec, run_tag: "../evil" },
+]) {
+  assert.throws(() => validateQuestionMediaSpec(bad));
+}
+checks += 1; console.log("  ✓ validator rejects non-DEMO orgs, foreign paths, missing accounts, real emails and hostile tags");
+
+const provision = questionMediaProvisionSql(spec);
+ok(provision.startsWith("--") && provision.includes("BEGIN;") && provision.includes("COMMIT;"), "provisioning runs in ONE explicit transaction");
+ok(provision.includes("is_demo = true") && provision.includes("RAISE EXCEPTION"), "provisioning refuses a non-demo organisation");
+ok((provision.match(/'teacher'|'student'/g) ?? []).length === 2 && !provision.includes("'outsider', 'active'"), "only teacher + student receive DEMO memberships; the outsider has none");
+for (const forbidden of ["storage.buckets", "CREATE POLICY", "DROP POLICY", "ALTER POLICY", "security_privileged_grants", "security_mfa", "mfa_factors", "session_replication_role", "DISABLE TRIGGER"]) {
+  ok(!provision.includes(forbidden), `provisioning never touches ${forbidden}`);
+}
+
+const teardown = questionMediaTeardownSql(spec);
+ok(teardown.includes("BEGIN;") && teardown.includes("COMMIT;"), "teardown is one transaction");
+ok(teardown.includes(`bucket_id = 'question-media' AND name = '${spec.object_path}'`), "object deletion is scoped to the exact single probe key");
+ok(teardown.includes("%@question-media-probe.invalid") && teardown.includes("RAISE EXCEPTION"), "teardown refuses to delete any non-synthetic account");
+ok(teardown.includes("name LIKE '" + `${DEMO_ORG}/${spec.run_tag}/%'` + " AND name <>"), "teardown aborts if unexpected extra probe objects exist");
+ok(!teardown.includes("audit_logs"), "teardown never touches append-only audit evidence");
+
+const residue = questionMediaResidueSql(spec);
+ok(residue.includes("total_residue") && residue.includes("probe_objects") && residue.includes("account_residue"), "residue query gates BOTH storage objects and all account rows");
+for (const t of ["public.profiles", "public.organization_members", "auth.users", "auth.identities", "auth.sessions"]) {
+  ok(residue.includes(t), `residue query covers ${t}`);
+}
+
+const src = readFileSync("scripts/acceptance/question-media-probe.mjs", "utf8");
+for (const required of [
+  "anonymous callers cannot upload",
+  "OUTSIDE the organisation is refused by RLS",
+  "STUDENT member (no content-creation role) is refused by RLS",
+  "FOREIGN tenant prefix, a non-UUID prefix or a traversal path",
+  "blocks SVG, HTML, PDF and plain text",
+  "png, jpeg, webp, gif",
+  "5 MiB bucket ceiling refuses a 6 MiB image",
+  "valid multipart PNG end-to-end",
+  "byte-identically",
+  "upsert=false is refused",
+  "cannot OVERWRITE (upsert=true) or DELETE",
+  "verifyQuestionMediaCleanup",
+]) {
+  ok(src.includes(required), `probe covers: ${required}`);
+}
+ok(src.includes("multipart") || src.includes("FormData"), "uploads use browser-faithful multipart/form-data (required for metadata.size / quota trigger)");
+ok(!/FROM storage\.objects\s+WHERE[^;]*is_demo\s*=\s*false/i.test(teardown), "teardown never targets real tenant objects");
+
+// ── Sealed rendezvous round-trip (real RSA-OAEP-SHA-256 + AES-256-GCM) ──────
+{
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
+  const runSpec = buildQuestionMediaSpec(FOREIGN, "qm-run-49099999999");
+  const sealed = sealQuestionMediaSpec(publicKey, runSpec);
+  const comment = formatQuestionMediaComment({ spec: runSpec, sealed, runId: "49099999999", commit: "abc123" });
+  ok(!sealed.includes(runSpec.accounts[0].password) && !comment.includes(runSpec.accounts[0].password) && !comment.includes(runSpec.accounts[0].email), "sealed comment publishes neither passwords nor emails");
+  const opened = openQuestionMediaSpec(privateKey, extractSealed(comment));
+  assert.deepEqual(opened, runSpec);
+  checks += 1; console.log("  ✓ RSA/GCM seal → commit comment → extract → open round-trips to the exact validated spec");
+  const parts = sealed.split(".");
+  const ct = Buffer.from(parts[3], "base64url");
+  ct[ct.length - 1] ^= 0x01; // flip a real GCM tag bit
+  assert.throws(() => openQuestionMediaSpec(privateKey, `v1.${parts[1]}.${parts[2]}.${ct.toString("base64url")}`));
+  await assert.rejects(
+    () => runQuestionMediaRendezvous({ sealPublicKey: privateKey, runId: "1", commit: "abc", repository: "o/r", ghToken: "x" }),
+    /PUBLIC key/,
+  );
+  await assert.rejects(
+    () => runQuestionMediaRendezvous({ sealPublicKey: "", runId: "1", commit: "abc", repository: "o/r", ghToken: "x" }),
+    /PUBLIC key/,
+  );
+  checks += 1; console.log("  ✓ a tampered GCM tag is rejected and the rendezvous refuses private or missing key material");
+}
+
+// ── Workflow wiring ─────────────────────────────────────────────────────────
+{
+  const require = createRequire(import.meta.url);
+  const yaml = require("js-yaml");
+  const wfRaw = readFileSync(".github/workflows/question-media-probe.yml", "utf8");
+  const wf = yaml.load(wfRaw);
+  ok(Boolean(wf.on?.workflow_dispatch) && !wf.on?.push && !wf.on?.pull_request, "live probe is manual-only (never an accidental push/PR run)");
+  ok(!/secrets\./.test(wfRaw), "workflow reads ZERO GitHub secrets (sealed rendezvous only)");
+  ok(wfRaw.includes("authenticated-validation"), "job runs on the protected validation environment");
+  ok(!/privileged-mfa-e2e|live-proctoring\.mjs|SUPABASE_SERVICE_ROLE_KEY/.test(wfRaw), "workflow never invokes the MFA/LiveKit suites or a service-role key");
+  ok(wfRaw.includes("/api/health?t=") && wfRaw.includes("TESTED_PROD_COMMIT"), "probe gates on the exact production commit before attributing results");
+  ok(wfRaw.includes("QUESTION-MEDIA SUMMARY: [0-9]+ PASS / 0 FAIL"), "job goes red unless every check passes");
+}
+
+console.log(`\nquestion-media probe harness: ${checks} checks passed`);

@@ -11,6 +11,10 @@ import {
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { studentImportContentType } from "@/lib/security/fileSniff";
+import {
+  ARCHIVE_MAX_ATTEMPTS, STUDENT_IMPORT_BUCKET, archiveStudentImportFile, submitStudentImport,
+  type ArchiveStoragePort,
+} from "@/lib/studentImportArchive";
 
 export interface WizardYear { id: string; name: string; is_current: boolean }
 export interface WizardExisting { refs: string[]; emails: string[]; nameDob: string[] }
@@ -21,9 +25,11 @@ interface ExtractResponse {
 }
 interface RowReport { row: number; name: string; status: string; errors: string[]; warnings: string[] }
 interface ImportResponse {
-  ok?: boolean; error?: string; duplicateFile?: boolean; batchId?: string;
+  ok?: boolean; error?: string; code?: string; duplicateFile?: boolean; batchId?: string; resumed?: boolean;
   total?: number; imported?: number; updated?: number; skipped?: number; failed?: number; report?: RowReport[];
 }
+/** One logical import: stable batch id + archive key across every retry. */
+interface ImportAttempt { file: File; batchId: string; hash: string | null; storagePath: string | null }
 
 const ACCEPT = ".csv,.xls,.xlsx,.pdf,.doc,.docx,.txt";
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -62,6 +68,19 @@ export function StudentImportWizard({
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState("all");
   const [dragOver, setDragOver] = useState(false);
+  const attemptRef = useRef<ImportAttempt | null>(null);
+  const [importPhase, setImportPhase] = useState<"archive" | "submit" | null>(null);
+  const [retryNotice, setRetryNotice] = useState<string | null>(null);
+  const [archivedReady, setArchivedReady] = useState(false);
+  const [attemptFailed, setAttemptFailed] = useState(false);
+
+  function clearAttempt() {
+    attemptRef.current = null;
+    setArchivedReady(false);
+    setAttemptFailed(false);
+    setRetryNotice(null);
+    setImportPhase(null);
+  }
 
   const activeClasses = useMemo(() => classes.filter((c) => !c.status || c.status === "active"), [classes]);
   const existingSets = useMemo<ExistingIdentities>(() => ({
@@ -93,6 +112,7 @@ export function StudentImportWizard({
   }, [records, validations, duplicateMode]);
 
   function reset(clearFile = true) {
+    clearAttempt();
     if (clearFile) setFile(null);
     setExtract(null); setRows([]); setMapping([]); setRecords([]); setResult(null);
     setConfirmed(false); setError(null); setStep(1);
@@ -102,6 +122,8 @@ export function StudentImportWizard({
   async function runExtraction(chosen: File) {
     setError(null); setResult(null);
     if (chosen.size > MAX_BYTES) { setError(`“${chosen.name}” is ${(chosen.size / 1048576).toFixed(1)} MB — the limit is 10 MB. Split the file or export a smaller range.`); return; }
+    // A newly chosen register starts a brand-new batch/archive slot.
+    if (attemptRef.current?.file !== chosen) clearAttempt();
     setFile(chosen); setExtracting(true); setStep(2);
     try {
       const form = new FormData();
@@ -215,44 +237,92 @@ export function StudentImportWizard({
   }
 
   async function runImport() {
-    if (!file || !confirmed) return;
-    setImporting(true); setError(null);
+    if (!file || !confirmed || importing) return;
+    setImporting(true); setError(null); setRetryNotice(null);
     try {
-      const batchId = crypto.randomUUID();
-      const hash = await sha256Hex(await file.arrayBuffer());
-      // Preserve the original privately in this school's storage area.
-      let storagePath: string | null = null;
-      try {
-        const supabase = createClient();
-        const safeName = file.name.replace(/[^\w.\-]+/g, "_").slice(0, 120);
-        storagePath = `${organizationId}/${batchId}/${safeName}`;
+      // One stable attempt per chosen file: retrying NEVER mints a new batch id
+      // or a second archive object.
+      const attempt: ImportAttempt = attemptRef.current?.file === file && attemptRef.current
+        ? attemptRef.current
+        : { file, batchId: crypto.randomUUID(), hash: null, storagePath: null };
+      attemptRef.current = attempt;
+      if (!attempt.hash) attempt.hash = await sha256Hex(await file.arrayBuffer());
+      const hash = attempt.hash;
+
+      // ── 1. Archive the original privately. This step is AUTHORITATIVE:
+      // a file that could not be stored means NO import is submitted at all.
+      if (!attempt.storagePath) {
+        setImportPhase("archive");
+        const bucket = createClient().storage.from(STUDENT_IMPORT_BUCKET);
+        const port: ArchiveStoragePort = {
+          upload: (path, options) => bucket.upload(path, file, options),
+          exists: async (path) => {
+            const { data, error: infoError } = await bucket.info(path);
+            return !infoError && Boolean(data);
+          },
+        };
         // Normalised Content-Type from the already-validated extension: keeps
         // the upload inside the private bucket's MIME allowlist even when the
         // OS/browser would report octet-stream or an empty type.
         const contentType = studentImportContentType(file.name) ?? "text/plain";
-        const { error: uploadError } = await supabase.storage.from("student-imports").upload(storagePath, file, { upsert: false, contentType });
-        if (uploadError) storagePath = null;
-      } catch { storagePath = null; }
+        const archived = await archiveStudentImportFile({
+          storage: port, organizationId, batchId: attempt.batchId, fileName: file.name, contentType,
+          onRetry: (n, delay) => setRetryNotice(`Temporary storage problem — retrying archive upload (${n + 1}/${ARCHIVE_MAX_ATTEMPTS}) in ${(delay / 1000).toFixed(1)} s…`),
+        });
+        if (!archived.ok) {
+          setAttemptFailed(true);
+          setRetryNotice(null);
+          setError(`${archived.error.message}${archived.error.detail && archived.error.code !== "unknown" ? ` (Details: ${archived.error.detail})` : ""}`);
+          return; // stay on the confirmation step; nothing was imported
+        }
+        attempt.storagePath = archived.storagePath;
+        setArchivedReady(true);
+        setRetryNotice(archived.reused ? "The file was already stored by an earlier attempt — reusing that single archived copy." : null);
+      }
+      const storagePath = attempt.storagePath;
 
-      const res = await fetch("/api/students/import", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          organization_id: organizationId, batch_id: batchId, duplicate_mode: duplicateMode,
+      // ── 2. Submit the import with the SAME batch id + archive path; only
+      // transport/5xx failures are retried automatically.
+      setImportPhase("submit");
+      const { response: res, data: raw } = await submitStudentImport({
+        payload: {
+          organization_id: organizationId, batch_id: attempt.batchId, duplicate_mode: duplicateMode,
           default_class_id: defaultClassId || undefined,
-          file: { name: file.name, type: file.name.split(".").pop()?.toLowerCase(), hash, storage_path: storagePath },
+          file: { name: file.name, type: file.name.split(".").pop()?.toLowerCase(), hash, size: file.size, storage_path: storagePath },
           records: records.map((r) => ({ row: r.row, include: r.include, full_name: r.full_name, student_ref: r.student_ref, email: r.email, gender: r.gender, date_of_birth: r.date_of_birth, phone: r.phone, guardian_name: r.guardian_name, guardian_contact: r.guardian_contact, class_name: r.class_name, class_id: r.class_id, academic_year: r.academic_year })),
-        }),
+        },
       });
-      const data = (await res.json()) as ImportResponse;
-      setResult(data);
-      setStep(5);
-      if (!res.ok && !data.duplicateFile) setError(data.error ?? "The import failed.");
-      if (data.ok) router.refresh();
+      const data = raw as ImportResponse;
+      if (data.ok) {
+        setResult(data); setError(null); setRetryNotice(null); setStep(5);
+        clearAttempt();
+        router.refresh();
+        return;
+      }
+      if (data.duplicateFile) {
+        setResult(data); setStep(5);
+        clearAttempt();
+        return;
+      }
+      setAttemptFailed(true);
+      if (data.code === "archive_missing" || data.code === "archive_mismatch" || data.code === "archive_invalid") {
+        // The cached archive reference is unusable (removed object, corrupted
+        // or foreign key): discard the whole attempt so "Retry import" mints a
+        // fresh batch + fresh object instead of looping on the broken key.
+        attemptRef.current = null;
+        setArchivedReady(false);
+      }
+      const transientAnswer = res.status === 408 || res.status === 429 || res.status >= 500;
+      const guidance = transientAnswer || !data.error
+        ? " Your original file remains archived; press “Retry import” to resume the same batch without uploading a second copy."
+        : "";
+      setError(`${data.error ?? `The import failed (HTTP ${res.status}).`}${guidance}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The import failed.");
-      setStep(5);
+      setAttemptFailed(true);
+      setError(e instanceof Error ? e.message : "The import failed. Your original file remains archived; press “Retry import” to resume safely.");
     } finally {
       setImporting(false);
+      setImportPhase(null);
     }
   }
 
@@ -452,10 +522,20 @@ export function StudentImportWizard({
               I have reviewed the preview and count summary, and I confirm importing into this school.
             </label>
           </div>
+          {archivedReady && !result?.ok && (
+            <p className="rounded-lg bg-evergreen-50 px-4 py-2 text-xs text-evergreen-900" role="status">
+              Original file safely archived in this school&apos;s private storage. If you retry, that single copy is reused — no duplicate upload.
+            </p>
+          )}
+          {retryNotice && <p className="text-xs text-amber-800" role="status">{retryNotice}</p>}
           <div className="flex flex-wrap gap-3">
-            <Button type="button" variant="outline" onClick={() => setStep(3)}>← Back to preview</Button>
+            <Button type="button" variant="outline" disabled={importing} onClick={() => setStep(3)}>← Back to preview</Button>
             <Button type="button" variant="gold" disabled={!confirmed || importing} onClick={() => void runImport()}>
-              {importing ? "Importing…" : `Import ${summary.ready + summary.updates} student(s)`}
+              {importing
+                ? (importPhase === "archive" ? "Saving file to school archive…" : "Importing…")
+                : attemptFailed
+                  ? `Retry import (${summary.ready + summary.updates} student(s))`
+                  : `Import ${summary.ready + summary.updates} student(s)`}
             </Button>
           </div>
         </div>

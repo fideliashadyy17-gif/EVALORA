@@ -67,7 +67,16 @@ const billing = readFileSync("src/app/dashboard/billing/actions.ts", "utf8");
 const wizard = readFileSync("src/components/StudentImportWizard.tsx", "utf8");
 assert(/sniffPaymentProofFile\(file\)/.test(adminPayments) && /contentType: sniffed!\.mime/.test(adminPayments));
 assert(/sniffPaymentProofFile\(proof\)/.test(billing) && /contentType: sniffed\.mime/.test(billing));
-assert(/studentImportContentType\(file\.name\)/.test(wizard) && /upsert: false, contentType/.test(wizard));
+// The upload itself now lives in src/lib/studentImportArchive.ts (retry-safe,
+// deduplicated, explicit errors). Keep the original invariant — Content-Type
+// derived from the whitelisted extension and upsert ALWAYS false — across the
+// delegation, and forbid the old silent `storagePath = null` swallow.
+const archiveModule = readFileSync("src/lib/studentImportArchive.ts", "utf8");
+assert(/studentImportContentType\(file\.name\)/.test(wizard), "wizard still normalises Content-Type from the extension");
+assert(/archiveStudentImportFile\(\{[\s\S]*?contentType/.test(wizard), "wizard passes that Content-Type to the archive helper");
+assert(/storage\.upload\(path, \{ upsert: false, contentType \}\)/.test(archiveModule), "archive upload keeps upsert: false + normalised contentType");
+assert(!/upsert:\s*true/.test(archiveModule), "archive never overwrites an existing object");
+assert(!/if \(uploadError\) storagePath = null|catch \{\s*storagePath = null/.test(wizard), "storage failures are never swallowed into a null archive path again");
 assert(!/proof\.name\.split\("\."\)/.test(billing), "stored extension never comes from the user filename");
 pass("both receipt uploaders sniff content and derive extension/MIME; wizard normalises import Content-Type");
 
