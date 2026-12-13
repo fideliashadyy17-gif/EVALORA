@@ -1,0 +1,106 @@
+name: Security — daily production sentinel
+
+# Every day at 05:23 UTC, on every relevant main push (post-deploy verification)
+# and on pull requests touching the monitoring code (secret-free smoke run).
+#
+# Proves from outside: availability, served commit, TLS, security headers,
+# anonymous API refusals and private-bucket non-exposure. The Supabase SQL/Auth
+# drift job runs only outside PRs and only once explicitly configured — a run
+# without it says NOT CONFIGURED instead of claiming database coverage.
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/security-*.yml"
+      - "scripts/monitoring/**"
+      - "scripts/test-monitoring-*.mjs"
+      - "security/baseline/**"
+      - "next.config.ts"
+      - "src/app/api/health/**"
+  pull_request:
+    paths:
+      - ".github/workflows/security-*.yml"
+      - "scripts/monitoring/**"
+      - "scripts/test-monitoring-*.mjs"
+      - "security/baseline/**"
+      - "next.config.ts"
+      - "src/app/api/health/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-daily-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  monitoring-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node scripts/test-monitoring-baseline.mjs
+      - run: node scripts/test-monitoring-sentinels.mjs
+
+  production-sentinel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      EVENT_NAME: ${{ github.event_name }}
+      EXPECTED_SHA: ${{ github.sha }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Probe production HTTPS, served SHA, TLS, headers, API authz, private buckets
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            node scripts/monitoring/production-sentinel.mjs --base https://evalora-edu.online --commit-grace-minutes 0 --out logs/production-sentinel.json
+          else
+            node scripts/monitoring/production-sentinel.mjs --base https://evalora-edu.online --expect-commit "$EXPECTED_SHA" --out logs/production-sentinel.json
+          fi
+      - name: Upload sentinel evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-sentinel-${{ github.run_id }}
+          path: logs/production-sentinel.*
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Publish the smoke evidence table on monitoring PRs only
+        if: always() && github.event_name == 'pull_request'
+        run: |
+          if [ -f logs/production-sentinel.md ]; then
+            gh pr comment "$PR_NUMBER" --body-file logs/production-sentinel.md
+          else
+            echo "::warning::no sentinel markdown was produced; check the failed step log"
+          fi
+
+  supabase-drift:
+    if: github.event_name != 'pull_request' && vars.SECURITY_MONITORING_SUPABASE_ENABLED == 'true'
+    uses: ./.github/workflows/security-supabase-drift.yml
+    secrets: inherit
+
+  supabase-status:
+    if: github.event_name != 'pull_request' && vars.SECURITY_MONITORING_SUPABASE_ENABLED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Report database monitoring as NOT CONFIGURED (no false green)
+        run: |
+          echo "::warning::Supabase RLS/RPC/Auth drift monitoring is NOT CONFIGURED. Add SUPABASE_ACCESS_TOKEN + SUPABASE_PROJECT_REF to the protected security-monitoring environment, then set repository variable SECURITY_MONITORING_SUPABASE_ENABLED=true. This run proves HTTPS posture only, not database posture."
+          echo "## Supabase drift monitoring: NOT CONFIGURED" >> "$GITHUB_STEP_SUMMARY"
+          echo "No SQL/RLS/Auth check ran. Activation procedure: docs/SECURITY_MONITORING.md." >> "$GITHUB_STEP_SUMMARY"

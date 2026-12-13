@@ -1,0 +1,1955 @@
+{
+  "schema_version": 1,
+  "captured_at": "2026-12-13T13:44:08.37882+00:00",
+  "config": {
+    "auth_config": {
+      "captcha_secret_present": false,
+      "disable_signup": false,
+      "external_anonymous_users_enabled": false,
+      "external_email_enabled": true,
+      "external_phone_enabled": false,
+      "hook_after_user_created_enabled": false,
+      "hook_before_user_created_enabled": false,
+      "hook_custom_access_token_enabled": false,
+      "hook_mfa_verification_attempt_enabled": false,
+      "hook_password_verification_attempt_enabled": false,
+      "hook_send_email_enabled": false,
+      "hook_send_sms_enabled": false,
+      "jwt_exp": 3600,
+      "mailer_allow_unverified_email_sign_ins": false,
+      "mailer_autoconfirm": false,
+      "mailer_notifications_email_changed_enabled": false,
+      "mailer_notifications_identity_linked_enabled": false,
+      "mailer_notifications_identity_unlinked_enabled": false,
+      "mailer_notifications_mfa_factor_enrolled_enabled": false,
+      "mailer_notifications_mfa_factor_unenrolled_enabled": false,
+      "mailer_notifications_password_changed_enabled": false,
+      "mailer_notifications_phone_changed_enabled": false,
+      "mailer_otp_exp": 3600,
+      "mailer_secure_email_change_enabled": true,
+      "mfa_allow_low_aal": false,
+      "mfa_max_enrolled_factors": 10,
+      "mfa_phone_enroll_enabled": false,
+      "mfa_phone_verify_enabled": false,
+      "mfa_totp_enroll_enabled": true,
+      "mfa_totp_verify_enabled": true,
+      "mfa_web_authn_enroll_enabled": false,
+      "mfa_web_authn_verify_enabled": false,
+      "passkey_enabled": false,
+      "password_hibp_enabled": false,
+      "password_min_length": 6,
+      "password_required_characters": null,
+      "rate_limit_email_sent": 2,
+      "rate_limit_otp": 30,
+      "rate_limit_token_refresh": 150,
+      "rate_limit_verify": 30,
+      "refresh_token_rotation_enabled": true,
+      "saml_enabled": false,
+      "security_captcha_enabled": false,
+      "security_captcha_provider": "hcaptcha",
+      "security_manual_linking_enabled": false,
+      "security_refresh_token_reuse_interval": 10,
+      "security_update_password_require_current_password": false,
+      "security_update_password_require_reauthentication": false,
+      "sessions_inactivity_timeout": 0,
+      "sessions_single_per_user": false,
+      "sessions_timebox": 0,
+      "site_url": "https://evalora-edu.online",
+      "sms_autoconfirm": false,
+      "smtp_credentials_present": false,
+      "smtp_host_configured": false,
+      "uri_allow_list": "https://evalora-edu.online/**,https://www.evalora-edu.online/**,https://evalora-six.vercel.app/**,https://evalora-starboyboy2017-cells-projects.vercel.app/**,https://evalora-*-starboyboy2017-cells-projects.vercel.app/**,http://localhost:3000/**"
+    },
+    "buckets": [
+      {
+        "allowed_mime_types": [
+          "image/jpeg",
+          "image/png",
+          "image/webp"
+        ],
+        "file_size_limit": 2097152,
+        "id": "org-logos",
+        "public": true
+      },
+      {
+        "allowed_mime_types": [
+          "application/pdf",
+          "image/heic",
+          "image/heif",
+          "image/jpeg",
+          "image/png",
+          "image/webp"
+        ],
+        "file_size_limit": 10485760,
+        "id": "payment-proofs",
+        "public": false
+      },
+      {
+        "allowed_mime_types": [
+          "image/gif",
+          "image/jpeg",
+          "image/png",
+          "image/webp"
+        ],
+        "file_size_limit": 5242880,
+        "id": "question-media",
+        "public": true
+      },
+      {
+        "allowed_mime_types": [
+          "application/csv",
+          "application/msword",
+          "application/pdf",
+          "application/vnd.ms-excel",
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "application/x-csv",
+          "text/comma-separated-values",
+          "text/csv",
+          "text/plain",
+          "text/x-csv"
+        ],
+        "file_size_limit": 10485760,
+        "id": "student-imports",
+        "public": false
+      }
+    ],
+    "functions": {
+      "count": 194,
+      "secdef_missing_search_path": [],
+      "sensitive": [
+        {
+          "anon": false,
+          "args": "p_email text, p_org uuid, p_expires_at timestamp with time zone",
+          "auth": true,
+          "body_sha256": "b428644cdb956bdd97b3f4a774be9221259789668c33f710bee32423d01b50a5",
+          "fn": "access_assign_founder",
+          "secdef": true
+        },
+        {
+          "anon": false,
+          "args": "p_organization_id uuid, p_user_id uuid, p_role_slug text, p_expires_at timestamp with time zone",
+          "auth": true,
+          "body_sha256": "636d59f1103299ff36892a934861a24fc22b9c12e9e22cef0367a1f68f5dd258",
+          "fn": "access_org_assign_role",
+          "secdef": true
+        },
+        {
+          "anon": false,
+          "args": "p_organization_id uuid, p_assignment_id uuid",
+          "auth": true,
+          "body_sha256": "fd763ff01e2fe6f0b1a6f42776b17c3bce1a6a84bc014043a4584ebf8bc15331",
+          "fn": "access_org_revoke_role",
+          "secdef": true
+        },
+        {
+          "anon": false,
+          "args": "p_slug text, p_name text, p_description text, p_organization_id uuid, p_active boolean, p_permission_keys text[], p_create boolean",
+          "auth": true,
+          "body_sha256": "caab0e5fd8f2853a049e4093d5729c216036876f7ab157c61b2afde2d19ad335",
+          "fn": "access_save_role",
+          "secdef": true
+        },
+        {
+          "anon": false,
+          "args": "p_org uuid",
+          "auth": true,
+          "body_sha256": "224500cf7ab93c2227ffb83296cb92f46a3e992f3fafb892ad10eb8129a8dc1b",
+          "fn": "can_create_content",
+          "secdef": true
+        },
+        {
+          "anon": false,
+          "args": "p_org uuid",
+          "auth": true,
+          "body_sha256": "4f6017645d5671ec58c2e3de432eea99143e754cb0260b3f69fb1f8a922caedc",
+          "fn": "can_manage_org",
+          "secdef": true
+        },
+        {
+          "anon": true,
+          "args": "p_feature text",
+          "auth": true,
+          "body_sha256": "839645d82a3dd7d38e761cfb0e2e01cbe32e0eb424db806a079d1754e92d49b1",
+          "fn": "entitled_org_ids",
+          "secdef": true
+        },
+        {
+          "anon": true,
+          "args": "",
+          "auth": true,
+          "body_sha256": "75155cb7d4515781648ff879917b0df9659774e640b9d2b829d7248483ced60b",
+          "fn": "handle_new_user",
+          "secdef": true
+        },
+        {
+          "anon": false,
+          "args": "",
+          "auth": true,
+          "body_sha256": "cf2d2c620ce006444188ca75013dbce820530b7907dc09dc6f50dbce8fc8de66",
+          "fn": "is_super_admin",
+          "secdef": true
+        },
+        {
+          "anon": true,
+          "args": "p_org uuid, p_feature text",
+          "auth": true,
+          "body_sha256": "252ba9e98391c83ce61cf8b562e62fd8aed2e278aed974ee3681d0862e4f23ee",
+          "fn": "org_has_feature",
+          "secdef": true
+        },
+        {
+          "anon": true,
+          "args": "p_org uuid",
+          "auth": true,
+          "body_sha256": "6bfbb0dde3777964eb0ba22883791438fdbe01834688de57e7d74a2dd08d360b",
+          "fn": "org_has_storage",
+          "secdef": true
+        },
+        {
+          "anon": true,
+          "args": "",
+          "auth": true,
+          "body_sha256": "6cea220457f1632c6e30b6dd10f8f7152ad9a8eea4047dac331f55aaa8355855",
+          "fn": "protect_profile_privileges",
+          "secdef": true
+        },
+        {
+          "anon": false,
+          "args": "p_target uuid, p_reason text",
+          "auth": true,
+          "body_sha256": "cef66470e4b0c0edebe1de64339fbabf95ef9b83b394bd868e2969a3f04d32bd",
+          "fn": "security_admin_reset_mfa",
+          "secdef": true
+        },
+        {
+          "anon": true,
+          "args": "",
+          "auth": true,
+          "body_sha256": "d4cb711759ccbd8c6749f2b0f5f64e65965a74649149c60b7482ecee05fe6877",
+          "fn": "security_audit_logs_append_only",
+          "secdef": false
+        },
+        {
+          "anon": false,
+          "args": "",
+          "auth": false,
+          "body_sha256": "3fd1293987920869d6c332b476547d3eccab8c5aa5a5e5579c4aa5f9fb0bf72c",
+          "fn": "security_audit_profile_privileges",
+          "secdef": true
+        },
+        {
+          "anon": false,
+          "args": "p_user uuid",
+          "auth": false,
+          "body_sha256": "d920ea9c782cb19aeda82a49e0947adc571c9945d743d7a5d8d30620ab1eb64e",
+          "fn": "security_compute_privileged_reasons",
+          "secdef": true
+        },
+        {
+          "anon": false,
+          "args": "",
+          "auth": true,
+          "body_sha256": "d74da8b93821097ea3c4da79f5b83ecc2ba1b15dd2dd7ac8e90b5f2f37a8c9dc",
+          "fn": "security_generate_mfa_recovery_codes",
+          "secdef": true
+        },
+        {
+          "anon": false,
+          "args": "",
+          "auth": true,
+          "body_sha256": "4ccfa79da19504b7004b5cc81217ebb3bf8663f0adc757ad9d35112a50be5b78",
+          "fn": "security_mfa_allows_privileged_write",
+          "secdef": true
+        },
+        {
+          "anon": true,
+          "args": "p_code text",
+          "auth": true,
+          "body_sha256": "c3efa5ba7fcd03854dcb112b31e33901551d51cd105dd8823dd8a978e77bdd93",
+          "fn": "security_mfa_normalize_code",
+          "secdef": false
+        },
+        {
+          "anon": false,
+          "args": "p_user uuid, p_aal text",
+          "auth": false,
+          "body_sha256": "9237f91dd01bec258f55683b0fe70a3ad97c2ab328195ab010aa23927e3b4306",
+          "fn": "security_mfa_status",
+          "secdef": true
+        },
+        {
+          "anon": false,
+          "args": "",
+          "auth": true,
+          "body_sha256": "f59670c8e7b835a2409af9987d756be5feff2d2836048bb6455a86569684ee82",
+          "fn": "security_my_mfa_status",
+          "secdef": true
+        },
+        {
+          "anon": false,
+          "args": "p_key text, p_limit integer, p_window_seconds integer, p_increment boolean",
+          "auth": false,
+          "body_sha256": "e0a5e0ebc81976d974f5ed79ab3ef24c75bfa742ac54bf1d73eca7e55f0f5b10",
+          "fn": "security_rate_limit",
+          "secdef": true
+        },
+        {
+          "anon": false,
+          "args": "p_code text",
+          "auth": true,
+          "body_sha256": "a4b21c7c648d49052b300ae9ffebb5aea1279be6d61815030f2bd0e0d768d343",
+          "fn": "security_recover_mfa_with_code",
+          "secdef": true
+        },
+        {
+          "anon": false,
+          "args": "p_user uuid",
+          "auth": false,
+          "body_sha256": "0e7b19446235eccfcc36ee5104894c5bd4b4cfdcb6c237507c1c9c6d534686e1",
+          "fn": "security_refresh_privileged_user",
+          "secdef": true
+        },
+        {
+          "anon": true,
+          "args": "",
+          "auth": true,
+          "body_sha256": "5a2ada1775f160871882f4d03ad0bd11fd53ee1d825accf0efae2974af639873",
+          "fn": "security_track_privileged_membership",
+          "secdef": true
+        },
+        {
+          "anon": true,
+          "args": "",
+          "auth": true,
+          "body_sha256": "7ce0587820b40d8a993eb111b110c0a729f91fef68df4f594bec99f0451b2bd6",
+          "fn": "security_track_privileged_org_status",
+          "secdef": true
+        },
+        {
+          "anon": true,
+          "args": "",
+          "auth": true,
+          "body_sha256": "4c36795ce1a817bbf6498f55096e0898e25f8beb26f6a259b46228ce265d362e",
+          "fn": "security_track_privileged_profile",
+          "secdef": true
+        }
+      ],
+      "sha256": "4227733587f729e478b59a2abf33846768a88a4a1864d856a0905b81ceb8ba8a"
+    },
+    "policies": [
+      {
+        "policy_count": 9,
+        "sha256": "a5a6b6f5d571502714cda6f1ce89b0d54561dfac037e59536037e5af5bd58195",
+        "tbl": "public.academic_years"
+      },
+      {
+        "policy_count": 4,
+        "sha256": "80b427571c57413c30bb7fd779291124dcb079e22f424890cddac54941bf86b0",
+        "tbl": "public.access_audit_events"
+      },
+      {
+        "policy_count": 1,
+        "sha256": "c69e8d9a72fc5faca95050d5e6293bb72578d4da69671b81e0e2b54fa4e35168",
+        "tbl": "public.access_legacy_role_map"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "58dbe0893bc61cb4ef3d16fcd6008446fb5eaca03df08b71952e4697e93e25ae",
+        "tbl": "public.access_permission_overrides"
+      },
+      {
+        "policy_count": 2,
+        "sha256": "eef0fa760f36766d97c2296eea80c27b917ea8874f64dc36a29bb3469352e3c3",
+        "tbl": "public.access_permissions"
+      },
+      {
+        "policy_count": 2,
+        "sha256": "3c4e92610040aab97c9b0ff0e992d71c069cd8677defa46541b123d1d1e0ce8f",
+        "tbl": "public.access_role_permissions"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "998fc77c8f99e4b17d2e3bdcdb7f980cd87d4b09f2fc492647c15dcddfdbd598",
+        "tbl": "public.access_roles"
+      },
+      {
+        "policy_count": 6,
+        "sha256": "8771301b1e0f8ba0c0e63293070e6bd7487c73e3391a2ead9a430898082b737c",
+        "tbl": "public.access_user_roles"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "2b6e59d17c8d2a77270b2b85d17d1f3c9347951f884308ad201a96c608965450",
+        "tbl": "public.ai_agents"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "ee48af814e6502a9183123f21ffcda17af88808d23bfbd8c105ae7e40cce7a77",
+        "tbl": "public.ai_approvals"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "881ac8cd82f8136a6c5ac5384e70dd161124602e706106dd22bd652e6018b4d5",
+        "tbl": "public.ai_executions"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "f140d0a707f24a3f9a692f5696537a16402e18daa6e3f392d5d6a0dbcc3b6b6c",
+        "tbl": "public.ai_marking_proposals"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "1d0633b4b630fd036c5ba92ca848ca92762898946fe36f123269150fe99f53d2",
+        "tbl": "public.ai_org_settings"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "69ab70d61c74ade8009c96fb996489c5b926d3a9e59441b6b9da12457ed8cc71",
+        "tbl": "public.answer_rubric_scores"
+      },
+      {
+        "policy_count": 4,
+        "sha256": "79ca61af5713a9ea4529a07aa460e93c4b9af4f4ca3e9cccaa2534a5c7c0e133",
+        "tbl": "public.assessment_categories"
+      },
+      {
+        "policy_count": 4,
+        "sha256": "cb9a91b2ce344727afaaec101efbdcefb1cf0ab4e9677ee60a0dfc9bb184a1e7",
+        "tbl": "public.assessment_contribution_events"
+      },
+      {
+        "policy_count": 4,
+        "sha256": "e5e078146279ae2db21e1e8f8a43cf67d38f57a5f007fe9cbeaf08d91e2cb5a7",
+        "tbl": "public.assessment_contribution_scores"
+      },
+      {
+        "policy_count": 4,
+        "sha256": "dd21b0e65257925bd6bc6a27d4122f823c4a93f1c04fa8974d1ba13e4262838d",
+        "tbl": "public.assessment_contributions"
+      },
+      {
+        "policy_count": 4,
+        "sha256": "3ea56c4d3ccfbcbcd9197f77eff4f67897f9cccf727702b14b9dd9f112c5fc8f",
+        "tbl": "public.assessment_handins"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "da581fec06a0db316a1f3697f8976eaeb013eaf4819d46b1a4caeba045070403",
+        "tbl": "public.attendance_records"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "a0c7edd5b0aa83b70aa099d98d5daffbb84d527f649dfd42a0d287b8613bd18b",
+        "tbl": "public.attendance_sessions"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "4058021a386a44220356a303f278cd4ca0b1e2d376bb6b109411424dda689ef4",
+        "tbl": "public.audit_logs"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "8734be48a63c6a4f42b45e448be1f74c0e54614bacdaef321657ca0d1187442b",
+        "tbl": "public.campuses"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "dbe4c450ffcf449e2a0d43e5b25ae2590baa7a4684f9d8ed9b044d4fee34e472",
+        "tbl": "public.class_curricula"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "33a69f6fdd632251de31b9bb61d05a0f867ad18ecb9f04abaf769da18d4b7ec3",
+        "tbl": "public.class_subjects"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "51cd11227824b31189bd61e03bca1a3d591e009a092cb4099ef0cd979a3a72cd",
+        "tbl": "public.classes"
+      },
+      {
+        "policy_count": 10,
+        "sha256": "9031bafe1bd854ac30ea73060f83b4ccab6154598b95e7c81209296cb70ae2ac",
+        "tbl": "public.competition_access_codes"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "b840068a51d627205133763c9090c2511c79dfb7c2a74b06d8d111937af69040",
+        "tbl": "public.competition_event_phases"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "283dda8479baf3a6440f8df7ac634ee9131d5c06025a775930c38cbf9d4aebb7",
+        "tbl": "public.competition_events"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "feaaffd7de9c3a04485f6ca5a6dcbc9463cd8187f027705c88ae89d5038077e2",
+        "tbl": "public.competition_phase_classes"
+      },
+      {
+        "policy_count": 10,
+        "sha256": "7f12a6bda7a94446812b1096278dd032215463cbc9701525873cdfe8ee250af4",
+        "tbl": "public.competition_registrations"
+      },
+      {
+        "policy_count": 4,
+        "sha256": "5857b26250cd8cab27908af69e916b62cb6986b618c62b1c93222cab0733540c",
+        "tbl": "public.competition_submission_invites"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "d48a7d35794569d867880988c3598bab3234509ea57bd1e6963093b71a5d9e82",
+        "tbl": "public.competition_submission_revisions"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "0851746aa5189ea50dd7de5b1cd34fb5f976abb760e1556036c1224b3468f526",
+        "tbl": "public.competition_submission_rounds"
+      },
+      {
+        "policy_count": 4,
+        "sha256": "cb7977334c28dbe362ae18a0261a5073dbe1bd5d9ce177a5f8d24045e52e6b3e",
+        "tbl": "public.competition_submission_topics"
+      },
+      {
+        "policy_count": 6,
+        "sha256": "eb0c97df340b2f40fea668f27995907f18067d9260e7450609e59e0f9e13c67c",
+        "tbl": "public.competition_submissions"
+      },
+      {
+        "policy_count": 11,
+        "sha256": "cfd72cabfb8de6ede542372c1aed4ae6690567573de317b3aa961385acc14557",
+        "tbl": "public.competitions"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "16499236d47933b3fe0522f07e2e125ce0ca4816e4eb4a52b6130e2eee4d183c",
+        "tbl": "public.curriculum_programmes"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "f925b110f5671a8d5e17c6b0ed4a262ee69c785c12124c4e8e9538575e2362ae",
+        "tbl": "public.dashboard_layouts"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "a549901ef6c3d0cf9ae3c49e7265a2bed1c0ab707cd5efe3339563309b2d07a4",
+        "tbl": "public.departments"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "f09ee732ff37fce25dbef5d52f882257119d275527459ca5d5bb4b75d5066348",
+        "tbl": "public.education_levels"
+      },
+      {
+        "policy_count": 7,
+        "sha256": "232ec228b743574b144607cb8d9753571e363bde38c8b5191d3656898a5e7261",
+        "tbl": "public.exam_answers"
+      },
+      {
+        "policy_count": 7,
+        "sha256": "5c4b3e87bdb5b619635db0b75d9bf545359b7a208235bf4c83baf622f34a7447",
+        "tbl": "public.exam_attempts"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "db3b3533c228deede3b96f5e71de94f55aa605868ac49268e88d31af2d18b596",
+        "tbl": "public.exam_candidates"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "269305d9b0c9211afe8309129db1197531fecf974c925a151ce6609214765a2e",
+        "tbl": "public.exam_connection_events"
+      },
+      {
+        "policy_count": 4,
+        "sha256": "649948aa30719897df6ae6dd786b0a10f89b8d8b2448fcc29579ca3508a75fbd",
+        "tbl": "public.exam_grade_adjustment_entries"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "81e75d7cff3eae453fa98f3c65b0444e4cbea86ba129a9472641604ab7772f05",
+        "tbl": "public.exam_hint_usage"
+      },
+      {
+        "policy_count": 4,
+        "sha256": "3aa0993d5fdd89776bc513f24cf2c94dffb13e732633b0c064574553ed4420e5",
+        "tbl": "public.exam_lockdown_challenges"
+      },
+      {
+        "policy_count": 11,
+        "sha256": "0cc09fcb771386142e4c5fb116abf438f872aa3043d123427f1b4d89cd9a9d59",
+        "tbl": "public.exam_messages"
+      },
+      {
+        "policy_count": 11,
+        "sha256": "14af5e7ec8b938713f33f539be1532d0b7d5eff244913fbdd1590c861c669e90",
+        "tbl": "public.exam_paper_templates"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "cf03b84079940682f9680f4b4aa239b269c04baaa2518c0a7a9ad974951d4664",
+        "tbl": "public.exam_pause_events"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "e70e3113f4819245bafbe23f514f4c86649dafde42fd9309e6cb42664a6b50b3",
+        "tbl": "public.exam_presence"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "1b7ffb3ba420857645975f224bc26c7513463ab6871d676578f3456c4f719528",
+        "tbl": "public.exam_result_events"
+      },
+      {
+        "policy_count": 10,
+        "sha256": "44d5656f99841c309bc5c935b44fa6c8de73e9fcb9e832f701e8e0e3270a8e55",
+        "tbl": "public.exam_retake_requests"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "78b0f096fbef17cc43b5ac0a936ab6a691fe6be911fa5a39d8e408a115609b7a",
+        "tbl": "public.exam_rubric_links"
+      },
+      {
+        "policy_count": 4,
+        "sha256": "fdab28d78908a6e32d1db6744045da344e1d89c230d0b5189450e8aa66f541f1",
+        "tbl": "public.exam_score_adjustment_items"
+      },
+      {
+        "policy_count": 4,
+        "sha256": "df5f6f04fd89fc7c716a9cad48b55691d57ff44a2d09401c8f48be4a9ead597b",
+        "tbl": "public.exam_score_adjustments"
+      },
+      {
+        "policy_count": 4,
+        "sha256": "c301bfe0ee79dcf5e7cbe07a009449b6cdab30f60e791c1ca0ba744fef10e425",
+        "tbl": "public.exam_security_actions"
+      },
+      {
+        "policy_count": 4,
+        "sha256": "4fe6656da5529f7e23f0cb6c0c405600d0d1bed282826c7138c8b8397afa4fa8",
+        "tbl": "public.exam_security_incidents"
+      },
+      {
+        "policy_count": 12,
+        "sha256": "84169f2b786c89b15448f434eb01cbcc402c238d0d452ecb1b82d8b8e7168501",
+        "tbl": "public.exams"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "fac20ed190fc52a6e656716c60706716b2db5f0da6e751837f71a4d36476f5c3",
+        "tbl": "public.formula_library"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "c9c5f4bd1afad6fd324cd093654911ef4f9723e557b22ef8e58b22f4d5d5d897",
+        "tbl": "public.grade_change_log"
+      },
+      {
+        "policy_count": 4,
+        "sha256": "23aba024595c57a431f51ab18ff5f66eb2433752a11a13ac406fb9d4f605deef",
+        "tbl": "public.grade_consolidation_inclusions"
+      },
+      {
+        "policy_count": 4,
+        "sha256": "fd9761a6891bf349c626972bed1b6779d995bb931a8b2f975d0e0f20f0c8d764",
+        "tbl": "public.grade_consolidation_overrides"
+      },
+      {
+        "policy_count": 4,
+        "sha256": "dd25f4231f1e53faa5b07d34b1e3f2978ec75b1f083055667272d1e7d41923cc",
+        "tbl": "public.grade_consolidation_profiles"
+      },
+      {
+        "policy_count": 4,
+        "sha256": "ee7e0b4b8209a72d5c6e219165a02ac490f1683c7a6eb035e58339e709ed3178",
+        "tbl": "public.grade_consolidation_results"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "950015dc07ab2eba6291b06563527307e2bbb3a5fe871dda79869b5a9575f105",
+        "tbl": "public.grading_assignments"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "35b903deb42b618c5269d35257f6493fde3094617f3f78b103f2e07b3afc106e",
+        "tbl": "public.grading_moderation"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "6e4c5d856891c6cfd45e3407c10f91fef4d3aca6f216b93a430554c3803c2454",
+        "tbl": "public.grading_rubric_criteria"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "ed739c70b6ff881c0f75f6f0e0773dff0c5e8cda6bc3b730e8a3714d9c3c0c4e",
+        "tbl": "public.grading_rubrics"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "5dc2986f617d4b5131e33c7fc2808d9b05be9c6215ed3347695d900d53dd8a01",
+        "tbl": "public.grading_systems"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "68e563edbe2329f9ff743a23140165f207c62c745045019775ebf56ec5095889",
+        "tbl": "public.import_batches"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "a18647d23554a673e9becfe21d385e763730db239da93f3bbd0574e0201fa995",
+        "tbl": "public.invitations"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "3f23d5f840b33131258237769a7a715f42909b16cf2ab5f70fe0a65c7bb5bca6",
+        "tbl": "public.live_ranking_snapshots"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "2fe42ad3fa164f16da9151b778797bbdc8d3ef86744aadca13df34184fbdd177",
+        "tbl": "public.live_result_events"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "30fc0fe7ad786a92b7fa1714fbdea699f7b04b40e290c3b2b0f2b1f55c4a11b6",
+        "tbl": "public.migration_mappings"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "d92c35fafbc73ad525309d9255f3487fd3c48bad67d568df5660047b891396b0",
+        "tbl": "public.migration_runs"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "1b34096f25f7c30b8bf0285c4e70a3f09916de660e5be0e9be2dd9dc016654c5",
+        "tbl": "public.myp_criteria"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "37aa7589b7e2f8f68340ef5795190671cbd59d18e38752870dc680e93ae6b625",
+        "tbl": "public.myp_framework_config"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "626fdca16c9c98b4ab4edba6ea21b77ed7c805479930df93c95ae342b520b63f",
+        "tbl": "public.myp_grade_boundaries"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "1921b63db1445d3ff7f8ecffdad5d394cb42b967004fcfb52f180c671e5d94e5",
+        "tbl": "public.myp_level_boundaries"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "ccf7e1942d40ae11dc05d1754ee1245adc09e60ddf4cf1aef2a2c2f5497fbc75",
+        "tbl": "public.myp_result_history"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "032a0231c680965da670cf3d4f2b60a3fb5dfbec85e0d14b6ed0dded2dedc08d",
+        "tbl": "public.notification_templates"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "93b7a89f723a85564eac0e5cff9432ee78ef0a3078d31522d93828e13885d2d8",
+        "tbl": "public.notifications"
+      },
+      {
+        "policy_count": 7,
+        "sha256": "36fb95d16aa5669b4e4893eba965334d1e796b38b0c0587a41f9624423d52fc5",
+        "tbl": "public.organization_admin_setup"
+      },
+      {
+        "policy_count": 10,
+        "sha256": "d2c946e6de1db8740037ae1935b8a9d7e48857236e20ec4d60e1b3598839be07",
+        "tbl": "public.organization_members"
+      },
+      {
+        "policy_count": 10,
+        "sha256": "c059575b7cba4f41d466e0474d7ae7da8529e4afa9142538ef8a2dbe0d1006f5",
+        "tbl": "public.organizations"
+      },
+      {
+        "policy_count": 6,
+        "sha256": "72d1f58a78cee2fe07df15055d3b6d897d4e1ac1837d67f5a9a4955ae653de41",
+        "tbl": "public.participant_answers"
+      },
+      {
+        "policy_count": 10,
+        "sha256": "7e4e82273e5be7f86424d4a97d3f98edf6117ff89fe971f9417ef941d5025bd6",
+        "tbl": "public.payment_requests"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "51f276f9aa2a6273bdc624429223b08868ada57bea3deb85c9353786b8ab6c31",
+        "tbl": "public.plans"
+      },
+      {
+        "policy_count": 1,
+        "sha256": "ba173f2c8b4e30a2b63029c2485628f1690268ef377d609706d72d2a1ba26cce",
+        "tbl": "public.platform_config_presets"
+      },
+      {
+        "policy_count": 2,
+        "sha256": "0b3254f65080209667036de54d1f844a101d361ab2be7d381fe36a3025a384c6",
+        "tbl": "public.platform_config_revisions"
+      },
+      {
+        "policy_count": 3,
+        "sha256": "8cc9d2c8a0270b7daa8fbbf878176452385356e86b8289c7eb2e35908765dc70",
+        "tbl": "public.platform_config_values"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "fb048d818394d29df82a23f82e436c72eca0f92f446b24378ac306a01b5f777a",
+        "tbl": "public.platform_settings"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "4226c0ab4fae6f66c77e67ea5af192bcd65d19335255a8e2dae4e2fbe9148ed7",
+        "tbl": "public.proctoring_incident_reviews"
+      },
+      {
+        "policy_count": 11,
+        "sha256": "afff8be67339f40bf447ab0530cf7c33edfc5c817b6cb880a1e9c3eaaf2e9a9a",
+        "tbl": "public.proctoring_incidents"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "69c5d2c6f3dc61d50ab0506b2f2b45896cd298f0c1f78c53b1432137eaf83af8",
+        "tbl": "public.proctoring_recordings"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "d4683049c11916fe900b82a834faaefb1f775a03115e17c0340d44f8642a0598",
+        "tbl": "public.proctoring_retention_policies"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "b42881abf41b8b9cae2a01c977cb279cd80797e3c33066687e703c6a542fbfb9",
+        "tbl": "public.proctoring_retention_runs"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "60269995e1d51ac41548d6edd1ac552af475ac4d042b0909ea0c0831297438dc",
+        "tbl": "public.proctoring_room_events"
+      },
+      {
+        "policy_count": 10,
+        "sha256": "ce1676235c82e213ac685ded7b133b78ef36bc91e32da3a5c3cc1c0801502b95",
+        "tbl": "public.proctoring_rooms"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "926e68ef5a62b3558deef4a480586ad4ffb092b9b87165c82628a9350ae29dd6",
+        "tbl": "public.profiles"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "f5615e9a145dcb228f81afb80ee99c8714480502cd2837a3a25f9b1eccf325a8",
+        "tbl": "public.qualification_overrides"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "e38da9326cda854f94308fbe75a33bcb03e95853c90cf0b8a9efc71e80f1f3cc",
+        "tbl": "public.qualification_records"
+      },
+      {
+        "policy_count": 10,
+        "sha256": "a8d0b7ba7e0532a670431b6d3adec4705383d49f833d48a3fb387604e41e38c8",
+        "tbl": "public.question_categories"
+      },
+      {
+        "policy_count": 12,
+        "sha256": "90f0e4a5d2c16b77e6bffbc4edbcf9a319dfaef69e0e2697d9674adfda1ab8f8",
+        "tbl": "public.question_hints"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "7616728152a24b1960731164f9c19ed29179e595c603f94449feb42f74b8537a",
+        "tbl": "public.question_options"
+      },
+      {
+        "policy_count": 7,
+        "sha256": "38ce1a0789c6123d198206860d2bfe0438aba3decb18a840ed434d8beb3aead4",
+        "tbl": "public.question_pool_items"
+      },
+      {
+        "policy_count": 10,
+        "sha256": "0756dfb50e465933f722f0c2323418fe1fefc411ae2079c2b8075ae85a277791",
+        "tbl": "public.question_pools"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "7ecc47b9f68656f785ec3bc63b7e9ab94aa293b2dcde3c5b67f928f57936e81d",
+        "tbl": "public.question_templates"
+      },
+      {
+        "policy_count": 10,
+        "sha256": "8fd9c8e46798f84f79f5e4c8ee521797371890df898fd8ce7877839292635959",
+        "tbl": "public.question_usage"
+      },
+      {
+        "policy_count": 13,
+        "sha256": "47fe149cbc0949ecba1c650a77147d624933477353e9f1da147b96ef0541a962",
+        "tbl": "public.questions"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "6a99beb0f9488d836ca28ad8960bf7deab117a106e18cecc22414f920598ac9f",
+        "tbl": "public.quiz_questions"
+      },
+      {
+        "policy_count": 12,
+        "sha256": "884f0c194ffe79cc54aa7d4c990eb099da012b4306393e0d562bc30c68027980",
+        "tbl": "public.quiz_sessions"
+      },
+      {
+        "policy_count": 12,
+        "sha256": "e71c4ad7f4cd2003cb0243994517e0b2de9e9d209bd2a3cee967652bf1dd1066",
+        "tbl": "public.quizzes"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "935e8b4c649e32ff709ee4b467ab0c91fcbab85cd1a5518879707017f4441386",
+        "tbl": "public.rbac_role_permissions"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "e0b5f082a93f09e0cecbf1ff41ecfefd0b883cc52a3f73afdf4823d0068805c9",
+        "tbl": "public.rbac_roles"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "38d8196b398dceee35b64d60802fed72c9c0af2d6405d555f743b3315f03242a",
+        "tbl": "public.rbac_user_overrides"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "dadde8826f08bdaa81634d376f3c981fb4534240857a401c5eb97664c3fe697c",
+        "tbl": "public.report_templates"
+      },
+      {
+        "policy_count": 7,
+        "sha256": "e032fb435d7e96fc4836c4f6f79adfa0778d0c7b0b867421fd3c808c5e9e84e2",
+        "tbl": "public.session_participants"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "a3a5e3fa9ab019bd3df18691094e73ef753116ac1fe13dc6d51b5f27f9344d40",
+        "tbl": "public.student_enrollments"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "d158bfedccde0f1f35ddda9062e4e519e589b4f3f8eb2f5e965e995b02bc9cb5",
+        "tbl": "public.students"
+      },
+      {
+        "policy_count": 9,
+        "sha256": "81e133e8ab20a711d0c11bc954b7362a1e8c1998b2e4a6a5d80c501005ee5bd8",
+        "tbl": "public.subjects"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "14bc734d8891b58bf1409747a70f82951fe1327c0db4813a9c9e25462fabcf08",
+        "tbl": "public.subscriptions"
+      },
+      {
+        "policy_count": 6,
+        "sha256": "abcf313b24964f4b14660d90c024c33fd70486c3ffac3e5f9eb1142e906f6d88",
+        "tbl": "public.support_tickets"
+      },
+      {
+        "policy_count": 8,
+        "sha256": "59a7bfaae06582554267b8045e6c109fc4ef4905a1918dfe4e8b763b4f2c2870",
+        "tbl": "public.teacher_subjects"
+      },
+      {
+        "policy_count": 7,
+        "sha256": "4e033980ea089792b3f899b6f0ec05f1024d6acdb9f985f4a8a76903a9f2812a",
+        "tbl": "public.teaching_assignments"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "a5c845044664e180fbac631fc05d361dd8f168700e8b6fc02869e040f0b58af3",
+        "tbl": "public.workflow_definitions"
+      },
+      {
+        "policy_count": 5,
+        "sha256": "85b24a72d204f41f2699c7883b61683ecc63c2df96afe940cc9683d6a768aa7a",
+        "tbl": "public.workflow_runs"
+      },
+      {
+        "policy_count": 14,
+        "sha256": "366a3e0a6a2a9b22f8a5969877ef006da69a256c94b7db7bdedcd4016a0a542d",
+        "tbl": "storage.objects"
+      }
+    ],
+    "privileged_mfa_policy": {
+      "enabled": true,
+      "enforced_at": "2026-12-13T05:03:35.912721+00:00",
+      "grace_days": 7,
+      "grace_ends_at": "2026-12-20T05:03:35.912721+00:00",
+      "recovery_code_count": 10
+    },
+    "rls_tables": [
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.academic_years"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.access_audit_events"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.access_legacy_role_map"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.access_permission_overrides"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.access_permissions"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.access_role_permissions"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.access_roles"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.access_user_roles"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.ai_agents"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.ai_approvals"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.ai_executions"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.ai_marking_proposals"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.ai_org_settings"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.answer_rubric_scores"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.assessment_categories"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.assessment_contribution_events"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.assessment_contribution_scores"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.assessment_contributions"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.assessment_handins"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.attendance_records"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.attendance_sessions"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.audit_logs"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.campuses"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.class_curricula"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.class_subjects"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.classes"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.competition_access_codes"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.competition_event_phases"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.competition_events"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.competition_phase_classes"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.competition_registrations"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.competition_submission_invites"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.competition_submission_revisions"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.competition_submission_rounds"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.competition_submission_topics"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.competition_submissions"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.competitions"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.curriculum_programmes"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.dashboard_layouts"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.departments"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.education_levels"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.exam_answers"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.exam_attempts"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.exam_candidates"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.exam_connection_events"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.exam_grade_adjustment_entries"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.exam_hint_usage"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.exam_lockdown_challenges"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.exam_messages"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.exam_paper_templates"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.exam_pause_events"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.exam_presence"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.exam_result_events"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.exam_retake_requests"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.exam_rubric_links"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.exam_score_adjustment_items"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.exam_score_adjustments"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.exam_security_actions"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.exam_security_incidents"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.exams"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.formula_library"
+      },
+      {
+        "forced": true,
+        "rls": true,
+        "tbl": "public.g5_test_residue_archive"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.grade_change_log"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.grade_consolidation_inclusions"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.grade_consolidation_overrides"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.grade_consolidation_profiles"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.grade_consolidation_results"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.grading_assignments"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.grading_moderation"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.grading_rubric_criteria"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.grading_rubrics"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.grading_systems"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.import_batches"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.invitations"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.live_ranking_snapshots"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.live_result_events"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.migration_mappings"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.migration_runs"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.myp_criteria"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.myp_framework_config"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.myp_grade_boundaries"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.myp_level_boundaries"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.myp_result_history"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.notification_templates"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.notifications"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.organization_admin_setup"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.organization_members"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.organizations"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.participant_answers"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.payment_requests"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.plans"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.platform_config_presets"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.platform_config_revisions"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.platform_config_values"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.platform_settings"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.proctoring_incident_reviews"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.proctoring_incidents"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.proctoring_recordings"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.proctoring_retention_policies"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.proctoring_retention_runs"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.proctoring_room_events"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.proctoring_rooms"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.profiles"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.qualification_overrides"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.qualification_records"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.question_categories"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.question_hints"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.question_options"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.question_pool_items"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.question_pools"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.question_templates"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.question_usage"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.questions"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.quiz_questions"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.quiz_sessions"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.quizzes"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.rbac_role_permissions"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.rbac_roles"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.rbac_user_overrides"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.regrade_myp_version_c"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.report_templates"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.security_mfa_recovery_codes"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.security_mfa_recovery_state"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.security_privileged_grants"
+      },
+      {
+        "forced": true,
+        "rls": true,
+        "tbl": "public.security_rate_limits"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.session_participants"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.student_enrollments"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.students"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.subjects"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.subscriptions"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.support_tickets"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.teacher_subjects"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.teaching_assignments"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.workflow_definitions"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "public.workflow_runs"
+      },
+      {
+        "forced": false,
+        "rls": true,
+        "tbl": "storage.objects"
+      }
+    ],
+    "sensitive_table_grants": [
+      {
+        "anon_select": false,
+        "anon_write": false,
+        "auth_select": true,
+        "auth_write": false,
+        "tbl": "public.access_audit_events"
+      },
+      {
+        "anon_select": true,
+        "anon_write": true,
+        "auth_select": true,
+        "auth_write": true,
+        "tbl": "public.audit_logs"
+      },
+      {
+        "anon_select": true,
+        "anon_write": true,
+        "auth_select": true,
+        "auth_write": true,
+        "tbl": "public.platform_settings"
+      },
+      {
+        "anon_select": false,
+        "anon_write": false,
+        "auth_select": false,
+        "auth_write": false,
+        "tbl": "public.security_mfa_recovery_codes"
+      },
+      {
+        "anon_select": false,
+        "anon_write": false,
+        "auth_select": false,
+        "auth_write": false,
+        "tbl": "public.security_mfa_recovery_state"
+      },
+      {
+        "anon_select": false,
+        "anon_write": false,
+        "auth_select": false,
+        "auth_write": false,
+        "tbl": "public.security_privileged_grants"
+      },
+      {
+        "anon_select": false,
+        "anon_write": false,
+        "auth_select": false,
+        "auth_write": false,
+        "tbl": "public.security_rate_limits"
+      }
+    ],
+    "storage_objects_policies": [
+      {
+        "cmd": "INSERT",
+        "name": "entitlement_tenant_storage_insert",
+        "qual": null,
+        "roles": "{authenticated}",
+        "with_check": "((bucket_id <> ALL (ARRAY['question-media'::text, 'student-imports'::text])) OR org_has_storage((NULLIF(split_part(name, '/'::text, 1), ''::text))::uuid))"
+      },
+      {
+        "cmd": "UPDATE",
+        "name": "entitlement_tenant_storage_update",
+        "qual": "((bucket_id <> ALL (ARRAY['question-media'::text, 'student-imports'::text])) OR org_has_storage((NULLIF(split_part(name, '/'::text, 1), ''::text))::uuid))",
+        "roles": "{authenticated}",
+        "with_check": "((bucket_id <> ALL (ARRAY['question-media'::text, 'student-imports'::text])) OR org_has_storage((NULLIF(split_part(name, '/'::text, 1), ''::text))::uuid))"
+      },
+      {
+        "cmd": "ALL",
+        "name": "founder_deny_storage_access",
+        "qual": "((NOT (EXISTS ( SELECT 1\n   FROM (access_user_roles ur\n     JOIN access_roles r ON ((r.id = ur.role_id)))\n  WHERE ((ur.user_id = auth.uid()) AND (ur.status = 'active'::text) AND (r.slug = 'school_founder'::text) AND ((ur.expires_at IS NULL) OR (ur.expires_at > now())))))) OR (bucket_id = 'org-logos'::text))",
+        "roles": "{authenticated}",
+        "with_check": "(NOT (EXISTS ( SELECT 1\n   FROM (access_user_roles ur\n     JOIN access_roles r ON ((r.id = ur.role_id)))\n  WHERE ((ur.user_id = auth.uid()) AND (ur.status = 'active'::text) AND (r.slug = 'school_founder'::text) AND ((ur.expires_at IS NULL) OR (ur.expires_at > now()))))))"
+      },
+      {
+        "cmd": "DELETE",
+        "name": "founder_deny_storage_delete",
+        "qual": "(NOT (EXISTS ( SELECT 1\n   FROM (access_user_roles ur\n     JOIN access_roles r ON ((r.id = ur.role_id)))\n  WHERE ((ur.user_id = auth.uid()) AND (ur.status = 'active'::text) AND (r.slug = 'school_founder'::text) AND ((ur.expires_at IS NULL) OR (ur.expires_at > now()))))))",
+        "roles": "{authenticated}",
+        "with_check": null
+      },
+      {
+        "cmd": "DELETE",
+        "name": "logo_delete",
+        "qual": "((bucket_id = 'org-logos'::text) AND (is_super_admin() OR is_org_member(((storage.foldername(name))[1])::uuid)))",
+        "roles": "{authenticated}",
+        "with_check": null
+      },
+      {
+        "cmd": "SELECT",
+        "name": "logo_read",
+        "qual": "(bucket_id = 'org-logos'::text)",
+        "roles": "{public}",
+        "with_check": null
+      },
+      {
+        "cmd": "INSERT",
+        "name": "logo_write",
+        "qual": null,
+        "roles": "{authenticated}",
+        "with_check": "((bucket_id = 'org-logos'::text) AND (is_super_admin() OR is_org_member(((storage.foldername(name))[1])::uuid)))"
+      },
+      {
+        "cmd": "INSERT",
+        "name": "media_insert",
+        "qual": null,
+        "roles": "{authenticated}",
+        "with_check": "((bucket_id = 'question-media'::text) AND\nCASE\n    WHEN ((storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'::text) THEN can_create_content(((storage.foldername(name))[1])::uuid)\n    ELSE false\nEND)"
+      },
+      {
+        "cmd": "SELECT",
+        "name": "media_read",
+        "qual": "(bucket_id = 'question-media'::text)",
+        "roles": "{anon,authenticated}",
+        "with_check": null
+      },
+      {
+        "cmd": "INSERT",
+        "name": "proofs_insert",
+        "qual": null,
+        "roles": "{authenticated}",
+        "with_check": "((bucket_id = 'payment-proofs'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text))"
+      },
+      {
+        "cmd": "SELECT",
+        "name": "proofs_read",
+        "qual": "((bucket_id = 'payment-proofs'::text) AND (((storage.foldername(name))[1] = (auth.uid())::text) OR is_super_admin()))",
+        "roles": "{authenticated}",
+        "with_check": null
+      },
+      {
+        "cmd": "DELETE",
+        "name": "simp_delete",
+        "qual": "((bucket_id = 'student-imports'::text) AND (is_super_admin() OR can_manage_org(((storage.foldername(name))[1])::uuid)))",
+        "roles": "{authenticated}",
+        "with_check": null
+      },
+      {
+        "cmd": "INSERT",
+        "name": "simp_insert",
+        "qual": null,
+        "roles": "{authenticated}",
+        "with_check": "((bucket_id = 'student-imports'::text) AND (is_super_admin() OR can_create_content(((storage.foldername(name))[1])::uuid)))"
+      },
+      {
+        "cmd": "SELECT",
+        "name": "simp_read",
+        "qual": "((bucket_id = 'student-imports'::text) AND (is_super_admin() OR is_org_member(((storage.foldername(name))[1])::uuid)))",
+        "roles": "{authenticated}",
+        "with_check": null
+      }
+    ],
+    "tables_without_rls": []
+  },
+  "review": {
+    "audit_24h_by_action": [
+      {
+        "action": "security.mfa_admin_reset",
+        "n": 6
+      },
+      {
+        "action": "security.mfa_recovery_codes_generated",
+        "n": 17
+      },
+      {
+        "action": "security.mfa_recovery_failed",
+        "n": 52
+      },
+      {
+        "action": "security.mfa_recovery_locked_attempt",
+        "n": 10
+      },
+      {
+        "action": "security.mfa_recovery_used",
+        "n": 10
+      },
+      {
+        "action": "security.privilege_changed",
+        "n": 6
+      }
+    ],
+    "audit_24h_total": 101,
+    "exam_integrity": {
+      "grade_changes_24h": 0,
+      "impossible_scores": 0,
+      "live_rooms_open": 4,
+      "proctoring_incidents_24h": 0,
+      "result_events_24h": 0,
+      "score_adjustments_24h": 0,
+      "security_actions_24h": 0,
+      "security_incidents_24h": 0,
+      "security_incidents_unresolved": 3,
+      "submitted_before_start": 0
+    },
+    "mfa_events_targeting_privileged_7d": 0,
+    "mfa_recovery_failed_24h": 52,
+    "privileged_accounts": [
+      {
+        "aal2_required": "false",
+        "action": "enroll",
+        "enrollment_required": "false",
+        "fingerprint": "3bea294e12f52c76",
+        "grace_forfeited": false,
+        "in_grace": "true",
+        "locked": false,
+        "mfa_satisfied": "true",
+        "reasons": [
+          "super_admin"
+        ],
+        "recovery_codes_total": 0,
+        "recovery_codes_used": 0,
+        "verified_totp": 0
+      },
+      {
+        "aal2_required": "false",
+        "action": "enroll",
+        "enrollment_required": "false",
+        "fingerprint": "908678efceaa3f63",
+        "grace_forfeited": false,
+        "in_grace": "true",
+        "locked": false,
+        "mfa_satisfied": "true",
+        "reasons": [
+          "owner",
+          "super_admin"
+        ],
+        "recovery_codes_total": 0,
+        "recovery_codes_used": 0,
+        "verified_totp": 0
+      },
+      {
+        "aal2_required": "false",
+        "action": "enroll",
+        "enrollment_required": "false",
+        "fingerprint": "9e3d5577abb0eed6",
+        "grace_forfeited": false,
+        "in_grace": "true",
+        "locked": false,
+        "mfa_satisfied": "true",
+        "reasons": [
+          "owner"
+        ],
+        "recovery_codes_total": 0,
+        "recovery_codes_used": 0,
+        "verified_totp": 0
+      }
+    ],
+    "privileged_total": 3,
+    "security_audit_24h": [
+      {
+        "action": "security.mfa_admin_reset",
+        "n": 6
+      },
+      {
+        "action": "security.mfa_recovery_codes_generated",
+        "n": 17
+      },
+      {
+        "action": "security.mfa_recovery_failed",
+        "n": 52
+      },
+      {
+        "action": "security.mfa_recovery_locked_attempt",
+        "n": 10
+      },
+      {
+        "action": "security.mfa_recovery_used",
+        "n": 10
+      },
+      {
+        "action": "security.privilege_changed",
+        "n": 6
+      }
+    ]
+  }
+}

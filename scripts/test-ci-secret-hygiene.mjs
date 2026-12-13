@@ -107,6 +107,8 @@ for (const [f, { raw, doc }] of parsed) {
   const PRIVILEGED = [
     /SUPABASE_SERVICE_ROLE_KEY/,
     /SERVICE_ROLE_KEY/,
+    // Supabase Management API PAT: full project administration, not read-only.
+    /SUPABASE_ACCESS_TOKEN/,
     /PHASE6_[A-Z_]*PASSWORD/,
     /SUPER_ADMIN_PASSWORD/,
     /AUTOSAVE_PROBE_ATTEMPT_TOKEN/,

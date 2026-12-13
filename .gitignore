@@ -71,3 +71,6 @@ openrouter-build-proof.json
 gemini-model-resolution.json
 scripts/.aoc-org-build/
 scripts/.aoc-route-build/
+
+# Runtime evidence of scripts/monitoring/* (uploaded as CI artifacts, never committed)
+logs/
