@@ -52,9 +52,14 @@ jobs:
   production-sentinel:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: write
     env:
       EVENT_NAME: ${{ github.event_name }}
       EXPECTED_SHA: ${{ github.sha }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -75,6 +80,14 @@ jobs:
           path: logs/production-sentinel.*
           if-no-files-found: warn
           retention-days: 90
+      - name: Publish the smoke evidence table on monitoring PRs only
+        if: always() && github.event_name == 'pull_request'
+        run: |
+          if [ -f logs/production-sentinel.md ]; then
+            gh pr comment "$PR_NUMBER" --body-file logs/production-sentinel.md
+          else
+            echo "::warning::no sentinel markdown was produced; check the failed step log"
+          fi
 
   supabase-drift:
     if: github.event_name != 'pull_request' && vars.SECURITY_MONITORING_SUPABASE_ENABLED == 'true'

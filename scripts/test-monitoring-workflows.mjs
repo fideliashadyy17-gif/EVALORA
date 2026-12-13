@@ -95,6 +95,13 @@ for (const file of FILES.slice(0, 3)) {
   ok(doc.permissions?.contents === "read", `${file}: top-level token permission is contents:read`);
 }
 ok(String(docs.get(FILES[0]).doc.jobs["supabase-drift"].if).includes("pull_request"), "daily PR smoke never requests the production Management PAT");
+{
+  const sentinel = docs.get(FILES[0]).doc.jobs["production-sentinel"];
+  const publish = sentinel.steps.find((s) => String(s.run ?? "").includes("gh pr comment"));
+  ok(Boolean(publish) && publish.if === "always() && github.event_name == 'pull_request'", "sentinel evidence comment is restricted to pull_request smoke runs (no scheduled spam)");
+  ok(sentinel.permissions?.contents === "read" && sentinel.permissions?.["pull-requests"] === "write" && sentinel.env?.GH_TOKEN === "${{ github.token }}", "PR evidence comment uses the ephemeral token with minimal pull-requests:write scope");
+  ok(String(publish.run).includes('[ -f logs/production-sentinel.md ]'), "PR comment step tolerates an early failure without masking the sentinel verdict");
+}
 
 // Monthly report job: minimal scoped permissions, real API history.
 {
