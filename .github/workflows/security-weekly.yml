@@ -1,0 +1,71 @@
+name: Security — weekly dependencies, configuration and regression
+
+# Mondays at 06:17 UTC: dependency advisories (prod high/critical = FAIL),
+# ESLint + TypeScript + full unit/security suite, CI secret hygiene, workflow
+# shell checks, Dependabot config validity, and the Supabase drift gate when
+# configured. Preventive maintenance: advisories are triaged for real
+# exploitability before any forced major upgrade.
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-weekly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  dependencies-and-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Dependency vulnerability gate
+        run: node scripts/monitoring/dependency-sentinel.mjs --out logs/dependency-sentinel.json
+      - name: ESLint and TypeScript
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          npm run lint
+          npx tsc --noEmit
+      - name: Full unit and security regression suite
+        run: npm test
+      - name: CI secret hygiene, workflow shell and monitoring workflow gates
+        run: |
+          node scripts/test-ci-secret-hygiene.mjs
+          node scripts/test-workflow-shell-steps.mjs
+          node scripts/test-monitoring-workflows.mjs
+      - name: Validate Dependabot configuration
+        run: node -e "const y=require('js-yaml'),fs=require('fs');const d=y.load(fs.readFileSync('.github/dependabot.yml','utf8'));if(d.version!==2||!Array.isArray(d.updates)||d.updates.length<2)throw new Error('invalid dependabot.yml');console.log('dependabot.yml OK')"
+      - name: Upload dependency evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: weekly-dependencies-${{ github.run_id }}
+          path: logs/dependency-sentinel.*
+          if-no-files-found: warn
+          retention-days: 90
+
+  supabase-drift:
+    if: vars.SECURITY_MONITORING_SUPABASE_ENABLED == 'true'
+    uses: ./.github/workflows/security-supabase-drift.yml
+    secrets: inherit
+
+  supabase-status:
+    if: vars.SECURITY_MONITORING_SUPABASE_ENABLED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Report database monitoring as NOT CONFIGURED (no false green)
+        run: |
+          echo "::warning::Supabase weekly Auth/RLS/permission drift check is NOT CONFIGURED (see docs/SECURITY_MONITORING.md)."
+          echo "## Supabase weekly drift check: NOT CONFIGURED" >> "$GITHUB_STEP_SUMMARY"

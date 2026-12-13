@@ -1,0 +1,33 @@
+# Preventive dependency maintenance. Minor/patch updates are grouped to keep
+# triage manageable; semver-major updates arrive individually so each breaking
+# change gets its own regression run and security review.
+# Note: Dependabot ALERTS / security updates also require the repository
+# setting (Settings → Advanced Security), which only a repo admin can enable.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:45"
+      timezone: UTC
+    open-pull-requests-limit: 5
+    groups:
+      production-minor-patch:
+        dependency-type: production
+        update-types: [minor, patch]
+      development-minor-patch:
+        dependency-type: development
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: UTC
+    open-pull-requests-limit: 3
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]

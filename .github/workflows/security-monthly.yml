@@ -1,0 +1,66 @@
+name: Security — monthly privileged access review and evidence report
+
+# 1st of each month at 07:11 UTC: privileged-account / MFA / RLS / Storage drift
+# gate plus an evidence report built from the REAL GitHub Actions run history
+# of the three security workflows over 30 days. Probe ratios are never SLAs;
+# workflows that did not run are reported NOT RUN.
+
+on:
+  schedule:
+    - cron: "11 7 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-monthly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  supabase-drift:
+    if: vars.SECURITY_MONITORING_SUPABASE_ENABLED == 'true'
+    uses: ./.github/workflows/security-supabase-drift.yml
+    secrets: inherit
+
+  supabase-status:
+    if: vars.SECURITY_MONITORING_SUPABASE_ENABLED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require the manual SQL access review until automation is configured
+        run: |
+          echo "::warning::Automated monthly Supabase access review is NOT CONFIGURED. Perform the manual read-only SQL baseline procedure in docs/SECURITY_MONITORING.md for this month."
+          echo "## Monthly Supabase access review: MANUAL SQL REVIEW REQUIRED (automation NOT CONFIGURED)" >> "$GITHUB_STEP_SUMMARY"
+
+  monthly-report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      HEAD_SHA: ${{ github.sha }}
+      EVENT_NAME: ${{ github.event_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build the 30-day evidence report from actual workflow runs
+        run: node scripts/monitoring/monthly-report.mjs --days 30 --out logs/monthly-security-report.md
+      - name: Upload monthly evidence (1 year)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: monthly-security-report-${{ github.run_id }}
+          path: logs/monthly-security-report.md
+          if-no-files-found: warn
+          retention-days: 365
+      - name: Publish the scheduled report as a commit comment
+        if: success() && github.event_name == 'schedule'
+        run: |
+          jq -Rs '{body: .}' logs/monthly-security-report.md > monthly-payload.json
+          gh api "repos/$REPOSITORY/commits/$HEAD_SHA/comments" --input monthly-payload.json --jq '.html_url'
