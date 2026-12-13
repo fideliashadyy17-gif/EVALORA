@@ -268,7 +268,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Download the exact installer artifact produced by build-windows
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: EVALORA-Secure-Browser-Windows-x64
           path: candidate-dist
@@ -327,7 +327,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Download the exact Windows installer artifact accepted by the matrix
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: EVALORA-Secure-Browser-Windows-x64
           path: desktop/dist
