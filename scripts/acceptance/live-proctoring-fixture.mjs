@@ -418,6 +418,13 @@ BEGIN
   END IF;
 END $$;
 
+-- Observation links are deliberately immutable: PostgreSQL fires user UPDATE
+-- triggers for ON DELETE SET NULL, so proctoring_incidents.attempt_id /
+-- candidate_id cannot be nulled by deleting an attempt. Synthetic incidents
+-- are removed FIRST (proctoring_review_append_only explicitly allows the
+-- cascade into reviews). No production protection is disabled or altered.
+DELETE FROM public.proctoring_incidents WHERE exam_id IN (${inList(examIds)});
+DELETE FROM public.proctoring_recordings WHERE exam_id IN (${inList(examIds)});
 DELETE FROM public.exam_answers WHERE attempt_id IN (SELECT id FROM public.exam_attempts WHERE exam_id IN (${inList(examIds)}));
 DELETE FROM public.exam_attempts WHERE exam_id IN (${inList(examIds)});
 DELETE FROM public.proctoring_room_events WHERE exam_id IN (${inList(examIds)});
@@ -451,6 +458,8 @@ export function residueSql(spec) {
     exam_candidates: `SELECT count(*) FROM public.exam_candidates WHERE id IN (${inList(candidateIds)})`,
     exam_attempts: `SELECT count(*) FROM public.exam_attempts WHERE exam_id IN (${inList(examIds)})`,
     proctoring_rooms: `SELECT count(*) FROM public.proctoring_rooms WHERE exam_id IN (${inList(examIds)})`,
+    proctoring_incidents: `SELECT count(*) FROM public.proctoring_incidents WHERE exam_id IN (${inList(examIds)})`,
+    proctoring_recordings: `SELECT count(*) FROM public.proctoring_recordings WHERE exam_id IN (${inList(examIds)})`,
     proctoring_room_events: `SELECT count(*) FROM public.proctoring_room_events WHERE exam_id IN (${inList(examIds)})`,
     organization_members: `SELECT count(*) FROM public.organization_members WHERE user_id IN (${inList(staffIds)})`,
     profiles: `SELECT count(*) FROM public.profiles WHERE id IN (${inList(staffIds)})`,

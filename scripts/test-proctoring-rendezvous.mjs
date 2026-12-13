@@ -128,6 +128,8 @@ pass("SQL literals are single-quote escaped (no injection through fixture text)"
 
 const teardown = teardownSql(spec);
 const order = [
+  "DELETE FROM public.proctoring_incidents",
+  "DELETE FROM public.proctoring_recordings",
   "DELETE FROM public.exam_answers",
   "DELETE FROM public.exam_attempts",
   "DELETE FROM public.proctoring_room_events",

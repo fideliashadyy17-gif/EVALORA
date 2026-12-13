@@ -488,6 +488,9 @@ async function teardownFixture() {
     await adminCall("DELETE", `/rest/v1/exam_attempts?id=in.(${fixture.attemptIds.join(",")})`, null, { quiet: true });
   }
   for (const examId of [fixture.examId, fixture.lockdownExamId].filter(Boolean)) {
+    // Synthetic observation rows first (SET NULL link guards stay intact).
+    await adminCall("DELETE", `/rest/v1/proctoring_incidents?exam_id=eq.${examId}`, null, { quiet: true });
+    await adminCall("DELETE", `/rest/v1/proctoring_recordings?exam_id=eq.${examId}`, null, { quiet: true });
     await adminCall("DELETE", `/rest/v1/proctoring_room_events?exam_id=eq.${examId}`, null, { quiet: true });
     await adminCall("DELETE", `/rest/v1/proctoring_rooms?exam_id=eq.${examId}`, null, { quiet: true });
     // NOTE: append-only audit_logs / submission evidence is intentionally kept
@@ -533,7 +536,10 @@ async function teardownFixture() {
 /** Loads the real livekit-client UMD bundle in a secure page and tries a join. */
 let umdPath = null;
 try {
-  umdPath = require.resolve("livekit-client/dist/livekit-client.umd.js");
+  // livekit-client's `exports` map only exposes "."; its main entry IS the
+  // UMD build (dist/livekit-client.umd.js). Resolving the deep path directly
+  // throws ERR_PACKAGE_PATH_NOT_EXPORTED even though the file exists.
+  umdPath = require.resolve("livekit-client");
 } catch {
   umdPath = null;
 }
@@ -889,50 +895,66 @@ try {
       }
     }
 
-    // ── D. Reconnection of candidate TWO ─────────────────────────────────────
+    // ── D. Reconnection & participant lifecycle of candidate TWO ────────────
+    // NOTE: Playwright's context.setOffline(true) only emulates HTTP offline in
+    // CDP — it does NOT sever established WebRTC ICE/SRTP sockets (run
+    // 49059289658 proved the media kept flowing). Claiming a media blackout
+    // from setOffline would be false evidence. This suite therefore exercises
+    // three REAL lifecycle events instead:
+    //   D1 full page reload (LiveKit resume/rejoin under the SAME identity),
+    //   D2 graceful unmount/navigation away (livekit-client sends Leave),
+    //   D3 abrupt browser-context kill (no unload: server must reclaim the
+    //      participant once its reconnect retention window expires).
     if (candidate1Up) {
-      await check("candidate TWO connectivity loss is reflected in the supervision UI", async () => {
-        await candidate2.setOffline(true);
-        const seen = await waitFor(async () => {
-          const badge = await supervisorBadge(supervisorPage);
-          if (badge.disconnected || badge.reconnecting) return badge;
-          if (badge.candidates === 0) return badge;
-          const a = await sample(supervisorPage);
-          await sleep(1500);
-          const b = await sample(supervisorPage);
-          if (a && b && signature(a) === signature(b)) return { ...badge, frozen: true };
-          return null;
-        }, 60_000);
-        await shot(supervisorPage, "supervisor-candidate-two-offline");
-        assert(seen, "after 60s offline the supervisor still saw a live moving feed");
-        return JSON.stringify({ reconnecting: seen.reconnecting, disconnected: seen.disconnected, candidates: seen.candidates, frozenFrames: Boolean(seen.frozen) });
-      });
-
-      await check("video recovers after reconnection without duplicate participant", async () => {
-        await candidate2.setOffline(false);
+      await check("candidate TWO reloads and reconnects with NO duplicate participant", async () => {
+        await candidate2Page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
+        const resumed = await waitFor(async () => {
+          const s = await sample(candidate2Page);
+          return s && s.width > 0 ? s : null;
+        }, 90_000);
+        assert(resumed, "candidate TWO camera did not resume after a full page reload");
         const recovered = await waitFor(async () => {
           const badge = await supervisorBadge(supervisorPage);
           if (!badge.connected || badge.candidates !== 1 || badge.feeds !== 1) return null;
-          const a = await sample(supervisorPage);
+          const a = (await sampleCandidateTiles(supervisorPage)).find((t) => t.label === "TWO");
           if (!a) return null;
           await sleep(2000);
-          const b = await sample(supervisorPage);
-          if (!b) return null;
-          return signature(a) !== signature(b) ? { badge, a } : null;
+          const b = (await sampleCandidateTiles(supervisorPage)).find((t) => t.label === "TWO");
+          return b && signature(a) !== signature(b) ? { badge, a } : null;
         }, 150_000);
         await shot(supervisorPage, "supervisor-recovered");
-        assert(recovered, `no moving video within 150s: ${JSON.stringify(await supervisorBadge(supervisorPage))}`);
-        return `1 candidate, 1 feed, ${recovered.a.width}x${recovered.a.height}, frames moving again`;
+        assert(recovered, `no single moving TWO tile within 150s of reload: ${JSON.stringify(await supervisorBadge(supervisorPage))}`);
+        return `identity candidate-${fixture.TWO.candidateId.slice(0, 8)}… resumed: exactly 1 candidate, 1 moving feed (old participant replaced, not duplicated)`;
       });
 
-      await check("participant cleanup when candidate TWO leaves", async () => {
-        await candidate2.close();
+      await check("graceful departure (leaving the paper) removes candidate TWO from the supervisor UI", async () => {
+        await candidate2Page.goto(`${BASE}/exam-access`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+        const started = Date.now();
         const cleared = await waitFor(async () => {
           const badge = await supervisorBadge(supervisorPage);
-          return badge.candidates === 0 || badge.feeds === 0 ? badge : null;
-        }, 60_000);
-        assert(cleared, `supervisor still lists the departed participant: ${JSON.stringify(await supervisorBadge(supervisorPage))}`);
-        return `${cleared.candidates} candidate(s), ${cleared.feeds} video feed(s) after departure`;
+          return badge.connected && badge.candidates === 0 && badge.feeds === 0 ? badge : null;
+        }, 90_000);
+        assert(cleared, `supervisor still lists TWO after a graceful Leave: ${JSON.stringify(await supervisorBadge(supervisorPage))}`);
+        return `0 candidates, 0 feeds ${Math.round((Date.now() - started) / 1000)}s after unmount/Leave`;
+      });
+
+      await check("abrupt browser crash is reclaimed once LiveKit's reconnect window expires", async () => {
+        // Rejoin first so there IS a live participant to lose abruptly.
+        await openCandidatePaper(candidate2Page, fixture.TWO.attempt, fixture.TWO.token, "TWO");
+        const rejoined = await waitFor(async () => {
+          const badge = await supervisorBadge(supervisorPage);
+          return badge.connected && badge.candidates === 1 && badge.feeds === 1 ? badge : null;
+        }, 90_000);
+        assert(rejoined, "candidate TWO could not rejoin for the abrupt-loss probe");
+        const killedAt = Date.now();
+        await candidate2.close(); // no pagehide/beforeunload guarantee
+        const cleared = await waitFor(async () => {
+          const badge = await supervisorBadge(supervisorPage);
+          return badge.connected && badge.candidates === 0 && badge.feeds === 0 ? badge : null;
+        }, 240_000, 3000);
+        assert(cleared, `240s after an abrupt kill the supervisor still lists the dead participant: ${JSON.stringify(await supervisorBadge(supervisorPage))}`);
+        await shot(supervisorPage, "supervisor-after-crash-reclaim");
+        return `dead participant reclaimed ${Math.round((Date.now() - killedAt) / 1000)}s after abrupt kill (LiveKit reconnect retention window)`;
       });
 
       // Positive control for the JWT probe above: candidate TWO never submitted,
