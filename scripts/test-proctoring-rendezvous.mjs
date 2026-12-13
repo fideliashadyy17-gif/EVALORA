@@ -168,7 +168,7 @@ assert.ok(harness.includes("reply.status === 429"), "polling stops on 429 instea
 const workflowRaw = readFileSync(new URL("../.github/workflows/live-proctoring-acceptance.yml", import.meta.url), "utf8");
 const workflow = yaml.load(workflowRaw);
 const on = workflow.on ?? workflow.true;
-assert.deepEqual(on.push.branches, ["main"], "automatic live runs target main (deployed production) only");
+assert.ok(!on.push, "live production examinations are operator-dispatched only, never fired by every push to main");
 assert.ok(on.workflow_dispatch.inputs.seal_public_key, "sealed rendezvous is dispatchable");
 assert.equal(on.workflow_dispatch.inputs.seal_public_key.required, false);
 assert.ok(!/PRIVATE_KEY|SERVICE_ROLE_KEY\s*:/.test(on.workflow_dispatch.inputs.seal_public_key.description), "input asks for a PUBLIC key only");
@@ -176,6 +176,16 @@ assert.equal(workflow.jobs.live.environment.name, "authenticated-validation");
 assert.ok(workflowRaw.includes("mode=sealed-rendezvous"));
 assert.ok(workflowRaw.includes("::error::SUPA_SERVICE_KEY"), "absence of BOTH modes fails loudly");
 assert.ok(workflowRaw.includes("RENDEZVOUS-"), "evidence comment carries rendezvous correlation lines");
-pass("harness + workflow wiring: shared spec, no secret on disk, main-only auto trigger, dual-mode loud gate");
+pass("harness + workflow wiring: shared spec, no secret on disk, manual-only dispatch, dual-mode loud gate");
+
+// Run 49063720296 regression gate: page.goto() creates a new JS realm, so a
+// Page-level `__lkInjected` flag skipped re-injection on the second JWT probe
+// and crashed the positive control with `window.LivekitClient` undefined.
+const joinHelper = harness.slice(harness.indexOf("async function tryLiveKitJoin"), harness.indexOf("// ── main ─"));
+const joinCode = joinHelper.replace(/^\s*\/\/.*$/gm, "");
+assert.ok(!joinCode.includes("__lkInjected"), "UMD injection must not be cached across document navigations");
+assert.ok(joinHelper.includes('typeof window.LivekitClient?.Room === "function"'), "probe checks the fresh realm before injecting");
+assert.ok(joinHelper.includes("page.waitForFunction"), "probe waits for the UMD global before evaluating Room");
+pass("JWT probe re-injects the LiveKit UMD bundle in every fresh document (run4 positive-control fix)");
 
 console.log(`\nproctoring-rendezvous: ${checks} checks passed`);

@@ -7,6 +7,7 @@ import type { Metadata } from "next";
 import { createManualPayment } from "../../actions/payments";
 import { Notice } from "../../ui";
 import { requestFormatter } from "@/lib/formattingRequest";
+import { PAYMENT_PROOF_ACCEPT } from "@/lib/security/fileSniff";
 
 export const metadata: Metadata = { title: "Add payment" };
 export const dynamic = "force-dynamic";
@@ -49,6 +50,8 @@ export default async function NewPaymentPage({
           amount: "Enter an amount greater than zero.",
           duplicate_ref: "That reference is already recorded for this organization — check Payments before adding it again.",
           failed: "The payment could not be recorded.",
+          "proof-type": "Unsupported or corrupted receipt file. Upload a real PNG, JPEG, WebP, PDF or iPhone HEIC photo (content is verified, not just the extension).",
+          "proof-size": "The receipt exceeds the 10 MB limit.",
         }}
       />
 
@@ -117,7 +120,7 @@ export default async function NewPaymentPage({
               <option value="adjustment">Internal administrative adjustment</option>
             </Select>
           </Field>
-          <Field label="Proof / receipt (optional)"><Input name="proof" type="file" /></Field>
+          <Field label="Proof / receipt (optional)"><Input name="proof" type="file" accept={PAYMENT_PROOF_ACCEPT} /></Field>
           <Field label="Description"><Input name="description" placeholder="e.g. Premium yearly — paid at agency" /></Field>
           <Field label="Administrative notes" className="sm:col-span-2">
             <Textarea name="admin_note" rows={2} placeholder="Internal only" />

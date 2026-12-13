@@ -550,6 +550,13 @@ await test("getSessionContext deduplicates auth + profile + membership queries w
     },
     "next/navigation": { redirect: (u) => { throw new Error(`REDIRECT:${u}`); } },
     "./supabase/server": { createClient: async () => supa },
+    // This case measures getSessionContext() request-scoped caching, not the
+    // privileged-MFA guard (no requireUser / agent delegation is invoked).
+    "./security/privilegedMfaServer": {
+      checkPrivilegedMfa: async () => ({ allow: true, status: null }),
+      privilegedDelegationAllowedForUser: async () => true,
+      sessionIsPrivileged: () => false,
+    },
     "./tenant": { getTenantSlugFromHost: () => null },
   });
 

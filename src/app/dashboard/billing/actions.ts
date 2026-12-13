@@ -6,6 +6,7 @@ import { canOperate } from "@/lib/operationalAccess";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { sniffPaymentProofFile } from "@/lib/security/fileSniff";
 
 /**
  * Manual payment submission. NOTHING activates here — the request is
@@ -31,13 +32,14 @@ export async function submitPayment(formData: FormData) {
   const proof = formData.get("proof");
   if (proof instanceof File && proof.size > 0) {
     if (proof.size > 5 * 1024 * 1024) redirect("/dashboard/billing?e=proof-size");
-    if (!["image/png", "image/jpeg", "image/webp", "application/pdf"].includes(proof.type))
-      redirect("/dashboard/billing?e=proof-type");
-    const ext = proof.name.split(".").pop()?.toLowerCase() ?? "bin";
-    proofPath = `${ctx.user.id}/${Date.now()}-proof.${ext}`;
+    // Sniff magic bytes (PNG/JPEG/WebP/PDF/HEIC): the browser-supplied MIME
+    // and filename extension are not evidence of the payload's real type.
+    const sniffed = await sniffPaymentProofFile(proof);
+    if (!sniffed) redirect("/dashboard/billing?e=proof-type");
+    proofPath = `${ctx.user.id}/${Date.now()}-proof.${sniffed.ext}`;
     const { error } = await supabase.storage
       .from("payment-proofs")
-      .upload(proofPath, proof, { contentType: proof.type });
+      .upload(proofPath, proof, { contentType: sniffed.mime });
     if (error) proofPath = null;
   }
 

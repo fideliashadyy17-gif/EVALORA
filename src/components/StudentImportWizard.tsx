@@ -10,6 +10,7 @@ import {
 } from "@/lib/studentImport";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
+import { studentImportContentType } from "@/lib/security/fileSniff";
 
 export interface WizardYear { id: string; name: string; is_current: boolean }
 export interface WizardExisting { refs: string[]; emails: string[]; nameDob: string[] }
@@ -225,7 +226,11 @@ export function StudentImportWizard({
         const supabase = createClient();
         const safeName = file.name.replace(/[^\w.\-]+/g, "_").slice(0, 120);
         storagePath = `${organizationId}/${batchId}/${safeName}`;
-        const { error: uploadError } = await supabase.storage.from("student-imports").upload(storagePath, file, { upsert: false });
+        // Normalised Content-Type from the already-validated extension: keeps
+        // the upload inside the private bucket's MIME allowlist even when the
+        // OS/browser would report octet-stream or an empty type.
+        const contentType = studentImportContentType(file.name) ?? "text/plain";
+        const { error: uploadError } = await supabase.storage.from("student-imports").upload(storagePath, file, { upsert: false, contentType });
         if (uploadError) storagePath = null;
       } catch { storagePath = null; }
 

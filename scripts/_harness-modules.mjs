@@ -46,6 +46,10 @@ function candidatesFor(request, parent) {
   if (parentOnDisk || parentInModules) return [];
   const name = path.basename(clean);
   return [
+    // Preserve subpath layout for a library file compiled to a synthetic
+    // scripts/__x.cjs parent: `./security/foo` in src/lib/auth.ts lives at
+    // src/lib/security/foo.ts, not at the basename alone.
+    path.join(root, "src/lib", clean),
     path.join(root, "src/lib", name),
     path.join(root, "src/components", name),
     path.join(root, "src/components/editor", name),

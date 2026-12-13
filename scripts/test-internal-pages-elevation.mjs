@@ -116,6 +116,20 @@ const APPROVED_MIGRATIONS = [
   "supabase/migrations/20261212123000_security_privilege_monitoring.sql",
   "supabase/migrations/20261212130000_security_view_invoker_isolation.sql",
   "supabase/migrations/20261212133000_security_org_logo_bucket_limits.sql",
+  // 2026-12-13: mandatory TOTP/AAL2 for active super_admins and active
+  // organization owners. Creates security_privileged_grants (one-time 7-day
+  // grace for the 3 pre-existing privileged accounts only), single-use
+  // recovery-code hashes + persisted lockout, audited admin recovery RPC,
+  // RESTRICTIVE write policies on the 102 org-scoped tables, and adds a
+  // fail-closed MFA pre-check to the 5 privileged RPCs (MD5 pre-image guarded).
+  // Rehearsed transactionally against production: 48/48 checks, zero residue.
+  // No existing user, exam, attempt or organization row is deleted.
+  "supabase/migrations/20261213120000_security_privileged_mfa_totp.sql",
+  // 2026-12-13: append-only triggers on audit_logs (effective even against
+  // BYPASSRLS roles, unlike FORCE RLS) and MIME allowlists on the two private
+  // buckets, aligned with magic-byte proof sniffing and normalised import
+  // Content-Types. No audit row or stored object is modified or deleted.
+  "supabase/migrations/20261213123000_security_audit_storage_hardening.sql",
 ];
 
 check("Zero undeclared database migrations introduced", () => {

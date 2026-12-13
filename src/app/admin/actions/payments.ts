@@ -6,16 +6,22 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requestFormatter } from "@/lib/formattingRequest";
 import { sendNotification } from "@/lib/notificationDelivery";
+import { sniffPaymentProofFile } from "@/lib/security/fileSniff";
 
 const PAYMENT_STATUSES = ["pending", "approved", "rejected", "expired", "refunded", "cancelled"];
 
-async function uploadProof(file: File | null): Promise<string | null> {
+async function uploadProof(file: File | null, backPath: string): Promise<string | null> {
   if (!file || file.size === 0) return null;
-  if (file.size > 10 * 1024 * 1024) return null;
+  if (file.size > 10 * 1024 * 1024) redirect(`${backPath}?e=proof-size`);
+  // Never trust File.type / file.name: sniff the payload and derive BOTH the
+  // stored extension and the Content-Type from it, so an HTML/SVG polyglot
+  // cannot be served as active content from a signed receipt URL. An invalid
+  // receipt is refused loudly instead of being silently dropped.
+  const sniffed = await sniffPaymentProofFile(file);
+  if (!sniffed) redirect(`${backPath}?e=proof-type`);
   const admin = createAdminClient();
-  const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80) || "proof";
-  const path = `admin/${Date.now()}-${safe}`;
-  const { error } = await admin.storage.from("payment-proofs").upload(path, file);
+  const path = `admin/${Date.now()}-${crypto.randomUUID().slice(0, 8)}-proof.${sniffed!.ext}`;
+  const { error } = await admin.storage.from("payment-proofs").upload(path, file, { contentType: sniffed!.mime });
   return error ? null : path;
 }
 
@@ -52,7 +58,7 @@ export async function createManualPayment(formData: FormData) {
     .maybeSingle();
   if (dupe) redirect("/admin/payments/new?e=duplicate_ref");
 
-  const proofPath = await uploadProof(formData.get("proof") as File | null);
+  const proofPath = await uploadProof(formData.get("proof") as File | null, "/admin/payments/new");
   const { data, error } = await admin
     .from("payment_requests")
     .insert({
@@ -105,7 +111,7 @@ export async function updatePayment(formData: FormData) {
   const status = PAYMENT_STATUSES.includes(statusRaw) ? statusRaw : before!.status;
   const planId = fstr(formData, "plan_id", 60);
 
-  const proofPath = await uploadProof(formData.get("proof") as File | null);
+  const proofPath = await uploadProof(formData.get("proof") as File | null, `/admin/payments/${id}`);
   const patch: Record<string, unknown> = {
     payer_name: fstr(formData, "payer_name", 160),
     amount_cents: amount && amount > 0 ? Math.round(amount * 100) : before!.amount_cents,
