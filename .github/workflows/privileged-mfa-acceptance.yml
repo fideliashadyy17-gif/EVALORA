@@ -1,0 +1,113 @@
+name: Privileged MFA end-to-end acceptance — TOTP, AAL2, recovery, RLS
+
+# Operator-dispatched ONLY: drives real GoTrue sessions, raw PostgREST with
+# `authenticated` JWTs (NOT a BYPASSRLS connection) and a real Chromium browser
+# against the deployed production site. No credential is ever a workflow input.
+#
+# Five disposable accounts (privileged owner, non-primary super admin, ordinary
+# teacher, lockout subject, browser subject) are created at runtime inside the
+# is_demo DEMO organization with random single-run passwords, exercised through
+# enrolment → AAL2 → recovery → lockout → delegation → admin reset, and ALWAYS
+# deleted in a `finally` teardown gated on total_residue = 0 (append-only
+# audit_logs are intentionally retained). Neither passwords, TOTP secrets nor
+# recovery codes are ever logged or included in the published evidence.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: privileged-mfa-acceptance-production
+  cancel-in-progress: false
+
+jobs:
+  mfa-e2e:
+    name: Live MFA — GoTrue, PostgREST RLS and Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: authenticated-validation
+      url: https://evalora-edu.online
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      BASE_URL: https://evalora-edu.online
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Require live credentials (a manual dispatch never skips silently)
+        run: |
+          for v in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY; do
+            if [ -z "${!v}" ]; then
+              echo "::error::$v is unavailable in the authenticated-validation environment; refusing to report an unrun suite."
+              exit 1
+            fi
+          done
+
+      - name: Install dependencies and Chromium
+        run: |
+          npm ci --no-audit --no-fund
+          npm i --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+          node --check scripts/acceptance/privileged-mfa-e2e.mjs
+
+      - name: Run the live privileged-MFA acceptance suite
+        id: run
+        run: |
+          mkdir -p logs
+          set +e
+          node scripts/acceptance/privileged-mfa-e2e.mjs > logs/privileged-mfa-e2e.log 2>&1
+          rc=$?
+          echo "exit=$rc"
+          tail -n 40 logs/privileged-mfa-e2e.log
+          exit $rc
+
+      - name: Publish the evidence as a commit comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          mkdir -p logs
+          test -f logs/privileged-mfa-e2e.log || echo "no log produced" > logs/privileged-mfa-e2e.log
+          {
+            echo "Privileged MFA end-to-end acceptance — GoTrue, PostgREST RLS, Chromium"
+            echo '```'
+            echo "commit      : ${{ github.sha }}"
+            echo "deployment  : $BASE_URL"
+            echo "step outcome: ${{ steps.run.outcome }}"
+            echo
+            grep -E "^(PASS|FAIL|SKIP|MFA-E2E SUMMARY|residue by table|provisioned)" logs/privileged-mfa-e2e.log
+            echo '```'
+          } > /tmp/mfa-body.md
+          jq -Rs '{body: (.[0:60000])}' /tmp/mfa-body.md > /tmp/mfa-payload.json
+          curl --fail-with-body -sS -o /dev/null -w 'comment http %{http_code}\n' -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            --data-binary @/tmp/mfa-payload.json
+
+      - name: Upload the run log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: privileged-mfa-e2e-log
+          path: logs/privileged-mfa-e2e.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Fail the job unless every check passed and residue is zero
+        if: always()
+        run: |
+          if [ "${{ steps.run.outcome }}" != "success" ]; then
+            echo "::error::privileged MFA acceptance reported failures — see the commit comment."
+            exit 1
+          fi
+          grep -E "^MFA-E2E SUMMARY: [0-9]+ PASS / 0 FAIL" logs/privileged-mfa-e2e.log
+          grep -q "total_residue=0" logs/privileged-mfa-e2e.log

@@ -212,4 +212,20 @@ const onBlock = workflow.slice(workflow.indexOf("\non:"), workflow.indexOf("work
 assert(!/^\s+push:/m.test(onBlock), "sealed production acceptance is dispatch-only by design");
 pass("migration registered; clock_timestamp, committed lockout, varchar cast, RESTRICTIVE RLS, ACLs and dispatch-only acceptance locked in");
 
+// ── 4. Live MFA E2E workflow + harness safety contract ─────────────────────
+const e2eWorkflow = readFileSync(".github/workflows/privileged-mfa-acceptance.yml", "utf8");
+const e2eOn = e2eWorkflow.slice(e2eWorkflow.indexOf("\non:"), e2eWorkflow.indexOf("\npermissions:"));
+assert(!/^\s+(push|pull_request):/m.test(e2eOn), "live MFA acceptance is operator-dispatched only");
+assert(!/inputs:/.test(e2eOn), "no credential may travel as a workflow_dispatch input");
+assert(/name: authenticated-validation/.test(e2eWorkflow));
+assert(/secrets\.NEXT_PUBLIC_SUPABASE_ANON_KEY/.test(e2eWorkflow) && /secrets\.SUPABASE_SERVICE_ROLE_KEY/.test(e2eWorkflow));
+assert(/grep -q "total_residue=0"/.test(e2eWorkflow), "job cannot go green without a zero-residue teardown");
+const e2e = readFileSync("scripts/acceptance/privileged-mfa-e2e.mjs", "utf8");
+assert(/is_demo === true, "refusing to run against a non-demo organization"/.test(e2e));
+assert(/} finally {\s*if \(browser\)[\s\S]*await teardown\(\);/.test(e2e), "teardown runs even on failure");
+assert(/audit_logs are intentionally preserved|audit_logs are intentionally retained/.test(e2eWorkflow));
+assert(!/console\.(log|error)\([^)]*\b(password|secret|goodCode|realCode|uiTotpSecret)\b/.test(e2e), "never log passwords, TOTP secrets or recovery codes");
+assert(/payload\.role === "authenticated"/.test(e2e), "RLS proof uses a real authenticated JWT, not service_role");
+pass("live MFA E2E is dispatch-only, secret-free in inputs, DEMO-confined, teardown-guaranteed and never logs credentials");
+
 console.log(`\nprivileged MFA: ${checks} checks passed`);
