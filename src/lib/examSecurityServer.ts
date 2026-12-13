@@ -351,6 +351,20 @@ export async function recordSecurityInterruption(
     metadata,
   });
 
+  // A security-forced closure must also cut the candidate's camera / mic /
+  // screen immediately and invalidate any already-issued LiveKit grant, so a
+  // candidate sanctioned for an integrity violation cannot keep streaming.
+  if (Boolean((exam.settings as Record<string, unknown> | null)?.proctoring)) {
+    const { revokeCandidateProctoringAccess } = await import("./security/livekitRevocation");
+    await revokeCandidateProctoringAccess(admin, {
+      examId: String(exam.id),
+      candidateId: String(candidate.id),
+      organizationId: String(exam.organization_id),
+      reason: `security:${input.reason}`,
+      enabled: true,
+    }).catch(() => undefined);
+  }
+
   try {
     await admin.from("exam_candidates").update({ status: "submitted" }).eq("id", candidate.id);
   } catch {

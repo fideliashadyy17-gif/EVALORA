@@ -85,7 +85,9 @@ export async function POST(request: Request) {
     if (!Number.isFinite(secondsRemaining) || secondsRemaining <= 0)
       return NextResponse.json({ error: "This examination has expired." }, { status: 403 });
     // Shorten new candidate grants to the server-authoritative deadline.
-    // Already-issued LiveKit grants are not revoked on early submission.
+    // TTL stays capped at the attempt deadline; in addition, closing the
+    // attempt actively revokes already-issued grants (see livekitRevocation.ts:
+    // publish stripped + disconnect + revokeTokenTs invalidation).
     tokenTtl = Math.min(tokenTtl, secondsRemaining);
     identity = `candidate-${ctx.candidate.id}`;
     name = ctx.candidate.full_name;

@@ -121,6 +121,12 @@ export async function installTypeScriptLoader() {
   const { registerHooks } = await import("node:module");
   registerHooks({
     resolve(specifier, context, nextResolve) {
+      // `server-only` is a Next.js compile-time marker (not a runtime package
+      // with usable exports). Stub it to an empty module so offline suites can
+      // import server libraries directly and unit-test their real logic.
+      if (specifier === "server-only") {
+        return { url: "data:text/javascript,export%20default%20%7B%7D%3B", shortCircuit: true };
+      }
       if (specifier.startsWith("@/") || (specifier.startsWith(".") && context.parentURL?.includes("/src/"))) {
         const base = specifier.startsWith("@/")
           ? path.join(root, "src", specifier.slice(2))

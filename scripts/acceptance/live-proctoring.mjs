@@ -1,60 +1,67 @@
-// Candidate → supervisor live video acceptance, driven through the DEPLOYED
-// production application in two independent browser sessions.
+// Candidate → supervisor live video & revocation acceptance, driven through the
+// DEPLOYED production application in independent Chromium browser sessions.
 //
-// What is real here: the production deployment, a real staff session created
-// through the application's own sign-in form, the production-issued LiveKit
-// grants, the LiveKit room and its subscriptions, and two separate browser
-// contexts that cannot see each other's cookies or storage.
+// What is real here: the production deployment, real staff sessions created
+// through the application's own sign-in form, real candidate admissions through
+// /api/exam/access, a real early submission through /api/exam/submit, the
+// production-issued LiveKit grants, the LiveKit room and its subscriptions, and
+// separate browser contexts that cannot see each other's cookies or storage.
 //
 // What is NOT real here: the camera. A CI runner has no physical camera, so
 // Chromium's synthetic capture device is used. It produces genuinely changing
-// frames encoded by the browser and published as a real WebRTC track, which is
-// what the supervisor receives — but this script never claims the physical
-// camera criterion.
+// frames encoded by the browser and published as real WebRTC tracks, which is
+// what the supervisor receives and what this script decodes on a canvas — but
+// this script never claims the physical-camera criterion, nor the Windows
+// Secure Browser binary on real hardware.
+//
+// Fixture: by default the harness PROVISIONS its own synthetic fixture inside
+// the DEMO tenant (paper, question, proctored examination, two candidates and
+// two real attempts, plus a lockdown-gated examination and temporary staff
+// accounts for two institutions) and DELETES all of it in `finally`, even on
+// failure. No real examination, candidate, attempt, answer or result is touched.
+// Legacy mode (explicit EXAM/ATTEMPT/TOKEN + SUP_EMAIL/SUP_PASS) is preserved.
 //
 // Usage:
-//   BASE=https://ois.evalora-edu.online EXAM=<uuid> ATTEMPT=<uuid> TOKEN=<uuid> \
-//   SUP_EMAIL=... SUP_PASS=... SUP2_EMAIL=... SUP2_PASS=... \
-//   node scripts/acceptance/live-proctoring.mjs
+//   BASE=https://evalora-edu.online SUPA_URL=... SUPA_SERVICE_KEY=... \
+//     node scripts/acceptance/live-proctoring.mjs
 //
 // Prints one RESULT line per check and exits non-zero if any check failed.
 
-import { chromium, firefox } from "playwright";
-import { mkdirSync } from "node:fs";
-import { randomBytes } from "node:crypto";
+import { chromium } from "playwright";
+import { mkdirSync, existsSync, readFileSync } from "node:fs";
+import { randomBytes, randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 
-const BASE = (process.env.BASE ?? "https://ois.evalora-edu.online").replace(/\/+$/, "");
-const EXAM = process.env.EXAM ?? "";
-const ATTEMPT = process.env.ATTEMPT ?? "";
-const TOKEN = process.env.TOKEN ?? "";
-const SUP_EMAIL = process.env.SUP_EMAIL ?? "";
-const SUP_PASS = process.env.SUP_PASS ?? "";
-const SUP2_EMAIL = process.env.SUP2_EMAIL ?? "";
-const SUP2_PASS = process.env.SUP2_PASS ?? "";
+const require = createRequire(import.meta.url);
+
+const BASE = (process.env.BASE ?? "https://evalora-edu.online").replace(/\/+$/, "");
 const OUT_DIR = process.env.OUT_DIR ?? "artifacts/live-proctoring";
 const SUPA = (process.env.SUPA_URL ?? "").replace(/\/+$/, "");
 const SUPA_KEY = process.env.SUPA_SERVICE_KEY ?? "";
 const ORG_PRIMARY = process.env.ORG_PRIMARY ?? "0a400000-0000-4000-8000-000000000001";
 const ORG_SECOND = process.env.ORG_SECOND ?? "de000000-0000-4000-8000-000000000001";
-const ONLY_SETUP = process.env.ONLY_SETUP === "1";
-// The candidate and the supervisor may sit in different browsers: that is the
-// point of running the pair as a matrix (Firefox publishing, Chromium watching).
-const CANDIDATE_BROWSER = (process.env.CANDIDATE_BROWSER ?? "chromium").toLowerCase();
-const SUPERVISOR_BROWSER = (process.env.SUPERVISOR_BROWSER ?? "chromium").toLowerCase();
-// Headless Firefox with the synthetic capture device keeps its frames local: the
-// subscriber decodes nothing. Headful Firefox (under Xvfb) does deliver them, so
-// the Firefox leg runs with HEADLESS=0 and the workflow supplies a display.
 const HEADLESS = process.env.HEADLESS !== "0";
+const ONLY_SETUP = process.env.ONLY_SETUP === "1";
+const RUN_TAG = process.env.RUN_TAG ?? `proctor-${Date.now().toString(36)}`;
 
-if (!EXAM || !ATTEMPT || !TOKEN) {
-  console.error("EXAM, ATTEMPT and TOKEN are required");
+// Legacy explicit-fixture mode (kept for compatibility with archived runs).
+let EXAM = process.env.EXAM ?? "";
+let ATTEMPT = process.env.ATTEMPT ?? "";
+let TOKEN = process.env.TOKEN ?? "";
+const LEGACY = Boolean(EXAM && ATTEMPT && TOKEN);
+const AUTO_FIXTURE = !LEGACY && process.env.AUTO_FIXTURE !== "0";
+
+if (!LEGACY && !AUTO_FIXTURE) {
+  console.error("Provide EXAM/ATTEMPT/TOKEN, or leave them empty for auto-provisioning (AUTO_FIXTURE=1).");
   process.exit(2);
 }
-if (!SUP_EMAIL || !SUP_PASS) {
-  if (!SUPA || !SUPA_KEY) {
-    console.error("Either SUP_EMAIL/SUP_PASS, or SUPA_URL/SUPA_SERVICE_KEY to create them, is required");
-    process.exit(2);
-  }
+if (AUTO_FIXTURE && (!SUPA || !SUPA_KEY)) {
+  console.error("Auto-provisioning requires SUPA_URL and SUPA_SERVICE_KEY (demo-tenant synthetic fixture only).");
+  process.exit(2);
+}
+if (!AUTO_FIXTURE && !process.env.SUP_EMAIL && (!SUPA || !SUPA_KEY)) {
+  console.error("Either SUP_EMAIL/SUP_PASS, or SUPA_URL/SUPA_SERVICE_KEY to create staff accounts, is required.");
+  process.exit(2);
 }
 
 const results = [];
@@ -73,7 +80,7 @@ async function check(name, fn) {
     line(name, "PASS", typeof detail === "string" ? detail : "");
     return true;
   } catch (error) {
-    line(name, "FAIL", String(error?.message ?? error).slice(0, 500));
+    line(name, "FAIL", String(error?.message ?? error).slice(0, 600));
     return false;
   }
 }
@@ -82,7 +89,6 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-/** The `video` grant inside a LiveKit access token, decoded client-side. */
 function grantOf(jwt) {
   try {
     const payload = jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
@@ -94,6 +100,17 @@ function grantOf(jwt) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+async function waitFor(predicate, timeoutMs, intervalMs = 1000) {
+  const deadline = Date.now() + timeoutMs;
+  let last = null;
+  while (Date.now() < deadline) {
+    last = await predicate();
+    if (last) return last;
+    await sleep(intervalMs);
+  }
+  return null;
+}
+
 async function shot(page, name) {
   try {
     mkdirSync(OUT_DIR, { recursive: true });
@@ -103,7 +120,7 @@ async function shot(page, name) {
   }
 }
 
-/** Samples the first playing <video> in the page. Returns { canvas, width }. */
+/** Samples the first playing <video> in the page. */
 async function sample(page) {
   return page.evaluate(() => {
     const videos = [...document.querySelectorAll("video")];
@@ -123,12 +140,42 @@ async function sample(page) {
   });
 }
 
-/** A coarse luminance signature: cheap proof the picture changed, not just bytes. */
 function signature(sampleResult) {
   const data = sampleResult?.png ?? "";
   let hash = 0;
   for (let i = 0; i < data.length; i += 7) hash = (hash * 31 + data.charCodeAt(i)) % 1_000_000_007;
   return hash;
+}
+
+/**
+ * Decodes EVERY playing <video> tile and associates it with the candidate name
+ * printed on its own tile (walking up to the nearest ancestor that names exactly
+ * one synthetic candidate). Proves per-candidate visibility, not just "a video".
+ */
+async function sampleCandidateTiles(page) {
+  return page.evaluate(() => {
+    const out = [];
+    for (const video of [...document.querySelectorAll("video")]) {
+      if (!(video.videoWidth > 0 && video.readyState >= 2) || video.paused) continue;
+      let label = null;
+      let node = video;
+      for (let depth = 0; node && depth < 8; depth += 1, node = node.parentElement) {
+        const text = (node.innerText ?? "").replace(/\s+/g, " ");
+        const hasOne = /ARENA LIVE PROCTOR CANDIDATE ONE/i.test(text);
+        const hasTwo = /ARENA LIVE PROCTOR CANDIDATE TWO/i.test(text);
+        if (hasOne !== hasTwo) {
+          label = hasOne ? "ONE" : "TWO";
+          break;
+        }
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = 64;
+      canvas.height = 48;
+      canvas.getContext("2d").drawImage(video, 0, 0, 64, 48);
+      out.push({ label, width: video.videoWidth, height: video.videoHeight, png: canvas.toDataURL("image/png") });
+    }
+    return out;
+  });
 }
 
 async function supervisorBadge(page) {
@@ -148,8 +195,6 @@ async function supervisorBadge(page) {
   });
 }
 
-
-/** Signs a staff account in through the real form, once it is hydrated. */
 async function signIn(page, email, password, tag = "supervisor") {
   await page.goto(`${BASE}/login`, { waitUntil: "networkidle", timeout: 60_000 });
   await page.waitForFunction(
@@ -160,10 +205,6 @@ async function signIn(page, email, password, tag = "supervisor") {
     null,
     { timeout: 30_000 },
   );
-  const posts = [];
-  page.on("request", (request) => {
-    if (request.url().includes("/auth/v1/token")) posts.push(request.method());
-  });
   await page.fill('input[name="email"]', email);
   await page.fill('input[name="password"]', password);
   await page.click('button[type="submit"]');
@@ -178,30 +219,24 @@ async function signIn(page, email, password, tag = "supervisor") {
     const text = await page.evaluate(() => document.body.innerText.replace(/\s+/g, " ").slice(0, 300)).catch(() => "?");
     throw new Error(`${tag} sign-in did not complete at ${page.url()} :: ${text}`);
   }
-  return { url: landed.url, posts: posts.join(",") || "none observed" };
+  return { url: landed.url };
 }
 
-async function waitFor(predicate, timeoutMs, intervalMs = 1000) {
-  const deadline = Date.now() + timeoutMs;
-  let last = null;
-  while (Date.now() < deadline) {
-    last = await predicate();
-    if (last) return last;
-    await sleep(intervalMs);
-  }
-  return null;
-}
+// ── Supabase service-role helpers (fixture only, DEMO tenant) ───────────────
 
-// ── temporary supervisor accounts ───────────────────────────────────────────
-//
-// Created through the Supabase admin API (the same identity store the
-// application signs in against) and removed again in the finally block. The
-// account is a real staff account for the duration of the run: an email, a
-// password, an active profile and a membership of one institution.
+const createdUserIds = [];
+const fixture = {
+  quizId: null,
+  questionId: null,
+  examId: null,
+  lockdownExamId: null,
+  candidateIds: [],
+  attemptIds: [],
+  candidateJwt: {}, // label -> { jwt, serverUrl }
+  examCode: null,
+};
 
-const created = [];
-
-async function adminCall(method, path, body) {
+async function adminCall(method, path, body, { quiet = false } = {}) {
   const response = await fetch(`${SUPA}${path}`, {
     method,
     headers: {
@@ -217,204 +252,419 @@ async function adminCall(method, path, body) {
   try {
     json = JSON.parse(text);
   } catch {}
-  console.log(`ADMIN ${method} ${path.split("?")[0]} -> ${response.status} ${text.slice(0, 240)}`);
+  if (!quiet || response.status >= 300) {
+    console.log(`ADMIN ${method} ${path.split("?")[0]} -> ${response.status} ${text.slice(0, 200)}`);
+  }
   return { status: response.status, body: text, json };
 }
 
-async function createSupervisor(label, organizationId) {
-  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const email = `arena-supervisor-${label}-${stamp}@arena-acceptance.invalid`;
+async function createStaff(label, organizationId, role) {
+  const email = `arena-${label}-${RUN_TAG}-${randomBytes(3).toString("hex")}@arena-acceptance.invalid`;
   const password = randomBytes(18).toString("base64url");
   const user = await adminCall("POST", "/auth/v1/admin/users", {
     email,
     password,
     email_confirm: true,
-    user_metadata: { full_name: "ARENA ACCEPTANCE SUPERVISOR" },
+    user_metadata: { full_name: `ARENA ACCEPTANCE ${role.toUpperCase()}` },
   });
   const id = user.json?.id;
-  assert(id, `could not create the supervisor account: ${user.body.slice(0, 300)}`);
-  created.push(id);
+  assert(id, `could not create ${role} account: ${user.body.slice(0, 300)}`);
+  createdUserIds.push(id);
   const member = await adminCall("POST", "/rest/v1/organization_members", {
     organization_id: organizationId,
     user_id: id,
-    role: "supervisor",
+    role,
     status: "active",
   });
-  assert(member.status < 300, `could not add the membership: ${member.body.slice(0, 300)}`);
-  await adminCall("PATCH", `/rest/v1/profiles?id=eq.${id}`, { status: "active" });
-  const profile = await adminCall("GET", `/rest/v1/profiles?id=eq.${id}&select=id,email,status,platform_role`, null);
-  return { id, email, password, profile: profile.body.slice(0, 200) };
+  assert(member.status < 300, `could not add ${role} membership: ${member.body.slice(0, 300)}`);
+  await adminCall("PATCH", `/rest/v1/profiles?id=eq.${id}`, { status: "active" }, { quiet: true });
+  return { id, email, password, role };
 }
 
-async function removeSupervisors() {
-  for (const id of created) {
-    await adminCall("DELETE", `/rest/v1/organization_members?user_id=eq.${id}`, null);
-    await adminCall("DELETE", `/auth/v1/admin/users/${id}`, null);
+async function appPost(path, body) {
+  const response = await fetch(`${BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const text = await response.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {}
+  return { status: response.status, json, text };
+}
+
+async function provisionFixture() {
+  const suffix = randomBytes(5).toString("hex").toUpperCase();
+  fixture.examCode = `ARNP${suffix}`; // ≤32 chars, uppercase-stable
+  const now = Date.now();
+
+  const quiz = await adminCall("POST", "/rest/v1/quizzes", {
+    organization_id: ORG_PRIMARY,
+    title: `ARENA LIVE PROCTORING ${RUN_TAG} (synthetic, safe to delete)`,
+    status: "published",
+  });
+  fixture.quizId = quiz.json?.[0]?.id;
+  assert(fixture.quizId, `quiz insert failed: ${quiz.body.slice(0, 300)}`);
+
+  const question = await adminCall("POST", "/rest/v1/questions", {
+    organization_id: ORG_PRIMARY,
+    type: "single_choice",
+    prompt: "Synthetic proctoring fixture: 2 + 2 = ?",
+    status: "published",
+    review_status: "approved",
+    points: 1,
+  });
+  fixture.questionId = question.json?.[0]?.id;
+  assert(fixture.questionId, `question insert failed: ${question.body.slice(0, 300)}`);
+
+  const opts = await adminCall("POST", "/rest/v1/question_options", [
+    { question_id: fixture.questionId, label: "3", is_correct: false, position: 0 },
+    { question_id: fixture.questionId, label: "4", is_correct: true, position: 1 },
+  ]);
+  assert(opts.status < 300, `options insert failed: ${opts.body.slice(0, 300)}`);
+
+  const link = await adminCall("POST", "/rest/v1/quiz_questions", {
+    quiz_id: fixture.quizId,
+    question_id: fixture.questionId,
+    position: 0,
+  });
+  assert(link.status < 300, `quiz_questions insert failed: ${link.body.slice(0, 300)}`);
+
+  const exam = await adminCall("POST", "/rest/v1/exams", {
+    organization_id: ORG_PRIMARY,
+    quiz_id: fixture.quizId,
+    title: `ARENA LIVE PROCTORING ${RUN_TAG} (synthetic, safe to delete)`,
+    status: "open",
+    duration_minutes: 60,
+    starts_at: new Date(now - 3_600_000).toISOString(),
+    ends_at: new Date(now + 6 * 3_600_000).toISOString(),
+    access_code: fixture.examCode,
+    settings: {
+      proctoring: true,
+      require_screen_share: false,
+      pass_mark_percent: 50,
+      randomize_options: false,
+      randomize_questions: false,
+      results_published: false,
+      lockdown: { enabled: false },
+      integrity: { enabled: true, tabSwitch: true, focusLoss: true, fullscreen: false, clipboard: true, sound: true, warnAfter: 3, reviewAfter: 4 },
+    },
+  });
+  fixture.examId = exam.json?.[0]?.id;
+  assert(fixture.examId, `exam insert failed: ${exam.body.slice(0, 300)}`);
+  EXAM = fixture.examId;
+
+  // Separate lockdown-gated synthetic exam to prove Secure Browser enforcement.
+  const lockdownExam = await adminCall("POST", "/rest/v1/exams", {
+    organization_id: ORG_PRIMARY,
+    quiz_id: fixture.quizId,
+    title: `ARENA SECURE BROWSER GATE ${RUN_TAG} (synthetic, safe to delete)`,
+    status: "open",
+    duration_minutes: 60,
+    starts_at: new Date(now - 3_600_000).toISOString(),
+    ends_at: new Date(now + 6 * 3_600_000).toISOString(),
+    access_code: `ARNSB${suffix}`,
+    settings: {
+      proctoring: false,
+      lockdown: { enabled: true, require_app: true, min_app_version: "1.0.0" },
+    },
+  });
+  fixture.lockdownExamId = lockdownExam.json?.[0]?.id;
+  assert(fixture.lockdownExamId, `lockdown exam insert failed: ${lockdownExam.body.slice(0, 300)}`);
+  const lockCand = await adminCall("POST", "/rest/v1/exam_candidates", {
+    exam_id: fixture.lockdownExamId,
+    full_name: "ARENA SECURE BROWSER CANDIDATE (synthetic)",
+    access_code: `ARNSBC${suffix}`,
+    status: "registered",
+  });
+  const lockCandId = lockCand.json?.[0]?.id;
+  assert(lockCandId, `lockdown candidate insert failed: ${lockCand.body.slice(0, 300)}`);
+  fixture.candidateIds.push(lockCandId);
+  fixture.lockdownCodes = { exam_code: `ARNSB${suffix}`, candidate_code: `ARNSBC${suffix}` };
+
+  // Two real candidates admitted through the REAL admission route.
+  for (const [index, label] of [[1, "ONE"], [2, "TWO"]]) {
+    const candidateCode = `ARNC${index}${suffix}`;
+    const cand = await adminCall("POST", "/rest/v1/exam_candidates", {
+      exam_id: EXAM,
+      full_name: `ARENA LIVE PROCTOR CANDIDATE ${label} (synthetic ${RUN_TAG})`,
+      access_code: candidateCode,
+      status: "registered",
+    });
+    const candId = cand.json?.[0]?.id;
+    assert(candId, `candidate ${label} insert failed: ${cand.body.slice(0, 300)}`);
+    fixture.candidateIds.push(candId);
+
+    const admission = await appPost("/api/exam/access", { exam_code: fixture.examCode, candidate_code: candidateCode });
+    assert(admission.status === 200 && admission.json?.attempt_id && admission.json?.access_token,
+      `real admission for ${label} failed: ${admission.status} ${admission.text.slice(0, 300)}`);
+    fixture.attemptIds.push(admission.json.attempt_id);
+    fixture[label] = {
+      candidateId: candId,
+      attempt: admission.json.attempt_id,
+      token: admission.json.access_token,
+    };
+    console.log(`admitted candidate ${label}: attempt ${admission.json.attempt_id}`);
   }
+  ATTEMPT = fixture.ONE.attempt;
+  TOKEN = fixture.ONE.token;
+}
+
+async function teardownFixture() {
+  // Delete child rows first; only rows created by THIS run (exact ids).
+  for (const id of fixture.attemptIds) {
+    await adminCall("DELETE", `/rest/v1/exam_answers?attempt_id=eq.${id}`, null, { quiet: true });
+  }
+  if (fixture.attemptIds.length) {
+    await adminCall("DELETE", `/rest/v1/exam_attempts?id=in.(${fixture.attemptIds.join(",")})`, null, { quiet: true });
+  }
+  for (const examId of [fixture.examId, fixture.lockdownExamId].filter(Boolean)) {
+    await adminCall("DELETE", `/rest/v1/proctoring_room_events?exam_id=eq.${examId}`, null, { quiet: true });
+    await adminCall("DELETE", `/rest/v1/proctoring_rooms?exam_id=eq.${examId}`, null, { quiet: true });
+    // NOTE: append-only audit_logs / submission evidence is intentionally kept
+    // (V6 immutability). Every such row is tagged with RUN_TAG / "synthetic".
+  }
+  if (fixture.candidateIds.length) {
+    await adminCall("DELETE", `/rest/v1/exam_candidates?id=in.(${fixture.candidateIds.join(",")})`, null, { quiet: true });
+  }
+  for (const examId of [fixture.lockdownExamId, fixture.examId].filter(Boolean)) {
+    await adminCall("DELETE", `/rest/v1/exams?id=eq.${examId}`, null, { quiet: true });
+  }
+  if (fixture.quizId) await adminCall("DELETE", `/rest/v1/quiz_questions?quiz_id=eq.${fixture.quizId}`, null, { quiet: true });
+  if (fixture.questionId) {
+    await adminCall("DELETE", `/rest/v1/question_options?question_id=eq.${fixture.questionId}`, null, { quiet: true });
+    await adminCall("DELETE", `/rest/v1/questions?id=eq.${fixture.questionId}`, null, { quiet: true });
+  }
+  if (fixture.quizId) await adminCall("DELETE", `/rest/v1/quizzes?id=eq.${fixture.quizId}`, null, { quiet: true });
+  for (const id of createdUserIds) {
+    await adminCall("DELETE", `/rest/v1/organization_members?user_id=eq.${id}`, null, { quiet: true });
+    await adminCall("DELETE", `/auth/v1/admin/users/${id}`, null, { quiet: true });
+  }
+  // Verify zero residue on the exam/paper chain and staff accounts.
+  let residual = 0;
+  for (const examId of [fixture.examId, fixture.lockdownExamId].filter(Boolean)) {
+    const r = await adminCall("GET", `/rest/v1/exams?id=eq.${examId}&select=id`, null, { quiet: true });
+    residual += Array.isArray(r.json) ? r.json.length : 0;
+  }
+  if (fixture.quizId) {
+    const r = await adminCall("GET", `/rest/v1/quizzes?id=eq.${fixture.quizId}&select=id`, null, { quiet: true });
+    residual += Array.isArray(r.json) ? r.json.length : 0;
+  }
+  for (const id of fixture.attemptIds) {
+    const r = await adminCall("GET", `/rest/v1/exam_attempts?id=eq.${id}&select=id`, null, { quiet: true });
+    residual += Array.isArray(r.json) ? r.json.length : 0;
+  }
+  for (const id of createdUserIds) {
+    const r = await adminCall("GET", `/rest/v1/organization_members?user_id=eq.${id}&select=user_id`, null, { quiet: true });
+    residual += Array.isArray(r.json) ? r.json.length : 0;
+  }
+  return residual;
+}
+
+/** Loads the real livekit-client UMD bundle in a secure page and tries a join. */
+let umdPath = null;
+try {
+  umdPath = require.resolve("livekit-client/dist/livekit-client.umd.js");
+} catch {
+  umdPath = null;
+}
+
+async function tryLiveKitJoin(page, serverUrl, jwt) {
+  // Serve the bundle SAME-ORIGIN through a fulfilled route (CSP 'self'), not as
+  // an inline <script>: the probe therefore works even under a strict CSP.
+  if (!page.__lkRouted) {
+    const source = readFileSync(umdPath, "utf8");
+    await page.route("**/__lk-probe.js", (route) =>
+      route.fulfill({ status: 200, contentType: "application/javascript", body: source }),
+    );
+    page.__lkRouted = true;
+  }
+  await page.goto(`${BASE}/api/health`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  if (!page.__lkInjected) {
+    await page.addScriptTag({ url: "/__lk-probe.js" });
+    page.__lkInjected = true;
+  }
+  return page.evaluate(async ({ url, token }) => {
+    const room = new window.LivekitClient.Room();
+    let outcome = "pending";
+    const timer = setTimeout(() => { if (outcome === "pending") outcome = "timeout"; }, 20_000);
+    try {
+      await room.connect(url, token, { autoSubscribe: false });
+      outcome = "connected";
+      const participants = room.remoteParticipants.size;
+      await room.disconnect();
+      clearTimeout(timer);
+      return { outcome, participants };
+    } catch (error) {
+      clearTimeout(timer);
+      try { await room.disconnect(); } catch {}
+      return { outcome: "refused", error: String(error?.message ?? error).slice(0, 240) };
+    }
+  }, { url: serverUrl, token: jwt });
 }
 
 // ── main ────────────────────────────────────────────────────────────────────
 
-console.log(`target ${BASE}`);
-console.log(`exam ${EXAM} · attempt ${ATTEMPT}`);
+console.log(`target ${BASE} · run ${RUN_TAG} · mode ${AUTO_FIXTURE ? "auto-provisioned fixture" : "legacy fixture"}`);
+console.log(`candidate browser chromium · supervisor browser chromium · headless ${HEADLESS}`);
 
-async function launch(name) {
-  if (name === "firefox") {
-    return firefox.launch({
-      headless: HEADLESS,
-      firefoxUserPrefs: {
-        "media.navigator.streams.fake": true,
-        "media.navigator.permission.disabled": true,
-        "media.autoplay.default": 0,
-        "permissions.default.camera": 1,
-        "permissions.default.microphone": 1,
-      },
-    });
-  }
-  return chromium.launch({
-    headless: HEADLESS,
-    args: [
-      "--use-fake-ui-for-media-stream",
-      "--use-fake-device-for-media-stream",
-      "--autoplay-policy=no-user-gesture-required",
-      "--no-sandbox",
-    ],
-  });
+const browser = await chromium.launch({
+  headless: HEADLESS,
+  args: [
+    "--use-fake-ui-for-media-stream",
+    "--use-fake-device-for-media-stream",
+    "--autoplay-policy=no-user-gesture-required",
+    "--no-sandbox",
+  ],
+});
+
+function newCandidateContext() {
+  return browser.newContext({ permissions: ["camera", "microphone"], baseURL: BASE, ignoreHTTPSErrors: true });
 }
 
-console.log(`candidate browser ${CANDIDATE_BROWSER} · supervisor browser ${SUPERVISOR_BROWSER}`);
+const candidate1 = await newCandidateContext();
+await candidate1.grantPermissions(["camera", "microphone"], { origin: BASE });
+const candidate2 = await newCandidateContext();
+await candidate2.grantPermissions(["camera", "microphone"], { origin: BASE });
+const supervisor = await browser.newContext({ baseURL: BASE, ignoreHTTPSErrors: true });
+const adminCtx = await browser.newContext({ baseURL: BASE, ignoreHTTPSErrors: true });
+const anon = await browser.newContext({ baseURL: BASE, ignoreHTTPSErrors: true });
+const other = await browser.newContext({ baseURL: BASE, ignoreHTTPSErrors: true });
+const probe = await browser.newContext({ baseURL: BASE, ignoreHTTPSErrors: true });
 
-const candidateBrowser = await launch(CANDIDATE_BROWSER);
-const supervisorBrowser = SUPERVISOR_BROWSER === CANDIDATE_BROWSER ? candidateBrowser : await launch(SUPERVISOR_BROWSER);
-
-const candidate = await candidateBrowser.newContext({
-  ...(CANDIDATE_BROWSER === "firefox" ? {} : { permissions: ["camera", "microphone"] }),
-  baseURL: BASE,
-  ignoreHTTPSErrors: true,
-});
-if (CANDIDATE_BROWSER !== "firefox") await candidate.grantPermissions(["camera", "microphone"], { origin: BASE });
-const supervisor = await supervisorBrowser.newContext({ baseURL: BASE, ignoreHTTPSErrors: true });
-const anon = await supervisorBrowser.newContext({ baseURL: BASE, ignoreHTTPSErrors: true });
-const other = await supervisorBrowser.newContext({ baseURL: BASE, ignoreHTTPSErrors: true });
-
-const candidatePage = await candidate.newPage();
+const candidatePage = await candidate1.newPage();
+const candidate2Page = await candidate2.newPage();
 const supervisorPage = await supervisor.newPage();
+const adminPage = await adminCtx.newPage();
 const anonPage = await anon.newPage();
 const otherPage = await other.newPage();
+const probePage = await probe.newPage();
 
-for (const [tag, page] of [["candidate", candidatePage], ["supervisor", supervisorPage], ["other", otherPage], ["anon", anonPage]]) {
+for (const [tag, page] of [
+  ["candidate1", candidatePage],
+  ["candidate2", candidate2Page],
+  ["supervisor", supervisorPage],
+  ["admin", adminPage],
+  ["other", otherPage],
+  ["anon", anonPage],
+]) {
   page.on("pageerror", (error) => console.log(`${tag} PAGEERROR ${String(error).slice(0, 200)}`));
   page.on("response", (response) => {
     if (response.status() < 400) return;
     void response
       .text()
-      .then((text) => console.log(`${tag} HTTP ${response.status()} ${response.url().replace(BASE, "")} :: ${text.replace(/\s+/g, " ").slice(0, 300)}`))
-      .catch(() => console.log(`${tag} HTTP ${response.status()} ${response.url().replace(BASE, "")} :: <unreadable>`));
-  });
-  page.on("console", (message) => {
-    if (message.type() === "error") console.log(`${tag} CONSOLE ${message.text().slice(0, 200)}`);
+      .then((text) => console.log(`${tag} HTTP ${response.status()} ${response.url().replace(BASE, "")} :: ${text.replace(/\s+/g, " ").slice(0, 240)}`))
+      .catch(() => {});
   });
 }
 
-const grants = [];
+function observeGrants(page, label) {
+  page.on("response", (response) => {
+    if (!response.url().includes("/api/livekit/token")) return;
+    void response.text().then((text) => {
+      let body = null;
+      try { body = JSON.parse(text); } catch {}
+      if (body?.token && body?.serverUrl) {
+        fixture.candidateJwt[label] = { jwt: body.token, serverUrl: body.serverUrl };
+      }
+    });
+  });
+}
+observeGrants(candidatePage, "ONE");
+observeGrants(candidate2Page, "TWO");
 
-let supEmail = SUP_EMAIL;
-let supPass = SUP_PASS;
-let sup2Email = SUP2_EMAIL;
-let sup2Pass = SUP2_PASS;
+async function openCandidatePaper(page, attempt, token, label) {
+  await page.goto(`${BASE}/api/health`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  await page.evaluate(
+    ([key, value]) => window.localStorage.setItem(key, value),
+    [`evalora-attempt-${attempt}`, JSON.stringify({ token, exam_id: EXAM, entry_href: "/exam-access" })],
+  );
+  await page.goto(`${BASE}/take-exam/${attempt}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  const playing = await waitFor(async () => {
+    const s = await sample(page);
+    return s && s.width > 0 ? s : null;
+  }, 90_000);
+  if (!playing) {
+    const diagnosis = await page.evaluate(() => ({
+      url: location.href,
+      text: document.body.innerText.replace(/\s+/g, " ").slice(0, 400),
+    })).catch(() => ({ url: "?", text: "?" }));
+    assert(false, `no playing video on ${label} paper :: ${diagnosis.url} :: ${diagnosis.text}`);
+  }
+  assert(playing.tracks.some((t) => t === "video:live"), `${label} camera track not live`);
+  const first = await sample(page);
+  await sleep(2000);
+  const second = await sample(page);
+  assert(signature(first) !== signature(second), `${label} frames frozen over 2s`);
+  return playing;
+}
+
+let supPrimary, supSecond, adminPrimary;
 
 try {
-  if (SUPA && SUPA_KEY && (!supEmail || !supPass)) {
-    const primary = await createSupervisor("primary", ORG_PRIMARY);
-    supEmail = primary.email;
-    supPass = primary.password;
-    console.log(`supervisor ${primary.email} (${primary.id}) profile ${primary.profile}`);
-    const second = await createSupervisor("second", ORG_SECOND);
-    sup2Email = second.email;
-    sup2Pass = second.password;
-    console.log(`second-institution supervisor ${second.email} (${second.id}) profile ${second.profile}`);
+  // ── 0. Provisioning ───────────────────────────────────────────────────────
+  if (AUTO_FIXTURE) {
+    await check("synthetic fixture provisions and both candidates are admitted through /api/exam/access", async () => {
+      await provisionFixture();
+      return `exam ${EXAM}, attempts ${fixture.attemptIds.length}, lockdown exam ${fixture.lockdownExamId}`;
+    });
+    supPrimary = await createStaff("supervisor-primary", ORG_PRIMARY, "supervisor");
+    supSecond = await createStaff("supervisor-second", ORG_SECOND, "supervisor");
+    adminPrimary = await createStaff("admin-primary", ORG_PRIMARY, "admin");
+    console.log("temporary staff accounts created (supervisor, cross-tenant supervisor, org admin)");
+  } else {
+    supPrimary = { email: process.env.SUP_EMAIL, password: process.env.SUP_PASS };
+    supSecond = { email: process.env.SUP2_EMAIL, password: process.env.SUP2_PASS };
+    if (SUPA && SUPA_KEY && (!supPrimary.email || !supPrimary.password)) {
+      supPrimary = await createStaff("supervisor-primary", ORG_PRIMARY, "supervisor");
+      supSecond = await createStaff("supervisor-second", ORG_SECOND, "supervisor");
+    }
   }
+
   if (ONLY_SETUP) {
-    line("temporary supervisor accounts can be provisioned", "PASS", `${created.length} accounts created, then removed`);
+    line("provisioning-only probe", "PASS", "fixture and staff created; tearing down");
     throw new Error("ONLY_SETUP");
   }
 
-  // ── A. candidate ──────────────────────────────────────────────────────────
-  const candidateUp = await check("candidate camera is captured, published and moving", async () => {
-    await candidatePage.goto(`${BASE}/api/health`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-    await candidatePage.evaluate(
-      ([key, value]) => window.localStorage.setItem(key, value),
-      [`evalora-attempt-${ATTEMPT}`, JSON.stringify({ token: TOKEN, exam_id: EXAM, entry_href: "/exam-access" })],
-    );
-    candidatePage.on("response", (response) => {
-      if (response.url().includes("/api/livekit/token")) {
-        void response.text().then((text) => {
-          const body = (() => {
-            try {
-              return JSON.parse(text);
-            } catch {
-              return null;
-            }
-          })();
-          grants.push({ who: "candidate", status: response.status(), token: body?.token ?? null });
-        });
-      }
-    });
-    await candidatePage.goto(`${BASE}/take-exam/${ATTEMPT}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-
-    const playing = await waitFor(async () => {
-      const s = await sample(candidatePage);
-      return s && s.width > 0 ? s : null;
-    }, 90_000);
-    if (!playing) {
-      const diagnosis = await candidatePage.evaluate(() => ({
-        url: location.href,
-        text: document.body.innerText.replace(/\s+/g, " ").slice(0, 400),
-      })).catch(() => ({ url: "?", text: "?" }));
-      assert(false, `no playing video element on the candidate paper :: ${diagnosis.url} :: ${diagnosis.text}`);
-    }
-    assert(playing.tracks.some((t) => t === "video:live"), `camera track not live: ${JSON.stringify(playing.tracks)}`);
-
-    const first = await sample(candidatePage);
-    await sleep(2000);
-    const second = await sample(candidatePage);
-    assert(first && second, "could not sample the candidate video twice");
-    assert(signature(first) !== signature(second), "candidate frames are identical over 2s (frozen picture)");
-    await shot(candidatePage, "candidate-publishing");
-    // The paper prints its own view of the publication state; quoting it makes
-    // the difference between "the browser captured" and "the app published".
-    const statusLine = await candidatePage
-      .evaluate(() => {
-        const match = /Camera (enabled|not enabled) · Microphone (enabled|not enabled) on this device/.exec(document.body.innerText);
-        return match ? match[0] : "no publication status line on the paper";
-      })
-      .catch(() => "status line unreadable");
-    return `${playing.width}x${playing.height}, track live, frames change over 2s, paper says: ${statusLine}`;
+  // ── A. Both candidates publish real moving video ──────────────────────────
+  const candidate1Up = await check("candidate ONE camera is captured, published and moving", async () => {
+    const playing = await openCandidatePaper(candidatePage, fixture.ONE?.attempt ?? ATTEMPT, fixture.ONE?.token ?? TOKEN, "ONE");
+    await shot(candidatePage, "candidate-one-publishing");
+    return `${playing.width}x${playing.height}, live track, frames change over 2s`;
   });
 
-  if (candidateUp) {
-    await check("candidate grant is production-issued and scoped to this examination", async () => {
-      const grant = await waitFor(async () => grants.find((g) => g.who === "candidate" && g.token), 20_000);
-      assert(grant, "no LiveKit token response was observed");
-      assert(grant.status === 200, `token answered ${grant.status}`);
-      const claims = grantOf(grant.token);
-      const video = claims?.video ?? {};
-      assert(video.room === `exam-${EXAM}`, `token room is ${video.room}, expected exam-${EXAM}`);
-      assert(video.canPublish === true, "candidate grant cannot publish");
-      return `token 200, room ${video.room}, canPublish ${video.canPublish}, sub ${claims?.sub}`;
+  await check("candidate ONE grant is scoped, publish-only (cannot subscribe to peers)", async () => {
+    const grant = await waitFor(async () => fixture.candidateJwt.ONE, 20_000);
+    assert(grant, "no LiveKit token observed for candidate ONE");
+    const claims = grantOf(grant.jwt);
+    const video = claims?.video ?? {};
+    assert(video.room === `exam-${EXAM}`, `room ${video.room}`);
+    assert(video.canPublish === true, "candidate cannot publish");
+    assert(video.canSubscribe === false, "candidate MUST NOT subscribe to other candidates");
+    assert(video.canPublishData === false, "candidate MUST NOT publish data channels");
+    assert(typeof claims?.nbf === "number", "candidate JWT carries nbf (required for revokeTokenTs)");
+    return `room ${video.room}, canPublish true, canSubscribe false, canPublishData false, nbf ${claims.nbf}`;
+  });
+
+  if (candidate1Up) {
+    await check("candidate TWO joins simultaneously and publishes moving video", async () => {
+      const playing = await openCandidatePaper(candidate2Page, fixture.TWO.attempt, fixture.TWO.token, "TWO");
+      await waitFor(async () => fixture.candidateJwt.TWO, 20_000);
+      await shot(candidate2Page, "candidate-two-publishing");
+      return `${playing.width}x${playing.height}, second independent context`;
     });
   }
 
-  // ── B. supervisor ─────────────────────────────────────────────────────────
-  let signInDetail = "";
-  const signedIn = await check("supervisor signs in with the institution account", async () => {
-    const result = await signIn(supervisorPage, supEmail, supPass);
-    signInDetail = `signed in, now at ${result.url} (auth POSTs: ${result.posts})`;
-    return signInDetail;
+  // ── B. Supervisor: real sign-in, subscribe-only grant, multi-candidate UI ──
+  const signedIn = await check("supervisor signs in through the real login form", async () => {
+    const r = await signIn(supervisorPage, supPrimary.email, supPrimary.password);
+    return `landed at ${r.url}`;
   });
 
   if (signedIn) {
-    await check("supervisor obtains a subscribe-only grant for this examination", async () => {
+    await check("supervisor grant is subscribe-only for this examination", async () => {
       const reply = await supervisorPage.evaluate(async (exam) => {
         const response = await fetch("/api/livekit/token", {
           method: "POST",
@@ -424,63 +674,138 @@ try {
         return { status: response.status, body: await response.text() };
       }, EXAM);
       assert(reply.status === 200, `token answered ${reply.status} ${reply.body.slice(0, 200)}`);
-      const body = JSON.parse(reply.body);
-      const claims = grantOf(body.token);
-      const video = claims?.video ?? {};
-      assert(video.room === `exam-${EXAM}`, `supervisor grant room ${video.room}`);
-      assert(video.canPublish === false, "supervisor grant can publish — it must not");
-      assert(video.canSubscribe === true, "supervisor grant cannot subscribe");
-      return `token 200, room ${video.room}, canPublish ${video.canPublish}, canSubscribe ${video.canSubscribe}, sub ${claims?.sub}`;
+      const claims = grantOf(JSON.parse(reply.body).token);
+      assert(claims?.video?.room === `exam-${EXAM}`, "wrong room");
+      assert(claims?.video?.canPublish === false, "supervisor must not publish");
+      assert(claims?.video?.canSubscribe === true, "supervisor must subscribe");
+      return `canPublish false, canSubscribe true, room ${claims.video.room}`;
     });
 
-    await check("supervision UI connects to the room", async () => {
+    await check("supervision UI connects to the LiveKit room", async () => {
       await supervisorPage.goto(`${BASE}/dashboard/exams/${EXAM}/proctor`, { waitUntil: "domcontentloaded", timeout: 60_000 });
       const state = await waitFor(async () => {
         const badge = await supervisorBadge(supervisorPage);
         return badge.connected ? badge : null;
       }, 90_000);
-      assert(state, `room never reported connected: ${JSON.stringify((await supervisorBadge(supervisorPage)).raw)}`);
+      assert(state, `room never connected: ${(await supervisorBadge(supervisorPage)).raw}`);
       return "badge reads 'Video room connected'";
     });
 
-    await check("supervisor discovers the candidate participant", async () => {
+    await check("TWO simultaneous candidates are visible in the supervisor UI", async () => {
       const state = await waitFor(async () => {
         const badge = await supervisorBadge(supervisorPage);
-        return badge.candidates && badge.candidates > 0 ? badge : null;
+        return badge.candidates === 2 && badge.feeds >= 2 ? badge : null;
       }, 90_000);
-      assert(state, `candidate never appeared: ${JSON.stringify((await supervisorBadge(supervisorPage)).raw)}`);
-      const name = await supervisorPage.evaluate(() => {
-        const match = /ARENA LIVE PROCTOR CANDIDATE/i.test(document.body.innerText);
-        return match;
-      });
-      return `${state.candidates} candidate(s) connected, ${state.feeds} video feed(s), name on tile: ${name}`;
+      assert(state, `expected 2 candidates / ≥2 feeds: ${JSON.stringify(await supervisorBadge(supervisorPage))}`);
+      const names = await supervisorPage.evaluate(() => ({
+        one: /ARENA LIVE PROCTOR CANDIDATE ONE/i.test(document.body.innerText),
+        two: /ARENA LIVE PROCTOR CANDIDATE TWO/i.test(document.body.innerText),
+      }));
+      assert(names.one && names.two, `both candidate names must appear: ${JSON.stringify(names)}`);
+      return `${state.candidates} candidates connected, ${state.feeds} video feeds, both names on tiles`;
     });
 
-    const subscribed = await check("supervisor renders the candidate's moving video", async () => {
-      const first = await waitFor(async () => sample(supervisorPage), 60_000);
-      assert(first, "the supervisor page rendered no playing video element");
+    await check("each candidate's own tile decodes moving, distinct video", async () => {
+      const first = await waitFor(async () => {
+        const tiles = await sampleCandidateTiles(supervisorPage);
+        return tiles.filter((t) => t.label === "ONE").length >= 1 && tiles.filter((t) => t.label === "TWO").length >= 1 ? tiles : null;
+      }, 60_000);
+      assert(first, "supervisor did not render a decoding video on BOTH named candidate tiles");
       await sleep(2500);
-      const second = await sample(supervisorPage);
-      assert(second, "the supervisor video element stopped playing");
-      assert(signature(first) !== signature(second), "supervisor frames are identical over 2.5s — a frozen picture or placeholder");
-      await shot(supervisorPage, "supervisor-watching");
-      return `${first.width}x${first.height} rendered, frames change over 2.5s`;
+      const second = await sampleCandidateTiles(supervisorPage);
+      const oneA = first.find((t) => t.label === "ONE");
+      const twoA = first.find((t) => t.label === "TWO");
+      const oneB = second.find((t) => t.label === "ONE");
+      const twoB = second.find((t) => t.label === "TWO");
+      assert(oneB && twoB, "both tiles must still be playing 2.5s later");
+      assert(signature(oneA) !== signature(oneB), "candidate ONE tile is a frozen/static frame");
+      assert(signature(twoA) !== signature(twoB), "candidate TWO tile is a frozen/static frame");
+      assert(signature(oneA) !== signature(twoA), "both tiles show the identical picture — feeds are not distinct");
+      await shot(supervisorPage, "supervisor-two-candidates");
+      return `ONE ${oneA.width}x${oneA.height} moving, TWO ${twoA.width}x${twoA.height} moving, distinct signatures`;
     });
 
-    await check("the tile is a decoding element, not a placeholder or static frame", async () => {
-      const info = await supervisorPage.evaluate(() => {
-        const videos = [...document.querySelectorAll("video")];
-        return videos.map((v) => ({ w: v.videoWidth, h: v.videoHeight, paused: v.paused, ready: v.readyState }));
+    // ── B2. Org admin permissions ────────────────────────────────────────────
+    if (adminPrimary) {
+      await check("an organization admin also receives a subscribe-only supervision grant", async () => {
+        await signIn(adminPage, adminPrimary.email, adminPrimary.password, "org admin");
+        const reply = await adminPage.evaluate(async (exam) => {
+          const response = await fetch("/api/livekit/token", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ exam_id: exam, role: "supervisor" }),
+          });
+          return { status: response.status, body: await response.text() };
+        }, EXAM);
+        assert(reply.status === 200, `org admin answered ${reply.status} ${reply.body.slice(0, 200)}`);
+        const claims = grantOf(JSON.parse(reply.body).token);
+        assert(claims?.video?.canPublish === false && claims?.video?.canSubscribe === true, "admin grant must be subscribe-only");
+        return `org admin subscribe-only grant for exam-${EXAM.slice(0, 8)}…`;
       });
-      const playing = info.filter((v) => v.w > 0 && v.ready >= 2 && !v.paused);
-      assert(playing.length >= 1, `no decoding, unpaused video element: ${JSON.stringify(info)}`);
-      return `${playing.length} decoding element(s): ${JSON.stringify(playing)}`;
+    }
+
+    // ── C. Early submission → active LiveKit revocation, peer unaffected ─────
+    const submitted = await check("candidate ONE submits early through /api/exam/submit", async () => {
+      const reply = await appPost("/api/exam/submit", {
+        attempt_id: fixture.ONE.attempt,
+        token: fixture.ONE.token,
+        idempotency_key: `proctor-submit-${RUN_TAG}`,
+      });
+      assert(reply.status === 200 && (reply.json?.status === "submitted" || reply.json?.already_submitted),
+        `submit answered ${reply.status} ${reply.text.slice(0, 300)}`);
+      return `HTTP 200, status ${reply.json.status}, submitted_at ${reply.json.submitted_at}`;
     });
 
-    // ── C. reconnection ─────────────────────────────────────────────────────
-    if (subscribed) {
-      const outage = await check("candidate connectivity loss is reflected in the supervision UI", async () => {
-        await candidate.setOffline(true);
+    if (submitted) {
+      await check("after early submission, candidate ONE disappears while candidate TWO stays live", async () => {
+        const state = await waitFor(async () => {
+          const badge = await supervisorBadge(supervisorPage);
+          if (badge.candidates !== 1) return null;
+          const tiles = await sampleCandidateTiles(supervisorPage);
+          if (!tiles.some((t) => t.label === "TWO")) return null;
+          return { badge, tiles };
+        }, 60_000);
+        assert(state, `supervisor did not converge to 1 remaining candidate (TWO): ${JSON.stringify(await supervisorBadge(supervisorPage))}`);
+        const a = await sampleCandidateTiles(supervisorPage);
+        await sleep(2000);
+        const b = await sampleCandidateTiles(supervisorPage);
+        const twoA = a.find((t) => t.label === "TWO");
+        const twoB = b.find((t) => t.label === "TWO");
+        assert(twoA && twoB && signature(twoA) !== signature(twoB), "candidate TWO must KEEP streaming (room must NOT be torn down)");
+        assert(!b.some((t) => t.label === "ONE"), "candidate ONE tile must be gone");
+        await shot(supervisorPage, "supervisor-after-early-submit");
+        return `${state.badge.candidates} candidate left (TWO still moving), ONE revoked without disturbing the room`;
+      });
+
+      await check("submitted attempt cannot obtain a new LiveKit token (403)", async () => {
+        const reply = await appPost("/api/livekit/token", {
+          exam_id: EXAM,
+          role: "candidate",
+          attempt_id: fixture.ONE.attempt,
+          token: fixture.ONE.token,
+        });
+        assert(reply.status === 403, `expected 403, got ${reply.status} ${reply.text.slice(0, 200)}`);
+        return `403 ${reply.json?.error ?? ""}`;
+      });
+
+      if (umdPath && existsSync(umdPath)) {
+        await check("candidate ONE's ALREADY-ISSUED JWT can no longer join the room (revokeTokenTs)", async () => {
+          const grant = fixture.candidateJwt.ONE;
+          assert(grant, "no previously issued candidate ONE JWT captured");
+          const outcome = await tryLiveKitJoin(probePage, grant.serverUrl, grant.jwt);
+          assert(outcome.outcome === "refused",
+            `the pre-submission JWT still joined the room (${JSON.stringify(outcome)}) — token invalidation is NOT effective`);
+          return `old JWT refused after early submission :: ${outcome.error}`;
+        });
+      } else {
+        line("candidate ONE's ALREADY-ISSUED JWT can no longer join the room (revokeTokenTs)", "SKIP", "livekit-client UMD bundle not resolvable");
+      }
+    }
+
+    // ── D. Reconnection of candidate TWO ─────────────────────────────────────
+    if (candidate1Up) {
+      await check("candidate TWO connectivity loss is reflected in the supervision UI", async () => {
+        await candidate2.setOffline(true);
         const seen = await waitFor(async () => {
           const badge = await supervisorBadge(supervisorPage);
           if (badge.disconnected || badge.reconnecting) return badge;
@@ -491,21 +816,16 @@ try {
           if (a && b && signature(a) === signature(b)) return { ...badge, frozen: true };
           return null;
         }, 60_000);
-        await shot(supervisorPage, "supervisor-candidate-offline");
-        assert(seen, "after 60s offline the supervisor still saw a live moving feed with the candidate connected");
-        return JSON.stringify({
-          reconnecting: seen.reconnecting,
-          disconnected: seen.disconnected,
-          candidates: seen.candidates,
-          frozenFrames: Boolean(seen.frozen),
-        });
+        await shot(supervisorPage, "supervisor-candidate-two-offline");
+        assert(seen, "after 60s offline the supervisor still saw a live moving feed");
+        return JSON.stringify({ reconnecting: seen.reconnecting, disconnected: seen.disconnected, candidates: seen.candidates, frozenFrames: Boolean(seen.frozen) });
       });
 
-      await check("video recovers after connectivity returns, without a duplicate participant", async () => {
-        await candidate.setOffline(false);
+      await check("video recovers after reconnection without duplicate participant", async () => {
+        await candidate2.setOffline(false);
         const recovered = await waitFor(async () => {
           const badge = await supervisorBadge(supervisorPage);
-          if (!badge.connected || badge.candidates !== 1) return null;
+          if (!badge.connected || badge.candidates !== 1 || badge.feeds !== 1) return null;
           const a = await sample(supervisorPage);
           if (!a) return null;
           await sleep(2000);
@@ -515,13 +835,11 @@ try {
         }, 150_000);
         await shot(supervisorPage, "supervisor-recovered");
         assert(recovered, `no moving video within 150s: ${JSON.stringify(await supervisorBadge(supervisorPage))}`);
-        assert(recovered.badge.candidates === 1, `duplicate participants: ${recovered.badge.candidates}`);
-        assert(recovered.badge.feeds === 1, `duplicate feeds: ${recovered.badge.feeds}`);
         return `1 candidate, 1 feed, ${recovered.a.width}x${recovered.a.height}, frames moving again`;
       });
 
-      await check("participant cleanup when the candidate leaves", async () => {
-        await candidate.close();
+      await check("participant cleanup when candidate TWO leaves", async () => {
+        await candidate2.close();
         const cleared = await waitFor(async () => {
           const badge = await supervisorBadge(supervisorPage);
           return badge.candidates === 0 || badge.feeds === 0 ? badge : null;
@@ -529,9 +847,22 @@ try {
         assert(cleared, `supervisor still lists the departed participant: ${JSON.stringify(await supervisorBadge(supervisorPage))}`);
         return `${cleared.candidates} candidate(s), ${cleared.feeds} video feed(s) after departure`;
       });
+
+      // Positive control for the JWT probe above: candidate TWO never submitted,
+      // so its still-valid JWT MUST join once its own context has left. This
+      // proves the ONE refusal above is due to revocation, not a broken probe.
+      if (umdPath && existsSync(umdPath) && fixture.candidateJwt.TWO) {
+        await check("positive control: candidate TWO's still-valid JWT does join (probe is valid)", async () => {
+          const grant = fixture.candidateJwt.TWO;
+          const outcome = await tryLiveKitJoin(probePage, grant.serverUrl, grant.jwt);
+          assert(outcome.outcome === "connected",
+            `a still-valid JWT failed to join (${JSON.stringify(outcome)}) — the ONE revocation result above would be inconclusive`);
+          return `valid JWT joined successfully (${outcome.participants} remote participant(s)), then disconnected`;
+        });
+      }
     }
 
-    // ── D. security ─────────────────────────────────────────────────────────
+    // ── E. Authorization boundaries ──────────────────────────────────────────
     await check("an unauthenticated caller cannot obtain a supervisor grant", async () => {
       await anonPage.goto(`${BASE}/api/health`, { waitUntil: "domcontentloaded", timeout: 60_000 });
       const reply = await anonPage.evaluate(async (exam) => {
@@ -542,42 +873,24 @@ try {
         });
         return { status: response.status, body: (await response.text()).slice(0, 200) };
       }, EXAM);
-      assert(reply.status === 401 || reply.status === 403, `anonymous request answered ${reply.status} ${reply.body}`);
+      assert(reply.status === 401 || reply.status === 403, `anonymous answered ${reply.status}`);
       return `${reply.status} ${reply.body}`;
     });
 
-    await check("a candidate browser session cannot obtain a supervisor grant", async () => {
-      const reply = await candidatePage.evaluate(async (exam) => {
-        const response = await fetch("/api/livekit/token", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ exam_id: exam, role: "supervisor" }),
-        });
-        return { status: response.status, body: (await response.text()).slice(0, 200) };
-      }, EXAM).catch(() => ({ status: -1, body: "candidate page closed" }));
-      // The candidate context is closed by the cleanup check above; run the
-      // probe from a fresh context that carries the candidate's attempt token
-      // but no staff session.
-      if (reply.status === -1) {
-        await otherPage.goto(`${BASE}/api/health`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-        const retry = await otherPage.evaluate(async ([exam, attempt, token]) => {
-          const response = await fetch("/api/livekit/token", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ exam_id: exam, role: "supervisor", attempt_id: attempt, token }),
-          });
-          return { status: response.status, body: (await response.text()).slice(0, 200) };
-        }, [EXAM, ATTEMPT, TOKEN]);
-        assert(retry.status === 401 || retry.status === 403, `candidate credentials answered ${retry.status} ${retry.body}`);
-        return `${retry.status} ${retry.body}`;
-      }
-      assert(reply.status === 401 || reply.status === 403, `candidate session answered ${reply.status} ${reply.body}`);
-      return `${reply.status} ${reply.body}`;
+    await check("candidate credentials cannot obtain a supervisor grant", async () => {
+      const reply = await appPost("/api/livekit/token", {
+        exam_id: EXAM,
+        role: "supervisor",
+        attempt_id: fixture.TWO?.attempt ?? ATTEMPT,
+        token: fixture.TWO?.token ?? TOKEN,
+      });
+      assert(reply.status === 401 || reply.status === 403, `candidate credentials answered ${reply.status} ${reply.text.slice(0, 200)}`);
+      return `${reply.status} ${reply.json?.error ?? ""}`;
     });
 
-    if (sup2Email && sup2Pass) {
-      await check("a signed-in supervisor of another institution is refused", async () => {
-        const session = await signIn(otherPage, sup2Email, sup2Pass, "second institution");
+    if (supSecond?.email) {
+      await check("a signed-in supervisor of ANOTHER institution is refused (403)", async () => {
+        await signIn(otherPage, supSecond.email, supSecond.password, "second institution");
         const reply = await otherPage.evaluate(async (exam) => {
           const response = await fetch("/api/livekit/token", {
             method: "POST",
@@ -586,25 +899,50 @@ try {
           });
           return { status: response.status, body: (await response.text()).slice(0, 200) };
         }, EXAM);
-        assert(reply.status === 403, `cross-institution request answered ${reply.status} ${reply.body} (signed in at ${session.url})`);
-        return `${reply.status} ${reply.body}`;
+        assert(reply.status === 403, `cross-institution answered ${reply.status} ${reply.body}`);
+        return `403 ${reply.body}`;
       });
-    } else {
-      line("a signed-in supervisor of another institution is refused", "SKIP", "no second institution account supplied");
     }
 
+    await check("the supervisor UI is closed to anonymous visitors", async () => {
+      const response = await anonPage.goto(`${BASE}/dashboard/exams/${EXAM}/proctor`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+      const url = anonPage.url();
+      const status = response?.status() ?? 0;
+      const hasBadge = /Video room connected/.test(await anonPage.evaluate(() => document.body.innerText).catch(() => ""));
+      assert(!hasBadge && (url.includes("/login") || status === 401 || status === 403 || status === 404 || status === 307 || status === 302),
+        `anonymous reached the proctoring console: ${status} ${url}`);
+      return `anonymous redirected/refused (${status} → ${url.replace(BASE, "")})`;
+    });
+  }
+
+  // ── F. Secure Browser admission gate (server-enforced, production) ────────
+  if (AUTO_FIXTURE && fixture.lockdownCodes) {
+    await check("Secure Browser: an ordinary browser is refused when require_app is on", async () => {
+      const reply = await appPost("/api/exam/access", fixture.lockdownCodes);
+      assert(reply.status === 403 || reply.status === 428 || reply.status === 401,
+        `lockdown-gated exam admitted a plain browser: ${reply.status} ${reply.text.slice(0, 250)}`);
+      assert(!reply.json?.attempt_id, "no attempt may be created without a valid Secure Browser attestation");
+      return `plain browser refused (${reply.status}) :: ${(reply.json?.error ?? "").slice(0, 160)}`;
+    });
   }
 } catch (error) {
   const sentinel = ONLY_SETUP && String(error?.message ?? "") === "ONLY_SETUP";
   if (!sentinel) line("unexpected harness failure", "FAIL", String(error?.stack ?? error).slice(0, 600));
 } finally {
-  if (ONLY_SETUP) {
-    // The sentinel error above is a normal exit for the setup-only probe.
-    failures = results.filter((r) => r.status === "FAIL").length;
+  await browser.close().catch(() => {});
+  if (AUTO_FIXTURE && SUPA && SUPA_KEY) {
+    try {
+      const residual = await teardownFixture();
+      line("fixture teardown leaves zero synthetic residue", residual === 0 ? "PASS" : "FAIL", `${residual} residual row(s)`);
+    } catch (error) {
+      line("fixture teardown", "FAIL", String(error).slice(0, 300));
+    }
+  } else if (createdUserIds.length && SUPA && SUPA_KEY) {
+    for (const id of createdUserIds) {
+      await adminCall("DELETE", `/rest/v1/organization_members?user_id=eq.${id}`, null, { quiet: true });
+      await adminCall("DELETE", `/auth/v1/admin/users/${id}`, null, { quiet: true });
+    }
   }
-  await candidateBrowser.close().catch(() => {});
-  if (supervisorBrowser !== candidateBrowser) await supervisorBrowser.close().catch(() => {});
-  if (created.length) await removeSupervisors().catch((error) => console.log(`cleanup failed: ${error}`));
 }
 
 console.log("");

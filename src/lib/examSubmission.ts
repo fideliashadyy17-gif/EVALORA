@@ -248,6 +248,21 @@ export async function applyDeadlineSubmission(
     };
   }
 
+  // The attempt is authoritatively closed. Revoke the candidate's proctoring
+  // media access right away (strip publish permissions, disconnect, and
+  // invalidate already-issued LiveKit tokens via revokeTokenTs). Best-effort:
+  // never reopens the attempt and never fails the submission if LiveKit is down.
+  if (Boolean((exam.settings as Record<string, unknown> | null)?.proctoring)) {
+    const { revokeCandidateProctoringAccess } = await import("./security/livekitRevocation");
+    await revokeCandidateProctoringAccess(admin, {
+      examId: exam.id,
+      candidateId: attempt.candidate_id,
+      organizationId: exam.organization_id ?? null,
+      reason: options.reason,
+      enabled: true,
+    }).catch(() => undefined);
+  }
+
   // The attempt is closed at this point. A failure here is reported so an
   // operator can reconcile the candidate row; it never reopens the attempt.
   if (options.markCandidate !== false) {
