@@ -295,7 +295,7 @@ jobs:
 
       - name: Publish sanitized evidence for retrieval
         if: always()
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           MODE: ${{ matrix.mode }}
           REPEAT: ${{ matrix.repeat }}
@@ -408,7 +408,7 @@ jobs:
 
       - name: Publish the sanitized result for retrieval
         if: always()
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           MODE: ${{ matrix.mode }}
           TAG: ${{ inputs.release_tag }}
