@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import {
   DEMO_ORG, buildQuestionMediaSpec, extractSealed, formatQuestionMediaComment,
   openQuestionMediaSpec, questionMediaProvisionSql, questionMediaResidueSql,
-  questionMediaTeardownSql, runQuestionMediaRendezvous, sealQuestionMediaSpec, validateQuestionMediaSpec,
+  questionMediaTeardownSql, runQuestionMediaRendezvous, sealQuestionMediaSpec, urlKey, validateQuestionMediaSpec,
 } from "./acceptance/question-media-probe.mjs";
 
 let checks = 0;
@@ -26,6 +26,8 @@ ok(!readFileSync("scripts/acceptance/question-media-probe.mjs", "utf8").includes
 for (const bad of [
   { ...spec, org_id: FOREIGN },
   { ...spec, object_path: `${DEMO_ORG}/other/probe.png` },
+  { ...spec, shadow_object_path: `${DEMO_ORG}/other-shadow.png` },
+  { ...spec, shadow_normalised_path: `${FOREIGN}/shadow.png` },
   { ...spec, accounts: spec.accounts.slice(0, 2) },
   { ...spec, accounts: [{ ...spec.accounts[0], email: "real-user@example.com" }, ...spec.accounts.slice(1)] },
   { ...spec, foreign_org_id: DEMO_ORG },
@@ -45,13 +47,16 @@ for (const forbidden of ["storage.buckets", "CREATE POLICY", "DROP POLICY", "ALT
 
 const teardown = questionMediaTeardownSql(spec);
 ok(teardown.includes("BEGIN;") && teardown.includes("COMMIT;"), "teardown is one transaction");
-ok(teardown.includes(`bucket_id = 'question-media' AND name = '${spec.object_path}'`), "object deletion is scoped to the exact single probe key");
+ok(teardown.includes(`name IN ('${spec.object_path}', '${spec.shadow_object_path}')`), "object deletion is scoped to the exact deterministic probe keys (main + shadow)");
+ok(teardown.includes("SET LOCAL storage.allow_delete_query = 'true';"), "teardown uses Supabase's transaction-scoped protect_delete escape hatch");
+ok(!/session_replication_role|DISABLE TRIGGER|SET storage\.allow_delete_query/i.test(teardown), "teardown never disables triggers nor changes the setting beyond LOCAL");
 ok(teardown.includes("%@question-media-probe.invalid") && teardown.includes("RAISE EXCEPTION"), "teardown refuses to delete any non-synthetic account");
-ok(teardown.includes("name LIKE '" + `${DEMO_ORG}/${spec.run_tag}/%'` + " AND name <>"), "teardown aborts if unexpected extra probe objects exist");
+ok(teardown.includes("name LIKE '" + `${DEMO_ORG}/${spec.run_tag}%'` + " AND name NOT IN"), "teardown aborts if unexpected extra probe objects exist (including opaque '..' keys)");
 ok(!teardown.includes("audit_logs"), "teardown never touches append-only audit evidence");
 
 const residue = questionMediaResidueSql(spec);
 ok(residue.includes("total_residue") && residue.includes("probe_objects") && residue.includes("account_residue"), "residue query gates BOTH storage objects and all account rows");
+ok(residue.includes("global_probe_users") && residue.includes(`${DEMO_ORG}/${spec.run_tag}%`), "residue also gates every probe account globally and the whole run key prefix");
 for (const t of ["public.profiles", "public.organization_members", "auth.users", "auth.identities", "auth.sessions"]) {
   ok(residue.includes(t), `residue query covers ${t}`);
 }
@@ -61,7 +66,8 @@ for (const required of [
   "anonymous callers cannot upload",
   "OUTSIDE the organisation is refused by RLS",
   "STUDENT member (no content-creation role) is refused by RLS",
-  "FOREIGN tenant prefix, a non-UUID prefix or a traversal path",
+  "FOREIGN tenant, a non-UUID prefix, or escape via TENANT-POSITION traversal",
+  "NO URL-normalised shadow alias (opaque-key hygiene)",
   "blocks SVG, HTML, PDF and plain text",
   "png, jpeg, webp, gif",
   "5 MiB bucket ceiling refuses a 6 MiB image",
@@ -74,6 +80,13 @@ for (const required of [
   ok(src.includes(required), `probe covers: ${required}`);
 }
 ok(src.includes("multipart") || src.includes("FormData"), "uploads use browser-faithful multipart/form-data (required for metadata.size / quota trigger)");
+ok(src.includes("QUESTION-MEDIA FINAL:") && src.includes("QUESTION-MEDIA-TEARDOWN-REQUEST"), "a green rendezvous verdict requires the live HTTPS teardown proof");
+ok(src.includes("all 3 synthetic accounts rejected by GoTrue"), "teardown verification proves both unservable keys AND closed accounts");
+assert.equal(urlKey("../a/b.png"), "..%2fa/b.png");
+assert.equal(urlKey("./a/b.png"), ".%2fa/b.png");
+assert.equal(urlKey("org/tag/../shadow.png"), "org/tag/..%2fshadow.png");
+assert.equal(urlKey("org/tag/probe.png"), "org/tag/probe.png");
+checks += 1; console.log("  ✓ urlKey transmits hostile dot segments without client-side WHATWG normalisation");
 ok(!/FROM storage\.objects\s+WHERE[^;]*is_demo\s*=\s*false/i.test(teardown), "teardown never targets real tenant objects");
 
 // ── Sealed rendezvous round-trip (real RSA-OAEP-SHA-256 + AES-256-GCM) ──────
@@ -112,7 +125,7 @@ ok(!/FROM storage\.objects\s+WHERE[^;]*is_demo\s*=\s*false/i.test(teardown), "te
   ok(wfRaw.includes("authenticated-validation"), "job runs on the protected validation environment");
   ok(!/privileged-mfa-e2e|live-proctoring\.mjs|SUPABASE_SERVICE_ROLE_KEY/.test(wfRaw), "workflow never invokes the MFA/LiveKit suites or a service-role key");
   ok(wfRaw.includes("/api/health?t=") && wfRaw.includes("TESTED_PROD_COMMIT"), "probe gates on the exact production commit before attributing results");
-  ok(wfRaw.includes("QUESTION-MEDIA SUMMARY: [0-9]+ PASS / 0 FAIL"), "job goes red unless every check passes");
+  ok(wfRaw.includes("QUESTION-MEDIA FINAL: [0-9]+ PASS / 0 FAIL"), "job goes red unless every check AND the live teardown proof pass");
 }
 
 console.log(`\nquestion-media probe harness: ${checks} checks passed`);
