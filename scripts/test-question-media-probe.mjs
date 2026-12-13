@@ -9,6 +9,7 @@ import {
   DEMO_ORG, buildQuestionMediaSpec, extractSealed, formatQuestionMediaComment,
   openQuestionMediaSpec, questionMediaProvisionSql, questionMediaResidueSql,
   questionMediaTeardownSql, runQuestionMediaRendezvous, sealQuestionMediaSpec, urlKey, validateQuestionMediaSpec,
+  verifyQuestionMediaCleanup,
 } from "./acceptance/question-media-probe.mjs";
 
 let checks = 0;
@@ -84,7 +85,8 @@ ok(src.includes("QUESTION-MEDIA FINAL:") && src.includes("QUESTION-MEDIA-TEARDOW
 ok(src.includes("all 3 synthetic accounts rejected by GoTrue"), "teardown verification proves both unservable keys AND closed accounts");
 ok(src.includes('form.append("cacheControl", "0")') && !src.includes('form.append("cacheControl", "3600")'), "public-bucket probe objects are non-cacheable so teardown is observable immediately (run 49088656062 lesson)");
 ok(src.includes('"Cache-Control": "no-cache"') && src.includes("QUESTION-MEDIA-TEARDOWN-POLL waiting:"), "teardown polls bypass edge cache and always log the exact blocker");
-ok(src.includes("res.status === 200 && body.equals(PNG_1PX)"), "any non-200 refusal counts as unservable, while a cached 200 of our bytes is caught explicitly");
+ok(src.includes("?qm-teardown=") && src.includes("QUESTION-MEDIA-TEARDOWN-ORIGIN") && src.includes("QUESTION-MEDIA-CDN-NOTE"), "teardown proof separates decisive origin evidence (cache-busted) from honest CDN-edge observation");
+ok(!/immediately unpublishes/.test(src), "SQL teardown comment no longer overclaims immediate public unpublishing (CDN edge is not purged by SQL)");
 assert.equal(urlKey("../a/b.png"), "..%2fa/b.png");
 assert.equal(urlKey("./a/b.png"), ".%2fa/b.png");
 assert.equal(urlKey("org/tag/../shadow.png"), "org/tag/..%2fshadow.png");
@@ -129,6 +131,89 @@ ok(!/FROM storage\.objects\s+WHERE[^;]*is_demo\s*=\s*false/i.test(teardown), "te
   ok(!/privileged-mfa-e2e|live-proctoring\.mjs|SUPABASE_SERVICE_ROLE_KEY/.test(wfRaw), "workflow never invokes the MFA/LiveKit suites or a service-role key");
   ok(wfRaw.includes("/api/health?t=") && wfRaw.includes("TESTED_PROD_COMMIT"), "probe gates on the exact production commit before attributing results");
   ok(wfRaw.includes("QUESTION-MEDIA FINAL: [0-9]+ PASS / 0 FAIL"), "job goes red unless every check AND the live teardown proof pass");
+}
+
+// ── Behavioural teardown proof: ORIGIN (decisive) vs CDN EDGE (observation) ──
+{
+  const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const cfg = { url: "https://project.supabase.co", key: "anon" };
+  const quiet = () => {};
+  const closedSignIn = async () => ({ data: { session: null }, error: { status: 400, message: "Invalid login credentials" } });
+  const res = (status, bytes, headers = {}) => ({
+    status,
+    headers: { get: (k) => headers[k.toLowerCase()] ?? null },
+    arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+  });
+  const empty = Buffer.alloc(0);
+  const requested = [];
+  const route = (originFn, edgeFn) => async (url) => {
+    requested.push(url);
+    return url.includes("?qm-teardown=") ? originFn(url) : edgeFn(url);
+  };
+
+  // 1. Fully clean: origin refuses every key AND canonical URL is unservable.
+  requested.length = 0;
+  const clean = await verifyQuestionMediaCleanup(spec, {
+    log: quiet, publicConfig: cfg, signInImpl: closedSignIn,
+    fetchImpl: route(() => res(400, empty, { "cf-cache-status": "MISS" }), () => res(400, empty)),
+  });
+  ok(clean.accountsClosed === 3 && clean.objectStatuses.join("/") === "400/400/400"
+    && requested.filter((u) => u.includes("?qm-teardown=")).length === 3,
+  "clean teardown: 3 cache-busted origin refusals + 3 closed accounts");
+
+  // 2. Real public-bucket case (runs 49088656062 / 49092086386): origin is clean,
+  //    but the CDN edge still serves a stale HIT of the 70-byte synthetic pixel.
+  //    This must PASS with an explicit CDN note, never silently ignore it.
+  const notes = [];
+  const stale = await verifyQuestionMediaCleanup(spec, {
+    log: (m) => notes.push(m), publicConfig: cfg, signInImpl: closedSignIn,
+    fetchImpl: route(
+      () => res(400, empty, { "cf-cache-status": "MISS" }),
+      () => res(200, PNG, { "cf-cache-status": "HIT", age: "240", "cache-control": "max-age=0" }),
+    ),
+  });
+  ok(stale.edgeObservations[0].includes("CDN edge still serves") && notes.some((n) => n.startsWith("QUESTION-MEDIA-CDN-NOTE")),
+    "stale CDN HIT after proven origin deletion is reported honestly as an edge-cache note, not a DB residue");
+
+  // 3. Origin still serves the key on a cache-busted MISS → hard failure.
+  await assert.rejects(
+    () => verifyQuestionMediaCleanup(spec, {
+      log: quiet, publicConfig: cfg, signInImpl: closedSignIn,
+      fetchImpl: route(() => res(200, PNG, { "cf-cache-status": "MISS" }), () => res(400, empty)),
+    }),
+    /ORIGIN still serves deleted key/,
+  );
+  checks += 1; console.log("  ✓ an origin MISS still serving the probe bytes FAILS the teardown proof");
+
+  // 4. Canonical URL served by ORIGIN (not a cache HIT) after origin proof → failure.
+  await assert.rejects(
+    () => verifyQuestionMediaCleanup(spec, {
+      log: quiet, publicConfig: cfg, signInImpl: closedSignIn,
+      fetchImpl: route(() => res(400, empty), () => res(200, PNG, { "cf-cache-status": "MISS", age: "0" })),
+    }),
+    /ORIGIN serves the canonical URL/,
+  );
+  checks += 1; console.log("  ✓ a non-cached 200 on the canonical URL can never be excused as CDN cache");
+
+  // 5. Edge cache swallowing even the cache-buster (HIT) → cannot claim origin proof yet.
+  await assert.rejects(
+    () => verifyQuestionMediaCleanup(spec, {
+      log: quiet, publicConfig: cfg, signInImpl: closedSignIn,
+      fetchImpl: route(() => res(200, PNG, { "cf-cache-status": "HIT", age: "90" }), () => res(400, empty)),
+    }),
+    /even on a unique cache-busted URL/,
+  );
+  checks += 1; console.log("  ✓ a HIT even on the cache-busted URL defers the verdict instead of claiming a false proof");
+
+  // 6. A synthetic account that can still authenticate always fails.
+  await assert.rejects(
+    () => verifyQuestionMediaCleanup(spec, {
+      log: quiet, publicConfig: cfg, signInImpl: async () => ({ data: { session: { access_token: "x" } }, error: null }),
+      fetchImpl: route(() => res(400, empty), () => res(400, empty)),
+    }),
+    /can still authenticate after teardown/,
+  );
+  checks += 1; console.log("  ✓ any surviving synthetic session fails the teardown proof");
 }
 
 console.log(`\nquestion-media probe harness: ${checks} checks passed`);
