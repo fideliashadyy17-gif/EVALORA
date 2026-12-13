@@ -1,19 +1,41 @@
 name: Privileged MFA end-to-end acceptance — TOTP, AAL2, recovery, RLS
 
-# Operator-dispatched ONLY: drives real GoTrue sessions, raw PostgREST with
-# `authenticated` JWTs (NOT a BYPASSRLS connection) and a real Chromium browser
+# Operator-dispatched ONLY. Drives real GoTrue sessions, raw PostgREST with
+# `authenticated` user JWTs (NEVER a BYPASSRLS connection) and real Chromium
 # against the deployed production site. No credential is ever a workflow input.
 #
-# Five disposable accounts (privileged owner, non-primary super admin, ordinary
-# teacher, lockout subject, browser subject) are created at runtime inside the
-# is_demo DEMO organization with random single-run passwords, exercised through
-# enrolment → AAL2 → recovery → lockout → delegation → admin reset, and ALWAYS
-# deleted in a `finally` teardown gated on total_residue = 0 (append-only
-# audit_logs are intentionally retained). Neither passwords, TOTP secrets nor
-# recovery codes are ever logged or included in the published evidence.
+# Provisioning modes (both refuse to skip silently):
+#   1. service-key      — NEXT_PUBLIC_SUPABASE_URL + NEXT_PUBLIC_SUPABASE_ANON_KEY
+#                         + SUPABASE_SERVICE_ROLE_KEY exist in the environment;
+#                         the harness provisions AND tears down itself (residue 0).
+#   2. sealed-rendezvous — no Supabase secret is configured in GitHub. Dispatch
+#                         with a single-run RSA PUBLIC key (`seal_public_key`).
+#                         The runner seals the five disposable accounts
+#                         (RSA-OAEP-SHA-256 + AES-256-GCM), publishes ONLY
+#                         ciphertext as a commit comment and waits for the
+#                         operator's transactional provisioning. The operator
+#                         applies teardown-sql + residue-sql afterwards and
+#                         publishes total_residue = 0.
+#
+# The public Supabase URL + anon key (NEXT_PUBLIC_* values already shipped to
+# every browser) are discovered from the site's own JS bundles and validated
+# against GoTrue /auth/v1/settings when not provided. Passwords, TOTP secrets
+# and recovery codes are NEVER logged or published. Append-only audit_logs are
+# intentionally retained as evidence.
 
 on:
   workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Deployed production origin (public domain, never an SSO preview)"
+        required: false
+        default: "https://evalora-edu.online"
+        type: string
+      seal_public_key:
+        description: "Optional single-run RSA PUBLIC key (PEM) for sealed-rendezvous mode when no service-role secret is configured"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -26,7 +48,7 @@ jobs:
   mfa-e2e:
     name: Live MFA — GoTrue, PostgREST RLS and Chromium
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     environment:
       name: authenticated-validation
       url: https://evalora-edu.online
@@ -34,21 +56,36 @@ jobs:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-      BASE_URL: https://evalora-edu.online
+      SEAL_PUBLIC_KEY: ${{ inputs.seal_public_key }}
+      BASE_URL: ${{ inputs.base_url || 'https://evalora-edu.online' }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Require live credentials (a manual dispatch never skips silently)
+      - name: Select a credential-safe provisioning mode, or refuse loudly
+        id: mode
         run: |
-          for v in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY; do
-            if [ -z "${!v}" ]; then
-              echo "::error::$v is unavailable in the authenticated-validation environment; refusing to report an unrun suite."
+          if [ -n "${NEXT_PUBLIC_SUPABASE_URL:-}" ] && [ -n "${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}" ] && [ -n "${SUPABASE_SERVICE_ROLE_KEY:-}" ]; then
+            echo "mode=service-key" >> "$GITHUB_OUTPUT"
+            echo "Provisioning mode: service-key (self-provisioning + zero-residue teardown)."
+          elif [ -n "${SEAL_PUBLIC_KEY:-}" ]; then
+            if ! grep -q "BEGIN.*PUBLIC KEY" <<< "$SEAL_PUBLIC_KEY"; then
+              echo "::error::seal_public_key must be a PEM PUBLIC key, never a private key or user credential."
               exit 1
             fi
-          done
+            if grep -q "PRIVATE KEY" <<< "$SEAL_PUBLIC_KEY"; then
+              echo "::error::a PRIVATE key was supplied to seal_public_key. Refusing to accept private material as a workflow input."
+              exit 1
+            fi
+            echo "mode=sealed-rendezvous" >> "$GITHUB_OUTPUT"
+            echo "Provisioning mode: sealed-rendezvous (single-run RSA public key; operator applies SQL)."
+          else
+            echo "::error::No Supabase service-role secret is configured in 'authenticated-validation' and no seal_public_key was supplied. Dispatch with a single-run RSA PUBLIC key (live-proctoring-fixture.mjs keygen). Refusing to skip verification silently."
+            exit 1
+          fi
 
       - name: Install dependencies and Chromium
         run: |
@@ -56,6 +93,7 @@ jobs:
           npm i --no-save playwright@1.49.1
           npx playwright install --with-deps chromium
           node --check scripts/acceptance/privileged-mfa-e2e.mjs
+          node --check scripts/acceptance/privileged-mfa-fixture.mjs
 
       - name: Run the live privileged-MFA acceptance suite
         id: run
@@ -65,13 +103,11 @@ jobs:
           node scripts/acceptance/privileged-mfa-e2e.mjs > logs/privileged-mfa-e2e.log 2>&1
           rc=$?
           echo "exit=$rc"
-          tail -n 40 logs/privileged-mfa-e2e.log
+          grep -E "^(PASS|FAIL|SKIP|MFA-E2E|MFA-RENDEZVOUS|mode |discovering|public Supabase)" logs/privileged-mfa-e2e.log || tail -n 40 logs/privileged-mfa-e2e.log
           exit $rc
 
       - name: Publish the evidence as a commit comment
         if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set +e
           mkdir -p logs
@@ -81,9 +117,10 @@ jobs:
             echo '```'
             echo "commit      : ${{ github.sha }}"
             echo "deployment  : $BASE_URL"
+            echo "mode        : ${{ steps.mode.outputs.mode }}"
             echo "step outcome: ${{ steps.run.outcome }}"
             echo
-            grep -E "^(PASS|FAIL|SKIP|MFA-E2E SUMMARY|residue by table|provisioned)" logs/privileged-mfa-e2e.log
+            grep -E "^(PASS|FAIL|SKIP|MFA-E2E SUMMARY|MFA-RENDEZVOUS|mode |residue by table|public Supabase)" logs/privileged-mfa-e2e.log
             echo '```'
           } > /tmp/mfa-body.md
           jq -Rs '{body: (.[0:60000])}' /tmp/mfa-body.md > /tmp/mfa-payload.json
@@ -102,7 +139,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Fail the job unless every check passed and residue is zero
+      - name: Fail the job unless every check passed (and residue is zero in service-key mode)
         if: always()
         run: |
           if [ "${{ steps.run.outcome }}" != "success" ]; then
@@ -110,4 +147,6 @@ jobs:
             exit 1
           fi
           grep -E "^MFA-E2E SUMMARY: [0-9]+ PASS / 0 FAIL" logs/privileged-mfa-e2e.log
-          grep -q "total_residue=0" logs/privileged-mfa-e2e.log
+          if [ "${{ steps.mode.outputs.mode }}" = "service-key" ]; then
+            grep -q "total_residue=0" logs/privileged-mfa-e2e.log
+          fi

@@ -210,13 +210,13 @@ function normalizePem(pem) {
   return String(pem ?? "").replace(/\\n/g, "\n").trim() + "\n";
 }
 
-export function sealSpec(publicKeyPem, spec) {
-  validateSpec(spec);
+/** Generic RSA-OAEP-SHA-256 + AES-256-GCM envelope for any rendezvous spec. */
+export function sealJson(publicKeyPem, payload) {
   const key = randomBytes(32);
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
   cipher.setAAD(AAD);
-  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(spec), "utf8"), cipher.final(), cipher.getAuthTag()]);
+  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(payload), "utf8"), cipher.final(), cipher.getAuthTag()]);
   const wrapped = publicEncrypt(
     { key: normalizePem(publicKeyPem), oaepHash: "sha256", padding: constants.RSA_PKCS1_OAEP_PADDING },
     key,
@@ -225,7 +225,11 @@ export function sealSpec(publicKeyPem, spec) {
   return `v1.${wrapped.toString("base64url")}.${iv.toString("base64url")}.${ciphertext.toString("base64url")}`;
 }
 
-export function openSpec(privateKeyPem, sealed) {
+export function sealSpec(publicKeyPem, spec) {
+  return sealJson(publicKeyPem, validateSpec(spec));
+}
+
+export function openJson(privateKeyPem, sealed) {
   const parts = String(sealed).trim().split(".");
   if (parts.length !== 4 || parts[0] !== "v1") throw new Error("malformed sealed fixture envelope");
   const [, wrappedB64, ivB64, ctB64] = parts;
@@ -240,10 +244,14 @@ export function openSpec(privateKeyPem, sealed) {
     decipher.setAAD(AAD);
     decipher.setAuthTag(tag);
     const plaintext = Buffer.concat([decipher.update(raw.subarray(0, raw.length - 16)), decipher.final()]).toString("utf8");
-    return validateSpec(JSON.parse(plaintext));
+    return JSON.parse(plaintext);
   } finally {
     key.fill(0);
   }
+}
+
+export function openSpec(privateKeyPem, sealed) {
+  return validateSpec(openJson(privateKeyPem, sealed));
 }
 
 /** Pulls the sealed envelope out of a full rendezvous commit-comment body. */
