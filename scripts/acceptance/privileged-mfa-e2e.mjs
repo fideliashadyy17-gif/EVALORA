@@ -144,6 +144,7 @@ async function profileWriteProbe(jwt, userId, marker) {
 let admin = null;
 let accounts = [];
 let sealedMode = false;
+let runTag = `mfa-run-${process.env.GITHUB_RUN_ID ?? Date.now()}`;
 const byKind = (kind) => accounts.find((a) => a.kind === kind);
 
 async function publishSealedRequest(spec) {
@@ -211,7 +212,7 @@ try {
   if (SERVICE_KEY) {
     admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
     const { buildMfaSpec: build } = await import("./privileged-mfa-fixture.mjs");
-    const spec = build(`mfa-run-${process.env.GITHUB_RUN_ID ?? Date.now()}`);
+    const spec = build(runTag);
     for (const a of spec.accounts) {
       const { data, error } = await admin.auth.admin.createUser({ email: a.email, password: a.password, email_confirm: true, user_metadata: { full_name: `MFA ${spec.run_tag}` } });
       if (error || !data.user) throw new Error(`createUser(${a.kind}): ${error?.message}`);
@@ -223,7 +224,7 @@ try {
     console.log(`mode service-key · provisioned ${accounts.length} disposable accounts`);
   } else if (SEAL_PUBLIC_KEY) {
     sealedMode = true;
-    const spec = buildMfaSpec(`mfa-run-${process.env.GITHUB_RUN_ID ?? Date.now()}`);
+    const spec = buildMfaSpec(runTag);
     accounts = spec.accounts;
     await publishSealedRequest(spec);
     await waitForOperatorProvisioning(spec);
@@ -332,6 +333,7 @@ try {
   });
 
   let reenrolledSubject = null;
+  let adminAal2Session = null;
   await check("a consumed recovery code can NEVER be replayed after re-enrolment", async () => {
     const s3 = await login(subject.email, subject.password);
     reenrolledSubject = await enrollAndVerify(s3.client, "E2E subject #2");
@@ -347,6 +349,75 @@ try {
     const withTotp = await rpc("security_my_mfa_status", reenrolledSubject.jwt);
     assert(withTotp.json.delegation_allowed === true, JSON.stringify(withTotp.json));
     return `delegation_allowed: false → true after verified TOTP`;
+  });
+
+  // ── Live Storage allowlists + PostgREST append-only surface ───────────────
+  // Positive uploads use RLS-valid prefixes (payment-proofs: <uid>/…, verified
+  // by proofs_insert; student-imports: <DEMO org>/… with org_has_storage=true),
+  // so a refusal on the SAME prefix can only come from the bucket MIME/size
+  // allowlist, never from RLS. Storage checks MIME/size before insert.
+  const storageObject = async (bucket, path, jwt, init = {}) => {
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, {
+      ...init,
+      headers: { apikey: ANON_KEY, Authorization: `Bearer ${jwt}`, ...(init.headers ?? {}) },
+    });
+    const text = await res.text();
+    let json = null;
+    try { json = text ? JSON.parse(text) : null; } catch { json = { raw: text.slice(0, 160) }; }
+    return { status: res.status, json };
+  };
+  const PNG_1PX = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+
+  const bucketConfig = async (bucket, jwt) => {
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/bucket/${bucket}`, { headers: { apikey: ANON_KEY, Authorization: `Bearer ${jwt}` } });
+    return { status: res.status, json: await res.json().catch(() => null) };
+  };
+
+  await check("live Storage: payment-proofs is private (10 MiB / 6 MIME), lets allowed PNG reach RLS (403 on a foreign prefix) but refuses GIF/SVG (400) and >10 MiB", async () => {
+    const jwt = reenrolledSubject.jwt; // owner DEMO at AAL2, pre-reset
+    const cfg = await bucketConfig("payment-proofs", jwt);
+    assert(cfg.status === 200 && cfg.json?.public === false, `bucket config: ${cfg.status} ${JSON.stringify(cfg.json)}`);
+    assert(cfg.json.file_size_limit === 10485760, `file_size_limit=${cfg.json.file_size_limit}`);
+    const mimes = cfg.json.allowed_mime_types ?? [];
+    assert(mimes.length === 6 && ["image/png", "image/jpeg", "image/webp", "application/pdf", "image/heic", "image/heif"].every((m) => mimes.includes(m)), `allowed_mime_types=${JSON.stringify(mimes)}`);
+
+    // Zero-residue proof that an ALLOWED mime passes the MIME gate: on another
+    // user's prefix the PNG is stopped by RLS (403), NOT by the allowlist
+    // (400), while GIF/SVG on that SAME prefix are refused 400 BEFORE RLS.
+    // payment-proofs deliberately has no DELETE policy, so we never persist a
+    // probe object (no S3 orphan, nothing for teardown to clean).
+    const stamp = `${runTag}-${Date.now()}`;
+    const foreign = `00000000-0000-4000-8000-000000000099/mfa-probe-${stamp}`;
+    const png = await storageObject("payment-proofs", `${foreign}.png`, jwt, { method: "POST", headers: { "Content-Type": "image/png" }, body: PNG_1PX });
+    assert(png.status === 403, `allowed PNG must reach RLS and be refused 403 (not 400 MIME), got ${png.status} ${JSON.stringify(png.json)}`);
+    const gif = await storageObject("payment-proofs", `${foreign}.gif`, jwt, { method: "POST", headers: { "Content-Type": "image/gif" }, body: Buffer.from("GIF89a\u0001\u0000\u0001\u0000\u0000\u0000\u0000;", "binary") });
+    assert(gif.status === 400, `GIF on the same prefix must be refused by MIME (400), got ${gif.status} ${JSON.stringify(gif.json)}`);
+    const svg = await storageObject("payment-proofs", `${foreign}.svg`, jwt, { method: "POST", headers: { "Content-Type": "image/svg+xml" }, body: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>') });
+    assert(svg.status === 400, `active SVG must be refused 400, got ${svg.status} ${JSON.stringify(svg.json)}`);
+    // Size ceiling on our OWN valid prefix: nothing is written when refused.
+    const big = Buffer.concat([PNG_1PX, Buffer.alloc(11 * 1024 * 1024, 0)]);
+    const tooBig = await storageObject("payment-proofs", `${subject.id}/mfa-probe-${stamp}-big.png`, jwt, { method: "POST", headers: { "Content-Type": "image/png" }, body: big });
+    assert(tooBig.status === 400 || tooBig.status === 413, `11 MiB PNG must be refused by the 10 MiB ceiling, got ${tooBig.status} ${JSON.stringify(tooBig.json)}`);
+    return `public=false · limit=10485760 · 6 MIME · allowed PNG→403 RLS vs GIF ${gif.status}/SVG ${svg.status} MIME on identical prefix · 11 MiB own-prefix ${tooBig.status} · zero object written`;
+  });
+
+  await check("live Storage: student-imports accepts CSV, rejects active HTML MIME and >10 MiB, and is deletable by the org manager", async () => {
+    const jwt = reenrolledSubject.jwt;
+    const cfg = await bucketConfig("student-imports", jwt);
+    assert(cfg.status === 200 && cfg.json?.public === false && cfg.json.file_size_limit === 10485760, `student-imports config: ${cfg.status} ${JSON.stringify(cfg.json)}`);
+    const mimes = cfg.json.allowed_mime_types ?? [];
+    assert(mimes.length === 11 && ["text/csv", "text/plain", "application/pdf", "application/msword"].every((m) => mimes.includes(m)), `student-imports MIME=${JSON.stringify(mimes)}`);
+    const stamp = `${runTag}-${Date.now()}`;
+    const okPath = `${DEMO_ORG}/mfa-probe-${stamp}.csv`;
+    const ok = await storageObject("student-imports", okPath, jwt, { method: "POST", headers: { "Content-Type": "text/csv", "x-upsert": "false" }, body: Buffer.from("external_id,full_name\nMFA-PROBE-1,Probe Student\n") });
+    assert(ok.status === 200, `valid CSV must upload, got ${ok.status} ${JSON.stringify(ok.json)}`);
+    const html = await storageObject("student-imports", `${DEMO_ORG}/mfa-probe-${stamp}.html`, jwt, { method: "POST", headers: { "Content-Type": "text/html" }, body: Buffer.from("<script>alert(1)</script>") });
+    assert(html.status === 400, `HTML must be refused by the student-imports allowlist, got ${html.status} ${JSON.stringify(html.json)}`);
+    const tooBig = await storageObject("student-imports", `${DEMO_ORG}/mfa-probe-${stamp}-big.csv`, jwt, { method: "POST", headers: { "Content-Type": "text/csv" }, body: Buffer.alloc(11 * 1024 * 1024, 0x20) });
+    assert(tooBig.status === 400 || tooBig.status === 413, `11 MiB CSV must be refused, got ${tooBig.status} ${JSON.stringify(tooBig.json)}`);
+    const del = await storageObject("student-imports", okPath, jwt, { method: "DELETE" });
+    assert(del.status === 200, `org manager cleanup failed: ${del.status} ${JSON.stringify(del.json)}`);
+    return `CSV 200 on <org>/ prefix · HTML ${html.status} · 11 MiB ${tooBig.status} · cleanup DELETE ${del.status}`;
   });
 
   await check("5 failed codes lock recovery for 15 minutes; even the CORRECT code is refused without extending the lock", async () => {
@@ -373,7 +444,7 @@ try {
   await check("admin reset enforces AAL2, primary-SA and non-SA guards, then revokes sessions AND live AAL2 tokens", async () => {
     const low = await adminLogin.client.rpc("security_admin_reset_mfa", { p_target: subject.id, p_reason: "Documented E2E recovery rehearsal" });
     assert(/aal2_required/.test(low.error?.message ?? ""), `AAL1 reset: ${low.error?.message}`);
-    const adminAal2 = await enrollAndVerify(adminLogin.client, "E2E admin actor");
+    adminAal2Session = await enrollAndVerify(adminLogin.client, "E2E admin actor");
 
     const primary = await adminLogin.client.rpc("security_admin_reset_mfa", { p_target: PRIMARY_SA_ID, p_reason: "Documented E2E recovery rehearsal" });
     assert(/Primary Super Admin/.test(primary.error?.message ?? ""), `primary guard: ${primary.error?.message}`);
@@ -397,11 +468,33 @@ try {
     const stale = await profileWriteProbe(preResetJwt, subject.id, `STALE-AAL2-${Date.now()}`);
     assert(stale.rows === 0 && !stale.applied, "a pre-reset AAL2 JWT could still write after admin reset!");
     // Read the critical audit row through the super-admin's own AAL2 JWT.
-    const audit = await rest(`audit_logs?action=eq.security.mfa_admin_reset&entity_id=eq.${subject.id}&select=id&limit=1`, adminAal2.jwt);
+    const audit = await rest(`audit_logs?action=eq.security.mfa_admin_reset&entity_id=eq.${subject.id}&select=id&limit=1`, adminAal2Session.jwt);
     assert(Array.isArray(audit.json) && audit.json.length >= 1, `no admin-reset audit row visible to super_admin: ${JSON.stringify(audit.json)}`);
     const { data: refreshed, error: refreshErr } = await s5.client.auth.refreshSession();
     assert(refreshErr || !refreshed.session, "refresh token survived admin reset");
     return `all 4 guards enforced · reset=true · pre-reset AAL2 JWT writes 0 rows · refresh revoked · critical audit read via AAL2 JWT`;
+  });
+
+  await check("PostgREST audit_logs is append-only for an authenticated AAL2 super-admin (PATCH/DELETE refused, row intact)", async () => {
+    const jwt = adminAal2Session.jwt;
+    const sel = `audit_logs?action=eq.security.mfa_admin_reset&entity_id=eq.${subject.id}&select=id,actor_id,organization_id,action,entity,entity_id,metadata,created_at&limit=1`;
+    const before = await rest(sel, jwt);
+    assert(before.status === 200 && before.json?.length === 1, `baseline audit read failed: ${before.status} ${JSON.stringify(before.json)}`);
+    const row = before.json[0];
+    const patch = await rest(`audit_logs?id=eq.${row.id}`, jwt, {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ action: "tampered.via_postgrest", metadata: { tampered: true } }),
+    });
+    const patchChanged = patch.status === 200 && Array.isArray(patch.json) && patch.json.length > 0;
+    assert(!patchChanged && patch.status !== 204, `PostgREST PATCH appeared to succeed: ${patch.status} ${JSON.stringify(patch.json)}`);
+    const del = await rest(`audit_logs?id=eq.${row.id}`, jwt, { method: "DELETE", headers: { Prefer: "return=representation" } });
+    const delChanged = del.status === 200 && Array.isArray(del.json) && del.json.length > 0;
+    assert(!delChanged && del.status !== 204, `PostgREST DELETE appeared to succeed: ${del.status} ${JSON.stringify(del.json)}`);
+    const after = await rest(sel, jwt);
+    assert(after.status === 200 && after.json?.length === 1, "audit row disappeared");
+    assert(JSON.stringify(after.json[0]) === JSON.stringify(row), "audit row content changed after PATCH/DELETE attempts");
+    return `PATCH ${patch.status} (${patch.json?.code ?? "0 rows"}) · DELETE ${del.status} (${del.json?.code ?? "0 rows"}) · row bit-for-bit unchanged`;
   });
 
   // ── Layer B: real Chromium on the public deployment ──────────────────────
