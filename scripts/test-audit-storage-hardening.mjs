@@ -73,6 +73,21 @@ pass("both receipt uploaders sniff content and derive extension/MIME; wizard nor
 
 const registry = readFileSync("scripts/test-internal-pages-elevation.mjs", "utf8");
 assert(registry.includes('"supabase/migrations/20261213123000_security_audit_storage_hardening.sql"'));
-pass("migration declared in APPROVED_MIGRATIONS");
+assert(registry.includes('"supabase/migrations/20261213140000_security_audit_logs_fk_anonymisation.sql"'));
+pass("migrations declared in APPROVED_MIGRATIONS");
+
+// Referential-hygiene fix (found by live run 49071513324): ON DELETE SET NULL
+// on audit_logs_actor_id_fkey must be able to null actor_id, otherwise no user
+// with audit history can ever be deleted — while every evidentiary column
+// stays frozen and all other UPDATE/DELETE/TRUNCATE attempts keep failing.
+const fkFix = readFileSync("supabase/migrations/20261213140000_security_audit_logs_fk_anonymisation.sql", "utf8");
+assert(/CREATE OR REPLACE FUNCTION public\.security_audit_logs_append_only\(\)/.test(fkFix));
+assert(/NEW\.actor_id IS NULL/.test(fkFix) && /OLD\.actor_id IS NOT NULL/.test(fkFix));
+for (const col of ["id", "organization_id", "action", "entity", "entity_id", "metadata", "created_at"]) {
+  assert(fkFix.includes(`NEW.${col} IS NOT DISTINCT FROM OLD.${col}`), `evidentiary column ${col} is frozen`);
+}
+assert(/errcode = '42501'/.test(fkFix));
+assert(!/DROP TRIGGER|DISABLE TRIGGER|session_replication_role/.test(fkFix), "no weakening of the trigger installation");
+pass("FK anonymisation fix permits only actor_id→NULL with all 7 evidentiary columns bit-for-bit unchanged; 42501 retained");
 
 console.log(`\naudit & storage hardening: ${checks} checks passed`);

@@ -358,10 +358,16 @@ try {
     const l1 = await login(lockSubject.email, lockSubject.password);
     let last = null;
     for (let i = 0; i < 5; i += 1) last = (await rpc("security_recover_mfa_with_code", l1.jwt, { p_code: "ZZZZZ-YYYYY-XXXXX-WWWWW" })).json;
-    assert(last?.error === "recovery_locked" && last?.locked_until, JSON.stringify(last));
+    // Contract (migration 20261213120000, lines 418–454): the 5th failure sets
+    // locked_until and returns the uniform invalid-code error (no oracle for
+    // attackers); every SUBSEQUENT attempt — even a valid code — gets
+    // recovery_locked without ever extending locked_until (anti-DoS).
+    assert(last?.error === "invalid_or_used_recovery_code" && last?.attempts_remaining === 0 && last?.locked_until, JSON.stringify(last));
+    const sixth = (await rpc("security_recover_mfa_with_code", l1.jwt, { p_code: "ZZZZZ-YYYYY-XXXXX-WWWWW" })).json;
+    assert(sixth?.error === "recovery_locked" && sixth.locked_until === last.locked_until, JSON.stringify(sixth));
     const correctWhileLocked = (await rpc("security_recover_mfa_with_code", l1.jwt, { p_code: realCode })).json;
     assert(correctWhileLocked?.error === "recovery_locked" && correctWhileLocked.locked_until === last.locked_until, JSON.stringify(correctWhileLocked));
-    return `5th failure → recovery_locked · correct code also refused · locked_until unchanged (anti-DoS)`;
+    return `5th failure sets locked_until (attempts=0) → 6th + valid code → recovery_locked · locked_until unchanged (anti-DoS)`;
   });
 
   await check("admin reset enforces AAL2, primary-SA and non-SA guards, then revokes sessions AND live AAL2 tokens", async () => {
@@ -450,8 +456,16 @@ try {
       const ctx2 = await browser.newContext({ baseURL: BASE, ignoreHTTPSErrors: true });
       const p2 = await ctx2.newPage();
       p2.setDefaultTimeout(45_000);
-      await uiLogin(p2, uiSubject);
-      await p2.waitForURL(/\/settings\/security\?.*mode=challenge/, { timeout: 60_000 });
+      // Accept BOTH routing paths: LoginForm's client-side AAL probe redirects
+      // straight to ?mode=challenge, while its documented fail-closed fallback
+      // goes via /auth/resolve (requireUser → buildMfaUrl("challenge")), which
+      // can briefly land on ?e=mfa_unavailable under load before re-checking.
+      await p2.waitForURL(/\/settings\/security/, { timeout: 60_000 }).catch((e) => {
+        throw new Error(`challenge redirect never reached /settings/security (stuck at ${p2.url()}): ${e.message}`);
+      });
+      await p2.getByTestId("mfa-challenge-code").waitFor({ state: "visible", timeout: 45_000 }).catch((e) => {
+        throw new Error(`challenge screen not visible at ${p2.url()}: ${e.message}`);
+      });
       for (let attempt = 0; attempt < 3; attempt += 1) {
         await p2.getByTestId("mfa-challenge-code").fill(totp(uiTotpSecret));
         await p2.getByTestId("mfa-challenge-verify").click();
@@ -468,7 +482,8 @@ try {
       const p3 = await ctx3.newPage();
       p3.setDefaultTimeout(45_000);
       await uiLogin(p3, uiSubject);
-      await p3.waitForURL(/mode=challenge/, { timeout: 60_000 });
+      await p3.waitForURL(/\/settings\/security/, { timeout: 60_000 });
+      await p3.getByTestId("mfa-challenge-code").waitFor({ state: "visible", timeout: 45_000 });
       const post = (code) => p3.request.post(`${BASE}/api/security/mfa/recover`, { data: { code }, headers: { Origin: BASE, "Content-Type": "application/json" } });
       const bad = await post("nope");
       assert(bad.status() === 400, `malformed code → ${bad.status()}`);
