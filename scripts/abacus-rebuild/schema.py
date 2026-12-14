@@ -688,6 +688,7 @@ def emit_phase(phase: Phase) -> list[str]:
         out.append("  ) on conflict (id) do update set")
         out.append("    prompt = excluded.prompt, explanation = excluded.explanation,")
         out.append("    difficulty = excluded.difficulty, topic = excluded.topic,")
+        out.append("    subtopic = excluded.subtopic,")
         out.append("    prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,")
         out.append("    generation_meta = excluded.generation_meta, updated_at = now();")
         for position, (text, correct) in enumerate(options):

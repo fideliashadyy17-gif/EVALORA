@@ -44,6 +44,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('1b6f7215-74d7-d54e-c068-a736fba2e248', 'b02ed0c8-a9c4-5129-ee49-5cba7d713073', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$39$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -67,6 +68,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('46c3bd1f-9abc-6b50-03ad-865501acd716', '6638c57f-8831-5f7d-7974-fa044253fd5d', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$17$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -90,6 +92,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('34e87d0f-e226-0f2b-b5be-3905b1963cea', 'a75fd345-33a2-e163-c899-ca35ac584479', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$248$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -113,6 +116,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('ce62ad5b-6415-acfa-40c8-531253e520fa', 'b9275c9f-4ce5-d026-fa06-06829458c042', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$[-2\\,;\\,5]$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -136,6 +140,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('201ca54a-12fd-f42c-a5bc-ed227ca2c98a', 'c82491ee-b395-a284-fe99-a1393522633b', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{4}{6}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -159,6 +164,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('db134cfd-90d7-bfe5-f7bd-753189bce681', 'c35ea9a5-066c-72d7-1762-3373edc18ec9', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$-4$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -182,6 +188,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('70dbb075-08c3-c331-71d2-187745740677', 'b7d3ecfb-e58b-0399-b8b0-a02d8988cdba', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$2$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -205,6 +212,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('be51e567-7db4-6274-9460-6a1e4af34fd3', '23daa4a4-d34e-fdc5-7e4f-7c5ba9c64a86', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$-3$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -228,6 +236,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('3b6eecea-43e5-a374-b10a-2bacc380da32', '260e083f-352f-2a49-bc94-b60cdc3e7d42', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$12$ cm"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -251,6 +260,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('93f17271-ec3a-17f2-2a0f-9aeab4ad0b1f', '634f05e3-4055-5b8f-eb7a-c031a67ffba4', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{AM}{AB}=\\frac{AC}{AN}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -274,6 +284,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('a95b2939-f807-0152-edfe-ccafbc101c5d', '5ff91bfb-767d-7905-31ed-d7908f6533ee', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$0.35$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -297,6 +308,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('aa9941e1-8a50-9ffa-654d-4c50668bcf6d', '952e2e34-1bca-90a2-44c4-70f7dfd63995', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$x=4$ ou $x=-4$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -320,6 +332,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('6fb4d96c-ef8c-2f78-beed-4486e5ed63f8', '8e3c4913-915e-303f-481b-522bf2100c4d', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$135$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -343,6 +356,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('38b5acb8-2790-41a1-bcc5-bfe7cab0d287', 'a652afe4-db86-4ca2-bd7f-f6d897ab65a1', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$]-\\infty\\,;\\,3]\\;\\cup\\;[7\\,;\\,+\\infty[$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -366,6 +380,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('f5f4cbc0-4de8-a07d-6e64-273b4219bf74', 'dc5a20a1-f5df-a648-67f6-22940bba1aa6', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$29$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -389,6 +404,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('ad6c9667-9752-48d4-2c98-a2605d09e225', 'e578d82d-7287-7a55-e6e7-5327f94f734a', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$1\\,600$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -412,6 +428,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('0ded3bbe-fc1f-e851-755b-33a4c520f280', '7b253547-bae9-2909-51cb-0ae72d6b2c19', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$4{,}2\\times10^{-3}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -435,6 +452,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('d6595166-201f-4b28-a68f-dacadc281b72', '91d008a0-cbd5-86c3-aff1-7ccbf1d3fdec', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{1}{2}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -458,6 +476,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('56296ec0-615b-f541-9ab6-466be01f68c4', '338c0d4c-01e3-cfd6-5a93-524de98b4999', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$4$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -481,6 +500,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('874b2d8b-2355-618c-1914-cbacc3258317', '3a64f56d-4540-ef9e-9bfa-f5104c98b5bd', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$14$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -527,6 +547,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('d1806d2e-4697-feed-bef0-7c6c51acb33a', 'f87e97cc-6b54-df1b-cfae-1d42292c8624', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$6$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -550,6 +571,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('c8189b66-36aa-bcf5-37fb-e312dbd6862d', '57357e8d-6f38-bbd5-c336-342055370c98', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$u_n=4n-1$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -573,6 +595,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('393ccf35-d141-5fc4-8cbf-a671dd3b94c5', '6da9f765-1173-fb60-09c5-4048803c5126', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$x=4$ ou $x=3$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -596,6 +619,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('87747fb7-d509-77b1-1d12-4cdfee10b83b', '6727d43c-3d3f-8f04-371c-b132aa2ebc6b', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Day 5"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -619,6 +643,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('b6673c78-d3ce-921e-236f-5bfcc65b1c1a', 'd7c137c7-1864-c40a-64d9-63ccfe5cdab5', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"irrationnel"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -642,6 +667,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('d4a75c2b-a685-0bff-e0ad-d8d053688b27', 'a5e762fc-1bc5-336a-9396-3994ba07dead', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{2}{5}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -665,6 +691,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('3b90eccc-97d8-53d5-b791-503f26bc943c', '54359ed3-dac8-f7da-7bc2-99fd471712c7', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$4$ cm"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -688,6 +715,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('ae762b6a-af82-ccdc-a3bb-b8817fad6419', '3183bb83-54d9-0d29-6fc7-12bf70897ea6', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{5}{8}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -711,6 +739,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('a085858b-154a-19c5-8fc1-d5841d5f03f8', '4561290a-b7ef-95f4-fbdb-9bdef3d70431', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Les nombres supérieurs à 3"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -734,6 +763,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('f7fc4f54-972c-bb4c-c0ea-1c6f0783398a', '09baee5a-83f6-8a58-2843-29c5147a1899', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$18$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -757,6 +787,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('1b131f0b-ce83-9f5e-4175-f4ef8418cc68', 'f429d03e-5a5a-251b-4bfa-2d7bbb78764d', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$[-1\\,;\\,4]$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -780,6 +811,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('dd4713be-769c-643c-255b-9c80566bb17c', '50cc5b47-edd9-9d3e-c07e-1f784993af4a', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$5$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -803,6 +835,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('5d057d57-8c5c-156d-c892-538a1e680acb', 'ec8ad42b-6a57-44bb-da5e-2d796a8e7695', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$4$ cm"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -826,6 +859,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('858cc4f3-3209-8662-a195-632fcdff73c0', '2c76da17-b65d-c231-0ad7-eaadd09c0297', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$120$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -849,6 +883,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('bd002058-9bdb-f4a8-079b-ffaf7cdb9738', '928c27b2-554c-fa7e-a1b2-755e7ebbcb7b', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$MN=2BC$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -872,6 +907,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('d7d03b5f-dafd-eaba-9c71-f208d1ea1afb', 'a548056d-4716-f479-7647-dca9224e2854', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$2\\sqrt{3}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -895,6 +931,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('ae441e51-d675-a132-893a-7690c43cc9c1', 'f58128ec-4d6a-e1a4-3ca9-00bcaf29ed54', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$1{,}5$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -918,6 +955,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('8a46628e-5c04-ce8f-2e42-ca51ab99c3a2', 'c10274b8-7dd8-e165-ca95-c0049ab45ca1', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{3}{8}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -941,6 +979,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('3d7470a0-63b2-72ce-0c25-ef7aab4f7ecd', 'bb16e1f8-49e9-4c1b-65f5-1618df3ad7fe', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$620$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -964,6 +1003,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('01f412a9-200b-9a10-4bd6-e2abcec7ada0', '8d96a62c-c4a8-6d0d-6837-739eae741fc5', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$-9$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1010,6 +1050,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('29cbd8dc-b7b7-66bb-3dbd-8f5c02d832fe', 'e7f7e946-462c-de2d-f3c5-db4361a481f7', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{1}{4}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1033,6 +1074,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('2fbfe887-f305-3e25-039c-4b79c0459851', 'c80c559a-0c76-a3ed-0f0b-6a85b9c8cc9c', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$x\\le-5$ ou $x\\ge3$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1056,6 +1098,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('33fa937e-4f2e-aacc-3d0b-87e0b86b0bdd', 'af18a135-23b7-c98d-13a7-65cffb80e9cc', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$24$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1079,6 +1122,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('491559fa-a041-d763-61d1-17ededb6923b', '8cb52766-8d19-6744-12c8-23160d2ca5c4', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$]-4\\,;\\,1[$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1102,6 +1146,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('5cdb7fcc-af78-0061-406c-5b9238439c5e', '6d9962b1-eec4-868d-4e9d-10798d9e133a', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$6\\,400$ F"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1125,6 +1170,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('d9606c10-a4a3-982d-c742-9a950f3ba848', 'a068bf56-0312-b7ae-5a45-3f80f5fcec9f', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$9$ cm"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1148,6 +1194,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('abb25889-343e-a392-f955-172af6d41a41', 'd52d36b4-21c3-76df-1eef-e1ef0664dff3', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{5}{12}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1171,6 +1218,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('cea8c20b-42d5-87ae-4f7e-dd88efbd2b8d', 'f83ed76a-69d9-5461-60ec-13848d5e2228', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\sqrt{32}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1194,6 +1242,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('50e541e6-2f1b-5a25-af9f-15a9052a63f8', '769ed0d5-53ea-67b2-9f4a-197e4625bfdc', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$30$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1217,6 +1266,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('e4cd8321-8dd2-1160-68af-0e6aca366da9', 'ebeaa1e5-11a1-60f9-563a-36343ce60e9a', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$[-2\\,;\\,2]$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1240,6 +1290,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('f38568e4-b9aa-1c31-5428-3a806f1e9aad', 'a0fb284f-70bb-6a55-7ecf-84a5e056fd7b', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{1}{6}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1263,6 +1314,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('8d1d481a-7c14-5950-4f97-d929fed1fcf0', '21306fed-333e-61f9-a546-faff9b0c7eca', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$]-\\infty\\,;\\,-1[ \\cup ]5\\,;\\,+\\infty[$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1286,6 +1338,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('2a4e293f-bb87-bd35-aa80-bc01f2ed8ad1', '9c1422be-b6f9-95fd-2fff-f2b6bfa15da6', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$1\\,000\\times1.1^{3}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1309,6 +1362,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('a71c3a06-5c2c-07b6-99df-c20c85b7b7af', '8b53f304-3291-9c7a-5722-785c36d47f74', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\sqrt{10}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1332,6 +1386,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('052e00a8-e96d-2da2-350c-14e5a134f886', 'b4b5d06e-ee98-a348-c5f9-ab40d67d4fbc', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$48$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1355,6 +1410,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('ac9b6c21-74ea-e290-f382-a0de17f122ea', 'fe2bb012-db2d-9158-bc7a-086a5051b16d', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$1$ seulement"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1378,6 +1434,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('ce38404a-12b2-a2e8-7ddc-90caa15c6cd6', '8726aeb6-8d8d-cf00-e1ba-0e9965ebce00', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$6{,}28 < 2\\pi - 1 < 6{,}30$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1401,6 +1458,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('8d899882-f750-760d-ebd8-63783e235873', '259f5a68-65ef-23fb-076f-70038246d0b9', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{1}{4}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1424,6 +1482,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('88fad1c4-02b3-e89f-8e09-f4ef67d1aeeb', '3547f396-46d5-39d6-59f0-4e72b060974c', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$9$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1447,6 +1506,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('cb88351b-eb8c-8ef8-755c-f0d9a8a0e711', 'd2f57db7-5a18-844f-ae6c-4a2b49c5e865', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$7$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1493,6 +1553,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('35f5b86a-af5f-65d4-2794-9a3fec8468ec', 'b60affaf-07cd-8684-b234-9c2e8bed455e', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$9$ cm"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1516,6 +1577,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('496a61e3-160e-1142-42f4-5f70b3ad318f', '91327cd3-8d03-d4bf-ee41-84c76fbdbeec', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$3$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1539,6 +1601,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('de5eed3a-f081-3466-ef7a-6f4423b7f35a', '41791afb-273b-b910-521e-299fe1c8e3bf', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{25}{3}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1562,6 +1625,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('1a4e0c03-bbc2-9cf8-307b-c6cbecc695d1', '988bee81-4bf5-755d-20e4-add9b34907ed', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{4}{25}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1585,6 +1649,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('23bd613a-bda1-6778-3389-b38baed5ca58', 'a152c291-0c89-c8ef-8beb-fbd67aed2205', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$4$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1608,6 +1673,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('6a2e4b8c-0828-938b-11fe-435abcdc6753', '617cf37c-a3cf-389b-cbaa-34800bf6925e', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$200$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1631,6 +1697,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('9343a37c-d373-da7f-cbb0-f8342e24758a', '239fe436-8007-5773-9bba-7ee08632264e', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$2\\sqrt{2}-2$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1654,6 +1721,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('579f417e-c524-8273-754d-71e54eb7a97c', 'c19acc52-1ee8-2295-9542-8a9338eec1ca', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$96$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1677,6 +1745,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('44ff5951-47f6-582b-f226-8c9e6e92bb3e', 'b63b2d0d-c731-e1be-6851-cfcfe71a77d6', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$9$ cm"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1700,6 +1769,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('c018e725-788d-17a6-d914-5fb8bb9ed9c0', 'c084bfed-7421-57c3-b611-74abecc1baa7', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{1}{6}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1723,6 +1793,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('f8b2877a-0afd-e459-8ad2-dab5cfb50093', '6806c8c8-0422-7089-a6c7-2036fef6943e', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\{1\\,;\\,5\\}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1746,6 +1817,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('f95837a3-4bbc-4c4e-3296-806d6ce2d95b', 'd677fb47-3f7a-0535-8f49-4dc31ec37ee7', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$76$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1769,6 +1841,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('16b91670-252c-e055-1d98-498c241abc03', 'dbdce569-cc9d-6e1b-ed3b-3653bb292e6a', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$[1\\,;\\,3]$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1792,6 +1865,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('531ddd98-09ad-1fdc-3793-9157013470ae', '183ab4b5-b25c-e5ff-619f-c2d6b44717a0', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$10^{3}$, by 970"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1815,6 +1889,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('1d4b21b2-6f99-8c4d-a563-01fda7a33f2e', 'adca1596-4a76-202a-14d4-e1852459e4e8', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{11}{5}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1838,6 +1913,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('187b66c2-a103-6b32-ad3d-85b64ea04885', '0119de80-ec3e-471a-e5ea-5ad68b85aaac', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$0.9$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1861,6 +1937,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('97edf9ff-6fdb-ffef-1bb2-3c354356bcbd', '31c6496e-4557-a2c5-d9fa-510cad93d12f', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\sqrt{10}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1884,6 +1961,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('1d880e59-102b-9b26-a987-0f218e2cc981', 'c3b0ea94-5113-2ee9-dfc2-dc4dda745862', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{1}{6}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1907,6 +1985,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('6633183f-63b5-ccf3-be3c-afec3a497f31', '13aff917-7817-3e60-6091-57f804134027', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{333}{1\\,000}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1930,6 +2009,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('e7a7ebd9-5181-0dcb-a9d0-0d56b87630c1', '2568e59e-1cbb-fa74-cb0d-8f388e87cf35', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$19$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1976,6 +2056,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('b5594c47-f61f-4c53-c445-be178b67391b', '4211c49d-947d-afe8-0fd9-f80000b76785', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$1$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -1999,6 +2080,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('cc961c93-5873-f1bd-b138-cd94b9406dd5', '3b112df0-14ce-2bf1-373c-ac01a474f4a5', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{1}{3}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -2022,6 +2104,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('5eb967bc-ad4a-2452-f060-27205fac5e91', 'e6624cc6-c4bf-7926-763a-47fc15721cbb', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$3$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -2045,6 +2128,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('64e7ceef-28ea-3b14-462a-21e23eb8311b', '16d2e975-c694-fbc2-fcba-36e1f2584eb9', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{1}{4}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -2068,6 +2152,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('c3b1523e-2917-29b4-4da0-dc4f02102a5f', '79ae8495-e91c-b93d-8c6a-51b05d4f6d2d', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$45$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -2091,6 +2176,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('38bd29a4-3f27-86e0-7489-6830f6670af6', '41cd319e-be88-0918-2b77-84e5a331d882', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"3 steps"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -2114,6 +2200,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('1cf2ffa3-11c4-a453-0b40-99af72dbbbd5', 'bb937fb5-d2b8-2399-d0d1-36433e877cfc', 'A', true, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$4$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -2137,6 +2224,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('62bbe4a8-ae18-6f2a-a0e0-84b6c22a2f07', '5c25957b-a125-2395-63c2-214dd5a1ba52', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{3}{10}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -2160,6 +2248,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('20755f7b-5dc7-dc52-bcf3-e0da5e1f3cd8', '20edb480-e2ca-518d-8024-a966788399cf', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$u_5$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
@@ -2183,6 +2272,7 @@ begin
   ) on conflict (id) do update set
     prompt = excluded.prompt, explanation = excluded.explanation,
     difficulty = excluded.difficulty, topic = excluded.topic,
+    subtopic = excluded.subtopic,
     prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,
     generation_meta = excluded.generation_meta, updated_at = now();
   insert into public.question_options (id, question_id, label, is_correct, position, content_doc) values ('06fe013b-179c-bb04-d82a-6c0fc1296730', '8aa864f9-5d85-5356-9a35-913bf0a6e9aa', 'A', false, 0, '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"$\\frac{3}{10}$"}]}]}'::jsonb) on conflict (id) do update set label = excluded.label, is_correct = excluded.is_correct, content_doc = excluded.content_doc;
