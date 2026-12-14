@@ -160,50 +160,22 @@ AOC: dict[tuple[str, str], dict[str, str]] = {
         "rationals": "Nombres rationnels",
     },
     ("Grade 10 — MYP 5", "en"): {
+        # Approved English Mathematics AOC only (Grade 10 / MYP 5, Mr SADIKOU, approved 2026-12-03).
         "sequences": "Finding patterns in sequences; making generalisations; arithmetic & geometric sequences",
         "compare_change": "Comparing arithmetic vs geometric change; evaluating/graphing exponential expressions;",
         "probability": "Simple probability; probability systems; conditional probability.",
-        # French-labelled topics for English items asking the same maths.
-        "reels": "Real numbers",
-        "absval": "Absolute value",
-        "intervals": "Intervals",
-        "thales": "Thales' theorem",
-        "reals": "Real numbers",
-        "intervalles": "Intervals",
-        "distance": "Distance",
-        "rationals": "Rational numbers",
-        "convert": "Converting units",
-        "quadratic": "Quadratic functions",
-        "trig": "Trigonometric ratios",
-        "irrational": "Irrational numbers",
-        "fracexp": "Fractional exponents",
-        "patterns": "Patterns and sequences",
-        "proportion": "Direct and inverse proportion",
-        "data": "Representing and interpreting data",
-        "distrib": "Interpreting a distribution",
-        "centre": "Measures of centre and spread",
-        "polygons": "Regular polygons",
-        "triangles": "Triangles",
-        "angle_centre": "Angle at the centre of a circle",
-        "irrational": "Rational and irrational numbers",
     },
     ("Grade 10 — MYP 5", "fr"): {
+        # Approved French Mathematics AOC only (Grade 10 / MYP 5, GAMBA ABDEL AFIS, approved 2026-12-04).
         "reals": "Nombres réels",
+        "reels": "Nombres réels",
         "absval": "La Valeur absolue",
-        "intervals": "Intervalles",
         "intervalles": "Intervalles",
+        "intervals": "Intervalles",
         "thales": "Thalès",
-        # English-labelled topics for French items asking the same maths.
-        "sequences": "Suites arithmétiques et géométriques",
-        "compare_change": "Comparaison de croissances",
-        "probability": "Probabilité simple et conditionnelle",
-        "distance": "Distance",
-        "rationals": "Nombres rationnels",
-        "irrational": "Nombres rationnels et irrationnels",
-        "polygons": "Polygones réguliers",
-        "triangles": "Triangles",
-        "angle_centre": "Angle au centre d'un cercle",
-        "reals": "Nombres réels",
+        # Sub-topics that fall within "Nombres réels" (Notion de la racine carrée d'un nombre).
+        "rationals": "Nombres réels",
+        "irrational": "Nombres réels",
     },
 }
 
@@ -362,6 +334,12 @@ def arrange(phase: Phase, report: list[str] | None = None) -> Phase:
     language the items are taken in difficulty order (easiest first), so a paper
     opens with its accessible questions and closes with its hardest; surplus
     authoring is reported and never shipped.
+
+    The per-position language follows the published LANG_SEQ plan (the single
+    language-ordering authority). For Grade 10 this is enforced explicitly because
+    earlier interleaving logic diverged from the published per-position plan at
+    tail positions; other grades keep the legacy interleaving until their own
+    figure/content alignment is reviewed.
     """
     plan = seq_langs((phase.cls, phase.phase))
     target = {"en": plan.count("en"), "fr": plan.count("fr")}
@@ -382,8 +360,21 @@ def arrange(phase: Phase, report: list[str] | None = None) -> Phase:
                 f"{phase.cls}/{phase.phase}: {len(bucket) - target[lang]} surplus {lang.upper()} "
                 f"item(s) not used — " + "; ".join(i.topic for i in bucket[target[lang]:])
             )
-    # Alternate languages, starting with the majority language, so the paper reads
-    # the way the published one does.
+
+    if phase.cls == "Grade 10 — MYP 5":
+        # Follow the published per-position language plan exactly.
+        placed: list[Item] = []
+        cursor = {"en": 0, "fr": 0}
+        for lang in plan:
+            if cursor[lang] >= len(chosen[lang]):
+                raise SystemExit(
+                    f"{phase.cls}/{phase.phase}: not enough {lang.upper()} items for plan position {len(placed) + 1}"
+                )
+            placed.append(chosen[lang][cursor[lang]])
+            cursor[lang] += 1
+        return Phase(phase.cls, phase.phase, placed)
+
+    # Legacy interleaving for other grades (do not alter without figure/content review).
     order = ["en", "fr"] if target["en"] >= target["fr"] else ["fr", "en"]
     placed: list[Item] = []
     cursor = {"en": 0, "fr": 0}
@@ -408,6 +399,12 @@ def validate(phase: Phase) -> list[str]:
             f"{phase.cls}/{phase.phase}: {got.count('en')} EN / {got.count('fr')} FR items, "
             f"the published paper has {plan.count('en')} EN / {plan.count('fr')} FR"
         )
+    if phase.cls == "Grade 10 — MYP 5":
+        for index, (want, have) in enumerate(zip(plan, got), 1):
+            if want != have:
+                errors.append(
+                    f"{phase.cls}/{phase.phase}#{index}: language is {have.upper()} but the published plan requires {want.upper()}"
+                )
     seen_stems: dict[str, int] = {}
     for index, item in enumerate(phase.items):
         tag = f"{phase.cls}/{phase.phase}#{index + 1}"
@@ -691,6 +688,7 @@ def emit_phase(phase: Phase) -> list[str]:
         out.append("  ) on conflict (id) do update set")
         out.append("    prompt = excluded.prompt, explanation = excluded.explanation,")
         out.append("    difficulty = excluded.difficulty, topic = excluded.topic,")
+        out.append("    subtopic = excluded.subtopic,")
         out.append("    prompt_doc = excluded.prompt_doc, explanation_doc = excluded.explanation_doc,")
         out.append("    generation_meta = excluded.generation_meta, updated_at = now();")
         for position, (text, correct) in enumerate(options):

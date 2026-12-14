@@ -161,6 +161,12 @@ def main() -> int:
                     f"{cls}/{phase_key}: {got.count('en')} EN / {got.count('fr')} FR items, "
                     f"the published paper has {plan.count('en')} EN / {plan.count('fr')} FR"
                 )
+            if cls == "Grade 10 — MYP 5":
+                for index, (want, have) in enumerate(zip(plan, got), 1):
+                    if want != have:
+                        problems.append(
+                            f"{cls}/{phase_key}#{index}: language is {have.upper()} but the published plan requires {want.upper()}"
+                        )
             figures = sum(1 for i in phase.items if i.figure)
             print(f"  {phase_key:14} n={len(phase.items):2} figs={figures:2}" + difficulty_report(phase))
             lines += emit_phase(phase)

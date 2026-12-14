@@ -41,20 +41,20 @@ _QF_COMPARE = _item(
     "en")
 
 
-# ── quarter-final, position 14 (1-based 14): a genuine Thalès unknown ────────
-# The authored item put $AM=2x$ and $MB=x$, so the Thalès ratio reduced to $2/3$
-# for every non-zero $x$ and the equation could not determine $x$. The replacement
-# keeps one symbolic segment but anchors the other three, so the ratio determines it.
+# ── quarter-final, position 14 (1-based 14): arithmetic sequence sum ─────────
+# Replaced to align with the approved English AOC (sequences / compare_change /
+# probability). The original Thalès item belonged to the French AOC.
 _QF_THALES = _item(
-    "thales", "hard", "Thalès with one unknown",
-    "In the Thales configuration, $AM=4$ cm, $MB=x$ cm, $AN=6$ cm and $NC=9$ cm, "
-    "with $MN\\parallel BC$. What is $x$?",
-    "$6$",
-    ["$3$", "$9$", "$15$"],
-    "Thalès gives $\\frac{AM}{AB}=\\frac{AN}{AC}$. Here $AB=AM+MB=4+x$ cm and "
-    "$AC=AN+NC=15$ cm, so $\\frac{4}{4+x}=\\frac{6}{15}=\\frac{2}{5}$. "
-    "Cross-multiplying gives $20=8+2x$, hence $2x=12$ and $x=6$ cm. Check: "
-    "$\\frac{4}{10}=0{,}4$ and $\\frac{6}{15}=0{,}4$, so the two ratios agree.",
+    "sequences", "hard", "Sum of an arithmetic sequence",
+    "An arithmetic sequence has $u_3 = 10$ and $u_7 = 26$. What is the sum "
+    "$u_1 + u_2 + u_3 + u_4 + u_5 + u_6 + u_7 + u_8$?",
+    "$128$",
+    ["$120$", "$112$", "$144$"],
+    "The common difference is $d=\\frac{u_7-u_3}{7-3}=\\frac{16}{4}=4$. Then "
+    "$u_1=u_3-2d=10-8=2$ and $u_8=u_1+7d=2+28=30$. The sum of 8 terms is "
+    "$\\frac{8}{2}(u_1+u_8)=4\\times(2+30)=4\\times32=128$. The distractor $120$ comes "
+    "from using $u_8=28$, $112$ from stopping at $u_7$ instead of $u_8$, and $144$ "
+    "from starting at $u_2$ instead of $u_1$.",
     "en")
 
 
@@ -79,20 +79,22 @@ _FINAL_THALES_EXPL = (
 
 
 # ── final, position 24 (1-based 24): replaces a duplicate ────────────────────
-# The authored final already asked for $\\sqrt{75}/\\sqrt{3}$ at position 5; this
-# position repeated the same simplification. A different hard radical item takes
-# its place, with the same topic and difficulty.
+# The authored final already asked for $\sqrt{75}/\sqrt{3}$ at position 5; the
+# previous patch replaced the duplicate with a radical-sum item. That item is
+# real-number content (not in the approved English AOC), so it is replaced here
+# with an English sequences question (approved English AOC), same position and
+# difficulty.
 _FINAL_ROOTS = _item(
-    "irrational", "competition", "Somme de radicaux",
-    "What is the value of $\\sqrt{12}+\\sqrt{27}$?",
-    "$5\\sqrt{3}$",
-    ["$\\sqrt{39}$", "$3\\sqrt{3}$", "$7\\sqrt{3}$"],
-    "On simplifie chaque racine : $\\sqrt{12}=\\sqrt{4\\times3}=2\\sqrt{3}$ et "
-    "$\\sqrt{27}=\\sqrt{9\\times3}=3\\sqrt{3}$. La somme vaut donc "
-    "$2\\sqrt{3}+3\\sqrt{3}=5\\sqrt{3}$. On ne peut pas additionner les radicandes "
-    "sous une seule racine : $\\sqrt{12+27}=\\sqrt{39}$, qui n'est pas $5\\sqrt{3}$. "
-    "De même $3\\sqrt{3}$ ne retient que le second terme et $7\\sqrt{3}$ additionne "
-    "les coefficients $2$ et $3$ puis ajoute encore $2$.",
+    "sequences", "competition", "Recursive sequence",
+    "A sequence is defined by $u_1 = 1$ and $u_{n+1} = 2u_n + n$. What is the value of $u_4$?",
+    "$19$",
+    ["$18$", "$16$", "$42$"],
+    "Apply the rule step by step. $u_2 = 2u_1 + 1 = 2\\times1 + 1 = 3$. "
+    "$u_3 = 2u_2 + 2 = 2\\times3 + 2 = 8$. "
+    "$u_4 = 2u_3 + 3 = 2\\times8 + 3 = 19$. "
+    "The distractor $18$ comes from using $n=2$ instead of $n=3$ in the last step "
+    "($2\\times8+2$), $16$ forgets to add $n$, and $42$ computes one more term "
+    "($u_5 = 2\\times19+4$).",
     "en")
 
 

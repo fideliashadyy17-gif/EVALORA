@@ -1300,6 +1300,8 @@ export class PaperLayout {
   async drawRichDoc(doc: RichDoc | null, indent = 0, baseSize = 9.3): Promise<void> {
     if (!doc || !Array.isArray(doc.content)) return;
     const nodes = doc.content;
+    const keep = this.stemAndFigureHeightForNodes(nodes, indent, baseSize);
+    if (keep !== null) this.ensure(keep);
     for (let i = 0; i < nodes.length; i += 1) {
       // A plain-text table is authored one column group per paragraph, so the
       // groups only form a table when read together. Collect the whole run of
@@ -1312,6 +1314,109 @@ export class PaperLayout {
       }
       await this.drawRichNode(nodes[i], indent, baseSize);
     }
+  }
+
+  /**
+   * Height a question's opening stem and its figure must share on one page.
+   *
+   * When a prompt is a short stem followed by one block figure, the two must not
+   * straddle a page break: the candidate would read the question at the foot of
+   * one sheet and find its diagram at the top of the next, with the answer
+   * options in between. Returns null when the shape is different (tables, long
+   * prose, or no figure at all), so those keep their existing layout.
+   */
+  stemAndFigureHeight(doc: RichDoc | null, indent: number, baseSize: number): number | null {
+    if (!doc || !Array.isArray(doc.content)) return null;
+    return this.stemAndFigureHeightForNodes(doc.content, indent, baseSize);
+  }
+
+  private stemAndFigureHeightForNodes(nodes: RichNode[], indent: number, baseSize: number): number | null {
+    const leading = this.leadingProseHeight(nodes, indent, baseSize);
+    if (leading === null) return null;
+    const figure = this.firstBlockFigureHeight(nodes, indent);
+    if (figure === null) return null;
+    const total = leading + figure;
+    // Only worthwhile for a genuinely adjacent stem+figure pair; a long stem is
+    // allowed to break as it always has.
+    return total > 120 ? total : null;
+  }
+
+  /** Height of the prose that precedes the first block figure, or null when the
+   *  document is not a "short stem + figure" shape (tables, long prose, no
+   *  figure at all). Only used to decide whether a page break is needed. */
+  private leadingProseHeight(nodes: RichNode[], indent: number, baseSize: number): number | null {
+    let height = 0;
+    let sawProse = false;
+    for (const node of nodes) {
+      if (this.figureBlockHeight(node, indent) !== null) {
+        return sawProse ? height : null;
+      }
+      if (node.type !== "paragraph") return null;
+      const text = this.inlineTextFromNode(node).trim();
+      if (!text) continue;
+      // A piped table is laid out by its own routine, not as prose.
+      if (text.split("\n").some((line) => line.trim().startsWith("|"))) return null;
+      const lines = this.wrap(formatProseWithMath(text), CONTENT_W - indent, this.fontRegular, baseSize);
+      height += lines.length * baseSize * 1.42 + 4;
+      sawProse = true;
+      // Long prose is not a short-stem case; bounding it keeps this cheap.
+      if (height > 200) return null;
+    }
+    return null;
+  }
+
+  /** Approximate drawn height of the first block figure node, or null. */
+  private firstBlockFigureHeight(nodes: RichNode[], indent: number): number | null {
+    for (const node of nodes) {
+      const height = this.figureBlockHeight(node, indent);
+      if (height !== null) return height;
+    }
+    return null;
+  }
+
+  /** Height each block renderer reserves through `ensure()` before it draws.
+   *  Kept equal to the values those renderers use, so this measurement never
+   *  claims a figure fits on a page where the renderer would move it. */
+  private figureBlockHeight(node: RichNode, _indent: number): number | null {
+    if (!node || typeof node.type !== "string") return null;
+    switch (node.type) {
+      case "graphBlock": {
+        const spec = normaliseGraphSpec(node.attrs?.spec);
+        const legend = spec.functions.filter((fn) => fn.label).length;
+        return (spec.title ? 16 : 0) + 185 + (legend ? 16 : 0) + 14 + 6;
+      }
+      case "geometryBlock":
+        return 165 + 16 + 6;
+      case "assessDiagramBlock": {
+        const spec = normaliseAssessDiagram(node.attrs?.spec);
+        if (!spec) return null;
+        const title = spec.title ? 16 : 0;
+        switch (spec.kind) {
+          case "table": return this.gridTableHeight(spec.rows?.length ?? 0, Boolean(title));
+          case "stem_leaf": return this.gridTableHeight(spec.stemRows?.length ?? 0, Boolean(title));
+          case "grid_pattern": {
+            const rows = Math.max(0, ...(spec.gridPatterns ?? []).map((g) => g.rows));
+            return rows * 13 + 36 + title + 6;
+          }
+          case "number_line": return 118 + title + 6;
+          case "venn2": return 118 + title + 6;
+          case "term_graph":
+          case "cumulative_curve":
+          case "histogram":
+            return 160 + title + 6;
+          default:
+            return 120 + title + 6;
+        }
+      }
+      default:
+        return null;
+    }
+  }
+
+  private gridTableHeight(rows: number, hasTitle: boolean): number {
+    const lineH = 8.4 * 1.35;
+    const cellPadY = 4;
+    return (hasTitle ? 16 : 0) + (rows + 1) * (lineH + cellPadY * 2) + 4 + 6;
   }
 
   /** The paragraphs from `start` that together form one plain-text table. */
@@ -3107,8 +3212,18 @@ export class PaperLayout {
   /* ─── Question & Candidate Answer Rendering ────────────────────────── */
 
   async drawQuestion(q: CandidatePaperQuestion): Promise<void> {
-    // Keep question header + opening prompt lines together
+    // Keep question header + opening prompt lines together, and — when the
+    // prompt is a short stem plus a figure — keep the header, the stem and that
+    // figure on the same sheet.
+    const barHGuess = 20 + 8;
     this.ensure(76);
+    const keep = this.stemAndFigureHeight(q.promptDoc, 4, 9.3);
+    if (keep !== null) {
+      // `ensure` above may already have moved us; reserve the full block now.
+      if (this.y - barHGuess - keep < MARGIN_BOTTOM + 8) {
+        this.newPage(false);
+      }
+    }
 
     // Question Header Bar
     const barH = 20;

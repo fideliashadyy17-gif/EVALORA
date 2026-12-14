@@ -172,22 +172,47 @@ function safeId(value: unknown, prefix: string, index: number): string {
   return raw || `${prefix}-${index + 1}`;
 }
 
-/** Coerce anything stored in the database into a usable graph, without throwing. */
+/**
+ * Hard ceiling on `|domain value|`.
+ *
+ * This is a numeric-sanity bound, not a rendering bound: nothing below it needs
+ * the values to be small. `graphLayout` maps the domain onto the viewport with a
+ * ratio, `niceGridStep` picks a 1/2/5×10ⁿ interval from the span, `gridValues`
+ * steps from `ceil(min/step)*step`, and `formatAxisLabel` switches to exponent
+ * notation at 10³. Every one of those is magnitude-independent, so a domain of
+ * 0…20 and a domain of 0…20 000 both lay out correctly.
+ *
+ * The previous bound was ±1000, which was smaller than the ±10000 already
+ * allowed for plotted points and silently rewrote legitimate specifications:
+ * a `yMax` of 1500 became 1000, pressing the whole curve onto the top border
+ * where it looked empty. Biology and finance questions routinely need a few
+ * thousand on an axis (a population of 3600, an investment of 1331).
+ *
+ * 1e7 is far past any real teaching graph while still rejecting the values that
+ * actually break arithmetic downstream: `Infinity`/`NaN` (handled by `finite`)
+ * and magnitudes where `spanX`/`spanY` products overflow the sampler's guards.
+ */
+const DOMAIN_LIMIT = 1e7;
+
+/** A domain value that is finite and inside the sanity bound. */
+const domainValue = (value: unknown, fallback: number): number =>
+  clamp(finite(value, fallback), -DOMAIN_LIMIT, DOMAIN_LIMIT);
+
 export function normaliseGraphSpec(raw: unknown, fallback: GraphSpec = emptyGraphSpec()): GraphSpec {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fallback;
   const source = raw as Record<string, unknown>;
   const rawDomain = (source.domain && typeof source.domain === "object" ? source.domain : {}) as Record<string, unknown>;
-  const xMin = clamp(finite(rawDomain.xMin, fallback.domain.xMin), -1000, 1000);
-  const xMax = clamp(finite(rawDomain.xMax, fallback.domain.xMax), -1000, 1000);
-  const yMin = clamp(finite(rawDomain.yMin, fallback.domain.yMin), -1000, 1000);
-  const yMax = clamp(finite(rawDomain.yMax, fallback.domain.yMax), -1000, 1000);
+  const xMin = domainValue(rawDomain.xMin, fallback.domain.xMin);
+  const xMax = domainValue(rawDomain.xMax, fallback.domain.xMax);
+  const yMin = domainValue(rawDomain.yMin, fallback.domain.yMin);
+  const yMax = domainValue(rawDomain.yMax, fallback.domain.yMax);
   const gridStepRaw = rawDomain.gridStep == null || rawDomain.gridStep === "" ? null : finite(rawDomain.gridStep, 0);
   const domain: GraphDomain = {
     xMin: xMax - xMin < 0.5 ? -10 : xMin,
     xMax: xMax - xMin < 0.5 ? 10 : xMax,
     yMin: yMax - yMin < 0.5 ? -8 : yMin,
     yMax: yMax - yMin < 0.5 ? 8 : yMax,
-    gridStep: gridStepRaw && gridStepRaw > 0 ? clamp(gridStepRaw, 0.01, 1000) : null,
+    gridStep: gridStepRaw && gridStepRaw > 0 ? clamp(gridStepRaw, 0.01, DOMAIN_LIMIT) : null,
     showGrid: bool(rawDomain.showGrid, fallback.domain.showGrid),
     showAxes: bool(rawDomain.showAxes, fallback.domain.showAxes),
     showCoordinates: bool(rawDomain.showCoordinates, fallback.domain.showCoordinates),
