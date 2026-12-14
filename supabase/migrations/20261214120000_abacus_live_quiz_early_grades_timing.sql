@@ -397,21 +397,34 @@ begin
     end if;
   end loop;
 
-  -- accepted Grade 7/10 archived duplicates keep NULL limits
+  -- accepted archived duplicates keep their reviewed baselines:
+  --   Grade 9 archived Semi-Final / Final stay NULL (40 rows);
+  --   Grade 7 / Grade 10 archived twins keep their legacy totals.
   select count(*) into v_bad
   from public.quiz_questions qq
   where qq.quiz_id in (
-    'a79017a9-4354-6281-e68c-63260e1e38cf',
-    '3829ee19-626d-b68f-3394-ccd6d37bfd97',
-    '09029303-81ee-37cd-1a4c-9b0007fa1781',
-    '2cc5af41-fbeb-b988-e46b-ffd9a357281e',
-    'c01820bf-1732-8868-9610-acc029958c8f',
-    '6bcd25dc-ab36-7d50-603b-9144865518e7'
+    '09029303-81ee-37cd-1a4c-9b0007fa1781',  -- archived G9 Semi-Final
+    '2cc5af41-fbeb-b988-e46b-ffd9a357281e'   -- archived G9 Final
   )
     and qq.time_limit_seconds is null;
-  if v_bad <> 120 then
-    raise exception 'abacus early-grades timing: archived legacy rows lost their limits (% of 120)', v_bad;
+  if v_bad <> 40 then
+    raise exception 'abacus early-grades timing: archived Grade 9 rows gained a limit (% of 40 null)', v_bad;
   end if;
+  for r in
+    select x.quiz_id, x.total
+    from (values
+      ('a79017a9-4354-6281-e68c-63260e1e38cf'::uuid, 505::bigint),   -- archived G7 Semi-Final
+      ('3829ee19-626d-b68f-3394-ccd6d37bfd97'::uuid, 1580::bigint),  -- archived G7 Final
+      ('c01820bf-1732-8868-9610-acc029958c8f'::uuid, 1450::bigint),  -- archived G10 Semi-Final
+      ('6bcd25dc-ab36-7d50-603b-9144865518e7'::uuid, 1560::bigint)   -- archived G10 Final
+    ) as x(quiz_id, total)
+  loop
+    select coalesce(sum(qq.time_limit_seconds), -1)::bigint into v_bad
+      from public.quiz_questions qq where qq.quiz_id = r.quiz_id;
+    if v_bad <> r.total then
+      raise exception 'abacus early-grades timing: accepted archived paper % drifted to % s', r.quiz_id, v_bad;
+    end if;
+  end loop;
 
   -- Oak International School quizzes (separate series) keep 30 s / 35 s
   select count(*) into v_bad
