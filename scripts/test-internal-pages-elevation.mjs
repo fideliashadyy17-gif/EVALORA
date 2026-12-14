@@ -132,6 +132,19 @@ const APPROVED_MIGRATIONS = [
   "supabase/migrations/20261213123000_security_audit_storage_hardening.sql",
   "supabase/migrations/20261213140000_security_audit_logs_fk_anonymisation.sql",
   "supabase/migrations/20261213150000_fix_storage_quota_permission_probe.sql",
+  // 2026-12-13: the rebuilt Grade 10 (MYP 5) competition papers. Replaces the
+  // prompt_doc / options / explanations of the five Grade 10 phase papers with
+  // the reviewed bank (20/20/20/20/10, 55 SVG figures drawn by the app's own
+  // renderers — no new PNG assets). Additive and scoped: it writes new question,
+  // option and paper-item rows behind the `evalora:abacus:rebuild` marker and
+  // repoints the 5 Grade 10 phase slots. No attempt, answer, mark, user or
+  // organization row is read or written, and no other grade is touched.
+  //
+  // Review note: the file was authored with the timestamp 20261213120000, which
+  // collides with 20261213120000_security_privileged_mfa_totp.sql. Two migrations
+  // sharing one version silently drop one of them on apply, so it was reissued
+  // as 20261213160000 (after every migration it depends on, before nothing).
+  "supabase/migrations/20261213160000_abacus_grade10_diagrams.sql",
 ];
 
 check("Zero undeclared database migrations introduced", () => {

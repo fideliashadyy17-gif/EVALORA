@@ -29,8 +29,83 @@ function renderKind(spec: AssessDiagramSpec) {
     case "table": return <Table spec={spec} />;
     case "shape_pattern": return <Shapes spec={spec} />;
     case "grid_pattern": return <GridPattern spec={spec} />;
+    case "number_line": return <NumberLine spec={spec} />;
     default: return <Axes spec={spec} />;
   }
+}
+
+/**
+ * A single number line. The shaded band marks an interval; a filled marker is
+ * an included bound and a hollow marker an excluded one. Points without a
+ * band mark isolated values (used for absolute-value distances).
+ */
+function NumberLine({ spec }: { spec: AssessDiagramSpec }) {
+  const nl = spec.numberLine;
+  if (!nl) return null;
+  const W = 720;
+  const H = 190;
+  const L = 46;
+  const R = 46;
+  const y = 118;
+  const sx = (x: number) => L + ((x - nl.min) / (nl.max - nl.min || 1)) * (W - L - R);
+  const fmt = (v: number) => (Math.abs(v - Math.round(v)) < 1e-9 ? String(Math.round(v)) : String(Math.round(v * 100) / 100));
+  const autoTicks = () => {
+    const count = 8;
+    const out: { at: number; label: string }[] = [];
+    for (let i = 0; i <= count; i += 1) {
+      const at = nl.min + ((nl.max - nl.min) * i) / count;
+      out.push({ at, label: fmt(at) });
+    }
+    return out;
+  };
+  const ticks = nl.ticks?.length ? nl.ticks : autoTicks();
+  const band = nl.interval;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full min-w-[340px]" role="img">
+      {band ? (
+        <rect
+          x={Math.min(sx(band.from), sx(band.to))}
+          y={y - 30}
+          width={Math.max(2, Math.abs(sx(band.to) - sx(band.from)))}
+          height={60}
+          rx={6}
+          fill={gold}
+          fillOpacity={0.22}
+          stroke={gold}
+          strokeWidth={1.2}
+          strokeDasharray="5 4"
+        />
+      ) : null}
+      <line x1={L} y1={y} x2={W - R} y2={y} stroke={ink} strokeWidth={1.8} />
+      {ticks.map((t, i) => (
+        <g key={`tick-${i}`}>
+          <line x1={sx(t.at)} y1={y - 7} x2={sx(t.at)} y2={y + 7} stroke={ink} strokeWidth={1.4} />
+          <text x={sx(t.at)} y={y + 28} textAnchor="middle" fontSize={12} fill={ink}>{t.label || fmt(t.at)}</text>
+        </g>
+      ))}
+      {band ? (
+        <>
+          <circle cx={sx(band.from)} cy={y} r={8} fill={band.fromClosed ? accent : "#ffffff"} stroke={accent} strokeWidth={2.4} />
+          <circle cx={sx(band.to)} cy={y} r={8} fill={band.toClosed ? accent : "#ffffff"} stroke={accent} strokeWidth={2.4} />
+          <text x={sx(band.from)} y={y - 20} textAnchor="middle" fontSize={13} fontWeight={700} fill={ink}>
+            {band.fromLabel || fmt(band.from)}
+          </text>
+          <text x={sx(band.to)} y={y - 20} textAnchor="middle" fontSize={13} fontWeight={700} fill={ink}>
+            {band.toLabel || fmt(band.to)}
+          </text>
+        </>
+      ) : null}
+      {(nl.points ?? []).map((p, i) => (
+        <g key={`point-${i}`}>
+          <circle cx={sx(p.at)} cy={y} r={7} fill={p.open ? "#ffffff" : accent} stroke={accent} strokeWidth={2.4} />
+          <text x={sx(p.at)} y={y - 22} textAnchor="middle" fontSize={13} fontWeight={700} fill={ink}>{p.label || fmt(p.at)}</text>
+        </g>
+      ))}
+      {nl.unit ? (
+        <text x={W - R} y={y - 22} textAnchor="end" fontSize={12} fill={ink}>{nl.unit}</text>
+      ) : null}
+    </svg>
+  );
 }
 
 function Tape({ spec }: { spec: AssessDiagramSpec }) {

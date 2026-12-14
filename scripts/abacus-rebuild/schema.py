@@ -160,50 +160,22 @@ AOC: dict[tuple[str, str], dict[str, str]] = {
         "rationals": "Nombres rationnels",
     },
     ("Grade 10 — MYP 5", "en"): {
+        # Approved English Mathematics AOC only (Grade 10 / MYP 5, Mr SADIKOU, approved 2026-12-03).
         "sequences": "Finding patterns in sequences; making generalisations; arithmetic & geometric sequences",
         "compare_change": "Comparing arithmetic vs geometric change; evaluating/graphing exponential expressions;",
         "probability": "Simple probability; probability systems; conditional probability.",
-        # French-labelled topics for English items asking the same maths.
-        "reels": "Real numbers",
-        "absval": "Absolute value",
-        "intervals": "Intervals",
-        "thales": "Thales' theorem",
-        "reals": "Real numbers",
-        "intervalles": "Intervals",
-        "distance": "Distance",
-        "rationals": "Rational numbers",
-        "convert": "Converting units",
-        "quadratic": "Quadratic functions",
-        "trig": "Trigonometric ratios",
-        "irrational": "Irrational numbers",
-        "fracexp": "Fractional exponents",
-        "patterns": "Patterns and sequences",
-        "proportion": "Direct and inverse proportion",
-        "data": "Representing and interpreting data",
-        "distrib": "Interpreting a distribution",
-        "centre": "Measures of centre and spread",
-        "polygons": "Regular polygons",
-        "triangles": "Triangles",
-        "angle_centre": "Angle at the centre of a circle",
-        "irrational": "Rational and irrational numbers",
     },
     ("Grade 10 — MYP 5", "fr"): {
+        # Approved French Mathematics AOC only (Grade 10 / MYP 5, GAMBA ABDEL AFIS, approved 2026-12-04).
         "reals": "Nombres réels",
+        "reels": "Nombres réels",
         "absval": "La Valeur absolue",
-        "intervals": "Intervalles",
         "intervalles": "Intervalles",
+        "intervals": "Intervalles",
         "thales": "Thalès",
-        # English-labelled topics for French items asking the same maths.
-        "sequences": "Suites arithmétiques et géométriques",
-        "compare_change": "Comparaison de croissances",
-        "probability": "Probabilité simple et conditionnelle",
-        "distance": "Distance",
-        "rationals": "Nombres rationnels",
-        "irrational": "Nombres rationnels et irrationnels",
-        "polygons": "Polygones réguliers",
-        "triangles": "Triangles",
-        "angle_centre": "Angle au centre d'un cercle",
-        "reals": "Nombres réels",
+        # Sub-topics that fall within "Nombres réels" (Notion de la racine carrée d'un nombre).
+        "rationals": "Nombres réels",
+        "irrational": "Nombres réels",
     },
 }
 
@@ -362,6 +334,12 @@ def arrange(phase: Phase, report: list[str] | None = None) -> Phase:
     language the items are taken in difficulty order (easiest first), so a paper
     opens with its accessible questions and closes with its hardest; surplus
     authoring is reported and never shipped.
+
+    The per-position language follows the published LANG_SEQ plan (the single
+    language-ordering authority). For Grade 10 this is enforced explicitly because
+    earlier interleaving logic diverged from the published per-position plan at
+    tail positions; other grades keep the legacy interleaving until their own
+    figure/content alignment is reviewed.
     """
     plan = seq_langs((phase.cls, phase.phase))
     target = {"en": plan.count("en"), "fr": plan.count("fr")}
@@ -382,8 +360,21 @@ def arrange(phase: Phase, report: list[str] | None = None) -> Phase:
                 f"{phase.cls}/{phase.phase}: {len(bucket) - target[lang]} surplus {lang.upper()} "
                 f"item(s) not used — " + "; ".join(i.topic for i in bucket[target[lang]:])
             )
-    # Alternate languages, starting with the majority language, so the paper reads
-    # the way the published one does.
+
+    if phase.cls == "Grade 10 — MYP 5":
+        # Follow the published per-position language plan exactly.
+        placed: list[Item] = []
+        cursor = {"en": 0, "fr": 0}
+        for lang in plan:
+            if cursor[lang] >= len(chosen[lang]):
+                raise SystemExit(
+                    f"{phase.cls}/{phase.phase}: not enough {lang.upper()} items for plan position {len(placed) + 1}"
+                )
+            placed.append(chosen[lang][cursor[lang]])
+            cursor[lang] += 1
+        return Phase(phase.cls, phase.phase, placed)
+
+    # Legacy interleaving for other grades (do not alter without figure/content review).
     order = ["en", "fr"] if target["en"] >= target["fr"] else ["fr", "en"]
     placed: list[Item] = []
     cursor = {"en": 0, "fr": 0}
@@ -408,6 +399,12 @@ def validate(phase: Phase) -> list[str]:
             f"{phase.cls}/{phase.phase}: {got.count('en')} EN / {got.count('fr')} FR items, "
             f"the published paper has {plan.count('en')} EN / {plan.count('fr')} FR"
         )
+    if phase.cls == "Grade 10 — MYP 5":
+        for index, (want, have) in enumerate(zip(plan, got), 1):
+            if want != have:
+                errors.append(
+                    f"{phase.cls}/{phase.phase}#{index}: language is {have.upper()} but the published plan requires {want.upper()}"
+                )
     seen_stems: dict[str, int] = {}
     for index, item in enumerate(phase.items):
         tag = f"{phase.cls}/{phase.phase}#{index + 1}"
@@ -473,7 +470,87 @@ def validate(phase: Phase) -> list[str]:
         for field_name, text in (("stem", item.stem), ("explanation", item.explanation)):
             if DOLLAR_TAG in text:
                 errors.append(f"{tag}: {field_name} contains the generated SQL delimiter")
+        errors.extend(figure_errors(item.figure, tag))
     return errors
+
+
+def _finite(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and value == value and value not in (float("inf"), float("-inf"))
+
+
+def figure_errors(figure: dict[str, Any] | None, tag: str) -> list[str]:
+    """Reject a figure that cannot be rendered or would break the SQL block.
+
+    The SVG renderers are defensive and drop dangling references, but a figure
+    that silently loses its triangle is a defect, not graceful degradation: the
+    candidate would see a diagram that does not match the text.
+    """
+    if not figure:
+        return []
+    problems: list[str] = []
+    try:
+        encoded = json.dumps(figure, ensure_ascii=False)
+    except (TypeError, ValueError) as exc:
+        return [f"{tag}: figure is not JSON serialisable ({exc})"]
+    if DOLLAR_TAG in encoded:
+        problems.append(f"{tag}: figure contains the generated SQL delimiter")
+    kind = figure.get("type")
+    if kind == "geometry":
+        spec = figure.get("spec") or figure
+        if not isinstance(spec, dict):
+            return [f"{tag}: geometry figure has no spec"]
+        domain = spec.get("domain") or {}
+        if not all(_finite(domain.get(k)) for k in ("xMin", "xMax", "yMin", "yMax")):
+            problems.append(f"{tag}: geometry domain is incomplete")
+        elif not (domain["xMax"] > domain["xMin"] and domain["yMax"] > domain["yMin"]):
+            problems.append(f"{tag}: geometry domain has no area")
+        points = spec.get("points") or []
+        ids = {p.get("id") for p in points if isinstance(p, dict)}
+        if not ids:
+            problems.append(f"{tag}: geometry figure has no points")
+        for p in points:
+            if not isinstance(p, dict) or not _finite(p.get("x")) or not _finite(p.get("y")):
+                problems.append(f"{tag}: geometry point has non-numeric coordinates")
+        for line in spec.get("lines") or []:
+            if isinstance(line, dict) and line.get("a") not in ids or (isinstance(line, dict) and line.get("b") not in ids):
+                problems.append(f"{tag}: geometry line references a missing point")
+        for poly in spec.get("polygons") or []:
+            if isinstance(poly, dict) and any(p not in ids for p in poly.get("points") or []):
+                problems.append(f"{tag}: geometry polygon references a missing point")
+        for circle in spec.get("circles") or []:
+            if isinstance(circle, dict) and (circle.get("center") not in ids or circle.get("through") not in ids):
+                problems.append(f"{tag}: geometry circle references a missing point")
+        for angle in spec.get("angles") or []:
+            if isinstance(angle, dict) and any(angle.get(k) not in ids for k in ("a", "vertex", "b")):
+                problems.append(f"{tag}: geometry angle references a missing point")
+    elif kind == "graph":
+        spec = figure.get("spec") or figure
+        if not isinstance(spec, dict):
+            return [f"{tag}: graph figure has no spec"]
+        domain = spec.get("domain") or {}
+        if not all(_finite(domain.get(k)) for k in ("xMin", "xMax", "yMin", "yMax")):
+            problems.append(f"{tag}: graph domain is incomplete")
+        elif not (domain["xMax"] > domain["xMin"] and domain["yMax"] > domain["yMin"]):
+            problems.append(f"{tag}: graph domain has no area")
+        for fn in spec.get("functions") or []:
+            if not isinstance(fn, dict) or not str(fn.get("expression") or "").strip():
+                problems.append(f"{tag}: graph function has no expression")
+        for pt in spec.get("points") or []:
+            if isinstance(pt, dict) and (not _finite(pt.get("x")) or not _finite(pt.get("y"))):
+                problems.append(f"{tag}: graph point has non-numeric coordinates")
+    else:
+        spec = figure.get("spec") if kind == "diagram" else figure
+        if not isinstance(spec, dict):
+            return [f"{tag}: diagram figure has no spec"]
+        if spec.get("kind") not in ASSESS_KINDS:
+            problems.append(f"{tag}: unknown diagram kind '{spec.get('kind')}'")
+        if spec.get("kind") == "number_line" and isinstance(spec.get("numberLine"), dict):
+            nl = spec["numberLine"]
+            if not _finite(nl.get("min")) or not _finite(nl.get("max")) or nl["max"] <= nl["min"]:
+                problems.append(f"{tag}: number line has no valid range")
+        if spec.get("kind") == "table" and not (spec.get("columns") or spec.get("rows")):
+            problems.append(f"{tag}: table has neither columns nor rows")
+    return problems
 
 
 def para(text: str) -> dict[str, Any]:
@@ -484,14 +561,36 @@ def doc(blocks: list[dict[str, Any]]) -> dict[str, Any]:
     return {"type": "doc", "content": blocks}
 
 
-def figure_block(spec: dict[str, Any]) -> dict[str, Any]:
-    return {"type": "assessDiagramBlock", "attrs": {"spec": spec}}
+ASSESS_KINDS = {
+    "tape", "double_number_line", "venn2", "stem_leaf", "box_plot",
+    "cumulative_curve", "histogram", "shape_pattern", "grid_pattern",
+    "term_graph", "table", "number_line",
+}
+
+
+def figure_block(figure: dict[str, Any]) -> dict[str, Any]:
+    """A figure is either a native assess diagram, a geometry construction or
+    a Cartesian graph. Geometry and graph blocks reuse the read-only renderers
+    that the workspace already uses, so a figure in a question and a figure a
+    teacher builds are the same object."""
+    kind = figure.get("type")
+    if kind == "geometry":
+        spec = figure.get("spec") or figure
+        return {"type": "geometryBlock", "attrs": {"spec": spec}}
+    if kind == "graph":
+        spec = figure.get("spec") or figure
+        return {"type": "graphBlock", "attrs": {"spec": spec}}
+    if kind == "diagram":
+        return {"type": "assessDiagramBlock", "attrs": {"spec": figure.get("spec") or figure}}
+    return {"type": "assessDiagramBlock", "attrs": {"spec": figure}}
 
 
 def prompt_doc(item: Item) -> dict[str, Any]:
     blocks = [para(item.stem)]
     if item.figure:
-        blocks.append(figure_block(item.figure))
+        block = figure_block(item.figure)
+        if block:
+            blocks.append(block)
     return doc(blocks)
 
 

@@ -1300,6 +1300,8 @@ export class PaperLayout {
   async drawRichDoc(doc: RichDoc | null, indent = 0, baseSize = 9.3): Promise<void> {
     if (!doc || !Array.isArray(doc.content)) return;
     const nodes = doc.content;
+    const keep = this.stemAndFigureHeightForNodes(nodes, indent, baseSize);
+    if (keep !== null) this.ensure(keep);
     for (let i = 0; i < nodes.length; i += 1) {
       // A plain-text table is authored one column group per paragraph, so the
       // groups only form a table when read together. Collect the whole run of
@@ -1312,6 +1314,109 @@ export class PaperLayout {
       }
       await this.drawRichNode(nodes[i], indent, baseSize);
     }
+  }
+
+  /**
+   * Height a question's opening stem and its figure must share on one page.
+   *
+   * When a prompt is a short stem followed by one block figure, the two must not
+   * straddle a page break: the candidate would read the question at the foot of
+   * one sheet and find its diagram at the top of the next, with the answer
+   * options in between. Returns null when the shape is different (tables, long
+   * prose, or no figure at all), so those keep their existing layout.
+   */
+  stemAndFigureHeight(doc: RichDoc | null, indent: number, baseSize: number): number | null {
+    if (!doc || !Array.isArray(doc.content)) return null;
+    return this.stemAndFigureHeightForNodes(doc.content, indent, baseSize);
+  }
+
+  private stemAndFigureHeightForNodes(nodes: RichNode[], indent: number, baseSize: number): number | null {
+    const leading = this.leadingProseHeight(nodes, indent, baseSize);
+    if (leading === null) return null;
+    const figure = this.firstBlockFigureHeight(nodes, indent);
+    if (figure === null) return null;
+    const total = leading + figure;
+    // Only worthwhile for a genuinely adjacent stem+figure pair; a long stem is
+    // allowed to break as it always has.
+    return total > 120 ? total : null;
+  }
+
+  /** Height of the prose that precedes the first block figure, or null when the
+   *  document is not a "short stem + figure" shape (tables, long prose, no
+   *  figure at all). Only used to decide whether a page break is needed. */
+  private leadingProseHeight(nodes: RichNode[], indent: number, baseSize: number): number | null {
+    let height = 0;
+    let sawProse = false;
+    for (const node of nodes) {
+      if (this.figureBlockHeight(node, indent) !== null) {
+        return sawProse ? height : null;
+      }
+      if (node.type !== "paragraph") return null;
+      const text = this.inlineTextFromNode(node).trim();
+      if (!text) continue;
+      // A piped table is laid out by its own routine, not as prose.
+      if (text.split("\n").some((line) => line.trim().startsWith("|"))) return null;
+      const lines = this.wrap(formatProseWithMath(text), CONTENT_W - indent, this.fontRegular, baseSize);
+      height += lines.length * baseSize * 1.42 + 4;
+      sawProse = true;
+      // Long prose is not a short-stem case; bounding it keeps this cheap.
+      if (height > 200) return null;
+    }
+    return null;
+  }
+
+  /** Approximate drawn height of the first block figure node, or null. */
+  private firstBlockFigureHeight(nodes: RichNode[], indent: number): number | null {
+    for (const node of nodes) {
+      const height = this.figureBlockHeight(node, indent);
+      if (height !== null) return height;
+    }
+    return null;
+  }
+
+  /** Height each block renderer reserves through `ensure()` before it draws.
+   *  Kept equal to the values those renderers use, so this measurement never
+   *  claims a figure fits on a page where the renderer would move it. */
+  private figureBlockHeight(node: RichNode, _indent: number): number | null {
+    if (!node || typeof node.type !== "string") return null;
+    switch (node.type) {
+      case "graphBlock": {
+        const spec = normaliseGraphSpec(node.attrs?.spec);
+        const legend = spec.functions.filter((fn) => fn.label).length;
+        return (spec.title ? 16 : 0) + 185 + (legend ? 16 : 0) + 14 + 6;
+      }
+      case "geometryBlock":
+        return 165 + 16 + 6;
+      case "assessDiagramBlock": {
+        const spec = normaliseAssessDiagram(node.attrs?.spec);
+        if (!spec) return null;
+        const title = spec.title ? 16 : 0;
+        switch (spec.kind) {
+          case "table": return this.gridTableHeight(spec.rows?.length ?? 0, Boolean(title));
+          case "stem_leaf": return this.gridTableHeight(spec.stemRows?.length ?? 0, Boolean(title));
+          case "grid_pattern": {
+            const rows = Math.max(0, ...(spec.gridPatterns ?? []).map((g) => g.rows));
+            return rows * 13 + 36 + title + 6;
+          }
+          case "number_line": return 118 + title + 6;
+          case "venn2": return 118 + title + 6;
+          case "term_graph":
+          case "cumulative_curve":
+          case "histogram":
+            return 160 + title + 6;
+          default:
+            return 120 + title + 6;
+        }
+      }
+      default:
+        return null;
+    }
+  }
+
+  private gridTableHeight(rows: number, hasTitle: boolean): number {
+    const lineH = 8.4 * 1.35;
+    const cellPadY = 4;
+    return (hasTitle ? 16 : 0) + (rows + 1) * (lineH + cellPadY * 2) + 4 + 6;
   }
 
   /** The paragraphs from `start` that together form one plain-text table. */
@@ -2580,6 +2685,88 @@ export class PaperLayout {
       return;
     }
 
+    if (spec.kind === "number_line" && spec.numberLine) {
+      const nl = spec.numberLine;
+      const cardW = Math.min(maxW, 430);
+      const cardX = x + (maxW - cardW) / 2;
+      const titleH = title ? 16 : 0;
+      const cardH = 118 + titleH;
+      this.ensure(cardH + 6);
+      const topY = this.y;
+      const bottomY = topY - cardH;
+      this.page.drawRectangle({ x: cardX, y: bottomY, width: cardW, height: cardH, color: C_WHITE, borderColor: C_RULE, borderWidth: 0.7 });
+      if (title) {
+        this.page.drawText(this.truncate(title, cardW - 18, this.fontBold, 8.8), {
+          x: cardX + 9,
+          y: topY - 13,
+          size: 8.8,
+          font: this.fontBold,
+          color: C_EVERGREEN_DARK,
+        });
+      }
+      const plotX = cardX + 34;
+      const plotW = cardW - 68;
+      const axisY = bottomY + 62;
+      const sx = (v: number) => plotX + ((v - nl.min) / Math.max(1e-6, nl.max - nl.min)) * plotW;
+      const ticks = nl.ticks?.length ? nl.ticks : niceTicks(nl.min, nl.max, 8).map((v) => ({ at: v, label: fmtNum(v) }));
+      this.page.drawLine({ start: { x: plotX, y: axisY }, end: { x: plotX + plotW, y: axisY }, thickness: 1.2, color: C_INK });
+      for (const t of ticks) {
+        const px = sx(t.at);
+        this.page.drawLine({ start: { x: px, y: axisY - 5 }, end: { x: px, y: axisY + 5 }, thickness: 0.8, color: C_INK });
+        const lbl = t.label ?? fmtNum(t.at);
+        const lw = this.fontRegular.widthOfTextAtSize(lbl, 7);
+        this.page.drawText(lbl, { x: px - lw / 2, y: axisY + 16, size: 7, font: this.fontRegular, color: C_MUTED });
+      }
+      if (nl.interval) {
+        const from = sx(nl.interval.from);
+        const to = sx(nl.interval.to);
+        this.page.drawRectangle({
+          x: Math.min(from, to),
+          y: axisY - 26,
+          width: Math.max(2, Math.abs(to - from)),
+          height: 52,
+          color: C_GOLD_SOFT,
+          borderColor: C_GOLD,
+          borderWidth: 0.8,
+        });
+        for (const [at, closed, label] of [
+          [nl.interval.from, nl.interval.fromClosed !== false, nl.interval.fromLabel],
+          [nl.interval.to, nl.interval.toClosed !== false, nl.interval.toLabel],
+        ] as const) {
+          const px = sx(at);
+          this.page.drawRectangle({
+            x: px - 3.5,
+            y: axisY - 3.5,
+            width: 7,
+            height: 7,
+            color: closed ? C_EVERGREEN : C_WHITE,
+            borderColor: C_EVERGREEN,
+            borderWidth: 1.2,
+          });
+          const lbl = label ?? fmtNum(at);
+          const lw = this.fontBold.widthOfTextAtSize(lbl, 8);
+          this.page.drawText(lbl, { x: px - lw / 2, y: axisY - 16, size: 8, font: this.fontBold, color: C_INK });
+        }
+      }
+      for (const p of nl.points ?? []) {
+        const px = sx(p.at);
+        this.page.drawRectangle({
+          x: px - 3.5,
+          y: axisY - 3.5,
+          width: 7,
+          height: 7,
+          color: p.open ? C_WHITE : C_EVERGREEN,
+          borderColor: C_EVERGREEN,
+          borderWidth: 1.2,
+        });
+        const lbl = p.label ?? fmtNum(p.at);
+        const lw = this.fontBold.widthOfTextAtSize(lbl, 8);
+        this.page.drawText(lbl, { x: px - lw / 2, y: axisY - 16, size: 8, font: this.fontBold, color: C_INK });
+      }
+      this.y = bottomY - 8;
+      return;
+    }
+
     if (spec.kind === "box_plot" && (spec.boxPlots?.length || spec.fiveNumber)) {
       const series = spec.boxPlots?.length
         ? spec.boxPlots
@@ -3025,8 +3212,18 @@ export class PaperLayout {
   /* ─── Question & Candidate Answer Rendering ────────────────────────── */
 
   async drawQuestion(q: CandidatePaperQuestion): Promise<void> {
-    // Keep question header + opening prompt lines together
+    // Keep question header + opening prompt lines together, and — when the
+    // prompt is a short stem plus a figure — keep the header, the stem and that
+    // figure on the same sheet.
+    const barHGuess = 20 + 8;
     this.ensure(76);
+    const keep = this.stemAndFigureHeight(q.promptDoc, 4, 9.3);
+    if (keep !== null) {
+      // `ensure` above may already have moved us; reserve the full block now.
+      if (this.y - barHGuess - keep < MARGIN_BOTTOM + 8) {
+        this.newPage(false);
+      }
+    }
 
     // Question Header Bar
     const barH = 20;
