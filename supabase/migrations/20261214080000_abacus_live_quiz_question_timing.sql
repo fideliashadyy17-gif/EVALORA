@@ -187,8 +187,7 @@ where q.id in (
 -- ── 3. Grade 9 phase exams: align live-quiz metadata with Grades 7/10 ─
 update public.exams e
 set settings = e.settings
-  || jsonb_build_object('live_quiz', 'true'::jsonb, 'per_question_timer', 'true'::jsonb),
-    updated_at = now()
+  || jsonb_build_object('live_quiz', 'true'::jsonb, 'per_question_timer', 'true'::jsonb)
 where e.id in ('3e6ccaf3-b41a-fad2-625c-8499353fcccf', '801bb5e8-cc3f-0c6b-085b-41f725e15a4c')
   and (e.settings->>'live_quiz' is distinct from 'true'
     or e.settings->>'per_question_timer' is distinct from 'true');
@@ -246,9 +245,9 @@ begin
     if r.n <> 20 then
       raise exception 'abacus live timing: paper % has % questions, expected 20', r.quiz_id, r.n;
     end if;
-    if r.got is distinct from (v_expected->>r.quiz_id)::bigint then
+    if r.got is distinct from (v_expected->>r.quiz_id::text)::bigint then
       raise exception 'abacus live timing: paper % totals % s, expected % s',
-        r.quiz_id, r.got, v_expected->>r.quiz_id;
+        r.quiz_id, r.got, v_expected->>r.quiz_id::text;
     end if;
   end loop;
 
