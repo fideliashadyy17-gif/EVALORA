@@ -43,6 +43,21 @@ export async function POST(request: Request) {
   }
 
   const roomName = event.room?.name ?? "";
+
+  // LIVE CLASS rooms: attendance, egress lifecycle and room-close handling.
+  // Same trust model as the exam branch below — the payload is only accepted
+  // after signature verification, the class is resolved by room name from OUR
+  // database, and a failure to record never fails the webhook.
+  if (roomName.startsWith("class-")) {
+    try {
+      const { applyClassWebhook } = await import("@/lib/liveClass");
+      await applyClassWebhook(createAdminClient(), event as unknown as Parameters<typeof applyClassWebhook>[1]);
+    } catch (err) {
+      console.error("live-class webhook handling failed", err);
+    }
+    return NextResponse.json({ ok: true });
+  }
+
   if (!roomName.startsWith("exam-")) return NextResponse.json({ ok: true, ignored: "unknown_room" });
 
   const admin = createAdminClient();
