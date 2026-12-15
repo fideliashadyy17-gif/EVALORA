@@ -71,6 +71,8 @@ interface ScreenState {
   participants: { display_name: string; avatar_key: string; status: string; connected: boolean }[];
   answered_current: number;
   correct_current: number;
+  /** Distinct eligible participants with a stored answer for the current question. */
+  participation: { answered: number; not_answered: number; total: number } | null;
   leaderboard: { display_name: string; avatar_key: string; score: number }[] | null;
   ranking: RankingBlock | null;
   strip: RankingRowDto[];
@@ -1132,7 +1134,13 @@ function QuestionPresentation({ data, remaining, timerPercent }: { data: ScreenS
             Question <strong className="text-white">{data.progress.index + 1}</strong> of {data.progress.total}
             <span className="text-evergreen-200"> · {data.progress.remaining_after_current} remaining after this</span>
           </p>
-          <p className="truncate text-xs text-evergreen-200 sm:text-sm">{data.answered_current}/{data.joined} answers received</p>
+          <p
+            className="truncate rounded-full bg-white/10 px-3 py-1 text-xs font-bold tabular-nums text-white sm:text-sm"
+            aria-label={`Answers received: ${data.participation?.answered ?? data.answered_current} of ${data.participation?.total ?? data.joined}`}
+          >
+            <span className="text-gold-300">ANSWERS RECEIVED:</span> {data.participation?.answered ?? data.answered_current} /{" "}
+            {data.participation?.total ?? data.joined}
+          </p>
         </div>
         <div className="relative h-20 w-20 shrink-0 sm:h-24 sm:w-24" aria-label={remaining !== null ? `${Math.ceil(remaining)} seconds remaining` : "Question timer"}>
           <svg viewBox="0 0 128 128" className="h-full w-full -rotate-90">
@@ -1179,6 +1187,21 @@ function QuestionPresentation({ data, remaining, timerPercent }: { data: ScreenS
         </p>
       )}
 
+      {/* Participation summary when the question closes — authoritative,
+          distinct, per-question; the invariant answered + not answered =
+          total holds by construction (see /api/live/screen). */}
+      {(data.phase === "time_expired" || data.phase === "answer_reveal") && data.participation && (
+        <p
+          className="mt-2 shrink-0 rounded-xl border border-white/15 bg-white/[0.07] px-4 py-1 text-center text-xs font-semibold text-evergreen-100 sm:text-sm"
+          aria-label={`Question participation: ${data.participation.answered} answered, ${data.participation.not_answered} not answered, ${data.participation.total} total`}
+        >
+          <span className="text-[11px] font-bold uppercase tracking-wide text-gold-300 sm:text-xs">Question Participation</span>
+          {" "}· Answered: <strong className="tabular-nums text-white">{data.participation.answered}</strong>
+          {" "}· Not answered: <strong className="tabular-nums text-white">{data.participation.not_answered}</strong>
+          {" "}· Total participants: <strong className="tabular-nums text-white">{data.participation.total}</strong>
+        </p>
+      )}
+
       {/* Options: shrink-0 — every option is visible at the same time as
           the question, at every supported resolution, no page scroll. */}
       {q.options.length > 0 ? (
@@ -1217,7 +1240,7 @@ function QuestionPresentation({ data, remaining, timerPercent }: { data: ScreenS
       )}
 
       {revealed && (q.explanation || data.question?.explanation) && (
-        <section className="mt-3 max-h-[12vh] shrink-0 overflow-y-auto rounded-[1.1rem] bg-white/[0.08] p-3">
+        <section className="mt-3 max-h-[10vh] shrink-0 overflow-y-auto rounded-[1.1rem] bg-white/[0.08] p-3">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-gold-300">Explanation</p>
           <div className="mt-1 text-base leading-relaxed sm:text-lg">
             <RichContent doc={q.explanation_doc ?? null} text={q.explanation ?? ""} />

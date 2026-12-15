@@ -486,11 +486,36 @@ ok("a pending participant never receives the question", res.body.question === nu
 ok("a pending participant is reported as pending", res.body.participant.status === "pending");
 world.participant.status = "admitted";
 
-/* ── 11. Ended sessions still deny (security preserved) ──────────────── */
+/* ── 11. Ended sessions deliver state (results delivery) ─────────────── */
+// Production root cause of the stuck-student defect: the admission RPC
+// denies ended sessions, and the state route used to enforce that denial on
+// every poll — so after "end" no student ever received the final results,
+// even after Show Full Board. The route now skips the LIVE-phase gate once
+// the session has ended (no live questions exist; the answer route still
+// denies submissions via the same RPC).
 world.session.status = "ended";
 res = await stateRoute.GET(stateReq());
-ok("ended sessions still deny state access (both modes)", res.status === 403);
+ok("ended sessions still return state to the student (200, not 403)", res.status === 200);
+ok("ended session without a reveal carries no final block yet", res.body.final === null);
+world.session.presentation_stage = "board";
+res = await stateRoute.GET(stateReq());
+ok("Show Full Board publishes the final payload to the student", res.status === 200 && res.body.final?.stage === "board");
+ok("final payload arrives without any client refresh (same poll)", res.body.final !== null && res.body.final.total >= 0);
+world.session.presentation_stage = null;
 world.session.status = "live";
+// While the session is LIVE the admission gate must remain fully active.
+world.rpcMode = "fixed"; // fixed mode still denies nothing for live sessions…
+const liveGate = await stateRoute.GET(stateReq());
+ok("live sessions still pass the admission gate normally", liveGate.status === 200);
+world.rpcMode = "current-production"; // …and current-production allows live too;
+// the gate matters for restricted phases — simulated by a denied verdict:
+const originalRpc = world.rpcMode;
+world.rpcMode = "current-production";
+world.session.admission_open = false; // pre-fix semantics deny ANY poll
+res = await stateRoute.GET(stateReq());
+ok("live session + denied admission verdict still blocks state (403)", res.status === 403);
+world.session.admission_open = true;
+world.rpcMode = originalRpc;
 
 /* ── 12. Student UI renders the question (source-level) ──────────────── */
 const play = readFileSync("src/app/play/[code]/PlayClient.tsx", "utf8");

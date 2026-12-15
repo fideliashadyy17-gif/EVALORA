@@ -225,7 +225,14 @@ function makeAdmin() {
   const world_answers_participants = () => participants;
   return {
     from,
-    rpc: async () => ({ data: { allowed: true, reason: null }, error: null }),
+    // Production semantics (verified in the live DB): the RPC's ended guard
+    // denies EVERY call for ended sessions. The state route must therefore
+    // skip this gate once the session has ended — otherwise no student could
+    // ever receive their final results (the original defect).
+    rpc: async () => ({
+      data: { allowed: false, reason: "The live session is not available." },
+      error: null,
+    }),
   };
 }
 const admin = makeAdmin();
@@ -309,6 +316,12 @@ const again = await stateFor(byRank(3));
 ok("refresh returns an identical final payload", JSON.stringify(again.final) === JSON.stringify(rank3Body.final));
 ok("refresh returns identical session state", again.session.presentation_stage === "board" && again.participant.score === rank3Body.participant.score);
 
+/* ── 4b. The live-phase admission gate stays active while live ────────── */
+world.session.status = "live";
+const liveDenied = await stateRoute.GET(stateReq(byRank(1)));
+ok("live session + denied admission verdict → 403 (gate not weakened)", liveDenied.status === 403 && !liveDenied.body?.final);
+world.session.status = "ended";
+
 /* ── 5. Cross-participant access is impossible with mixed credentials ─── */
 const mixed = await stateRoute.GET({
   url: `http://localhost/api/live/state?participant_id=${byRank(1).id}&token=${byRank(2).access_token}`,
@@ -341,6 +354,68 @@ ok("tie-break: higher score first", ranked[0].id === "d");
 ok("tie-break: equal score → faster total_response_ms first", ranked[1].id === "c" && ranked[2].id === "b");
 ok("tie-break: equal response time → earlier joined_at first", ranked[1].id === "c" && ranked[2].id === "b" && ranked[3].id === "a");
 ok("tie-break: no-response participant sorts last among ties", ranked[3].id === "a");
+
+/* ── 7b. Real organizer command sequence drives the student transition ── */
+// The exact production path: end → (Show Full Board | full podium reveal).
+// Commands run through the REAL applyLiveCommand engine; every student then
+// polls the REAL state route and must transition with no refresh/click.
+const control = compile("src/lib/liveControl.ts", "scripts/__final_results_control.cjs", {});
+const apply = (command) => {
+  const out = control.applyLiveCommand({
+    command,
+    session: { ...world.session },
+    questionCount: 10,
+    durationFor: () => 30,
+    now: new Date(),
+    leadInMs: 3000,
+  });
+  assert.ok(!out.error, `command ${command} accepted: ${out.error ?? "ok"}`);
+  if (out.patch) Object.assign(world.session, out.patch);
+  return out;
+};
+
+// Reported production path: Show Full Board straight from "final pending".
+world.session.status = "ended";
+world.session.phase = "completed";
+world.session.presentation_stage = "final_pending";
+apply("show_full_board");
+ok("Show Full Board patches presentation_stage=board (real engine)", world.session.presentation_stage === "board" && world.session.phase === "podium");
+let transitioned = 0;
+for (const p of participants) {
+  const body = await stateFor(p);
+  if (body.final?.stage === "board" && body.final.my_entry?.rank === participants.indexOf(p) + 1) transitioned += 1;
+}
+ok(`all ${participants.length} students transition to their own results automatically after Full Board`, transitioned === participants.length);
+
+// Full podium sequence also stays synchronized student-by-student.
+world.session.presentation_stage = "final_pending";
+world.session.phase = "completed";
+apply("reveal_results");
+ok("reveal_results opens the suspense stage (real engine)", world.session.presentation_stage === "suspense");
+let suspenseClean = 0;
+for (const p of participants) {
+  const body = await stateFor(p);
+  if (body.final?.stage === "suspense" && body.final.my_entry === null && body.final.my_rank === null) suspenseClean += 1;
+}
+ok("suspense shows the results screen but leaks no placement to any student", suspenseClean === participants.length);
+apply("reveal_next"); // third
+let thirdSeen = 0;
+for (const p of participants) {
+  const body = await stateFor(p);
+  if (p === byRank(1) ? body.final?.my_entry?.rank === 1 : body.final?.my_entry === null) thirdSeen += 1;
+}
+ok("third-place call reveals exactly the champion on student devices", thirdSeen === participants.length);
+apply("reveal_next"); // second
+apply("reveal_next"); // champion
+let top3 = 0;
+for (const rank of [1, 2, 3]) {
+  const body = await stateFor(byRank(rank));
+  if (body.final?.my_entry?.rank === rank) top3 += 1;
+}
+ok("podium sequence reveals 1st, 2nd, 3rd to their own devices in order", top3 === 3);
+apply("show_full_board");
+const finalBoard = await stateFor(byRank(9));
+ok("final Full Board delivers rank 9 to student 9", finalBoard.final?.stage === "board" && finalBoard.final.my_entry?.rank === 9);
 
 /* ── 8. Source contracts — student UI (Part A) ─────────────────────────── */
 const playSrc = readFileSync("src/app/play/[code]/PlayClient.tsx", "utf8");

@@ -113,13 +113,26 @@ export async function GET(request: Request) {
 
   let answeredCurrent = 0;
   let correctCurrent = 0;
+  let participation: { answered: number; not_answered: number; total: number } | null = null;
   if (currentRow) {
-    const [{ count: answered }, { count: correct }] = await Promise.all([
+    const [{ data: answerParticipants }, { data: eligibleRows }, { count: correct }] = await Promise.all([
+      // One row per submission attempt; the COUNT below is of distinct
+      // participants, so retries, reconnects or answer changes can never
+      // inflate the participation number.
       admin
         .from("participant_answers")
-        .select("id", { count: "exact", head: true })
+        .select("participant_id")
         .eq("session_id", session.id)
         .eq("quiz_question_id", currentRow.id),
+      // Eligible = admitted or finished participants of THIS session; the
+      // same population the roster count uses, so the summary invariant
+      // (answered + not answered = total) always holds — even if a removed
+      // participant leaves an answer row behind.
+      admin
+        .from("session_participants")
+        .select("id")
+        .eq("session_id", session.id)
+        .in("status", ["admitted", "finished"]),
       admin
         .from("participant_answers")
         .select("id", { count: "exact", head: true })
@@ -127,7 +140,18 @@ export async function GET(request: Request) {
         .eq("quiz_question_id", currentRow.id)
         .eq("is_correct", true),
     ]);
-    answeredCurrent = answered ?? 0;
+    const eligibleIds = new Set((eligibleRows ?? []).map((row) => row.id));
+    const answeredIds = new Set(
+      (answerParticipants ?? [])
+        .map((row) => row.participant_id)
+        .filter((id) => eligibleIds.has(id)),
+    );
+    answeredCurrent = answeredIds.size;
+    participation = {
+      answered: answeredIds.size,
+      not_answered: Math.max(0, eligibleIds.size - answeredIds.size),
+      total: eligibleIds.size,
+    };
     // Factual reveal outcome for the room's sound: only ever counts that
     // exist as stored answers — never an estimate.
     correctCurrent = correct ?? 0;
@@ -301,6 +325,7 @@ export async function GET(request: Request) {
       connected: isParticipantConnected(p.last_seen_at),
     })),
     answered_current: answeredCurrent,
+    participation,
     correct_current: correctCurrent,
     leaderboard,
     ranking,
