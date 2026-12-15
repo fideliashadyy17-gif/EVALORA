@@ -5,6 +5,7 @@ import { ParticipantAvatar } from "@/components/ParticipantAvatar";
 import { RichContent } from "@/components/RichContent";
 import type { PublicQuestion } from "@/components/QuestionRunner";
 import { mmss } from "@/lib/utils";
+import { LIVE_OPTION_TEXT_CLASS, liveOptionColorClass } from "@/lib/liveOptionColors";
 import QRCode from "qrcode";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AudioControls, AudioEnableChip } from "@/components/AudioControls";
@@ -1211,9 +1212,12 @@ function QuestionPresentation({ data, remaining, timerPercent }: { data: ScreenS
         >
           {q.options.map((o, i) => {
             const correct = revealed && correctIds.has(o.id);
-            const colors = ["bg-red-500", "bg-sky-600", "bg-amber-500", "bg-emerald-600", "bg-violet-600", "bg-pink-600"];
+            // Colors come from the single shared source of truth so student
+            // devices reproduce this exact mapping (position-indexed, no
+            // correctness information).
+            const colorClass = liveOptionColorClass(i);
             return (
-              <div key={o.id} className={`flex min-h-0 items-center gap-3 rounded-[1.1rem] px-4 py-3 shadow-xl ${correct ? "bg-emerald-400 text-emerald-950 ring-4 ring-white" : `${colors[i % colors.length]} text-white`} ${revealed && !correct ? "opacity-55" : ""}`}>
+              <div key={o.id} className={`flex min-h-0 items-center gap-3 rounded-[1.1rem] px-4 py-3 shadow-xl ${correct ? "bg-emerald-400 text-emerald-950 ring-4 ring-white" : `${colorClass} ${LIVE_OPTION_TEXT_CLASS}`} ${revealed && !correct ? "opacity-55" : ""}`}>
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-lg font-extrabold text-evergreen-950 sm:h-11 sm:w-11 sm:text-xl">{String.fromCharCode(65 + i)}</span>
                 <span className="min-w-0 flex-1 text-[clamp(1.05rem,1.5vw,1.5rem)] font-semibold leading-snug"><RichContent doc={o.content_doc ?? null} text={o.label} /></span>
                 {correct && <span className="text-2xl sm:text-3xl" aria-label="Correct answer">✓</span>}

@@ -10,6 +10,7 @@ import { QuestionFigure } from "./QuestionFigure";
 import type { RichDoc } from "@/lib/content";
 import { Button } from "./ui";
 import { cn } from "@/lib/utils";
+import { LIVE_OPTION_BADGE_CLASS, LIVE_OPTION_TEXT_CLASS, liveOptionColorClass } from "@/lib/liveOptionColors";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { bankChips, moveItem, normaliseMatchMode, placeChip, removeChip, toPairs } from "@/lib/matchDnd";
 import { responseWorkspaceFor, type ResponseWorkspace } from "@/lib/responseTools";
@@ -115,6 +116,7 @@ export function QuestionRunner({
   initial,
   submitLabel = "Submit answer",
   markings,
+  liveColors = false,
   autosave = false,
   onHintUse,
   experience = DEFAULT_EXAM_EXPERIENCE,
@@ -131,6 +133,13 @@ export function QuestionRunner({
   submitLabel?: string;
   /** Post-submission marking: option id → "correct" | "wrong". */
   markings?: Record<string, "correct" | "wrong">;
+  /**
+   * Live competition mode: render each option with the shared
+   * position-indexed palette so the student's device matches the Quiz
+   * Master's Live Screen exactly. Off by default — examinations keep their
+   * neutral styling.
+   */
+  liveColors?: boolean;
   /** Enable the durable autosave loop (examinations only). */
   autosave?: boolean;
   /** Records that a per-part hint was opened at a level (examinations only). */
@@ -518,10 +527,17 @@ export function QuestionRunner({
                 }}
                 className={cn(
                   "flex min-h-14 items-start gap-3 rounded-xl border-2 px-4 py-3.5 text-left font-medium transition disabled:opacity-60",
-                  optionClass(o.id, "border-evergreen-900/25 bg-white hover:border-evergreen-600/60 hover:bg-evergreen-50", "border-evergreen-700 bg-evergreen-700 text-white shadow"),
+                  liveColors
+                    ? cn(
+                        liveOptionColorClass(i),
+                        LIVE_OPTION_TEXT_CLASS,
+                        "border-transparent",
+                        selected.includes(o.id) ? "ring-4 ring-white shadow-lg" : "hover:brightness-110",
+                      )
+                    : optionClass(o.id, "border-evergreen-900/25 bg-white hover:border-evergreen-600/60 hover:bg-evergreen-50", "border-evergreen-700 bg-evergreen-700 text-white shadow"),
                 )}
               >
-                <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-extrabold", selected.includes(o.id) ? "bg-white text-evergreen-800" : "bg-gold-400 text-evergreen-950")}>{String.fromCharCode(65 + i)}</span>
+                <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-extrabold", liveColors ? LIVE_OPTION_BADGE_CLASS : selected.includes(o.id) ? "bg-white text-evergreen-800" : "bg-gold-400 text-evergreen-950")}>{String.fromCharCode(65 + i)}</span>
                 <span className="min-w-0 flex-1"><RichContent doc={o.content_doc ?? null} text={o.label} /></span>
                 {optionMark(o.id) === "correct" && (
                   <span aria-label="Correct answer" title="Correct answer" className="mt-0.5 shrink-0 font-bold text-evergreen-700">✓</span>
@@ -553,10 +569,17 @@ export function QuestionRunner({
                   aria-checked={selected.includes(o.id)}
                   className={cn(
                     "flex min-h-14 items-start gap-3 rounded-xl border-2 px-4 py-3.5 text-left font-medium transition disabled:opacity-60",
-                    optionClass(o.id, "border-evergreen-900/25 bg-white hover:border-evergreen-600/60", "border-evergreen-700 bg-evergreen-100 text-evergreen-950"),
+                    liveColors
+                      ? cn(
+                          liveOptionColorClass(i),
+                          LIVE_OPTION_TEXT_CLASS,
+                          "border-transparent",
+                          selected.includes(o.id) ? "ring-4 ring-white shadow-lg" : "hover:brightness-110",
+                        )
+                      : optionClass(o.id, "border-evergreen-900/25 bg-white hover:border-evergreen-600/60", "border-evergreen-700 bg-evergreen-100 text-evergreen-950"),
                   )}
                 >
-                  <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-extrabold", selected.includes(o.id) ? "bg-evergreen-700 text-white" : "bg-gold-400 text-evergreen-950")}>{String.fromCharCode(65 + i)}</span>
+                  <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-extrabold", liveColors ? LIVE_OPTION_BADGE_CLASS : selected.includes(o.id) ? "bg-evergreen-700 text-white" : "bg-gold-400 text-evergreen-950")}>{String.fromCharCode(65 + i)}</span>
                   <span className="min-w-0 flex-1"><RichContent doc={o.content_doc ?? null} text={o.label} /></span>
                 {optionMark(o.id) === "correct" && (
                   <span aria-label="Correct answer" title="Correct answer" className="mt-0.5 shrink-0 font-bold text-evergreen-700">✓</span>
