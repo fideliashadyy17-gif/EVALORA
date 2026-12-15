@@ -15,9 +15,11 @@
  *    participants stay silent unless the host or the participant opts in, so a
  *    projector and a phone in the same room never play the same track twice.
  *
- * No audio files are fetched: every sound is generated locally, which is why
- * the music works on first load, offline and on iOS/Android without CORS,
- * range-request or codec differences.
+ * Sound sources: the engine prefers the professionally rendered assets in
+ * `public/live-audio/` (loaded through `liveAudioAssets.ts`) and falls back
+ * to the built-in synth scheduler for every cue or track that is not yet
+ * decoded — so audio works on first load, offline, and on iOS/Android without
+ * CORS, range-request or codec differences.
  */
 
 import {
@@ -35,6 +37,7 @@ import {
   type AudioPreferences,
   type ServerAudioSettings,
 } from "./audioPreferences";
+import { cueAssetKey, loadAssetBuffer, peekAssetBuffer, primeLiveAssets, trackAssetKey } from "./liveAudioAssets";
 
 /** Host-selectable arrangement: full energy, calmer, or brighter. */
 export type MusicVariant = "evergreen" | "focus" | "celebration";
@@ -83,6 +86,10 @@ export class LiveAudioEngine {
   private nextBarAt = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
   private generation = 0;
+  /** Bumped whenever a section decision or stop supersedes in-flight loads. */
+  private sectionEpoch = 0;
+  /** The rendered-loop source feeding the current section (asset mode). */
+  private assetSource: AudioBufferSourceNode | null = null;
   private running = false;
   private blocked = false;
   private destroyed = false;
@@ -187,6 +194,9 @@ export class LiveAudioEngine {
     this.musicBus = musicBus;
     this.sfxBus = sfxBus;
     this.applyGains(0.05);
+    // Warm the rendered-asset pipeline in the background (manifest + cues);
+    // nothing here blocks or can throw into the audio path.
+    primeLiveAssets(ctx);
     return ctx;
   }
 
@@ -231,7 +241,9 @@ export class LiveAudioEngine {
       // A track requested before the gesture has no section yet: build it now,
       // exactly as if `playTrack` had run after the unlock.
       if (!this.section || this.section === null) this.beginSection();
-      else this.startScheduler();
+      // Sections playing a rendered loop have no scheduler by design — only
+      // restart the synth scheduler when this section is actually in synth mode.
+      else if (!this.assetSource) this.startScheduler();
     }
     this.emit();
     return this.running;
@@ -293,6 +305,11 @@ export class LiveAudioEngine {
     this.blocked = false;
     this.track = key;
     this.beginSection();
+    // Pre-decode all arrangement variants of this track so a mid-run variant
+    // switch from the host's settings is instant and click-free.
+    void loadAssetBuffer(ctx, trackAssetKey(key, "evergreen"));
+    void loadAssetBuffer(ctx, trackAssetKey(key, "focus"));
+    void loadAssetBuffer(ctx, trackAssetKey(key, "celebration"));
     this.emit();
   }
 
@@ -300,7 +317,12 @@ export class LiveAudioEngine {
     const ctx = this.ctx;
     if (!ctx || !this.musicBus || !this.track) return;
     this.generation += 1;
+    const epoch = ++this.sectionEpoch;
+    const track = this.track;
+    const variant = this.variant;
     const previous = this.section;
+    const previousAsset = this.assetSource;
+    this.assetSource = null;
     if (previous) {
       const now = ctx.currentTime;
       previous.gain.cancelScheduledValues(now);
@@ -313,6 +335,14 @@ export class LiveAudioEngine {
           /* already disconnected */
         }
       }, SECTION_FADE * 1000 + 200);
+      if (previousAsset) {
+        // Let the previous rendered loop ring out under the same fade.
+        try {
+          previousAsset.stop(now + SECTION_FADE + 0.25);
+        } catch {
+          /* already stopped */
+        }
+      }
     }
     const section = ctx.createGain();
     section.gain.setValueAtTime(0, ctx.currentTime);
@@ -321,7 +351,46 @@ export class LiveAudioEngine {
     this.section = section;
     this.barIndex = 0;
     this.nextBarAt = ctx.currentTime + 0.12;
-    this.startScheduler();
+
+    // Section decision: rendered asset when it is decoded in time, otherwise
+    // the built-in synth scheduler. Whichever resolves first wins — never both
+    // — and a superseded decision (new section / stop) starts nothing.
+    let decided = false;
+    const stillCurrent = () => !this.destroyed && epoch === this.sectionEpoch && this.section === section;
+    const startSynthSection = () => {
+      if (decided || !stillCurrent()) return;
+      decided = true;
+      this.startScheduler();
+    };
+    const startAssetSection = (buffer: AudioBuffer) => {
+      if (decided || !stillCurrent() || !this.musicBus) return;
+      decided = true;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      source.connect(section);
+      try {
+        source.start(ctx.currentTime + 0.06);
+      } catch {
+        decided = false;
+        startSynthSection();
+        return;
+      }
+      this.assetSource = source;
+    };
+    if (typeof document === "undefined") {
+      // Non-browser runtimes (unit tests, SSR): no asset layer exists there —
+      // start the legacy synth path synchronously, exactly as before.
+      startSynthSection();
+      return;
+    }
+    void loadAssetBuffer(ctx, trackAssetKey(track, variant)).then((buffer) => {
+      if (buffer) startAssetSection(buffer);
+      else startSynthSection();
+    });
+    // If the asset is not on the wire within 1.2s, start synth now; a late
+    // asset is discarded for this section (the next section will have it).
+    setTimeout(startSynthSection, 1200);
   }
 
   private startScheduler() {
@@ -333,6 +402,8 @@ export class LiveAudioEngine {
   private tick() {
     const ctx = this.ctx;
     if (!ctx || !this.track || !this.section || this.destroyed) return;
+    // Rendered-loop sections run from their AudioBuffer — no synth scheduler.
+    if (this.assetSource) return;
     if (ctx.state !== "running") {
       this.running = false;
       this.blocked = true;
@@ -393,8 +464,35 @@ export class LiveAudioEngine {
     if (gains.sfx <= 0) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.sfxBus || ctx.state !== "running") return;
-    const spec = CUES[key];
     const start = ctx.currentTime + 0.03;
+    // Prefer the rendered cue asset when it is already decoded (the prime
+    // step loads all cues right after the context exists); otherwise play the
+    // synth cue immediately — timing beats fidelity for countdown ticks — and
+    // warm the asset so the next occurrence renders professionally.
+    const rendered = peekAssetBuffer(cueAssetKey(key));
+    if (rendered) {
+      const source = ctx.createBufferSource();
+      source.buffer = rendered;
+      const tail = ctx.createGain();
+      tail.gain.value = 1;
+      source.connect(tail);
+      tail.connect(this.sfxBus);
+      try {
+        source.start(start);
+      } catch {
+        /* context raced to suspended — synth path would hit the same wall */
+      }
+      source.onended = () => {
+        try {
+          tail.disconnect();
+        } catch {
+          /* already gone */
+        }
+      };
+      return;
+    }
+    void loadAssetBuffer(ctx, cueAssetKey(key));
+    const spec = CUES[key];
     this.schedule(
       spec.notes.map((note) => ({
         offset: start + note.offset,
@@ -409,6 +507,7 @@ export class LiveAudioEngine {
 
   stop() {
     this.generation += 1;
+    this.sectionEpoch += 1;
     this.track = null;
     if (this.timer) {
       clearInterval(this.timer);
@@ -417,6 +516,23 @@ export class LiveAudioEngine {
     const ctx = this.ctx;
     const section = this.section;
     this.section = null;
+    const asset = this.assetSource;
+    this.assetSource = null;
+    if (asset && ctx) {
+      // Ring out under the same short fade as the section bus.
+      try {
+        asset.stop(ctx.currentTime + SECTION_FADE + 0.25);
+      } catch {
+        /* not started or already stopped */
+      }
+      setTimeout(() => {
+        try {
+          asset.disconnect();
+        } catch {
+          /* already disconnected */
+        }
+      }, SECTION_FADE * 1000 + 350);
+    }
     if (ctx && section) {
       const now = ctx.currentTime;
       section.gain.cancelScheduledValues(now);

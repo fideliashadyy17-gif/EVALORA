@@ -1,0 +1,388 @@
+{
+ "encoding": "mp3-160kbps-stereo",
+ "files": {
+  "cue:board": {
+   "bytes": 42318,
+   "clipped": false,
+   "duration_s": 2.08,
+   "file": "cue-board.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -15.57
+  },
+  "cue:completion": {
+   "bytes": 56425,
+   "clipped": false,
+   "duration_s": 2.78,
+   "file": "cue-completion.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -15.63
+  },
+  "cue:correct": {
+   "bytes": 45453,
+   "clipped": false,
+   "duration_s": 2.24,
+   "file": "cue-correct.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -14.55
+  },
+  "cue:count-1": {
+   "bytes": 32392,
+   "clipped": false,
+   "duration_s": 1.57,
+   "file": "cue-count-1.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -15.14
+  },
+  "cue:count-2": {
+   "bytes": 32392,
+   "clipped": false,
+   "duration_s": 1.57,
+   "file": "cue-count-2.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -15.57
+  },
+  "cue:count-3": {
+   "bytes": 32392,
+   "clipped": false,
+   "duration_s": 1.57,
+   "file": "cue-count-3.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -14.98
+  },
+  "cue:first-place": {
+   "bytes": 45453,
+   "clipped": false,
+   "duration_s": 2.24,
+   "file": "cue-first-place.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -14.87
+  },
+  "cue:go": {
+   "bytes": 47020,
+   "clipped": false,
+   "duration_s": 2.3,
+   "file": "cue-go.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -14.54
+  },
+  "cue:incorrect": {
+   "bytes": 41274,
+   "clipped": false,
+   "duration_s": 2.02,
+   "file": "cue-incorrect.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -15.65
+  },
+  "cue:intro": {
+   "bytes": 58514,
+   "clipped": false,
+   "duration_s": 2.89,
+   "file": "cue-intro.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -15.98
+  },
+  "cue:join": {
+   "bytes": 37094,
+   "clipped": false,
+   "duration_s": 1.82,
+   "file": "cue-join.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -14.29
+  },
+  "cue:lock": {
+   "bytes": 36571,
+   "clipped": false,
+   "duration_s": 1.8,
+   "file": "cue-lock.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -15.71
+  },
+  "cue:overtake": {
+   "bytes": 38661,
+   "clipped": false,
+   "duration_s": 1.9,
+   "file": "cue-overtake.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -14.7
+  },
+  "cue:podium-champion": {
+   "bytes": 60604,
+   "clipped": false,
+   "duration_s": 3.0,
+   "file": "cue-podium-champion.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -14.72
+  },
+  "cue:podium-second": {
+   "bytes": 51722,
+   "clipped": false,
+   "duration_s": 2.55,
+   "file": "cue-podium-second.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -15.47
+  },
+  "cue:podium-third": {
+   "bytes": 47020,
+   "clipped": false,
+   "duration_s": 2.3,
+   "file": "cue-podium-third.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -15.17
+  },
+  "cue:reveal": {
+   "bytes": 62171,
+   "clipped": false,
+   "duration_s": 3.06,
+   "file": "cue-reveal.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -14.45
+  },
+  "cue:streak": {
+   "bytes": 44931,
+   "clipped": false,
+   "duration_s": 2.22,
+   "file": "cue-streak.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -14.75
+  },
+  "cue:tick": {
+   "bytes": 30302,
+   "clipped": false,
+   "duration_s": 1.47,
+   "file": "cue-tick.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -13.94
+  },
+  "cue:timeout": {
+   "bytes": 43363,
+   "clipped": false,
+   "duration_s": 2.14,
+   "file": "cue-timeout.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -14.86
+  },
+  "cue:top3": {
+   "bytes": 44408,
+   "clipped": false,
+   "duration_s": 2.18,
+   "file": "cue-top3.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -14.31
+  },
+  "cue:transition": {
+   "bytes": 41796,
+   "clipped": false,
+   "duration_s": 2.04,
+   "file": "cue-transition.mp3",
+   "loop_seconds": null,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -14.82
+  },
+  "track:champion:celebration": {
+   "block_seconds": 33.103,
+   "bytes": 662988,
+   "clipped": false,
+   "duration_s": 33.103,
+   "file": "track-champion-celebration.mp3",
+   "loop_seconds": 8.276,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -15.91
+  },
+  "track:champion:evergreen": {
+   "block_seconds": 33.103,
+   "bytes": 662988,
+   "clipped": false,
+   "duration_s": 33.103,
+   "file": "track-champion-evergreen.mp3",
+   "loop_seconds": 8.276,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -16.17
+  },
+  "track:champion:focus": {
+   "block_seconds": 33.103,
+   "bytes": 662988,
+   "clipped": false,
+   "duration_s": 33.103,
+   "file": "track-champion-focus.mp3",
+   "loop_seconds": 8.276,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -16.03
+  },
+  "track:countdown:celebration": {
+   "block_seconds": 13.151,
+   "bytes": 263837,
+   "clipped": false,
+   "duration_s": 13.151,
+   "file": "track-countdown-celebration.mp3",
+   "loop_seconds": 3.288,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -15.45
+  },
+  "track:countdown:evergreen": {
+   "block_seconds": 13.151,
+   "bytes": 263837,
+   "clipped": false,
+   "duration_s": 13.151,
+   "file": "track-countdown-evergreen.mp3",
+   "loop_seconds": 3.288,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -16.33
+  },
+  "track:countdown:focus": {
+   "block_seconds": 13.151,
+   "bytes": 263837,
+   "clipped": false,
+   "duration_s": 13.151,
+   "file": "track-countdown-focus.mp3",
+   "loop_seconds": 3.288,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -16.05
+  },
+  "track:leaderboard:celebration": {
+   "block_seconds": 30.968,
+   "bytes": 620147,
+   "clipped": false,
+   "duration_s": 30.968,
+   "file": "track-leaderboard-celebration.mp3",
+   "loop_seconds": 7.742,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -15.45
+  },
+  "track:leaderboard:evergreen": {
+   "block_seconds": 30.968,
+   "bytes": 620147,
+   "clipped": false,
+   "duration_s": 30.968,
+   "file": "track-leaderboard-evergreen.mp3",
+   "loop_seconds": 7.742,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -16.63
+  },
+  "track:leaderboard:focus": {
+   "block_seconds": 30.968,
+   "bytes": 620147,
+   "clipped": false,
+   "duration_s": 30.968,
+   "file": "track-leaderboard-focus.mp3",
+   "loop_seconds": 7.742,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -16.06
+  },
+  "track:lobby:celebration": {
+   "block_seconds": 32.542,
+   "bytes": 651494,
+   "clipped": false,
+   "duration_s": 32.542,
+   "file": "track-lobby-celebration.mp3",
+   "loop_seconds": 8.136,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -15.49
+  },
+  "track:lobby:evergreen": {
+   "block_seconds": 32.542,
+   "bytes": 651494,
+   "clipped": false,
+   "duration_s": 32.542,
+   "file": "track-lobby-evergreen.mp3",
+   "loop_seconds": 8.136,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -15.95
+  },
+  "track:lobby:focus": {
+   "block_seconds": 32.542,
+   "bytes": 651494,
+   "clipped": false,
+   "duration_s": 32.542,
+   "file": "track-lobby-focus.mp3",
+   "loop_seconds": 8.136,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -16.37
+  },
+  "track:podium:celebration": {
+   "block_seconds": 34.286,
+   "bytes": 686498,
+   "clipped": false,
+   "duration_s": 34.286,
+   "file": "track-podium-celebration.mp3",
+   "loop_seconds": 8.571,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -15.69
+  },
+  "track:podium:evergreen": {
+   "block_seconds": 34.286,
+   "bytes": 686498,
+   "clipped": false,
+   "duration_s": 34.286,
+   "file": "track-podium-evergreen.mp3",
+   "loop_seconds": 8.571,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -16.97
+  },
+  "track:podium:focus": {
+   "block_seconds": 34.286,
+   "bytes": 686498,
+   "clipped": false,
+   "duration_s": 34.286,
+   "file": "track-podium-focus.mp3",
+   "loop_seconds": 8.571,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -16.84
+  },
+  "track:question:celebration": {
+   "block_seconds": 30.0,
+   "bytes": 600816,
+   "clipped": false,
+   "duration_s": 30.0,
+   "file": "track-question-celebration.mp3",
+   "loop_seconds": 7.5,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -16.08
+  },
+  "track:question:evergreen": {
+   "block_seconds": 30.0,
+   "bytes": 600816,
+   "clipped": false,
+   "duration_s": 30.0,
+   "file": "track-question-evergreen.mp3",
+   "loop_seconds": 7.5,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -17.44
+  },
+  "track:question:focus": {
+   "block_seconds": 30.0,
+   "bytes": 600816,
+   "clipped": false,
+   "duration_s": 30.0,
+   "file": "track-question-focus.mp3",
+   "loop_seconds": 7.5,
+   "peak_dbfs": -1.01,
+   "rms_dbfs": -16.83
+  }
+ },
+ "generator": "scripts/render_live_audio.py",
+ "origin": "original compositions from src/lib/liveMusic.ts, rendered offline; no third-party samples",
+ "sample_rate": 44100,
+ "seed": 20261213,
+ "source": "src/lib/liveMusic.ts"
+}

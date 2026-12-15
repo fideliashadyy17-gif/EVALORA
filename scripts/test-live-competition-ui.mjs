@@ -61,6 +61,16 @@ function loadScreen() {
       if (request === "@/lib/useLiveAudio")
         return { useLiveAudio: () => ({ snapshot: null, updatePreferences: () => {}, unlock: () => {}, cue: () => {} }) };
       if (request === "@/lib/liveMusic") return { trackForPhase: () => null };
+      if (request === "@/lib/liveOptionColors") {
+        // The shared Live Screen palette module (dependency-free); doubled
+        // here so this presentation suite keeps its own module boundary.
+        const colors = ["bg-red-500", "bg-sky-600", "bg-amber-500", "bg-emerald-600", "bg-violet-600", "bg-pink-600"];
+        return {
+          liveOptionColorClass: (i) => colors[((i % colors.length) + colors.length) % colors.length],
+          LIVE_OPTION_TEXT_CLASS: "text-white",
+          LIVE_OPTION_BADGE_CLASS: "bg-white text-evergreen-950",
+        };
+      }
     }
     return originalLoad.apply(this, arguments);
   };

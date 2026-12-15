@@ -548,6 +548,7 @@ export function PlayClient({ code }: { code: string }) {
             key={question.quiz_question_id}
             question={question}
             onAnswer={answer}
+            liveColors
             disabled={submitting || Boolean(session.answer_locked) || session.phase === "time_expired" || (remaining !== null && remaining <= 0)}
           />
           {submitMessage && <p className="mt-4 rounded-lg bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">{submitMessage}</p>}
