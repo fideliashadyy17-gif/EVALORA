@@ -11,7 +11,7 @@ import {
   revealedQuestion,
   seededShuffle,
 } from "@/lib/live";
-import { isResultsStage, parsePresentationStage, stageLabel } from "@/lib/liveControl";
+import { isResultsStage, parsePresentationStage, revealedPlaces, stageLabel } from "@/lib/liveControl";
 import { loadRankingView } from "@/lib/liveControlServer";
 import { revealedPodium, withMovement } from "@/lib/liveRanking";
 import { buildRoster, PRESENCE_HEARTBEAT_MS, type PresenceSourceRow } from "@/lib/presence";
@@ -222,8 +222,11 @@ export async function GET(request: Request) {
   const explanationReleased = feedbackReleased && (Boolean(myAnswerRow) || phase === "answer_reveal");
 
   // ── Final results on the participant's own device ────────────────────
-  // The organizer controls the reveal; a participant only ever receives the
-  // places already revealed, plus their own position once the reveal starts.
+  // The organizer controls the reveal: a participant receives the places
+  // already revealed, and their OWN position exactly when the Live Screen
+  // would announce it (their place reached, or the full board) — never during
+  // suspense. Scores come from the same authoritative ranking view that
+  // powers the Quiz Master's screen; nothing is recomputed on the client.
   let final: {
     stage: string;
     label: string;
@@ -235,13 +238,33 @@ export async function GET(request: Request) {
     podium: { display_name: string; avatar_key: string; score: number; rank: number; is_me: boolean }[];
     full: { display_name: string; avatar_key: string; score: number; rank: number; is_me: boolean }[] | null;
     away_from_board: number;
+    correct_count: number | null;
+    answered_count: number;
   } | null = null;
   if (isResultsStage(stage) && participantStatus !== "pending") {
     const view = await loadRankingView(admin, session.id, stage);
     const rows = withMovement(view.current?.entries ?? [], view.previous);
     const podiumRows = revealedPodium(rows, stage);
     const revealed = podiumRows.length;
-    const mine = rows.find((row) => row.participant_id === participant.id) ?? null;
+    const places = revealedPlaces(stage);
+    const mineRow = rows.find((row) => row.participant_id === participant.id) ?? null;
+    // Own placement follows the same reveal gate as the projected screen.
+    const mine = mineRow && (stage === "board" || mineRow.rank <= places) ? mineRow : null;
+    // Personal performance, from stored answers only (results are already
+    // released at this stage, so correctness may be shown).
+    const [{ count: answeredCount }, { count: correctCount }] = await Promise.all([
+      admin
+        .from("participant_answers")
+        .select("id", { count: "exact", head: true })
+        .eq("participant_id", participant.id)
+        .eq("session_id", session.id),
+      admin
+        .from("participant_answers")
+        .select("id", { count: "exact", head: true })
+        .eq("participant_id", participant.id)
+        .eq("session_id", session.id)
+        .eq("is_correct", true),
+    ]);
     const decorate = (row: (typeof rows)[number]) => ({
       display_name: row.display_name,
       avatar_key: row.avatar_key,
@@ -253,13 +276,15 @@ export async function GET(request: Request) {
       stage,
       label: stageLabel(stage, session.status),
       my_rank: mine?.rank ?? null,
-      my_score: mine?.score ?? Number(participant.score),
+      my_score: mineRow?.score ?? Number(participant.score),
       my_entry: mine ? { display_name: mine.display_name, avatar_key: mine.avatar_key, score: mine.score, rank: mine.rank } : null,
       revealed,
       total: rows.length,
       podium: podiumRows.map(decorate),
       full: stage === "board" ? rows.map(decorate) : null,
       away_from_board: Math.max(0, rows.length - revealed),
+      correct_count: correctCount ?? 0,
+      answered_count: answeredCount ?? 0,
     };
     if (mine) myRank = mine.rank;
   }

@@ -534,9 +534,17 @@ export function PublicScreenClient({
   const stateKey = `${data.status}-${data.phase}-${data.progress.index}-${stage}-${data.final?.places ?? 0}`;
   const resultsStage = ["suspense", "third", "second", "champion", "board"].includes(stage);
   const paused = data.status === "paused";
+  // Active-question phases must fit the viewport exactly (no page scroll);
+  // every other phase may scroll inside main if its content is taller.
+  const questionOnScreen =
+    ["question", "time_expired", "answer_reveal"].includes(data.phase) && Boolean(data.question);
 
   return (
-    <div className={`relative flex min-h-screen flex-col overflow-hidden bg-evergreen-950 text-white ${authorized && barOpen ? "pb-32" : "pb-4"}`}>
+    // Viewport-locked shell (dvh adapts to real fullscreen size): the screen
+    // never grows past the projector viewport, so an active question can be
+    // laid out to fit without page scrolling. `h-screen` is the fallback for
+    // browsers without dynamic viewport units.
+    <div className={`relative flex h-screen h-dvh flex-col overflow-hidden bg-evergreen-950 text-white ${authorized && barOpen ? "pb-32" : "pb-4"}`}>
       {showHostHint && <HostHint probe={probe} />}
       <div className="pointer-events-none absolute -left-32 top-20 h-96 w-96 rounded-full bg-evergreen-500/20 blur-3xl" />
       <div className="pointer-events-none absolute -right-24 bottom-10 h-96 w-96 rounded-full bg-gold-500/15 blur-3xl" />
@@ -592,7 +600,17 @@ export function PublicScreenClient({
         </div>
       )}
 
-      <main key={stateKey} className={`relative z-10 flex flex-1 flex-col px-5 py-5 sm:px-8 sm:py-7 ${animations ? "evalora-screen-in" : ""}`}>
+      <main
+        key={stateKey}
+        className={`relative z-10 flex min-h-0 flex-1 flex-col px-4 py-4 sm:px-6 sm:py-5 ${
+          questionOnScreen
+            ? // Active question: fit inside the viewport — options and question
+              // share the space, nothing scrolls at page level.
+              "overflow-hidden"
+            : // Other phases (waiting, leaderboard, podium…) may scroll inside.
+              "overflow-y-auto"
+        } ${animations ? "evalora-screen-in" : ""}`}
+      >
         {data.phase === "waiting" && <Waiting data={data} qr={qr} animations={animations} />}
 
         {data.phase === "countdown" && data.progress.index === 0 && startsIn !== null && (
@@ -1100,17 +1118,23 @@ function QuestionPresentation({ data, remaining, timerPercent }: { data: ScreenS
   const revealed = data.phase === "answer_reveal";
   const correctIds = new Set(q.reveal?.correct_option_ids ?? []);
   const circumference = 2 * Math.PI * 54;
+  // Height budget: compact header + question card (flex, absorbs the
+  // remainder) + options (shrink-0, never squeezed). With five or more
+  // options the grid goes to three columns so the rows stay at two.
+  const manyOptions = q.options.length > 4;
   return (
-    <div className="mx-auto flex w-full max-w-[1500px] flex-1 flex-col">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="text-lg font-semibold text-evergreen-100">
+    <div className="mx-auto flex min-h-0 w-full max-w-[1500px] flex-1 flex-col">
+      {/* Header: question number + countdown — compact so the question keeps
+          the vertical room. */}
+      <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-base font-semibold text-evergreen-100 sm:text-lg">
             Question <strong className="text-white">{data.progress.index + 1}</strong> of {data.progress.total}
             <span className="text-evergreen-200"> · {data.progress.remaining_after_current} remaining after this</span>
           </p>
-          <p className="mt-1 text-sm text-evergreen-200">{data.answered_current}/{data.joined} answers received</p>
+          <p className="truncate text-xs text-evergreen-200 sm:text-sm">{data.answered_current}/{data.joined} answers received</p>
         </div>
-        <div className="relative h-32 w-32 shrink-0" aria-label={remaining !== null ? `${Math.ceil(remaining)} seconds remaining` : "Question timer"}>
+        <div className="relative h-20 w-20 shrink-0 sm:h-24 sm:w-24" aria-label={remaining !== null ? `${Math.ceil(remaining)} seconds remaining` : "Question timer"}>
           <svg viewBox="0 0 128 128" className="h-full w-full -rotate-90">
             <circle cx="64" cy="64" r="54" fill="none" stroke="rgba(255,255,255,.18)" strokeWidth="10" />
             <circle
@@ -1122,83 +1146,95 @@ function QuestionPresentation({ data, remaining, timerPercent }: { data: ScreenS
             />
           </svg>
           <div className="absolute inset-0 flex items-center justify-center text-center">
-            <span className="font-display text-4xl font-extrabold tabular-nums">
+            <span className="font-display text-3xl font-extrabold tabular-nums sm:text-4xl">
               {revealed ? "✓" : data.phase === "time_expired" ? "0" : remaining !== null ? mmss(Math.ceil(remaining)) : "—"}
             </span>
           </div>
         </div>
       </div>
 
-      <section className="rounded-[2rem] bg-[#fffaf0] p-6 text-ink shadow-2xl sm:p-9">
-        {q.media_url && q.media_type === "image" && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={q.media_url} alt="" className="mb-6 max-h-[38vh] w-full rounded-2xl object-contain" />
-        )}
-        {q.media_url && q.media_type === "audio" && <audio controls src={q.media_url} className="mb-6 w-full" />}
-        {q.media_url && q.media_type === "video" && <video controls src={q.media_url} className="mb-6 max-h-[42vh] w-full rounded-2xl" />}
-        <div className="font-display text-4xl font-semibold leading-tight text-evergreen-950 sm:text-5xl xl:text-6xl">
-          <RichContent doc={q.prompt_doc ?? null} text={q.prompt} />
+      {/* Question card: flexes into whatever height the viewport leaves.
+          Clamp typography adapts to any projector size without clipping
+          math (never below ~1.45rem); an unusually long prompt may scroll
+          INSIDE this card only — the page never scrolls and the options
+          below always stay visible. */}
+      <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.6rem] bg-[#fffaf0] p-4 shadow-2xl sm:p-6">
+        <div className="min-h-0 flex-1 overflow-y-auto scroll-smooth">
+          {q.media_url && q.media_type === "image" && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={q.media_url} alt="" className="mx-auto mb-3 max-h-[20vh] w-auto max-w-full rounded-2xl object-contain" />
+          )}
+          {q.media_url && q.media_type === "audio" && <audio controls src={q.media_url} className="mb-3 w-full" />}
+          {q.media_url && q.media_type === "video" && <video controls src={q.media_url} className="mb-3 max-h-[26vh] w-full rounded-2xl" />}
+          <div className="font-display font-semibold leading-[1.15] text-evergreen-950 text-[clamp(1.45rem,2.6vw,3.1rem)]">
+            <RichContent doc={q.prompt_doc ?? null} text={q.prompt} />
+          </div>
+          {data.instructions && <p className="mt-2 max-w-4xl text-sm text-ink-soft sm:text-base">{data.instructions}</p>}
         </div>
-        {data.instructions && <p className="mt-4 max-w-4xl text-lg text-ink-soft">{data.instructions}</p>}
       </section>
 
       {data.phase === "time_expired" && (
-        <p className="mt-4 rounded-2xl bg-red-500/20 px-5 py-3 text-center text-2xl font-bold text-red-100">
+        <p className="mt-2 shrink-0 rounded-xl bg-red-500/20 px-4 py-1.5 text-center text-base font-bold text-red-100 sm:text-lg">
           Time&apos;s up — {data.answer_locked ? "answers are locked." : "answers can no longer change."}
         </p>
       )}
 
+      {/* Options: shrink-0 — every option is visible at the same time as
+          the question, at every supported resolution, no page scroll. */}
       {q.options.length > 0 ? (
-        <section className="mt-5 grid gap-4 md:grid-cols-2" aria-label="Answer options">
+        <section
+          className={`mt-3 grid shrink-0 gap-2.5 ${manyOptions ? "md:grid-cols-3" : "md:grid-cols-2"}`}
+          aria-label="Answer options"
+        >
           {q.options.map((o, i) => {
             const correct = revealed && correctIds.has(o.id);
             const colors = ["bg-red-500", "bg-sky-600", "bg-amber-500", "bg-emerald-600", "bg-violet-600", "bg-pink-600"];
             return (
-              <div key={o.id} className={`flex min-h-28 items-center gap-4 rounded-[1.4rem] p-5 text-2xl font-semibold shadow-xl sm:text-3xl ${correct ? "bg-emerald-400 text-emerald-950 ring-4 ring-white" : `${colors[i % colors.length]} text-white`} ${revealed && !correct ? "opacity-55" : ""}`}>
-                <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white text-2xl font-extrabold text-evergreen-950">{String.fromCharCode(65 + i)}</span>
-                <span className="min-w-0 flex-1"><RichContent doc={o.content_doc ?? null} text={o.label} /></span>
-                {correct && <span className="text-4xl" aria-label="Correct answer">✓</span>}
+              <div key={o.id} className={`flex min-h-0 items-center gap-3 rounded-[1.1rem] px-4 py-3 shadow-xl ${correct ? "bg-emerald-400 text-emerald-950 ring-4 ring-white" : `${colors[i % colors.length]} text-white`} ${revealed && !correct ? "opacity-55" : ""}`}>
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-lg font-extrabold text-evergreen-950 sm:h-11 sm:w-11 sm:text-xl">{String.fromCharCode(65 + i)}</span>
+                <span className="min-w-0 flex-1 text-[clamp(1.05rem,1.5vw,1.5rem)] font-semibold leading-snug"><RichContent doc={o.content_doc ?? null} text={o.label} /></span>
+                {correct && <span className="text-2xl sm:text-3xl" aria-label="Correct answer">✓</span>}
               </div>
             );
           })}
         </section>
       ) : q.type === "matching" ? (
-        <section className="mt-5 grid gap-4 md:grid-cols-2">
+        <section className="mt-3 grid shrink-0 gap-2.5 md:grid-cols-2">
           <PublicList title="Match these" items={revealed && q.reveal?.summary?.length ? q.reveal.summary : (q.matching_lefts ?? [])} />
           {!revealed && <PublicList title="With these" items={q.matching_rights ?? []} />}
         </section>
       ) : (
-        <section className="mt-5 rounded-[1.4rem] border border-white/15 bg-white/[0.07] p-6 text-center">
-          <p className="font-display text-3xl font-semibold">{revealed ? "Correct answer" : "Answer on your own device"}</p>
+        <section className="mt-3 shrink-0 rounded-[1.1rem] border border-white/15 bg-white/[0.07] p-4 text-center">
+          <p className="font-display text-2xl font-semibold">{revealed ? "Correct answer" : "Answer on your own device"}</p>
           {revealed && q.reveal?.summary?.length ? (
-            <ul className="mx-auto mt-3 max-w-2xl list-disc text-left text-2xl">
+            <ul className="mx-auto mt-2 max-w-2xl list-disc text-left text-lg">
               {q.reveal.summary.map((item, i) => <li key={i} className="ml-6">{item}</li>)}
             </ul>
           ) : (
-            <p className="mt-2 text-xl text-evergreen-100">Use the Student Answer Screen to submit before the timer ends.</p>
+            <p className="mt-1 text-base text-evergreen-100">Use the Student Answer Screen to submit before the timer ends.</p>
           )}
         </section>
       )}
 
       {revealed && (q.explanation || data.question?.explanation) && (
-        <section className="mt-5 rounded-[1.4rem] bg-white/[0.08] p-6">
-          <p className="text-sm font-bold uppercase tracking-[0.2em] text-gold-300">Explanation</p>
-          <div className="mt-2 text-2xl leading-relaxed">
+        <section className="mt-3 max-h-[12vh] shrink-0 overflow-y-auto rounded-[1.1rem] bg-white/[0.08] p-3">
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-gold-300">Explanation</p>
+          <div className="mt-1 text-base leading-relaxed sm:text-lg">
             <RichContent doc={q.explanation_doc ?? null} text={q.explanation ?? ""} />
           </div>
         </section>
       )}
 
       {data.strip.length > 0 && (
-        <section className="mt-5 rounded-[1.4rem] border border-white/15 bg-white/[0.06] p-3" aria-label="Current top three">
-          <p className="px-2 text-xs font-bold uppercase tracking-[0.22em] text-gold-300">Live ranking</p>
-          <ol className="mt-2 flex flex-wrap gap-2">
+        <section className="mt-2.5 shrink-0 rounded-[1.1rem] border border-white/15 bg-white/[0.06] p-2" aria-label="Current top three">
+          <p className="px-2 text-[11px] font-bold uppercase tracking-[0.22em] text-gold-300">Live ranking</p>
+          <ol className="mt-1 flex flex-wrap gap-1.5">
             {data.strip.map((row) => (
-              <li key={row.participant_id} className={`flex items-center gap-2 rounded-xl px-3 py-1.5 ${row.is_leader ? "bg-gold-500 text-evergreen-950" : "bg-white/10"}`}>
-                <span className="font-display text-lg font-extrabold">{row.rank}</span>
-                <ParticipantAvatar avatarKey={row.avatar_key} name={row.display_name} size={26} />
-                <span className="max-w-[12rem] truncate font-semibold">{row.display_name}</span>
-                <strong className="tabular-nums">{row.score}</strong>
+              <li key={row.participant_id} className={`flex items-center gap-2 rounded-lg px-2.5 py-1 ${row.is_leader ? "bg-gold-500 text-evergreen-950" : "bg-white/10"}`}>
+                <span className="font-display text-sm font-extrabold sm:text-base">{row.rank}</span>
+                <ParticipantAvatar avatarKey={row.avatar_key} name={row.display_name} size={22} />
+                <span className="max-w-[9rem] truncate text-sm font-semibold">{row.display_name}</span>
+                <strong className="text-sm tabular-nums sm:text-base">{row.score}</strong>
                 <MovementBadge row={row} />
               </li>
             ))}
@@ -1208,7 +1244,6 @@ function QuestionPresentation({ data, remaining, timerPercent }: { data: ScreenS
     </div>
   );
 }
-
 function PublicList({ title, items }: { title: string; items: string[] }) {
   return (
     <div className="rounded-[1.4rem] border border-white/15 bg-white/[0.07] p-6">
