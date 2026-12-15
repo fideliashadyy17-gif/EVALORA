@@ -165,7 +165,7 @@ for (const [label, id] of PAPERS) {
     `${label}: start opens question 1 with ${list[0]} s`,
     out.patch.current_question_index === 0
     && Date.parse(out.patch.question_deadline_at) - Date.parse(out.patch.question_started_at) === list[0] * 1000
-    && Date.parse(out.patch.question_started_at) - now.getTime() === 3000
+    && Date.parse(out.patch.question_started_at) - now.getTime() === 12000
     && out.patch.phase === "countdown"
     && out.patch.answer_locked === false,
   );

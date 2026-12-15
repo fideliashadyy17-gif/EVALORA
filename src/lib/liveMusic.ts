@@ -24,7 +24,13 @@ export type CueKey =
   | "podium-third"
   | "podium-second"
   | "podium-champion"
-  | "board";
+  | "board"
+  | "intro"
+  | "timeout"
+  | "overtake"
+  | "first-place"
+  | "streak"
+  | "completion";
 
 export type NoteRole = "bass" | "chord" | "lead" | "percussion";
 
@@ -454,6 +460,51 @@ const CUE_LIST: CueSpec[] = [
     { offset: 0.56, freq: midiToFreq(88), duration: 0.7, gain: 0.09, wave: "triangle" },
     { offset: 0.56, freq: midiToFreq(91), duration: 0.7, gain: 0.08, wave: "triangle" },
     { offset: 0.56, freq: midiToFreq(96), duration: 0.7, gain: 0.07, wave: "triangle" },
+  ]),
+  // Launch fanfare for the competition introduction: an ascending five-note
+  // call that lands on a bright sustained chord — ceremonial, never harsh.
+  cue("intro", [
+    { offset: 0, freq: midiToFreq(67), duration: 0.18, gain: 0.08, wave: "square" },
+    { offset: 0.16, freq: midiToFreq(72), duration: 0.18, gain: 0.08, wave: "square" },
+    { offset: 0.32, freq: midiToFreq(76), duration: 0.18, gain: 0.09, wave: "square" },
+    { offset: 0.48, freq: midiToFreq(79), duration: 0.24, gain: 0.09, wave: "triangle" },
+    { offset: 0.7, freq: midiToFreq(84), duration: 0.7, gain: 0.1, wave: "triangle" },
+    { offset: 0.7, freq: midiToFreq(88), duration: 0.7, gain: 0.08, wave: "triangle" },
+    { offset: 0.7, freq: midiToFreq(91), duration: 0.7, gain: 0.07, wave: "triangle" },
+  ]),
+  // Time expired: a single low pulse with a soft tail — neutral, conclusive,
+  // deliberately different from the "incorrect" falling third.
+  cue("timeout", [
+    { offset: 0, freq: midiToFreq(52), duration: 0.28, gain: 0.08, wave: "sine" },
+    { offset: 0.22, freq: midiToFreq(45), duration: 0.5, gain: 0.07, wave: "sine" },
+    { offset: 0.22, freq: midiToFreq(57), duration: 0.4, gain: 0.04, wave: "triangle" },
+  ]),
+  // Overtaking: a quick two-note upward swoosh — motion, not fanfare.
+  cue("overtake", [
+    { offset: 0, freq: midiToFreq(74), duration: 0.1, gain: 0.07, wave: "triangle" },
+    { offset: 0.08, freq: midiToFreq(81), duration: 0.18, gain: 0.08, wave: "triangle" },
+  ]),
+  // First position: a compact triumphant leap with a shimmer on top.
+  cue("first-place", [
+    { offset: 0, freq: midiToFreq(72), duration: 0.14, gain: 0.09, wave: "square" },
+    { offset: 0.12, freq: midiToFreq(79), duration: 0.14, gain: 0.09, wave: "square" },
+    { offset: 0.24, freq: midiToFreq(84), duration: 0.3, gain: 0.1, wave: "triangle" },
+    { offset: 0.34, freq: midiToFreq(91), duration: 0.4, gain: 0.07, wave: "triangle" },
+  ]),
+  // Streak: a fast shimmering ascending arpeggio — building consistency.
+  cue("streak", [
+    { offset: 0, freq: midiToFreq(81), duration: 0.09, gain: 0.07, wave: "triangle" },
+    { offset: 0.07, freq: midiToFreq(85), duration: 0.09, gain: 0.07, wave: "triangle" },
+    { offset: 0.14, freq: midiToFreq(88), duration: 0.09, gain: 0.08, wave: "triangle" },
+    { offset: 0.21, freq: midiToFreq(93), duration: 0.3, gain: 0.08, wave: "triangle" },
+  ]),
+  // Completion: a warm four-note resolution settling on the tonic chord.
+  cue("completion", [
+    { offset: 0, freq: midiToFreq(79), duration: 0.2, gain: 0.08, wave: "triangle" },
+    { offset: 0.18, freq: midiToFreq(76), duration: 0.2, gain: 0.08, wave: "triangle" },
+    { offset: 0.36, freq: midiToFreq(72), duration: 0.6, gain: 0.09, wave: "triangle" },
+    { offset: 0.36, freq: midiToFreq(76), duration: 0.6, gain: 0.07, wave: "sine" },
+    { offset: 0.36, freq: midiToFreq(79), duration: 0.6, gain: 0.07, wave: "sine" },
   ]),
 ];
 

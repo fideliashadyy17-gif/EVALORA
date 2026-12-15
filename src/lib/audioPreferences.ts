@@ -96,7 +96,9 @@ export function saveAudioPreferences(storage: StorageLike, key: string, preferen
 export function defaultOwnsMusic(role: AudioRole, server: ServerAudioSettings): boolean {
   if (!server.enabled) return false;
   if (role === "screen" || role === "host") return true;
-  return server.music_enabled === true;
+  // Student devices are ALWAYS silent: competition audio belongs exclusively
+  // to the Quiz Master's Live Screen, whatever the room settings say.
+  return false;
 }
 
 export function serverAllowsMusic(server: ServerAudioSettings): boolean {
@@ -113,11 +115,18 @@ export function serverAllowsSfx(server: ServerAudioSettings): boolean {
 }
 
 /** Final linear gains handed to the engine; 0 means the bus is silent. */
-export function effectiveGain(preferences: AudioPreferences, server: ServerAudioSettings, owns: boolean): { music: number; sfx: number } {
+export function effectiveGain(
+  preferences: AudioPreferences,
+  server: ServerAudioSettings,
+  owns: boolean,
+  role?: AudioRole,
+): { music: number; sfx: number } {
   const muted = preferences.muted || preferences.master <= 0;
   const master = muted ? 0 : preferences.master * clamp01(server.volume, 0.6);
   return {
     music: owns && preferences.music_on && serverAllowsMusic(server) ? master * preferences.music : 0,
-    sfx: preferences.sfx_on && serverAllowsSfx(server) ? master * preferences.sfx : 0,
+    // Student devices never play sound effects either — correct/incorrect,
+    // reveals and countdowns are projected by the Live Screen only.
+    sfx: role === "participant" ? 0 : preferences.sfx_on && serverAllowsSfx(server) ? master * preferences.sfx : 0,
   };
 }
