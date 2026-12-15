@@ -30,7 +30,13 @@ export type CueKey =
   | "overtake"
   | "first-place"
   | "streak"
-  | "completion";
+  | "completion"
+  /* Premium identity: distinct launch beats, GO impact, top-three entry. */
+  | "count-3"
+  | "count-2"
+  | "count-1"
+  | "go"
+  | "top3";
 
 export type NoteRole = "bass" | "chord" | "lead" | "percussion";
 
@@ -157,7 +163,7 @@ export const MUSIC_TRACKS: MusicSpec[] = [
       [0, 0, 12, 0, 7, 7, 12, 12],
     ],
     drums: "four-on-floor",
-    level: 0.95,
+    level: 0.9,
   },
   {
     key: "leaderboard",
@@ -238,7 +244,7 @@ export const MUSIC_TRACKS: MusicSpec[] = [
       [0, 0, 7, 0, 12, 7, 0, 12],
     ],
     drums: "four-on-floor",
-    level: 0.95,
+    level: 0.9,
   },
 ];
 
@@ -309,38 +315,81 @@ export function renderBar(spec: MusicSpec, barIndex: number, barStart = 0): Note
       });
     }
   }
+  // Offbeat chord plucks on the "and" of beats 2 and 4: the danceable
+  // comping layer that keeps a game-show bed moving without extra notes in
+  // the melody. Staccato, quiet, always inside the headroom budget.
+  if (spec.drums !== "none") {
+    for (const offbeat of [2, 6]) {
+      for (const note of chord) {
+        events.push({
+          offset: barStart + offbeat * step + step * 0.5,
+          freq: midiToFreq(note + 12),
+          duration: step * 0.42,
+          gain: 0.028 * spec.level,
+          wave: "triangle",
+          role: "chord",
+        });
+      }
+    }
+  }
 
-  // Bass: eighth-note groove under the harmony.
+  // Bass: eighth-note groove under the harmony, doubled with a quiet sine
+  // sub an octave down for the controlled low end a big room needs.
   const bassLine = spec.bass[bar] ?? rest(8);
   const root = (chord[0] ?? 48) - 24;
   bassLine.slice(0, 8).forEach((semitones, index) => {
     if (semitones === null || semitones === undefined) return;
+    const freq = midiToFreq(root + semitones);
     events.push({
       offset: barStart + index * step,
-      freq: midiToFreq(root + semitones),
+      freq,
       duration: step * 0.85,
       gain: 0.07 * spec.level,
       wave: "sawtooth",
       role: "bass",
     });
+    // Sub layer only when it stays in the audible, room-friendly range.
+    if (freq / 2 >= 30) {
+      events.push({
+        offset: barStart + index * step,
+        freq: freq / 2,
+        duration: step * 0.8,
+        gain: 0.045 * spec.level,
+        wave: "sine",
+        role: "bass",
+      });
+    }
   });
 
-  // Lead: the melody, on eighths with a little length variation so it sings.
+  // Lead: the melody on eighths, doubled with a slightly detuned unison
+  // voice so the tune reads as a produced instrument, not a single beeper.
   const lead = spec.lead[bar] ?? rest(8);
   lead.slice(0, 8).forEach((note, index) => {
     if (note === null || note === undefined) return;
     const accent = index % 4 === 0 ? 1 : index % 2 === 0 ? 0.86 : 0.74;
+    const duration = step * (index % 4 === 0 ? 0.95 : 0.7);
+    const gain = 0.062 * accent * spec.level;
+    const freq = midiToFreq(note);
     events.push({
       offset: barStart + index * step,
-      freq: midiToFreq(note),
-      duration: step * (index % 4 === 0 ? 0.95 : 0.7),
-      gain: 0.062 * accent * spec.level,
+      freq,
+      duration,
+      gain,
       wave: "square",
+      role: "lead",
+    });
+    events.push({
+      offset: barStart + index * step,
+      freq: freq * 2 ** (7 / 1200),
+      duration,
+      gain: gain * 0.45,
+      wave: "sawtooth",
       role: "lead",
     });
   });
 
-  // Percussion: a steady foundation, never the main event.
+  // Percussion: a steady foundation, never the main event — now layered like
+  // a produced kit (body + clap + two-tier hats) instead of single beeps.
   if (spec.drums !== "none") {
     const kickSteps = spec.drums === "four-on-floor" ? [0, 2, 4, 6] : [0, 3, 4, 6];
     for (const index of kickSteps) {
@@ -349,6 +398,15 @@ export function renderBar(spec: MusicSpec, barIndex: number, barStart = 0): Note
         freq: 62,
         duration: 0.13,
         gain: 0.15 * spec.level,
+        wave: "sine",
+        role: "percussion",
+      });
+      // Sub tail under the kick for a felt, not just heard, pulse.
+      events.push({
+        offset: barStart + index * step,
+        freq: 46,
+        duration: 0.1,
+        gain: 0.05 * spec.level,
         wave: "sine",
         role: "percussion",
       });
@@ -363,6 +421,23 @@ export function renderBar(spec: MusicSpec, barIndex: number, barStart = 0): Note
         wave: "triangle",
         role: "percussion",
       });
+      // Clap layer on the backbeat: the snare/clap stack of a game-show kit.
+      events.push({
+        offset: barStart + index * step + 0.008,
+        freq: 430,
+        duration: 0.055,
+        gain: 0.05 * spec.level,
+        wave: "triangle",
+        role: "percussion",
+      });
+      events.push({
+        offset: barStart + index * step + 0.02,
+        freq: 560,
+        duration: 0.04,
+        gain: 0.035 * spec.level,
+        wave: "square",
+        role: "percussion",
+      });
     }
     for (let index = 0; index < 8; index += 1) {
       events.push({
@@ -370,6 +445,16 @@ export function renderBar(spec: MusicSpec, barIndex: number, barStart = 0): Note
         freq: 6400,
         duration: 0.035,
         gain: (index % 2 === 0 ? 0.022 : 0.014) * spec.level,
+        wave: "square",
+        role: "percussion",
+      });
+      // Sixteenth-note ghost hats between the eighths: the "shaker" layer
+      // that makes the bed feel performed rather than looped.
+      events.push({
+        offset: barStart + index * step + step * 0.5,
+        freq: 7600,
+        duration: 0.032,
+        gain: (index % 2 === 0 ? 0.01 : 0.014) * spec.level,
         wave: "square",
         role: "percussion",
       });
@@ -399,112 +484,213 @@ export interface CueSpec {
 const cue = (key: CueKey, notes: CueSpec["notes"]): CueSpec => ({ key, notes });
 
 const CUE_LIST: CueSpec[] = [
-  // Short musical stab used when the room moves to the next question.
+  // ── Launch & question flow ─────────────────────────────────────────────
+  // Question open: a four-note ascending motif with a sustained landing —
+  // announces the question without stealing attention from reading it.
   cue("transition", [
-    { offset: 0, freq: midiToFreq(84), duration: 0.12, gain: 0.07, wave: "triangle" },
-    { offset: 0.06, freq: midiToFreq(88), duration: 0.16, gain: 0.07, wave: "triangle" },
-    { offset: 0.12, freq: midiToFreq(91), duration: 0.3, gain: 0.075, wave: "triangle" },
+    { offset: 0, freq: midiToFreq(72), duration: 0.12, gain: 0.07, wave: "square" },
+    { offset: 0.09, freq: midiToFreq(76), duration: 0.12, gain: 0.07, wave: "square" },
+    { offset: 0.18, freq: midiToFreq(79), duration: 0.14, gain: 0.075, wave: "triangle" },
+    { offset: 0.28, freq: midiToFreq(84), duration: 0.36, gain: 0.08, wave: "triangle" },
+    { offset: 0.28, freq: midiToFreq(88), duration: 0.36, gain: 0.055, wave: "triangle" },
   ]),
-  // Rising major arpeggio: rewarding, short, never louder than the music.
-  cue("correct", [
-    { offset: 0, freq: midiToFreq(79), duration: 0.13, gain: 0.09, wave: "triangle" },
-    { offset: 0.09, freq: midiToFreq(84), duration: 0.13, gain: 0.09, wave: "triangle" },
-    { offset: 0.18, freq: midiToFreq(88), duration: 0.28, gain: 0.09, wave: "triangle" },
+  // Distinct countdown beats — 3, 2, 1 each rise in pitch and brightness so
+  // the ears confirm what the eyes read, without any generic metronome tick.
+  cue("count-3", [
+    { offset: 0, freq: midiToFreq(55), duration: 0.17, gain: 0.09, wave: "sine" },
+    { offset: 0, freq: midiToFreq(67), duration: 0.13, gain: 0.065, wave: "triangle" },
+    { offset: 0.02, freq: midiToFreq(79), duration: 0.1, gain: 0.04, wave: "triangle" },
   ]),
-  // Gentle falling third on a soft sine: honest, not humiliating.
-  cue("incorrect", [
-    { offset: 0, freq: midiToFreq(67), duration: 0.24, gain: 0.07, wave: "sine" },
-    { offset: 0.18, freq: midiToFreq(64), duration: 0.42, gain: 0.065, wave: "sine" },
+  cue("count-2", [
+    { offset: 0, freq: midiToFreq(57), duration: 0.17, gain: 0.09, wave: "sine" },
+    { offset: 0, freq: midiToFreq(69), duration: 0.13, gain: 0.065, wave: "triangle" },
+    { offset: 0.02, freq: midiToFreq(81), duration: 0.1, gain: 0.04, wave: "triangle" },
   ]),
-  cue("tick", [
-    { offset: 0, freq: midiToFreq(100), duration: 0.08, gain: 0.06, wave: "square" },
-    { offset: 0.03, freq: midiToFreq(112), duration: 0.1, gain: 0.045, wave: "triangle" },
+  cue("count-1", [
+    { offset: 0, freq: midiToFreq(59), duration: 0.17, gain: 0.09, wave: "sine" },
+    { offset: 0, freq: midiToFreq(71), duration: 0.13, gain: 0.07, wave: "triangle" },
+    { offset: 0.02, freq: midiToFreq(83), duration: 0.11, gain: 0.045, wave: "square" },
   ]),
+  // GO: sub impact + major stack burst + rising tail. The loudest one-shot
+  // in the library, still inside the headroom budget by design.
+  cue("go", [
+    { offset: 0, freq: midiToFreq(36), duration: 0.4, gain: 0.08, wave: "sine" },
+    { offset: 0.05, freq: midiToFreq(60), duration: 0.22, gain: 0.06, wave: "square" },
+    { offset: 0.05, freq: midiToFreq(64), duration: 0.22, gain: 0.055, wave: "square" },
+    { offset: 0.05, freq: midiToFreq(67), duration: 0.5, gain: 0.06, wave: "triangle" },
+    { offset: 0.16, freq: midiToFreq(72), duration: 0.55, gain: 0.06, wave: "triangle" },
+    { offset: 0.3, freq: midiToFreq(76), duration: 0.6, gain: 0.05, wave: "triangle" },
+    { offset: 0.3, freq: midiToFreq(79), duration: 0.6, gain: 0.045, wave: "triangle" },
+  ]),
+  // Launch fanfare: five-note call landing on a sustained major stack with
+  // an octave shimmer — the official competition identity.
+  cue("intro", [
+    { offset: 0, freq: midiToFreq(67), duration: 0.16, gain: 0.075, wave: "square" },
+    { offset: 0.15, freq: midiToFreq(72), duration: 0.16, gain: 0.075, wave: "square" },
+    { offset: 0.3, freq: midiToFreq(76), duration: 0.16, gain: 0.08, wave: "square" },
+    { offset: 0.45, freq: midiToFreq(79), duration: 0.2, gain: 0.08, wave: "triangle" },
+    { offset: 0.64, freq: midiToFreq(84), duration: 0.85, gain: 0.075, wave: "square" },
+    { offset: 0.64, freq: midiToFreq(79), duration: 0.85, gain: 0.06, wave: "triangle" },
+    { offset: 0.64, freq: midiToFreq(76), duration: 0.85, gain: 0.055, wave: "triangle" },
+    { offset: 0.64, freq: midiToFreq(88), duration: 0.7, gain: 0.05, wave: "triangle" },
+    { offset: 0.9, freq: midiToFreq(96), duration: 0.55, gain: 0.04, wave: "triangle" },
+  ]),
+  // Friendly lobby join blip: bright, welcoming, three notes.
   cue("join", [
     { offset: 0, freq: midiToFreq(76), duration: 0.1, gain: 0.06, wave: "triangle" },
-    { offset: 0.09, freq: midiToFreq(83), duration: 0.16, gain: 0.06, wave: "triangle" },
+    { offset: 0.09, freq: midiToFreq(83), duration: 0.13, gain: 0.06, wave: "triangle" },
+    { offset: 0.18, freq: midiToFreq(88), duration: 0.24, gain: 0.065, wave: "sine" },
   ]),
+  // Answer lock: a low, reassuring close — conclusive, never alarming.
   cue("lock", [
-    { offset: 0, freq: midiToFreq(55), duration: 0.16, gain: 0.08, wave: "sine" },
-    { offset: 0.1, freq: midiToFreq(48), duration: 0.24, gain: 0.06, wave: "sine" },
+    { offset: 0, freq: midiToFreq(50), duration: 0.18, gain: 0.08, wave: "sine" },
+    { offset: 0.1, freq: midiToFreq(43), duration: 0.3, gain: 0.07, wave: "sine" },
+    { offset: 0.1, freq: midiToFreq(62), duration: 0.22, gain: 0.04, wave: "triangle" },
   ]),
-  // Positive anticipation drumroll (16 quick notes), never scary.
-  cue("reveal", Array.from({ length: 16 }, (_, index) => ({
-    offset: index * 0.075,
-    freq: midiToFreq(64 + (index % 4)),
-    duration: 0.06,
-    gain: 0.03 + index * 0.003,
-    wave: "triangle" as OscillatorType,
-  }))),
-  cue("board", [
-    { offset: 0, freq: midiToFreq(72), duration: 0.12, gain: 0.07, wave: "triangle" },
-    { offset: 0.1, freq: midiToFreq(79), duration: 0.12, gain: 0.07, wave: "triangle" },
-    { offset: 0.2, freq: midiToFreq(84), duration: 0.34, gain: 0.075, wave: "triangle" },
+
+  // ── Answer feedback ────────────────────────────────────────────────────
+  // Correct: a five-note rising arpeggio landing on a bright stacked chord —
+  // rewarding, produced, clearly not the same sound as anything else.
+  cue("correct", [
+    { offset: 0, freq: midiToFreq(79), duration: 0.12, gain: 0.075, wave: "triangle" },
+    { offset: 0.09, freq: midiToFreq(84), duration: 0.12, gain: 0.075, wave: "triangle" },
+    { offset: 0.18, freq: midiToFreq(88), duration: 0.14, gain: 0.08, wave: "square" },
+    { offset: 0.27, freq: midiToFreq(91), duration: 0.2, gain: 0.08, wave: "triangle" },
+    { offset: 0.36, freq: midiToFreq(96), duration: 0.2, gain: 0.075, wave: "triangle" },
+    { offset: 0.44, freq: midiToFreq(99), duration: 0.4, gain: 0.06, wave: "sine" },
+    { offset: 0.44, freq: midiToFreq(103), duration: 0.4, gain: 0.05, wave: "triangle" },
   ]),
-  // Ceremony: third place is a warm two-note motif.
-  cue("podium-third", [
-    { offset: 0, freq: midiToFreq(76), duration: 0.22, gain: 0.08, wave: "triangle" },
-    { offset: 0.16, freq: midiToFreq(72), duration: 0.4, gain: 0.075, wave: "triangle" },
+  // Incorrect: warm falling third on sine/triangle only — honest, kind, and
+  // never a square wave (tests enforce it), never a horror sting.
+  cue("incorrect", [
+    { offset: 0, freq: midiToFreq(67), duration: 0.26, gain: 0.07, wave: "sine" },
+    { offset: 0.18, freq: midiToFreq(64), duration: 0.44, gain: 0.065, wave: "sine" },
+    { offset: 0.18, freq: midiToFreq(55), duration: 0.4, gain: 0.04, wave: "triangle" },
   ]),
-  cue("podium-second", [
-    { offset: 0, freq: midiToFreq(79), duration: 0.22, gain: 0.08, wave: "triangle" },
-    { offset: 0.16, freq: midiToFreq(83), duration: 0.24, gain: 0.08, wave: "triangle" },
-    { offset: 0.34, freq: midiToFreq(88), duration: 0.5, gain: 0.08, wave: "triangle" },
-  ]),
-  // Champion: full fanfare over the tonic, resolving on a bright major chord.
-  cue("podium-champion", [
-    { offset: 0, freq: midiToFreq(72), duration: 0.16, gain: 0.09, wave: "square" },
-    { offset: 0.14, freq: midiToFreq(76), duration: 0.16, gain: 0.09, wave: "square" },
-    { offset: 0.28, freq: midiToFreq(79), duration: 0.16, gain: 0.09, wave: "square" },
-    { offset: 0.42, freq: midiToFreq(84), duration: 0.5, gain: 0.1, wave: "square" },
-    { offset: 0.56, freq: midiToFreq(88), duration: 0.7, gain: 0.09, wave: "triangle" },
-    { offset: 0.56, freq: midiToFreq(91), duration: 0.7, gain: 0.08, wave: "triangle" },
-    { offset: 0.56, freq: midiToFreq(96), duration: 0.7, gain: 0.07, wave: "triangle" },
-  ]),
-  // Launch fanfare for the competition introduction: an ascending five-note
-  // call that lands on a bright sustained chord — ceremonial, never harsh.
-  cue("intro", [
-    { offset: 0, freq: midiToFreq(67), duration: 0.18, gain: 0.08, wave: "square" },
-    { offset: 0.16, freq: midiToFreq(72), duration: 0.18, gain: 0.08, wave: "square" },
-    { offset: 0.32, freq: midiToFreq(76), duration: 0.18, gain: 0.09, wave: "square" },
-    { offset: 0.48, freq: midiToFreq(79), duration: 0.24, gain: 0.09, wave: "triangle" },
-    { offset: 0.7, freq: midiToFreq(84), duration: 0.7, gain: 0.1, wave: "triangle" },
-    { offset: 0.7, freq: midiToFreq(88), duration: 0.7, gain: 0.08, wave: "triangle" },
-    { offset: 0.7, freq: midiToFreq(91), duration: 0.7, gain: 0.07, wave: "triangle" },
-  ]),
-  // Time expired: a single low pulse with a soft tail — neutral, conclusive,
-  // deliberately different from the "incorrect" falling third.
+  // No answer / timeout: a single low pulse with a metallic ping on top —
+  // neutral and conclusive, deliberately unlike the incorrect falling third.
   cue("timeout", [
-    { offset: 0, freq: midiToFreq(52), duration: 0.28, gain: 0.08, wave: "sine" },
-    { offset: 0.22, freq: midiToFreq(45), duration: 0.5, gain: 0.07, wave: "sine" },
-    { offset: 0.22, freq: midiToFreq(57), duration: 0.4, gain: 0.04, wave: "triangle" },
+    { offset: 0, freq: midiToFreq(52), duration: 0.3, gain: 0.08, wave: "sine" },
+    { offset: 0.2, freq: midiToFreq(45), duration: 0.5, gain: 0.07, wave: "sine" },
+    { offset: 0.2, freq: midiToFreq(71), duration: 0.34, gain: 0.045, wave: "triangle" },
+    { offset: 0.44, freq: midiToFreq(74), duration: 0.3, gain: 0.035, wave: "triangle" },
   ]),
-  // Overtaking: a quick two-note upward swoosh — motion, not fanfare.
+  // Final-seconds / countdown tick: a clean bell-body tick, not a beep.
+  cue("tick", [
+    { offset: 0, freq: midiToFreq(96), duration: 0.07, gain: 0.055, wave: "sine" },
+    { offset: 0, freq: midiToFreq(103), duration: 0.05, gain: 0.03, wave: "triangle" },
+  ]),
+
+  // ── Reveal & leaderboard ───────────────────────────────────────────────
+  // Reveal: a rising anticipation roll that LANDS on a resolved chord —
+  // tension, then arrival, exactly when the answer appears.
+  cue("reveal", [
+    ...Array.from({ length: 16 }, (_, index) => ({
+      offset: index * 0.07,
+      freq: midiToFreq(64 + (index % 4) + Math.floor(index / 4)),
+      duration: 0.06,
+      gain: 0.028 + index * 0.003,
+      wave: (index % 3 === 0 ? "square" : "triangle") as OscillatorType,
+    })),
+    { offset: 1.16, freq: midiToFreq(79), duration: 0.5, gain: 0.08, wave: "triangle" },
+    { offset: 1.16, freq: midiToFreq(84), duration: 0.5, gain: 0.065, wave: "square" },
+    { offset: 1.16, freq: midiToFreq(88), duration: 0.5, gain: 0.055, wave: "triangle" },
+  ]),
+  // Leaderboard update: a confident four-note fanfare stab with a stacked
+  // landing — the board has changed, in a good way.
+  cue("board", [
+    { offset: 0, freq: midiToFreq(72), duration: 0.11, gain: 0.07, wave: "square" },
+    { offset: 0.09, freq: midiToFreq(79), duration: 0.11, gain: 0.07, wave: "square" },
+    { offset: 0.18, freq: midiToFreq(84), duration: 0.13, gain: 0.075, wave: "triangle" },
+    { offset: 0.3, freq: midiToFreq(86), duration: 0.38, gain: 0.075, wave: "triangle" },
+    { offset: 0.3, freq: midiToFreq(79), duration: 0.38, gain: 0.05, wave: "sine" },
+  ]),
+  // Overtaking: a three-step upward swoosh that keeps climbing — motion and
+  // momentum, clearly shorter and lighter than a first-place celebration.
   cue("overtake", [
-    { offset: 0, freq: midiToFreq(74), duration: 0.1, gain: 0.07, wave: "triangle" },
-    { offset: 0.08, freq: midiToFreq(81), duration: 0.18, gain: 0.08, wave: "triangle" },
+    { offset: 0, freq: midiToFreq(74), duration: 0.09, gain: 0.065, wave: "triangle" },
+    { offset: 0.07, freq: midiToFreq(79), duration: 0.09, gain: 0.07, wave: "triangle" },
+    { offset: 0.14, freq: midiToFreq(86), duration: 0.2, gain: 0.075, wave: "square" },
+    { offset: 0.24, freq: midiToFreq(91), duration: 0.26, gain: 0.05, wave: "triangle" },
   ]),
-  // First position: a compact triumphant leap with a shimmer on top.
+  // Entering the top three: three rising stabs resolving into a bright
+  // chord — its own identity, clearly between overtake and first place.
+  cue("top3", [
+    { offset: 0, freq: midiToFreq(72), duration: 0.11, gain: 0.075, wave: "square" },
+    { offset: 0.1, freq: midiToFreq(76), duration: 0.11, gain: 0.075, wave: "square" },
+    { offset: 0.2, freq: midiToFreq(79), duration: 0.14, gain: 0.08, wave: "square" },
+    { offset: 0.32, freq: midiToFreq(84), duration: 0.42, gain: 0.075, wave: "triangle" },
+    { offset: 0.32, freq: midiToFreq(88), duration: 0.42, gain: 0.06, wave: "triangle" },
+    { offset: 0.32, freq: midiToFreq(91), duration: 0.46, gain: 0.05, wave: "triangle" },
+  ]),
+  // First position: a compact triumphant leap with a double shimmer on top.
   cue("first-place", [
-    { offset: 0, freq: midiToFreq(72), duration: 0.14, gain: 0.09, wave: "square" },
-    { offset: 0.12, freq: midiToFreq(79), duration: 0.14, gain: 0.09, wave: "square" },
-    { offset: 0.24, freq: midiToFreq(84), duration: 0.3, gain: 0.1, wave: "triangle" },
-    { offset: 0.34, freq: midiToFreq(91), duration: 0.4, gain: 0.07, wave: "triangle" },
+    { offset: 0, freq: midiToFreq(72), duration: 0.13, gain: 0.085, wave: "square" },
+    { offset: 0.11, freq: midiToFreq(79), duration: 0.13, gain: 0.085, wave: "square" },
+    { offset: 0.22, freq: midiToFreq(84), duration: 0.3, gain: 0.09, wave: "triangle" },
+    { offset: 0.32, freq: midiToFreq(91), duration: 0.36, gain: 0.065, wave: "triangle" },
+    { offset: 0.44, freq: midiToFreq(96), duration: 0.4, gain: 0.05, wave: "triangle" },
+    { offset: 0.44, freq: midiToFreq(88), duration: 0.4, gain: 0.045, wave: "sine" },
   ]),
-  // Streak: a fast shimmering ascending arpeggio — building consistency.
+
+  // ── Streak & completion ────────────────────────────────────────────────
+  // Streak: a fast two-octave shimmering run landing on a bright chord —
+  // consistency deserves its own celebration.
   cue("streak", [
-    { offset: 0, freq: midiToFreq(81), duration: 0.09, gain: 0.07, wave: "triangle" },
-    { offset: 0.07, freq: midiToFreq(85), duration: 0.09, gain: 0.07, wave: "triangle" },
-    { offset: 0.14, freq: midiToFreq(88), duration: 0.09, gain: 0.08, wave: "triangle" },
-    { offset: 0.21, freq: midiToFreq(93), duration: 0.3, gain: 0.08, wave: "triangle" },
+    ...[76, 80, 83, 88, 92, 95, 100].map((note, index) => ({
+      offset: index * 0.055,
+      freq: midiToFreq(note),
+      duration: 0.08,
+      gain: 0.055 + index * 0.004,
+      wave: (index % 2 === 0 ? "triangle" : "square") as OscillatorType,
+    })),
+    { offset: 0.42, freq: midiToFreq(104), duration: 0.4, gain: 0.07, wave: "triangle" },
+    { offset: 0.42, freq: midiToFreq(95), duration: 0.4, gain: 0.055, wave: "sine" },
+    { offset: 0.42, freq: midiToFreq(88), duration: 0.4, gain: 0.05, wave: "sine" },
   ]),
-  // Completion: a warm four-note resolution settling on the tonic chord.
+  // Completion: a warm four-note resolution settling into the tonic chord
+  // with a closing sparkle — the room is done, and it feels finished.
   cue("completion", [
-    { offset: 0, freq: midiToFreq(79), duration: 0.2, gain: 0.08, wave: "triangle" },
-    { offset: 0.18, freq: midiToFreq(76), duration: 0.2, gain: 0.08, wave: "triangle" },
-    { offset: 0.36, freq: midiToFreq(72), duration: 0.6, gain: 0.09, wave: "triangle" },
-    { offset: 0.36, freq: midiToFreq(76), duration: 0.6, gain: 0.07, wave: "sine" },
-    { offset: 0.36, freq: midiToFreq(79), duration: 0.6, gain: 0.07, wave: "sine" },
+    { offset: 0, freq: midiToFreq(79), duration: 0.18, gain: 0.075, wave: "triangle" },
+    { offset: 0.16, freq: midiToFreq(76), duration: 0.18, gain: 0.075, wave: "triangle" },
+    { offset: 0.32, freq: midiToFreq(72), duration: 0.6, gain: 0.08, wave: "triangle" },
+    { offset: 0.32, freq: midiToFreq(76), duration: 0.6, gain: 0.06, wave: "sine" },
+    { offset: 0.32, freq: midiToFreq(79), duration: 0.6, gain: 0.06, wave: "sine" },
+    { offset: 0.72, freq: midiToFreq(84), duration: 0.5, gain: 0.05, wave: "triangle" },
+    { offset: 0.88, freq: midiToFreq(91), duration: 0.5, gain: 0.04, wave: "triangle" },
+  ]),
+
+  // ── Podium ceremony ────────────────────────────────────────────────────
+  // Third place: a warm four-note motif with a soft harmony tail.
+  cue("podium-third", [
+    { offset: 0, freq: midiToFreq(76), duration: 0.2, gain: 0.075, wave: "triangle" },
+    { offset: 0.15, freq: midiToFreq(72), duration: 0.24, gain: 0.075, wave: "triangle" },
+    { offset: 0.4, freq: midiToFreq(67), duration: 0.5, gain: 0.07, wave: "sine" },
+    { offset: 0.4, freq: midiToFreq(79), duration: 0.5, gain: 0.045, wave: "triangle" },
+  ]),
+  // Second place: a rising three-note lift with a sustained bright tail —
+  // clearly above third, clearly below the champion fanfare.
+  cue("podium-second", [
+    { offset: 0, freq: midiToFreq(79), duration: 0.18, gain: 0.075, wave: "triangle" },
+    { offset: 0.14, freq: midiToFreq(83), duration: 0.18, gain: 0.075, wave: "square" },
+    { offset: 0.3, freq: midiToFreq(86), duration: 0.28, gain: 0.08, wave: "triangle" },
+    { offset: 0.6, freq: midiToFreq(88), duration: 0.55, gain: 0.07, wave: "triangle" },
+    { offset: 0.6, freq: midiToFreq(79), duration: 0.55, gain: 0.05, wave: "sine" },
+  ]),
+  // Champion: full fanfare — roll-up, trumpet stack, octave sparkle —
+  // the biggest celebration in the library, built as an actual fanfare.
+  cue("podium-champion", [
+    { offset: 0, freq: midiToFreq(60), duration: 0.12, gain: 0.06, wave: "square" },
+    { offset: 0.1, freq: midiToFreq(64), duration: 0.12, gain: 0.065, wave: "square" },
+    { offset: 0.2, freq: midiToFreq(67), duration: 0.12, gain: 0.07, wave: "square" },
+    { offset: 0.3, freq: midiToFreq(72), duration: 0.16, gain: 0.075, wave: "square" },
+    { offset: 0.46, freq: midiToFreq(79), duration: 0.16, gain: 0.08, wave: "square" },
+    { offset: 0.46, freq: midiToFreq(76), duration: 0.16, gain: 0.07, wave: "triangle" },
+    { offset: 0.62, freq: midiToFreq(84), duration: 0.5, gain: 0.08, wave: "square" },
+    { offset: 0.62, freq: midiToFreq(79), duration: 0.5, gain: 0.06, wave: "triangle" },
+    { offset: 0.62, freq: midiToFreq(76), duration: 0.5, gain: 0.055, wave: "triangle" },
+    { offset: 0.9, freq: midiToFreq(91), duration: 0.7, gain: 0.05, wave: "triangle" },
+    { offset: 0.9, freq: midiToFreq(96), duration: 0.7, gain: 0.04, wave: "triangle" },
   ]),
 ];
 

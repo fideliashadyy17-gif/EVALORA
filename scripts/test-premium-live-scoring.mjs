@@ -182,7 +182,9 @@ ok("launch sequence is rendered for the first question", screen.includes("Launch
 ok("launch beats derive from server-anchored startsIn (no independent timer)", screen.includes("startsIn") && screen.includes("server_now"));
 ok("branding + 3-2-1-GO are both present", screen.includes("Here we go") && screen.includes("Starting in"));
 ok("intro fanfare cue fires once per session", screen.includes("once(`intro:${data.session_id}`, \"intro\")"));
-ok("GO stab fires once per session", screen.includes("once(`go:${data.session_id}`, \"transition\")"));
+ok("GO impact fires once per session", screen.includes("once(`go:${data.session_id}`, \"go\")"));
+ok("countdown beats 3/2/1 are distinct cues", screen.includes("count-3") && screen.includes("count-2") && screen.includes("count-1"));
+ok("entering the top three plays a dedicated cue", screen.includes("once(`board:top3:${q}`, \"top3\")"));
 ok("time-expiry has its own sound (timeout, not incorrect)", screen.includes("once(`expired:${q}`, \"timeout\")"));
 ok("answer reveal has its own reveal sound", screen.includes("once(`reveal:${q}`, \"reveal\")"));
 ok("leaderboard update plays the board cue", screen.includes("once(`board:${q}:${data.joined}`, \"board\")"));

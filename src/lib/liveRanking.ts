@@ -24,6 +24,8 @@ export interface RankingRow extends RankingEntry {
   movement: "up" | "down" | "same" | "new";
   is_leader: boolean;
   is_new_leader: boolean;
+  /** Consecutive-correct run at the time of the snapshot (celebration data). */
+  streak?: number;
 }
 
 export function entryFromParticipant(

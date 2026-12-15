@@ -145,3 +145,21 @@ export function streakBefore(
   }
   return streak;
 }
+
+/**
+ * Display-only helper: the consecutive-correct run ending at the participant's
+ * LATEST ANSWERED question, using exactly the same break rules as
+ * `streakBefore` (a wrong answer or an unanswered gap ends the run). The
+ * projector uses it to celebrate real 3+ streaks; it never awards points.
+ */
+export function latestStreak(correctByIndex: ReadonlyMap<number, boolean>): number {
+  if (correctByIndex.size === 0) return 0;
+  let index = -Infinity;
+  for (const key of correctByIndex.keys()) if (key > index) index = key;
+  let streak = 0;
+  while (correctByIndex.get(index) === true) {
+    streak += 1;
+    index -= 1;
+  }
+  return streak;
+}
