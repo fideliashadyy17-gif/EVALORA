@@ -10,6 +10,7 @@ import type { RichDoc } from "@/lib/content";
 import { createClient } from "@/lib/supabase/client";
 import { mmss } from "@/lib/utils";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useAssessmentLockdown } from "@/lib/useAssessmentLockdown";
 
 interface SubmittedAnswer {
@@ -85,10 +86,12 @@ import { PresenceRail } from "@/components/PresenceRail";
 import type { PresenceRoster } from "@/lib/presence";
 
 export function PlayClient({ code }: { code: string }) {
+  const router = useRouter();
   const storeKey = `evalora-play-${code}`;
   const [identity, setIdentity] = useState<{ participant_id: string; access_token: string; session_id: string } | null>(null);
   const [name, setName] = useState("");
   const [surname, setSurname] = useState("");
+  const [codeInput, setCodeInput] = useState(code);
   const [refValue, setRefValue] = useState("");
   const [qualificationToken, setQualificationToken] = useState("");
   const [avatar, setAvatar] = useState<AvatarKey>("owl");
@@ -160,6 +163,10 @@ export function PlayClient({ code }: { code: string }) {
   }, [fetchState]);
 
   useEffect(() => {
+    setCodeInput(code);
+  }, [code]);
+
+  useEffect(() => {
     if (!identity) return;
     const poll = setInterval(() => fetchState(), 1500);
     const tick = setInterval(() => setNow(Date.now()), 250);
@@ -197,11 +204,12 @@ export function PlayClient({ code }: { code: string }) {
     setJoining(true);
     setError(null);
     try {
+      const targetCode = codeInput.trim() || code;
       const res = await fetch("/api/live/join", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          code,
+          code: targetCode,
           display_name: [name.trim(), surname.trim()].filter(Boolean).join(" "),
           participant_ref: refValue.trim() || undefined,
           qualification_token: qualificationToken.trim() || undefined,
@@ -218,9 +226,18 @@ export function PlayClient({ code }: { code: string }) {
         access_token: data.access_token,
         session_id: data.session_id,
       };
-      localStorage.setItem(storeKey, JSON.stringify(id));
+      // Persist under the JOINED competition's key so a refresh restores
+      // exactly this identity for that code — never a previous student's.
+      const persistKey = `evalora-play-${targetCode}`;
+      localStorage.setItem(persistKey, JSON.stringify(id));
       setIdentity(id);
       void fetchState(id);
+      if (targetCode !== code) {
+        // Joined a different competition from this form: move the address to
+        // the new code (client-side navigation, not a reload) so the storage
+        // key, channel and future polls all belong to the new competition.
+        router.replace(`/play/${targetCode}`);
+      }
     } catch {
       setError("Connection problem. Check the network and try again — you have not joined yet.");
     } finally {
@@ -357,6 +374,16 @@ export function PlayClient({ code }: { code: string }) {
           </Field>
           <Field label="Last name">
             <Input required value={surname} onChange={(e) => setSurname(e.target.value)} placeholder="e.g. Dubois" autoComplete="family-name" />
+          </Field>
+          <Field label="Competition Code" hint="Pre-filled from the page address. Clear it and type another code to join a different competition from this device.">
+            <Input
+              required
+              value={codeInput}
+              onChange={(e) => setCodeInput(e.target.value)}
+              placeholder="e.g. MATHS7B"
+              autoCapitalize="characters"
+              autoComplete="off"
+            />
           </Field>
           <Field label="Class / reference (optional)">
             <Input value={refValue} onChange={(e) => setRefValue(e.target.value)} placeholder="e.g. Grade 7B" />
@@ -811,7 +838,7 @@ function FinalResult({ final, onLeave }: { final: FinalBlock; onLeave: () => voi
           className="rounded-xl bg-evergreen-800 px-6 py-3 font-semibold text-white shadow transition hover:bg-evergreen-700"
           title="Leave this competition and return to the join screen"
         >
-          Join Another Competition
+          Return to Join Page
         </button>
         <p className="mt-2 text-xs text-ink-soft">
           Your result stays on this page until you choose to leave. Your competition record is kept.

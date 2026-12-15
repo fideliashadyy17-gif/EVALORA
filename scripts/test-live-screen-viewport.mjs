@@ -62,9 +62,12 @@ ok("5+ options switch to a 3-column grid (fewer rows)", qp.includes('manyOptions
 ok("option tiles have no fixed min-height (they adapt)", !qp.includes("min-h-28") && qp.includes("flex min-h-0 items-center gap-3"));
 ok("option text uses adaptive clamp typography", qp.includes("text-[clamp(1.05rem,1.5vw,1.5rem)]"));
 ok("expired banner is compact and shrink-0", qp.includes("mt-2 shrink-0 rounded-xl bg-red-500/20"));
-ok("explanation is height-capped and shrink-0", qp.includes("mt-3 max-h-[12vh] shrink-0 overflow-y-auto"));
+ok("explanation is height-capped and shrink-0", qp.includes("mt-3 max-h-[10vh] shrink-0 overflow-y-auto"));
 ok("live-ranking strip is compact and shrink-0", qp.includes("mt-2.5 shrink-0 rounded-[1.1rem]"));
 ok("math/content pipeline preserved (RichContent for prompt and options)", (qp.match(/<RichContent/g) ?? []).length >= 2);
+ok("participation counter chip present in the compact header", qp.includes("ANSWERS RECEIVED:"));
+ok("close-of-question summary present and shrink-0", qp.includes("Question Participation") && /mt-2 shrink-0 rounded-xl border/.test(qp));
+ok("summary never reveals correctness", !/Question Participation[\s\S]{0,400}correct/i.test(qp));
 
 /* ── 3. Analytic height budget (class-derived estimates, NOT a browser) ── */
 // All values are read off the Tailwind classes in the sources above.
@@ -77,7 +80,8 @@ const CHROME = {
   cardPad: 48, // card p-4 sm:p-6 (24×2)
   optionRow: 78, // option tile ~68 + gap-2.5 (10)
   strip: 60, // ranking strip with avatar 22 + paddings
-  explanation: 90, // only during answer_reveal (class caps it at 12vh ≈ 86px @720)
+  explanation: 78, // only during answer_reveal (class caps it at 10vh ≈ 72px @720)
+  participationSummary: 28, // "Question Participation" line on close (time_expired + reveal)
 };
 function optionRows(count) {
   // md:grid-cols-2 for ≤4, md:grid-cols-3 above — below md it stacks, but the
@@ -95,6 +99,7 @@ function budget({ w, h, options, phase, promptLines }) {
     optionRows(options) * CHROME.optionRow +
     (phase === "time_expired" ? CHROME.expiredBanner : 0) +
     (phase === "answer_reveal" ? CHROME.explanation : 0) +
+    (["time_expired", "answer_reveal"].includes(phase) ? CHROME.participationSummary : 0) +
     CHROME.strip;
   const cardArea = h - fixed;
   // Prompt at clamp minimum (1.45rem ≈ 23.2px) with leading-[1.15] ≈ 27px/line.

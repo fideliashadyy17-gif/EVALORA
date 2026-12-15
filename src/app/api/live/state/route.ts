@@ -41,12 +41,32 @@ export async function GET(request: Request) {
     .maybeSingle();
   if (!participant) return NextResponse.json({ error: "Participant not found." }, { status: 404 });
 
-  // Re-verify phase admission on every state poll. A token, URL, localStorage
-  // or Realtime channel alone cannot expose a protected phase's questions.
-  const { data: verdict } = await admin.rpc("verify_participant_phase_admission", { p_participant_id: participant.id });
-  const admission = (verdict ?? null) as { allowed?: boolean; reason?: string } | null;
-  if (!admission?.allowed)
-    return NextResponse.json({ error: admission?.reason ?? "Admission is restricted to approved candidates." }, { status: 403 });
+  const { data: session } = await admin
+    .from("quiz_sessions")
+    .select("*")
+    .eq("id", participant.session_id)
+    .single();
+  if (!session) return NextResponse.json({ error: "Session not found." }, { status: 404 });
+
+  // Re-verify phase admission on every state poll while the session is live.
+  // A token, URL, localStorage or Realtime channel alone cannot expose a
+  // protected phase's questions.
+  //
+  // Once the session has ENDED this live-phase gate is skipped: there are no
+  // protected questions left (the question payload requires status "live"),
+  // and the participant's own results — keyed to the credential pair verified
+  // above — must be deliverable. This is what powers the automatic
+  // transition to the individual final-results screen when the organizer
+  // publishes the Full Board. verify_participant_phase_admission's ended
+  // guard exists to block live participation, not result delivery;
+  // /api/live/answer still calls it and still denies submissions to ended
+  // sessions, and rejected/blocked participants are still refused below.
+  if (session.status !== "ended") {
+    const { data: verdict } = await admin.rpc("verify_participant_phase_admission", { p_participant_id: participant.id });
+    const admission = (verdict ?? null) as { allowed?: boolean; reason?: string } | null;
+    if (!admission?.allowed)
+      return NextResponse.json({ error: admission?.reason ?? "Admission is restricted to approved candidates." }, { status: 403 });
+  }
 
   const participantStatus = participant.status === "joined" ? "pending" : participant.status;
   if (["rejected", "blocked"].includes(participantStatus))
@@ -54,13 +74,6 @@ export async function GET(request: Request) {
       { error: "You were removed from this session by the organizer.", removed: true },
       { status: 403 },
     );
-
-  const { data: session } = await admin
-    .from("quiz_sessions")
-    .select("*")
-    .eq("id", participant.session_id)
-    .single();
-  if (!session) return NextResponse.json({ error: "Session not found." }, { status: 404 });
 
   const now = new Date();
   const previousSeen = participant.last_seen_at ? new Date(participant.last_seen_at).getTime() : 0;

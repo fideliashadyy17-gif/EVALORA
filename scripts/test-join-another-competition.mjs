@@ -44,7 +44,8 @@ function bodyOf(name) {
 
 /* ── 1. The result screen carries an explicit, visible action ──────────── */
 const finalResult = bodyOf("FinalResult");
-ok("result screen has a 'Join Another Competition' action", finalResult.includes("Join Another Competition"));
+ok("result screen has a 'Return to Join Page' action", finalResult.includes("Return to Join Page"));
+ok("old label is gone (wording requirement)", !finalResult.includes("Join Another Competition"));
 ok("the action is a real button, not an automatic redirect", finalResult.includes('<button') && finalResult.includes("onClick={onLeave}"));
 ok("the action explains the record is kept", finalResult.includes("Your competition record is kept"));
 ok(
@@ -71,10 +72,13 @@ ok(
 ok("storage key is scoped per competition code", src.includes("const storeKey = `evalora-play-${code}`"));
 const joinBody = src.slice(src.indexOf("async function join("), src.indexOf("const id = {"));
 ok("join posts only fresh credentials (no previous participant id/token)", !/participant_id|access_token|session_id/.test(joinBody));
-ok("join sends the new competition code", joinBody.includes("code,"));
+ok("join sends the competition code typed in the form", joinBody.includes("code: targetCode"));
+ok("form carries an explicit Competition Code input", src.includes('Field label="Competition Code"'));
+ok("cross-code join persists identity under the JOINED code", src.includes("const persistKey = `evalora-play-${targetCode}`"));
+ok("cross-code join navigates to the new code (client-side, no reload)", src.includes("router.replace(`/play/${targetCode}`"));
 ok("join builds display_name from first + last name", joinBody.includes('display_name: [name.trim(), surname.trim()].filter(Boolean).join(" ")'));
 ok("join accepts an avatar choice", joinBody.includes("avatar_key: avatar"));
-ok("fresh identity replaces the old one and is persisted for refresh", src.includes("localStorage.setItem(storeKey, JSON.stringify(id));") && src.includes("setIdentity(id);"));
+ok("fresh identity replaces the old one and is persisted for refresh", src.includes("localStorage.setItem(persistKey, JSON.stringify(id));") && src.includes("setIdentity(id);"));
 
 /* ── 4. Join form collects name, surname, code and avatar ──────────────── */
 ok("join form collects first name", src.includes('Field label="First name"') && src.includes('autoComplete="given-name"'));
