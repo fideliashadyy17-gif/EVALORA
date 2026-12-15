@@ -22,6 +22,8 @@ interface RankingRowDto {
   movement: "up" | "down" | "same" | "new";
   is_leader: boolean;
   is_new_leader: boolean;
+  /** Consecutive-correct run — celebration data only, never a score input. */
+  streak?: number;
 }
 
 interface RankingBlock {
@@ -68,6 +70,7 @@ interface ScreenState {
   connected: number;
   participants: { display_name: string; avatar_key: string; status: string; connected: boolean }[];
   answered_current: number;
+  correct_current: number;
   leaderboard: { display_name: string; avatar_key: string; score: number }[] | null;
   ranking: RankingBlock | null;
   strip: RankingRowDto[];
@@ -370,30 +373,55 @@ export function PublicScreenClient({
     };
     const q = data.progress.index;
     const stage = data.presentation_stage;
+    // Lobby arrivals and the organizer's answer lock have their own blips.
+    if (data.status === "lobby" && data.joined > 0) once(`join:${data.joined}`, "join");
+    if (data.answer_locked && data.status === "live") once(`lock:${q}`, "lock");
     if (data.phase === "question" && data.status === "live") once(`question:${q}`, "transition");
     // Distinct sounds: expiry is its own event, not an incorrect answer.
     if (data.phase === "time_expired") once(`expired:${q}`, "timeout");
-    if (data.phase === "answer_reveal") once(`reveal:${q}`, "reveal");
+    if (data.phase === "answer_reveal") {
+      once(`reveal:${q}`, "reveal");
+      // The reveal's factual outcome follows the anticipation roll: nobody
+      // answered → timeout; answers but no correct → incorrect; otherwise the
+      // room hears the correct sting. Reserved immediately so a reconnect can
+      // never double it; skipped if the organizer moves on before it lands.
+      const outcomeKey = `reveal:outcome:${q}`;
+      if (!playedEvents.current.has(outcomeKey)) {
+        playedEvents.current.add(outcomeKey);
+        const outcome =
+          data.answered_current === 0 ? "timeout" : data.correct_current === 0 ? "incorrect" : "correct";
+        setTimeout(() => {
+          if (dataRef.current?.phase === "answer_reveal") playCue(outcome);
+        }, 1300);
+      }
+    }
     if (data.phase === "leaderboard") {
       once(`board:${q}:${data.joined}`, "board");
       const rows = data.ranking?.rows ?? [];
       const leaderNew = rows.some((row) => row.is_new_leader);
+      const streakHit = rows.some((row) => (row.streak ?? 0) >= 3);
+      const top3Entry = rows.some((row) => row.rank <= 3 && row.movement === "up");
       const anyUp = rows.some((row) => row.movement === "up");
       if (leaderNew) once(`board:first:${q}`, "first-place");
+      else if (streakHit) once(`board:streak:${q}`, "streak");
+      else if (top3Entry) once(`board:top3:${q}`, "top3");
       else if (anyUp) once(`board:overtake:${q}`, "overtake");
     }
-    if (data.phase === "countdown" && startsIn !== null && startsIn <= 3 && startsIn > 0) {
-      once(`countdown:${q}:${startsIn}`, "tick");
+    // Distinct launch beats: 3, 2, 1 each sound different; at GO the launch
+    // sequence plays its own impact (the first question's final beat).
+    if (data.phase === "countdown" && startsIn !== null && startsIn <= 3 && startsIn > 0 && !(q === 0 && startsIn === 1)) {
+      const beat: CueKey = startsIn === 3 ? "count-3" : startsIn === 2 ? "count-2" : "count-1";
+      once(`countdown:${q}:${startsIn}`, beat);
     }
     if (data.phase === "question" && remainingSeconds !== null && remainingSeconds > 0 && remainingSeconds <= 5) {
       once(`final:${q}:${Math.ceil(remainingSeconds)}`, "tick");
     }
-    // Launch sequence: one fanfare when the introduction appears, one stab at GO.
+    // Launch sequence: one fanfare when the introduction appears, one impact at GO.
     if (data.phase === "countdown" && q === 0 && startsIn !== null && startsIn > 4) {
       once(`intro:${data.session_id}`, "intro");
     }
     if (data.phase === "countdown" && q === 0 && startsIn === 1) {
-      once(`go:${data.session_id}`, "transition");
+      once(`go:${data.session_id}`, "go");
     }
     if (stage === "suspense") once("reveal:suspense", "reveal");
     if (stage === "third") once("reveal:third", "podium-third");

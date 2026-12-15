@@ -11,6 +11,7 @@ import {
 } from "@/lib/live";
 import { isResultsStage, parsePresentationStage, revealedPlaces } from "@/lib/liveControl";
 import { loadRankingView } from "@/lib/liveControlServer";
+import { latestStreak } from "@/lib/competitionScoring";
 import { historyPoints, revealedPodium, withMovement, type RankingRow } from "@/lib/liveRanking";
 import { publicScreenPath, verifyDisplayToken } from "@/lib/liveDisplayToken";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -111,18 +112,52 @@ export async function GET(request: Request) {
   ]);
 
   let answeredCurrent = 0;
+  let correctCurrent = 0;
   if (currentRow) {
-    const { count } = await admin
-      .from("participant_answers")
-      .select("id", { count: "exact", head: true })
-      .eq("session_id", session.id)
-      .eq("quiz_question_id", currentRow.id);
-    answeredCurrent = count ?? 0;
+    const [{ count: answered }, { count: correct }] = await Promise.all([
+      admin
+        .from("participant_answers")
+        .select("id", { count: "exact", head: true })
+        .eq("session_id", session.id)
+        .eq("quiz_question_id", currentRow.id),
+      admin
+        .from("participant_answers")
+        .select("id", { count: "exact", head: true })
+        .eq("session_id", session.id)
+        .eq("quiz_question_id", currentRow.id)
+        .eq("is_correct", true),
+    ]);
+    answeredCurrent = answered ?? 0;
+    // Factual reveal outcome for the room's sound: only ever counts that
+    // exist as stored answers — never an estimate.
+    correctCurrent = correct ?? 0;
   }
 
   // ── Ranking evolution ────────────────────────────────────────────────
   const rankingView = await loadRankingView(admin, session.id, stage);
   const movementRows = withMovement(rankingView.current?.entries ?? [], rankingView.previous);
+  // Real consecutive-correct runs for the projector's streak celebration —
+  // computed from authoritative answers with the same break rules as the
+  // scoring engine (wrong answer or unanswered gap ends the run).
+  if (movementRows.length) {
+    const { data: answerRows } = await admin
+      .from("participant_answers")
+      .select("participant_id, quiz_question_id, is_correct")
+      .eq("session_id", session.id);
+    const indexById = new Map(rows.map((row, position) => [row.id, position]));
+    const correctByParticipant = new Map<string, Map<number, boolean>>();
+    for (const answer of answerRows ?? []) {
+      const questionIndex = indexById.get((answer as { quiz_question_id: string }).quiz_question_id);
+      if (questionIndex === undefined) continue;
+      const participantId = (answer as { participant_id: string }).participant_id;
+      const map = correctByParticipant.get(participantId) ?? new Map<number, boolean>();
+      map.set(questionIndex, Boolean((answer as { is_correct: boolean | null }).is_correct));
+      correctByParticipant.set(participantId, map);
+    }
+    for (const row of movementRows) {
+      row.streak = latestStreak(correctByParticipant.get(row.participant_id) ?? new Map());
+    }
+  }
   const places = revealedPlaces(stage);
   const history = rankingView.history.length
     ? rankingView.history
@@ -266,6 +301,7 @@ export async function GET(request: Request) {
       connected: isParticipantConnected(p.last_seen_at),
     })),
     answered_current: answeredCurrent,
+    correct_current: correctCurrent,
     leaderboard,
     ranking,
     strip,
