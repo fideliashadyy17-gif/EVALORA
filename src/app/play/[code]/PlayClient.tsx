@@ -41,6 +41,8 @@ interface FinalBlock {
   podium: FinalRow[];
   full: FinalRow[] | null;
   away_from_board: number;
+  correct_count?: number | null;
+  answered_count?: number;
 }
 
 interface LiveState {
@@ -86,6 +88,7 @@ export function PlayClient({ code }: { code: string }) {
   const storeKey = `evalora-play-${code}`;
   const [identity, setIdentity] = useState<{ participant_id: string; access_token: string; session_id: string } | null>(null);
   const [name, setName] = useState("");
+  const [surname, setSurname] = useState("");
   const [refValue, setRefValue] = useState("");
   const [qualificationToken, setQualificationToken] = useState("");
   const [avatar, setAvatar] = useState<AvatarKey>("owl");
@@ -199,7 +202,7 @@ export function PlayClient({ code }: { code: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           code,
-          display_name: name.trim(),
+          display_name: [name.trim(), surname.trim()].filter(Boolean).join(" "),
           participant_ref: refValue.trim() || undefined,
           qualification_token: qualificationToken.trim() || undefined,
           avatar_key: avatar,
@@ -306,6 +309,7 @@ export function PlayClient({ code }: { code: string }) {
     setRemoved(false);
     setError(null);
     setName("");
+    setSurname("");
     setRefValue("");
     setQualificationToken("");
   }
@@ -338,16 +342,21 @@ export function PlayClient({ code }: { code: string }) {
           {error && <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
 
           <div className="flex items-center gap-4 rounded-2xl bg-cream p-4">
-            <ParticipantAvatar avatarKey={avatar} name={name || "Participant"} size={72} />
+            <ParticipantAvatar avatarKey={avatar} name={[name, surname].filter(Boolean).join(" ") || "Participant"} size={72} />
             <div>
-              <p className="font-display text-xl font-semibold text-evergreen-950">{name.trim() || "Your name"}</p>
+              <p className="font-display text-xl font-semibold text-evergreen-950">
+                {[name.trim(), surname.trim()].filter(Boolean).join(" ") || "Your name"}
+              </p>
               <p className="text-sm font-medium text-evergreen-700">{selectedAvatar.name}</p>
               <p className="text-sm text-ink-soft">{selectedAvatar.description}</p>
             </div>
           </div>
 
-          <Field label="Display name">
-            <Input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Marie Dubois" autoFocus autoComplete="name" />
+          <Field label="First name">
+            <Input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Marie" autoFocus autoComplete="given-name" />
+          </Field>
+          <Field label="Last name">
+            <Input required value={surname} onChange={(e) => setSurname(e.target.value)} placeholder="e.g. Dubois" autoComplete="family-name" />
           </Field>
           <Field label="Class / reference (optional)">
             <Input value={refValue} onChange={(e) => setRefValue(e.target.value)} placeholder="e.g. Grade 7B" />
@@ -477,7 +486,11 @@ export function PlayClient({ code }: { code: string }) {
       ) : state.next_session ? (
         <NextRoundCard joinCode={state.next_session.join_code} />
       ) : state.final ? (
-        <FinalResult final={state.final} />
+        // Individual final result, refreshed from state. Leaving is always
+        // explicit: resetParticipantSession clears only this device's local
+        // identity for this code and returns to the join form — no server
+        // record, score or ranking is touched.
+        <FinalResult final={state.final} onLeave={resetParticipantSession} />
       ) : session.status === "ended" && session.presentation_stage === "final_pending" ? (
         <CenterState
           icon="🎬"
@@ -679,29 +692,58 @@ function Leaderboard({ state, title }: { state: LiveState; title: string }) {
  * already revealed. The server sends only the revealed places, so a
  * participant cannot learn the champion before the projector does.
  */
-function FinalResult({ final }: { final: FinalBlock }) {
+function FinalResult({ final, onLeave }: { final: FinalBlock; onLeave: () => void }) {
   const mine = final.my_entry;
   const rankLabel = (rank: number) => {
     const suffix = rank % 100 >= 11 && rank % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][rank % 10] ?? "th";
     return `${rank}${suffix}`;
   };
   const pendingPlaces = Math.max(0, Math.min(3, final.total) - final.revealed);
+  const myRank = mine?.rank ?? null;
+  const medal =
+    myRank === 1
+      ? { emoji: "🥇", label: "Gold medal", cls: "border-gold-400 bg-gold-50" }
+      : myRank === 2
+        ? { emoji: "🥈", label: "Silver medal", cls: "border-slate-300 bg-slate-50" }
+        : myRank === 3
+          ? { emoji: "🥉", label: "Bronze medal", cls: "border-amber-400 bg-amber-50" }
+          : null;
   return (
     <div className="py-2">
       <div className="rounded-2xl bg-evergreen-950 px-5 py-5 text-center text-white">
-        <p className="text-xs font-bold uppercase tracking-[0.24em] text-gold-300">Your final result</p>
+        <p className="text-xs font-bold uppercase tracking-[0.24em] text-gold-300">Competition completed</p>
+        <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-evergreen-100">Your final result</p>
         {mine ? (
-          <>
-            <ParticipantAvatar avatarKey={mine.avatar_key} name={mine.display_name} size={86} className="mx-auto mt-3" />
-            <h2 className="mt-3 font-display text-2xl font-semibold">{mine.display_name}</h2>
-            <p className="mt-2 font-display text-5xl font-extrabold text-gold-300">{rankLabel(mine.rank)}</p>
-            <p className="mt-1 text-lg text-evergreen-100">place of {final.total}</p>
-            <p className="mt-3 text-2xl font-bold tabular-nums">{mine.score} points</p>
-          </>
+          <div
+            className={`mt-4 inline-block rounded-3xl border-2 px-8 py-5 ${medal ? `${medal.cls} ring-2 ring-white/70` : "border-white/20 bg-white/5"}`}
+            aria-label={medal ? `You finished ${rankLabel(mine.rank)} — ${medal.label}` : "Your final result"}
+          >
+            <div className="relative mx-auto w-fit">
+              <ParticipantAvatar avatarKey={mine.avatar_key} name={mine.display_name} size={86} className="mx-auto" />
+              {medal && (
+                <span className="absolute -right-4 -top-3 text-4xl" aria-hidden>
+                  {medal.emoji}
+                </span>
+              )}
+            </div>
+            <h2 className="mt-3 font-display text-2xl font-semibold text-evergreen-950">{mine.display_name}</h2>
+            <p className="mt-2 font-display text-5xl font-extrabold text-evergreen-900">{rankLabel(mine.rank)}</p>
+            <p className="mt-1 text-lg text-evergreen-800">
+              place of {final.total}
+              {medal ? ` · ${medal.label}` : ""}
+            </p>
+            <p className="mt-3 text-2xl font-bold tabular-nums text-evergreen-950">{mine.score} points</p>
+            {typeof final.correct_count === "number" && typeof final.answered_count === "number" && final.answered_count > 0 && (
+              <p className="mt-1 text-sm font-medium text-evergreen-800">
+                {final.correct_count} of {final.answered_count} answers correct
+              </p>
+            )}
+          </div>
         ) : (
           <>
-            <p className="mt-3 font-display text-2xl font-semibold">Final position not available</p>
+            <p className="mt-3 font-display text-2xl font-semibold">Your position is not revealed yet</p>
             <p className="mt-2 text-evergreen-100">Your score: {final.my_score} points</p>
+            <p className="mt-1 text-sm text-evergreen-200">The organizer will announce your rank here when it is revealed.</p>
           </>
         )}
       </div>
@@ -744,7 +786,9 @@ function FinalResult({ final }: { final: FinalBlock }) {
                 key={`full-${row.rank}-${row.display_name}`}
                 className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${row.is_me ? "bg-evergreen-50 font-semibold" : "bg-cream"}`}
               >
-                <span className="w-7 font-bold text-evergreen-800">{row.rank}</span>
+                <span className="w-7 font-bold text-evergreen-800">
+                  {row.rank === 1 ? "🥇" : row.rank === 2 ? "🥈" : row.rank === 3 ? "🥉" : row.rank}
+                </span>
                 <span className="min-w-0 flex-1 truncate">{row.display_name}{row.is_me ? " (you)" : ""}</span>
                 <strong className="tabular-nums">{row.score}</strong>
               </li>
@@ -758,6 +802,21 @@ function FinalResult({ final }: { final: FinalBlock }) {
           </p>
         )
       )}
+
+      {/* Explicit return to the join screen — never automatic. */}
+      <div className="mt-7 text-center">
+        <button
+          type="button"
+          onClick={onLeave}
+          className="rounded-xl bg-evergreen-800 px-6 py-3 font-semibold text-white shadow transition hover:bg-evergreen-700"
+          title="Leave this competition and return to the join screen"
+        >
+          Join Another Competition
+        </button>
+        <p className="mt-2 text-xs text-ink-soft">
+          Your result stays on this page until you choose to leave. Your competition record is kept.
+        </p>
+      </div>
     </div>
   );
 }
