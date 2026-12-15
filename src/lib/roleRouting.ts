@@ -43,12 +43,14 @@ export function postAuthDestination(
   if (next && inArea(next, "/supervision")) return next;
   if (isLearnerRole(input.role)) {
     return next &&
-      (inArea(next, "/student") || inArea(next, "/exam-access") || inArea(next, "/join") || isPublicLiveScreen(next))
+      (inArea(next, "/student") || inArea(next, "/exam-access") || inArea(next, "/join") ||
+        inArea(next, "/live-class") || isPublicLiveScreen(next))
       ? next
       : "/student";
   }
   return next &&
-    (inArea(next, "/dashboard") || inArea(next, "/exam-access") || inArea(next, "/join") || isPublicLiveScreen(next))
+    (inArea(next, "/dashboard") || inArea(next, "/exam-access") || inArea(next, "/join") ||
+      inArea(next, "/live-class") || isPublicLiveScreen(next))
     ? next
     : "/dashboard";
 }

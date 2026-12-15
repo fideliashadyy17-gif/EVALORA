@@ -473,6 +473,19 @@ export const MODULE_CATALOG: readonly ModuleDef[] = [
     surface: { kind: "nav", hrefs: ["/dashboard/attendance"] },
   },
   {
+    key: "live_class",
+    group: "institution",
+    label: "Live Class",
+    description:
+      "Virtual classrooms: private 1:1 tutoring and group classes with live video, screen share, chat, a collaborative math whiteboard, waiting-room admission and class recordings.",
+    recommendedPlan: "premium",
+    availability: "external_dependency",
+    externalDependency:
+      "LiveKit credentials (LIVEKIT_API_KEY, LIVEKIT_API_SECRET, NEXT_PUBLIC_LIVEKIT_URL); class recording additionally requires LiveKit Egress enabled plus S3-compatible storage credentials (LIVEKIT_EGRESS_S3_*)",
+    workspacePath: "Dashboard → Live Class",
+    surface: { kind: "nav", hrefs: ["/live-class", "/live-class/recordings"] },
+  },
+  {
     key: "teachers",
     group: "institution",
     label: "Teachers",
