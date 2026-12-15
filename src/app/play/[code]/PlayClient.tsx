@@ -9,7 +9,7 @@ import { AVATARS, type AvatarKey } from "@/lib/avatars";
 import type { RichDoc } from "@/lib/content";
 import { createClient } from "@/lib/supabase/client";
 import { mmss } from "@/lib/utils";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAssessmentLockdown } from "@/lib/useAssessmentLockdown";
 
 interface SubmittedAnswer {
@@ -79,10 +79,7 @@ interface LocalSubmission extends SubmittedAnswer {
   quiz_question_id: string;
 }
 
-import { AudioControls, AudioEnableChip } from "@/components/AudioControls";
 import { PresenceRail } from "@/components/PresenceRail";
-import { useLiveAudio } from "@/lib/useLiveAudio";
-import { trackForPhase } from "@/lib/liveMusic";
 import type { PresenceRoster } from "@/lib/presence";
 
 export function PlayClient({ code }: { code: string }) {
@@ -110,43 +107,9 @@ export function PlayClient({ code }: { code: string }) {
   const offsetRef = useRef(0);
 
   // ── Audio ────────────────────────────────────────────────────────────
-  // Participants stay silent by default: the room's soundtrack belongs to the
-  // public screen, so a phone in the same room can never double the music. The
-  // host can share it (music_enabled), and every listener can still choose
-  // their own volumes or mute. Sound effects are per-device feedback.
-  const audioServer = state?.audio ?? { enabled: true, volume: 0.6, music_enabled: false };
-  const phaseTrack = useMemo(() => {
-    if (!state || !audioServer.music_enabled) return null;
-    const remaining = state.session.question_deadline_at
-      ? Math.max(0, (new Date(state.session.question_deadline_at).getTime() - (now + offsetRef.current)) / 1000)
-      : null;
-    return trackForPhase(state.session.phase, {
-      status: state.session.status,
-      stage: state.session.presentation_stage,
-      remaining: remaining === null ? null : remaining <= 0 ? 0 : remaining <= 5 ? 5 : Math.ceil(remaining / 10) * 10,
-    });
-  }, [audioServer.music_enabled, now, state]);
-  const {
-    snapshot: audioSnapshot,
-    updatePreferences: updateAudioPreferences,
-    unlock: unlockAudio,
-    cue: playCue,
-  } = useLiveAudio({
-    role: "participant",
-    sessionId: state?.session.id ?? `play-${code}`,
-    server: audioServer,
-    track: phaseTrack,
-  });
-
-  // Local, non-competitive feedback on the device that answered: a bright
-  // arpeggio for a confirmed correct answer, a soft falling third for an
-  // incorrect one, and a neutral confirmation when marking is pending. This is
-  // a short musical cue, never a stamp or a buzzer.
-  const playAnswerCue = (isCorrect?: boolean | null) => {
-    if (isCorrect === true) playCue("correct");
-    else if (isCorrect === false) playCue("incorrect");
-    else playCue("lock");
-  };
+  // Student devices stay completely silent: all competition music and sound
+  // effects belong to the Quiz Master's Live Screen. No engine, no controls
+  // and no answer cues are mounted here by design.
 
   useEffect(() => {
     try {
@@ -309,7 +272,6 @@ export function PlayClient({ code }: { code: string }) {
         needs_marking: result.data?.needs_marking,
       });
       setSubmitMessage("Answer recorded ✓");
-      playAnswerCue(result.data?.is_correct);
       void fetchState();
     } catch {
       // One idempotent retry: the unique participant/question row means
@@ -321,7 +283,6 @@ export function PlayClient({ code }: { code: string }) {
         if (retry.res.ok) {
           setLocalSubmission({ quiz_question_id: quizQuestionId, submitted: true, answer: payload, response_ms: retry.data?.response_ms });
           setSubmitMessage("Answer recorded ✓");
-          playAnswerCue(retry.data?.is_correct);
           void fetchState();
         } else {
           setSubmitMessage(retry.data?.error ?? "Still offline. Your selected answer is still shown; tap it again when reconnected.");
@@ -468,15 +429,6 @@ export function PlayClient({ code }: { code: string }) {
             title="Participants"
             error={connection === "reconnecting" ? "Reconnecting — the list updates itself." : null}
           />
-          <AudioControls
-            snapshot={audioSnapshot}
-            onPreferences={updateAudioPreferences}
-            onUnlock={unlockAudio}
-            variant="participant"
-          />
-          {audioSnapshot?.blocked && audioSnapshot.ownsMusic && (
-            <AudioEnableChip snapshot={audioSnapshot} onUnlock={unlockAudio} variant="participant" />
-          )}
           {remaining !== null && session.status === "live" && session.phase === "question" && (
             <Badge tone={remaining <= 5 ? "red" : "gold"} className="px-3 py-1 text-base font-bold tabular-nums">
               {mmss(Math.ceil(remaining))}

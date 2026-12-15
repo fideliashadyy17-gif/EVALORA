@@ -123,7 +123,7 @@ export class LiveAudioEngine {
   }
 
   snapshot(): LiveAudioSnapshot {
-    const gains = effectiveGain(this.preferences, this.server, this.ownsMusic);
+    const gains = effectiveGain(this.preferences, this.server, this.ownsMusic, this.role);
     return {
       running: this.running,
       playing: Boolean(this.track) && this.running && gains.music > 0,
@@ -139,9 +139,9 @@ export class LiveAudioEngine {
 
   private computeOwnership(): boolean {
     if (this.role === "screen" || this.role === "host") return this.server.enabled;
-    // Participants are silent unless the host explicitly shares music with
-    // devices. Their own controls can lower or mute that, never raise it.
-    return this.server.enabled && this.server.music_enabled === true;
+    // Student devices NEVER own the soundtrack — all competition audio plays
+    // through the Quiz Master's Live Screen only, whatever the room shares.
+    return false;
   }
 
   private emit() {
@@ -191,7 +191,7 @@ export class LiveAudioEngine {
   }
 
   private applyGains(ramp = 0.08) {
-    const gains = effectiveGain(this.preferences, this.server, this.ownsMusic);
+    const gains = effectiveGain(this.preferences, this.server, this.ownsMusic, this.role);
     if (!this.ctx || !this.master || !this.musicBus || !this.sfxBus) return;
     const now = this.ctx.currentTime;
     const masterLevel = this.preferences.muted ? 0 : this.preferences.master * 0.9;
@@ -389,7 +389,7 @@ export class LiveAudioEngine {
   /** Play a short musical cue on the sound-effects bus. */
   cue(key: CueKey) {
     if (!CUES[key]) return;
-    const gains = effectiveGain(this.preferences, this.server, this.ownsMusic);
+    const gains = effectiveGain(this.preferences, this.server, this.ownsMusic, this.role);
     if (gains.sfx <= 0) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.sfxBus || ctx.state !== "running") return;

@@ -81,7 +81,9 @@ export function withMovement(current: RankingEntry[], previous: RankingEntry[] |
       delta,
       movement: delta === null ? "new" : delta > 0 ? "up" : delta < 0 ? "down" : "same",
       is_leader: row.rank === 1,
-      is_new_leader: row.rank === 1 && previousLeader !== null && previousLeader !== row.participant_id,
+      // Also true on the very first board (no previous leader yet): reaching
+      // first position for the first time deserves the celebration too.
+      is_new_leader: row.rank === 1 && previousLeader !== row.participant_id,
     };
   });
 }

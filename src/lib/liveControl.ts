@@ -237,7 +237,9 @@ export function applyLiveCommand({
   switch (command) {
     case "start": {
       if (status !== "lobby") return fail("This competition has already started.");
-      return { ...base, patch: openQuestionPatch(now, 0, durationFor(0), 3000) };
+      // The launch sequence (branding + 3-2-1-GO) runs inside the first
+      // question's lead-in so the introduction is anchored to server state.
+      return { ...base, patch: openQuestionPatch(now, 0, durationFor(0), 12000) };
     }
 
     case "next": {

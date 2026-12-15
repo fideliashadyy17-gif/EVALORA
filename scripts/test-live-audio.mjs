@@ -140,7 +140,10 @@ ok("listener volume scales the room volume", prefs.effectiveGain({ ...defaults, 
   prefs.effectiveGain({ ...defaults, master: 1 }, { enabled: true, volume: 1 }, true).music);
 ok("the public screen owns the room soundtrack", prefs.defaultOwnsMusic("screen", { enabled: true, volume: 1 }) === true);
 ok("participant devices are silent by default", prefs.defaultOwnsMusic("participant", { enabled: true, volume: 1 }) === false);
-ok("the host can deliberately share music with devices", prefs.defaultOwnsMusic("participant", { enabled: true, volume: 1, music_enabled: true }) === true);
+ok(
+  "student devices NEVER own music, even if the room shares it (Live-Screen-only audio)",
+  prefs.defaultOwnsMusic("participant", { enabled: true, volume: 1, music_enabled: true }) === false,
+);
 ok("legacy sessions without the new switch keep their music", prefs.serverAllowsMusic({ enabled: true, volume: 1 }) === true);
 
 const storage = (() => {
@@ -254,9 +257,14 @@ const participant = makeEngine({ role: "participant" });
 participant.engine.playTrack("lobby");
 await participant.engine.unlock();
 ok("participant devices stay silent by default (no duplicate music)", participant.engine.snapshot().musicGain === 0);
-ok("yet their effects bus is available for feedback", participant.engine.snapshot().sfxGain > 0);
+ok("student devices never play sound effects either", participant.engine.snapshot().sfxGain === 0);
 participant.engine.setServerSettings({ music_enabled: true });
-ok("a host can opt devices in", participant.engine.snapshot().ownsMusic === true && participant.engine.snapshot().musicGain > 0);
+ok(
+  "room music sharing still cannot reach a student device",
+  participant.engine.snapshot().ownsMusic === false && participant.engine.snapshot().musicGain === 0,
+);
+participant.engine.cue("correct");
+ok("answer cues are inaudible on student devices", participant.engine.snapshot().sfxGain === 0);
 participant.engine.destroy();
 
 const host = makeEngine({ role: "host" });

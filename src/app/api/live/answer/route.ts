@@ -8,6 +8,7 @@ import {
   seededShuffle,
 } from "@/lib/live";
 import { scoreAnswer, type AnswerPayload } from "@/lib/scoring";
+import { computeQuestionScore, streakBefore } from "@/lib/competitionScoring";
 import { createAdminClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -26,7 +27,8 @@ const GRACE_MS = 2000;
  * Server-authoritative answer submission:
  *  - validates the participant token and that this is THE current question
  *  - enforces the server-side time window (synchronized mode)
- *  - scores objective questions on the server, with a speed factor in sync mode
+ *  - scores objective questions on the server; synchronized Live Quiz rounds
+ *    use the EVALORA competitive engine (base + speed + order + streak)
  *  - idempotent via the unique (participant, question) constraint
  */
 export async function POST(request: Request) {
@@ -122,8 +124,56 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: "This answer could not be verified. Contact the organizer." }, { status: 409 });
   }
-  const awarded =
-    scored.isCorrect === null ? 0 : Math.round(scored.points * speedFactor * 100) / 100;
+  // ── EVALORA competitive scoring (synchronized Live Quiz) ──────────────
+  // Accuracy first (1,000 base), then speed tiers, then correct-submission
+  // order, then cumulative streaks — computed only from authoritative
+  // server-side facts. Self-paced practice rooms keep the classic
+  // points × speed-factor behaviour so existing records stay comparable.
+  let submittedAtIso: string | null = null;
+  let awarded: number;
+  if (session.mode === "synchronized") {
+    const indexById = new Map(effectiveRows.map((entry, index) => [entry.id, index]));
+    const currentIndex = indexById.get(row.id) ?? -1;
+    const { data: history } = await admin
+      .from("participant_answers")
+      .select("quiz_question_id, is_correct")
+      .eq("participant_id", participant.id)
+      .eq("session_id", session.id);
+    const correctByIndex = new Map<number, boolean>();
+    for (const entry of history ?? []) {
+      const index = indexById.get(entry.quiz_question_id);
+      if (index !== undefined) correctByIndex.set(index, Boolean(entry.is_correct));
+    }
+    const streakLength = scored.isCorrect === true && currentIndex >= 0
+      ? streakBefore(correctByIndex, currentIndex) + 1
+      : 0;
+    // Rank among correct submissions by committed server timestamps: everything
+    // already committed is visible; concurrent same-instant commits converge to
+    // the same rank (never more generous than one tier per collision).
+    const submittedAt = new Date().toISOString();
+    let correctOrderRank: number | null = null;
+    if (scored.isCorrect === true) {
+      const { count } = await admin
+        .from("participant_answers")
+        .select("id", { count: "exact", head: true })
+        .eq("session_id", session.id)
+        .eq("quiz_question_id", row.id)
+        .eq("is_correct", true)
+        .lte("submitted_at", submittedAt);
+      correctOrderRank = count ?? 0;
+    }
+    const computed = computeQuestionScore({
+      correct: scored.isCorrect === true,
+      responseMs,
+      correctOrderRank,
+      streakLength,
+    });
+    awarded = computed.total;
+    submittedAtIso = submittedAt;
+  } else {
+    awarded =
+      scored.isCorrect === null ? 0 : Math.round(scored.points * speedFactor * 100) / 100;
+  }
 
   const { error } = await admin.from("participant_answers").insert({
     session_id: session.id,
@@ -134,6 +184,7 @@ export async function POST(request: Request) {
     is_correct: scored.isCorrect,
     points_awarded: awarded,
     response_ms: responseMs,
+    ...(session.mode === "synchronized" && submittedAtIso ? { submitted_at: submittedAtIso } : {}),
   });
 
   if (error) {

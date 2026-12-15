@@ -371,20 +371,36 @@ export function PublicScreenClient({
     const q = data.progress.index;
     const stage = data.presentation_stage;
     if (data.phase === "question" && data.status === "live") once(`question:${q}`, "transition");
-    if (data.phase === "time_expired") once(`expired:${q}`, "lock");
-    if (data.phase === "answer_reveal") once(`reveal:${q}`, "board");
-    if (data.phase === "leaderboard") once(`board:${q}:${data.joined}`, "board");
+    // Distinct sounds: expiry is its own event, not an incorrect answer.
+    if (data.phase === "time_expired") once(`expired:${q}`, "timeout");
+    if (data.phase === "answer_reveal") once(`reveal:${q}`, "reveal");
+    if (data.phase === "leaderboard") {
+      once(`board:${q}:${data.joined}`, "board");
+      const rows = data.ranking?.rows ?? [];
+      const leaderNew = rows.some((row) => row.is_new_leader);
+      const anyUp = rows.some((row) => row.movement === "up");
+      if (leaderNew) once(`board:first:${q}`, "first-place");
+      else if (anyUp) once(`board:overtake:${q}`, "overtake");
+    }
     if (data.phase === "countdown" && startsIn !== null && startsIn <= 3 && startsIn > 0) {
       once(`countdown:${q}:${startsIn}`, "tick");
     }
     if (data.phase === "question" && remainingSeconds !== null && remainingSeconds > 0 && remainingSeconds <= 5) {
       once(`final:${q}:${Math.ceil(remainingSeconds)}`, "tick");
     }
+    // Launch sequence: one fanfare when the introduction appears, one stab at GO.
+    if (data.phase === "countdown" && q === 0 && startsIn !== null && startsIn > 4) {
+      once(`intro:${data.session_id}`, "intro");
+    }
+    if (data.phase === "countdown" && q === 0 && startsIn === 1) {
+      once(`go:${data.session_id}`, "transition");
+    }
     if (stage === "suspense") once("reveal:suspense", "reveal");
     if (stage === "third") once("reveal:third", "podium-third");
     if (stage === "second") once("reveal:second", "podium-second");
     if (stage === "champion") once("reveal:champion", "podium-champion");
     if (stage === "board") once("reveal:board", "board");
+    if (stage === "finished") once(`finished:${data.session_id}`, "completion");
   }, [data, playCue, remainingSeconds, startsIn]);
 
   async function enablePresentation() {
@@ -551,7 +567,10 @@ export function PublicScreenClient({
       <main key={stateKey} className={`relative z-10 flex flex-1 flex-col px-5 py-5 sm:px-8 sm:py-7 ${animations ? "evalora-screen-in" : ""}`}>
         {data.phase === "waiting" && <Waiting data={data} qr={qr} animations={animations} />}
 
-        {data.phase === "countdown" && (
+        {data.phase === "countdown" && data.progress.index === 0 && startsIn !== null && (
+          <LaunchSequence data={data} startsIn={startsIn} animations={animations} />
+        )}
+        {data.phase === "countdown" && !(data.progress.index === 0 && startsIn !== null) && (
           <div className="flex flex-1 flex-col items-center justify-center text-center">
             <p className="text-lg font-bold uppercase tracking-[0.28em] text-gold-300">Get ready</p>
             <p className="mt-4 font-display text-[11rem] font-extrabold leading-none tabular-nums text-white sm:text-[15rem]">{startsIn ?? "…"}</p>
@@ -1361,6 +1380,47 @@ function ResultsStage({ data, animations }: { data: ScreenState; animations: boo
         <p className="relative mt-7 text-xl text-evergreen-100">
           Congratulations to all {final?.participant_count ?? data.joined} participants — the full leaderboard follows.
         </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Full-screen competition launch sequence: EVALORA branding first, then a
+ * large animated 3 → 2 → 1 → GO! Every beat derives from the server-anchored
+ * `question_started_at` (the `startsIn` value computed against `server_now`),
+ * so the projected screen, student devices and the server agree on exactly
+ * when the first question opens. Presentation only — it never advances state.
+ */
+function LaunchSequence({ data, startsIn, animations }: { data: ScreenState; startsIn: number; animations: boolean }) {
+  const branding = startsIn > 4;
+  const beat = startsIn > 1 ? String(Math.min(3, startsIn - 1)) : "GO";
+  return (
+    <div
+      className={`absolute inset-0 z-30 flex flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-evergreen-950 via-evergreen-900 to-evergreen-950 text-center ${animations ? "evalora-screen-in" : ""}`}
+      data-testid="launch-sequence"
+    >
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 opacity-30 [background:radial-gradient(circle_at_30%_20%,rgba(229,183,59,0.35),transparent_45%),radial-gradient(circle_at_75%_70%,rgba(16,185,129,0.3),transparent_45%)]"
+      />
+      {branding ? (
+        <div className="relative flex flex-col items-center px-6">
+          <p className="text-sm font-bold uppercase tracking-[0.5em] text-gold-300">EVALORA</p>
+          <h1 className="mt-4 max-w-4xl font-display text-5xl font-extrabold leading-tight text-white sm:text-7xl">{data.title}</h1>
+          {data.organization && <p className="mt-3 text-2xl text-evergreen-100">{data.organization.name}</p>}
+          <p className="mt-6 text-lg font-semibold uppercase tracking-[0.35em] text-gold-200">Live competition</p>
+        </div>
+      ) : (
+        <div className="relative flex flex-col items-center">
+          <p className="text-lg font-bold uppercase tracking-[0.45em] text-gold-300">{beat === "GO" ? "Here we go" : "Starting in"}</p>
+          <p
+            key={beat}
+            className={`mt-2 font-display text-[12rem] font-extrabold leading-none text-white sm:text-[16rem] ${animations ? "evalora-rise" : ""}`}
+          >
+            {beat}
+          </p>
+        </div>
       )}
     </div>
   );
