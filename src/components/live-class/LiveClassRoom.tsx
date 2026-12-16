@@ -549,7 +549,12 @@ export function LiveClassRoom({ classId }: { classId: string }) {
               video
               connect
               onDisconnected={() => {
-                sessionStorage.removeItem(tokenKey(classId));
+                // Keep the class-scoped credential on disconnect: this event
+                // also fires when the room component unmounts (navigation),
+                // and deleting the credential there locked returning students
+                // out of the room — their re-mount then minted without it and
+                // fell into the management guard. Revocation happens server
+                // side; the explicit Leave button still clears it locally.
                 router.push(isTeacher ? `/live-class/${classId}` : "/live-class");
               }}
               onError={(err) => {
