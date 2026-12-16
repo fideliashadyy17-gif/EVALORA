@@ -106,13 +106,25 @@ export function LiveClassRoom({ classId }: { classId: string }) {
       fetch(`/api/live-class/classes/${classId}/self`, { headers: jsonHeaders }).catch(() => null),
     ]);
 
-    if (clsRes.data) setCls(clsRes.data as LiveClassRow);
-    if (!clsRes.error && !clsRes.data) setLoadError("This class does not exist.");
+    type SelfBody = { participant?: RosterRow; class?: LiveClassRow };
+    const ownBody: SelfBody | null = ownRes?.ok
+      ? ((await ownRes.json().catch(() => null)) as SelfBody | null)
+      : null;
+
+    // Class row: direct read first (RLS covers teachers and session
+    // participants). Credential holders — guests whose participant row has
+    // no user_id — can never pass the uid-gated live_classes policy, so the
+    // room falls back to the class payload the authorized self route
+    // returns; without it a guest would see "class does not exist" instead
+    // of the waiting-room queue.
+    const classRow: LiveClassRow | null =
+      (clsRes.data as LiveClassRow | null) ?? ownBody?.class ?? null;
+    if (classRow) setCls(classRow);
+    if (!clsRes.error && !clsRes.data && !classRow) setLoadError("This class does not exist.");
 
     // Own row: credential/session route first, uid-gated view as fallback.
     if (ownRes?.ok) {
-      const body = await ownRes.json().catch(() => ({}));
-      setOwn((body.participant as RosterRow | undefined) ?? null);
+      setOwn(ownBody?.participant ?? null);
     } else if (ownRes && (ownRes.status === 401 || ownRes.status === 403)) {
       const { data } = await supabase
         .from("live_class_participants_safe")
