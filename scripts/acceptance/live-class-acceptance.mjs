@@ -125,7 +125,12 @@ async function residue() {
 /* ── Main ──────────────────────────────────────────────────────────────── */
 async function main() {
   if (!SUPA_URL || !ANON_KEY || !SERVICE_KEY) {
-    console.error("::error::missing Supabase URL/anon/service-key environment");
+    console.error(
+      `::error::missing Supabase environment — SUPABASE_URL:${SUPA_URL ? "set" : "MISSING"} ` +
+      `ANON_KEY:${ANON_KEY ? "set" : "MISSING"} SERVICE_KEY:${SERVICE_KEY ? "set" : "MISSING"} ` +
+      `(NEXT_PUBLIC_SUPABASE_URL:${process.env.NEXT_PUBLIC_SUPABASE_URL ? "set" : "MISSING"} ` +
+      `NEXT_PUBLIC_SUPABASE_ANON_KEY:${process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ? "set" : "MISSING"})`,
+    );
     process.exit(2);
   }
   if (!TEACHER_PASSWORD || !STUDENT_PASSWORD) {
