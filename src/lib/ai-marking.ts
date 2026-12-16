@@ -97,17 +97,37 @@ export function readProviderConfig(env: NodeJS.ProcessEnv = process.env): AiProv
   // A provider is only usable when its key is present. Declaring a provider
   // without a key is a configuration mistake, not a licence to fabricate.
   // Arena AI is the only provider this deployment speaks to.
-  const provider =
-    (explicit as AiProviderId | undefined) ??
-    (apiKey ? "arena" : (["arena"] as AiProviderId[]).find((id) => FALLBACK_KEYS[id].some((k) => readEnv(env, k)))) ??
-    null;
+  //
+  // A provider name that is not arena names a retired vendor. The name,
+  // AI_MARKING_API_KEY and AI_MARKING_MODEL were configured together for that
+  // vendor, so all three are ignored as one block — the retired vendor's key
+  // must never be presented to Arena (it would only earn a 401, and it is not
+  // this resolver's job to send it anywhere). Resolution then falls back to
+  // the conventional Arena keys rather than silently disabling marking while
+  // the retired vendor's variables are still set: they are deliberately kept
+  // in the environment for rollback until the Arena migration is confirmed.
+  const retired = Boolean(explicit) && explicit !== "arena";
+
+  const provider = retired
+    ? ((["arena"] as AiProviderId[]).find((id) => FALLBACK_KEYS[id].some((k) => readEnv(env, k))) ?? null)
+    : (explicit as AiProviderId | undefined) ??
+      (apiKey ? "arena" : (["arena"] as AiProviderId[]).find((id) => FALLBACK_KEYS[id].some((k) => readEnv(env, k)))) ??
+      null;
 
   if (!provider || !["arena"].includes(provider)) return null;
 
-  const key = apiKey ?? FALLBACK_KEYS[provider].map((k) => readEnv(env, k)).find(Boolean);
+  // In the retired block, only the conventional keys and the default model are
+  // trustworthy; the explicit key/model belong to the retired vendor.
+  const key = retired
+    ? FALLBACK_KEYS[provider].map((k) => readEnv(env, k)).find(Boolean)
+    : apiKey ?? FALLBACK_KEYS[provider].map((k) => readEnv(env, k)).find(Boolean);
   if (!key) return null;
 
-  return { provider, model: model ?? DEFAULT_MODELS[provider], apiKey: key };
+  return {
+    provider,
+    model: retired ? DEFAULT_MODELS[provider] : model ?? DEFAULT_MODELS[provider],
+    apiKey: key,
+  };
 }
 
 export function describeAiMarking(env: NodeJS.ProcessEnv = process.env): AiMarkingAvailability {
