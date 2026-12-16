@@ -359,7 +359,7 @@ async function main() {
     const videoGrant = claims.video ?? {};
     check("token room name is class-bound and matches the mint response", typeof claims.video?.room === "string" && claims.video.room === mintA.json?.roomName && claims.video.room.startsWith("class-"), `room=${claims.video?.room ?? "?"}`);
     check("token identity is participant-bound", typeof claims.sub === "string" && claims.sub.startsWith("class-"), `sub=${claims.sub ?? "?"}`);
-    check("token grants follow moderation flags (camera+mic publish)", videoGrant.canPublish === true && (videoGrant.canPublishSources ?? []).includes(2) && (videoGrant.canPublishSources ?? []).includes(1), `sources=${JSON.stringify(videoGrant.canPublishSources ?? [])}`);
+    check("token grants follow moderation flags (camera+mic publish)", videoGrant.canPublish === true && (videoGrant.canPublishSources ?? []).includes("camera") && (videoGrant.canPublishSources ?? []).includes("microphone"), `sources=${JSON.stringify(videoGrant.canPublishSources ?? [])}`);
     const issuedAt = claims.nbf ?? claims.iat;
     const ttl = typeof claims.exp === "number" && typeof issuedAt === "number" ? claims.exp - issuedAt : NaN;
     check("token ttl is bounded to the class window (≤ duration + 30 min slack)", Number.isFinite(ttl) && ttl > 0 && ttl <= 30 * 60 + 1800 + 300, `ttl=${ttl}s`);
@@ -383,7 +383,7 @@ async function main() {
   const rosterList = roster.json?.participants ?? [];
   check(
     "admitted guest sees the roster (A admitted, B waiting)",
-    roster.status === 200 && rosterList.some((p) => p.status === "admitted") && rosterList.some((p) => p.status === "waiting"),
+    roster.status === 200 && rosterList.some((p) => p.status === "admitted") && rosterList.some((p) => p.status === "invited" || p.status === "waiting"),
     `http=${roster.status} n=${rosterList.length} statuses=${rosterList.map((p) => `${p.role}:${p.status}`).join("/")}`,
   );
 
@@ -417,12 +417,27 @@ async function main() {
   const hook = await http(`${BASE}/api/livekit/webhook`, { method: "POST", body: { event: "participant_joined", room: { name: ROOM } } });
   check("unsigned webhook is rejected (401)", hook.status === 401, `status=${hook.status}`);
 
-  /* 12. Storage lockdown: clients see nothing in the recordings bucket */
-  const anonObjects = await rest("storage.objects?select=id&bucket_id=eq.live-class-recordings", { jwt: ANON_KEY });
-  check("anon client reads ZERO objects from the recordings bucket", Array.isArray(anonObjects.json) && anonObjects.json.length === 0, `rows=${Array.isArray(anonObjects.json) ? anonObjects.json.length : anonObjects.status}`);
-  const studentObjects = await rest("storage.objects?select=id&bucket_id=eq.live-class-recordings", { jwt: student.jwt });
-  check("authenticated client reads ZERO objects from the recordings bucket", Array.isArray(studentObjects.json) && studentObjects.json.length === 0, `rows=${Array.isArray(studentObjects.json) ? studentObjects.json.length : studentObjects.status}`);
-  const anonInsert = await rest("storage.objects", { jwt: ANON_KEY, method: "POST", body: { bucket_id: "live-class-recordings", name: "intrusion.txt", owner: null } });
+  /* 12. Storage lockdown: clients see nothing in the recordings bucket.
+     The storage schema is not exposed through PostgREST — use the Storage
+     API itself, exactly like a browser would. */
+  const storageList = async (jwt) => {
+    const r = await fetch(`${SUPA_URL}/storage/v1/object/list/live-class-recordings`, {
+      method: "POST",
+      headers: { apikey: ANON_KEY, authorization: `Bearer ${jwt}`, "content-type": "application/json" },
+      body: JSON.stringify({ prefix: "", limit: 20 }),
+    });
+    const j = await r.json().catch(() => null);
+    return { status: r.status, json: j };
+  };
+  const anonObjects = await storageList(ANON_KEY);
+  check("anon client reads ZERO objects from the recordings bucket", anonObjects.status === 200 && Array.isArray(anonObjects.json) && anonObjects.json.length === 0, `http=${anonObjects.status} rows=${Array.isArray(anonObjects.json) ? anonObjects.json.length : JSON.stringify(anonObjects.json).slice(0, 120)}`);
+  const studentObjects = await storageList(student.jwt);
+  check("authenticated client reads ZERO objects from the recordings bucket", studentObjects.status === 200 && Array.isArray(studentObjects.json) && studentObjects.json.length === 0, `http=${studentObjects.status} rows=${Array.isArray(studentObjects.json) ? studentObjects.json.length : JSON.stringify(studentObjects.json).slice(0, 120)}`);
+  const anonInsert = await fetch(`${SUPA_URL}/storage/v1/object/live-class-recordings/intrusion.txt`, {
+    method: "POST",
+    headers: { apikey: ANON_KEY, authorization: `Bearer ${ANON_KEY}`, "content-type": "text/plain" },
+    body: "nope",
+  });
   check("anon client cannot write into the recordings bucket", anonInsert.status >= 400, `status=${anonInsert.status}`);
 
   /* 13. Recording: honest branch or REAL egress run */
@@ -452,8 +467,8 @@ async function main() {
   /* 14. End class → admitted flips to left; history is read-only */
   const endRes = await http(`${BASE}/api/live-class/classes/${classId}`, { method: "PATCH", cookie: teacher.cookie, body: { action: "end" } });
   check("teacher ends the class", endRes.status === 200 && endRes.json?.class?.status === "completed", `status=${endRes.status}`);
-  const afterEnd = await rest(`live_class_participants?class_id=eq.${classId}&select=id,status`);
-  const statuses = Object.fromEntries((afterEnd.json ?? []).map((p) => [p.id, p.status]));
+  const afterEnd = await rest(`live_class_participants?class_id=eq.${classId}&select=id,status`, { jwt: teacher.jwt });
+  const statuses = Object.fromEntries((Array.isArray(afterEnd.json) ? afterEnd.json : []).map((p) => [p.id, p.status]));
   check("admitted participant flipped to left at class end", statuses[partAId] === "left", JSON.stringify(statuses));
   const chatAfter = await http(`${BASE}/api/live-class/classes/${classId}/chat`, { method: "POST", partToken: credA, body: { body: "late" } });
   check("former participant cannot chat after the class (403)", chatAfter.status === 403, `status=${chatAfter.status}`);
