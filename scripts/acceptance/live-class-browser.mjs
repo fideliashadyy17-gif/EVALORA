@@ -205,6 +205,7 @@ async function expectRoomLive(page, tag) {
           .filter((n) => n.includes("sb-") || n.includes("auth")),
       }))
       .catch((e) => ({ error: String(e) }));
+    console.error(`::error::room-diag ${tag} — ${JSON.stringify(diag)}`);
     check(`${tag}: LiveKit control bar visible (room connected)`, false, `page: ${text} | diag: ${JSON.stringify(diag)}`);
     throw new Error(`${tag}: room never connected — ${text.slice(0, 160)}`);
   }
