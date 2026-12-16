@@ -482,6 +482,10 @@ try {
   await joinAs(SB, invB1, "");
   await joinAs(G1, invB2, `Guest One ${STAMP}`);
   await joinAs(G2, invB3, `Guest Two ${STAMP}`);
+  // The class is still draft until opened — the queue screen ("Waiting for
+  // the teacher") only renders once the waiting room is open, so open first
+  // (same ordering Test A uses) before asserting the waiting state.
+  await teacherLifecycle(TB, classB, "open");
   await SB.getByText(/Waiting for the teacher/i).waitFor({ timeout: 30_000 });
   await G1.getByText(/Waiting for the teacher/i).waitFor({ timeout: 30_000 });
   await G2.getByText(/Waiting for the teacher/i).waitFor({ timeout: 30_000 });
@@ -491,7 +495,6 @@ try {
   const waitingUi = await G1.locator(".lk-control-bar").count();
   check("B: waiting guest has no LiveKit room UI", waitingUi === 0);
 
-  await teacherLifecycle(TB, classB, "open");
   await TB.getByRole("button", { name: /^Admit$/i }).first().waitFor({ timeout: 30_000 });
   const waitingAdmits = await TB.getByRole("button", { name: /^Admit$/i }).count();
   check("B: roster shows three waiting students", waitingAdmits === 3, `admitButtons=${waitingAdmits}`);
@@ -602,8 +605,10 @@ try {
 
   await joinAs(SC, invC1, "");
   await joinAs(NO, invC2, `No Show ${STAMP}`); // invited, never admitted → never attends
-  await SC.getByText(/Waiting for the teacher/i).waitFor({ timeout: 30_000 });
+  // Open before asserting the queue screen (draft classes render "not
+  // opened yet" instead of the waiting state).
   await teacherLifecycle(TC, classC, "open");
+  await SC.getByText(/Waiting for the teacher/i).waitFor({ timeout: 30_000 });
   await TC.getByRole("button", { name: /^Admit$/i }).first().waitFor({ timeout: 30_000 });
   await TC.getByRole("button", { name: /^Admit$/i }).first().click();
   await teacherLifecycle(TC, classC, "start");
