@@ -23,7 +23,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { AccessToken, EgressClient, EncodedFileOutput, EncodedFileType, S3Upload } from "livekit-server-sdk";
+import { AccessToken, EgressClient, EncodedFileOutput, EncodedFileType, S3Upload, WebhookConfig } from "livekit-server-sdk";
 import { z } from "zod";
 import { uuidSchema } from "@/lib/ids";
 import { getLiveKitEnvStatus } from "@/lib/livekit";
@@ -806,12 +806,47 @@ export interface EgressEnvReport {
   configured: boolean;
   missing: string[];
   setup: string[];
+  /** Which storage-auth path this deployment will use for Egress uploads. */
+  mode: "s3-env" | "supabase-session" | "none";
+}
+
+/**
+ * Supabase Storage's S3 gateway accepts AWS session-token credentials where
+ * access_key_id = project ref, secret_access_key = the (public) anon key and
+ * session_token = any valid project JWT. The service-role JWT already present
+ * on this deployment never expires and bypasses RLS, so recordings upload
+ * into the private bucket with ZERO additional stored secrets: everything is
+ * derived from credentials the app already runs with.
+ */
+function supabaseSessionS3Config():
+  | { accessKey: string; secret: string; sessionToken: string; region: string; endpoint: string; bucket: string }
+  | null {
+  const url = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").trim();
+  const anon = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "").trim();
+  const service = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? "").trim();
+  if (!url || !anon || !service) return null;
+  let ref = "";
+  try {
+    ref = new URL(url).hostname.split(".")[0];
+  } catch {
+    return null;
+  }
+  if (!ref) return null;
+  return {
+    accessKey: ref,
+    secret: anon,
+    sessionToken: service,
+    region: (process.env.LIVEKIT_EGRESS_S3_REGION ?? "").trim() || "eu-west-3",
+    endpoint: `https://${ref}.storage.supabase.co/storage/v1/s3`,
+    bucket: (process.env.LIVEKIT_EGRESS_S3_BUCKET ?? "").trim() || RECORDINGS_BUCKET,
+  };
 }
 
 /**
  * Honest Egress/storage configuration probe. Nothing is claimed as working
  * until these exist; the exact setup steps are surfaced to the teacher and
- * repeated in the delivery report.
+ * repeated in the delivery report. Two supported paths: explicit S3 keys in
+ * the environment, or the Supabase session-token derivation above.
  */
 export function egressEnvStatus(): EgressEnvReport {
   const required: Record<string, string> = {
@@ -820,15 +855,36 @@ export function egressEnvStatus(): EgressEnvReport {
     LIVEKIT_EGRESS_S3_ACCESS_KEY_ID: "S3 access key id",
     LIVEKIT_EGRESS_S3_SECRET_ACCESS_KEY: "S3 secret access key",
   };
-  const missing = Object.keys(required).filter((k) => !(process.env[k] ?? "").trim());
+  const legacyMissing = Object.keys(required).filter((k) => !(process.env[k] ?? "").trim());
+  if (legacyMissing.length === 0) {
+    return {
+      configured: true,
+      missing: [],
+      mode: "s3-env",
+      setup: [`Egress uploads use the explicit ${RECORDINGS_BUCKET} S3 credentials from the server environment.`],
+    };
+  }
+  if (supabaseSessionS3Config()) {
+    return {
+      configured: true,
+      missing: [],
+      mode: "supabase-session",
+      setup: [
+        `Egress uploads use Supabase Storage S3 session-token auth derived from this project's existing Supabase credentials (bucket "${RECORDINGS_BUCKET}", no extra storage secrets).`,
+      ],
+    };
+  }
+  const sessionMissing = ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"].filter(
+    (k) => !(process.env[k] ?? "").trim(),
+  );
   const setup = Object.entries(required)
     .map(([k, why]) => `${k} — ${why}`)
     .concat([
-      `Create the private Supabase storage bucket "${RECORDINGS_BUCKET}" (created automatically on first recording start).`,
-      "Set LiveKit project Egress enabled (LiveKit Cloud → Egress) with the same S3 credentials.",
-      "Re-deploy so the server environment picks up the variables.",
+      `Alternatively, keep NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY present so storage auth is derived automatically (Supabase session-token mode).`,
+      `The private Supabase storage bucket "${RECORDINGS_BUCKET}" must exist (created automatically on first recording start).`,
+      "Re-deploy so the server environment picks up the configuration.",
     ]);
-  return { configured: missing.length === 0, missing, setup };
+  return { configured: false, missing: [...legacyMissing, ...sessionMissing], mode: "none", setup };
 }
 
 async function ensureRecordingsBucket(admin: Admin): Promise<void> {
@@ -886,6 +942,20 @@ export async function startClassRecording(
       process.env.LIVEKIT_API_KEY!,
       process.env.LIVEKIT_API_SECRET!,
     );
+    const explicitS3 =
+      (process.env.LIVEKIT_EGRESS_S3_ENDPOINT ?? "").trim() &&
+      (process.env.LIVEKIT_EGRESS_S3_ACCESS_KEY_ID ?? "").trim() &&
+      (process.env.LIVEKIT_EGRESS_S3_SECRET_ACCESS_KEY ?? "").trim()
+        ? {
+            accessKey: process.env.LIVEKIT_EGRESS_S3_ACCESS_KEY_ID!,
+            secret: process.env.LIVEKIT_EGRESS_S3_SECRET_ACCESS_KEY!,
+            region: (process.env.LIVEKIT_EGRESS_S3_REGION ?? "").trim() || "us-east-1",
+            endpoint: (process.env.LIVEKIT_EGRESS_S3_ENDPOINT ?? "").trim(),
+            bucket: (process.env.LIVEKIT_EGRESS_S3_BUCKET ?? "").trim() || RECORDINGS_BUCKET,
+          }
+        : null;
+    const s3cfg = explicitS3 ?? supabaseSessionS3Config();
+    if (!s3cfg) return fail(503, "Storage credentials for Egress are not configured.");
     const output = new EncodedFileOutput({
       fileType: EncodedFileType.MP4,
       filepath,
@@ -893,11 +963,7 @@ export async function startClassRecording(
       output: {
         case: "s3",
         value: new S3Upload({
-          accessKey: process.env.LIVEKIT_EGRESS_S3_ACCESS_KEY_ID!,
-          secret: process.env.LIVEKIT_EGRESS_S3_SECRET_ACCESS_KEY!,
-          region: (process.env.LIVEKIT_EGRESS_S3_REGION ?? "").trim() || "us-east-1",
-          endpoint: (process.env.LIVEKIT_EGRESS_S3_ENDPOINT ?? "").trim(),
-          bucket: (process.env.LIVEKIT_EGRESS_S3_BUCKET ?? "").trim() || RECORDINGS_BUCKET,
+          ...s3cfg,
           forcePathStyle: true,
           metadata: {},
           tagging: "",
@@ -905,10 +971,14 @@ export async function startClassRecording(
         }),
       },
     });
-    // Webhooks arrive through the project-level LiveKit webhook (the same
-    // signature-verified endpoint the exam rooms already use) — no
-    // per-request webhook config is required.
-    const info = await egress.startRoomCompositeEgress(row.room_name, output);
+    // Egress lifecycle events (egress_started / egress_ended / egress_error)
+    // are delivered to this request's own webhook — signed with this
+    // project's API key — so recording state advances even when no
+    // project-level webhook is configured in LiveKit Cloud.
+    const webhookUrl = `https://${(process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "").trim() || "evalora-edu.online"}/api/livekit/webhook`;
+    const info = await egress.startRoomCompositeEgress(row.room_name, output, {
+      webhooks: [new WebhookConfig({ url: webhookUrl, signingKey: (process.env.LIVEKIT_API_KEY ?? "").trim() })],
+    });
     const realEgressId = info.egressId || egressId;
     const { data, error } = await admin
       .from("live_class_recordings")
