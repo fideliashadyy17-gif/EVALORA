@@ -71,7 +71,8 @@ jobs:
       - name: Report build under test
         run: |
           echo "commit=$(git rev-parse HEAD)"
-          echo "env presence: SUPABASE_URL=$([ -n "$SUPABASE_URL" ] && echo set || echo MISSING) ANON=$([ -n "$SUPABASE_ANON_KEY" ] && echo set || echo MISSING) SERVICE=$([ -n "$SUPABASE_SERVICE_ROLE_KEY" ] && echo set || echo MISSING) TEACHER_PW=$([ -n "$PHASE6_TEACHER_PASSWORD" ] && echo set || echo MISSING)"
+          echo "env presence: SUPABASE_URL=$([ -n "$SUPABASE_URL" ] && echo set || echo MISSING) ANON=$([ -n "$SUPABASE_ANON_KEY" ] && echo set || echo MISSING) SERVICE=$([ -n "$SUPABASE_SERVICE_ROLE_KEY" ] && echo set || echo MISSING) TEACHER_PW=$([ -n "$PHASE6_TEACHER_PASSWORD" ] && echo set || echo MISSING) STUDENT_PW=$([ -n "$PHASE6_STUDENT_PASSWORD" ] && echo set || echo MISSING)"
+          echo "::notice::secret presence — SUPABASE_URL:$([ -n "$SUPABASE_URL" ] && echo set || echo MISSING) ANON:$([ -n "$SUPABASE_ANON_KEY" ] && echo set || echo MISSING) SERVICE:$([ -n "$SUPABASE_SERVICE_ROLE_KEY" ] && echo set || echo MISSING) TEACHER_PW:$([ -n "$PHASE6_TEACHER_PASSWORD" ] && echo set || echo MISSING) STUDENT_PW:$([ -n "$PHASE6_STUDENT_PASSWORD" ] && echo set || echo MISSING)"
           curl -fsS "$BASE_URL/api/health" | head -c 600
           echo
 
