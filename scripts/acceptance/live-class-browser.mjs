@@ -219,7 +219,14 @@ async function sendChat(page, text) {
 async function insertEquation(page, latex) {
   await page.getByRole("button", { name: /^Whiteboard$/i }).click();
   await page.getByRole("button", { name: "Equation", exact: true }).click();
-  await page.locator('input[aria-label="Equation LaTeX"]').fill(latex);
+  // MathLive renders a <math-field> custom element (not an input); set the
+  // value directly and emit the input event the dialog listens for.
+  const mf = page.locator('math-field[aria-label="Equation LaTeX"]');
+  await mf.waitFor({ state: "visible", timeout: 15_000 });
+  await mf.evaluate((el, v) => {
+    el.value = v;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }, latex);
   await page.getByRole("button", { name: /^Insert$/i }).click();
   await page.getByText(/All changes saved/i).waitFor({ timeout: 20_000 }).catch(() => {});
 }
