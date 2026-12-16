@@ -314,31 +314,80 @@ try {
 
   console.error("::warning::phase — A: open waiting room");
   await teacherLifecycle(T, classA, "open");
-  await T.getByRole("button", { name: /^Admit$/i }).first().waitFor({ timeout: 30_000 });
-  await T.getByRole("button", { name: /^Admit$/i }).first().click();
-  check("A: teacher admits the student", true);
+  // The student waits on the room's queue screen until admitted.
+  await S.getByText(/Waiting for the teacher/i).waitFor({ timeout: 30_000 });
+  check("A: student is held on the waiting-room screen", true);
+
+  // Reported flow: the teacher starts the class and enters the classroom
+  // FIRST, then admits the student from the room's People panel.
   await teacherLifecycle(T, classA, "start");
   console.error("::warning::phase — A: enter room");
   await enterRoom(T, classA);
-  await openRoom(S, classA);
   await expectRoomLive(T, "A teacher");
-  await expectRoomLive(S, "A student");
+  console.error("::warning::phase — A: in-room admission");
+  await T.getByRole("button", { name: /^People/i }).click();
+  await T.getByText(/Waiting room \(1\)/i).waitFor({ timeout: 30_000 });
+  check("A: teacher sees the pending student in the room waiting list", true);
+  await shot(T, "a-teacher-waiting-list");
+  await T.getByRole("button", { name: /^Admit$/i }).first().click();
+
+  // The admitted student transitions automatically (5s self poll → mint).
+  await expectRoomLive(S, "A student after admission");
+  check("A: admitted student enters the classroom automatically", true);
   console.error("::warning::phase — A: both rooms live");
   await shot(T, "a-teacher-room");
   await shot(S, "a-student-room");
 
+  // The student connects with can_publish=false (default-deny media), so
+  // any video on their page at this point is the teacher's remote tile.
+  let sSeesTeacher = 0;
+  for (let i = 0; i < 20; i++) {
+    sSeesTeacher = await S.locator("video").count().catch(() => 0);
+    if (sSeesTeacher >= 1) break;
+    await S.waitForTimeout(1000);
+  }
+  check("A: student sees the teacher's video before any grant", sSeesTeacher >= 1, `studentVideos=${sSeesTeacher}`);
+
+  // Teacher grants camera + mic through the existing moderation controls;
+  // the room re-mints the student's token so the grants take effect live.
+  console.error("::warning::phase — A: media grants");
+  await T.locator('button[aria-label="Allow camera"]').first().click();
+  await T.locator('button[aria-label="Stop camera"]').first().waitFor({ timeout: 15_000 });
+  await T.locator('button[aria-label="Allow mic"]').first().click();
+  await T.locator('button[aria-label="Mute"]').first().waitFor({ timeout: 15_000 });
+  check("A: teacher grants camera and microphone", true);
+
+  // Mutual visibility: both pages now show self + remote video tiles.
+  let tVideos = 0;
+  for (let i = 0; i < 30; i++) {
+    tVideos = await T.locator("video").count().catch(() => 0);
+    if (tVideos >= 2) break;
+    await T.waitForTimeout(1000);
+  }
+  check("A: teacher sees the student's video tile", tVideos >= 2, `teacherVideos=${tVideos}`);
+  let sVideos = 0;
+  for (let i = 0; i < 30; i++) {
+    sVideos = await S.locator("video").count().catch(() => 0);
+    if (sVideos >= 2) break;
+    await S.waitForTimeout(1000);
+  }
+  check("A: student sees own camera preview alongside the teacher", sVideos >= 2, `studentVideos=${sVideos}`);
+  await shot(T, "a-teacher-sees-student");
+  await shot(S, "a-student-camera-preview");
+
   // Screen share (auto-selected entire screen in headless Chromium).
   console.error("::warning::phase — A: screen share");
+  const vidsBeforeShare = await S.locator("video").count().catch(() => 0);
   await T.getByRole("button", { name: /^Share screen$/i }).click();
   await T.getByRole("button", { name: /Stop screen share/i }).waitFor({ timeout: 20_000 });
   check("A: teacher starts screen share (share control flips)", true);
   let sharedSeen = 0;
   for (let i = 0; i < 20; i++) {
     sharedSeen = await S.locator("video").count().catch(() => 0);
-    if (sharedSeen >= 2) break;
+    if (sharedSeen > vidsBeforeShare) break;
     await S.waitForTimeout(1000);
   }
-  check("A: student sees the shared screen as an extra video tile", sharedSeen >= 2, `studentVideos=${sharedSeen}`);
+  check("A: student sees the shared screen as an extra video tile", sharedSeen > vidsBeforeShare, `before=${vidsBeforeShare} after=${sharedSeen}`);
   await shot(S, "a-student-sees-screen-share");
 
   console.error("::warning::phase — A: chat sync");
@@ -376,11 +425,17 @@ try {
     throw new Error(`no moderation buttons — page: ${panel} | diag: ${JSON.stringify(diag)}`);
   }
   await wbActs.first().click();
+  // can_whiteboard defaults to false — the first click GRANTS (the student's
+  // board leaves read-only), the second REVOKES (read-only returns).
+  await S.getByText(/Read-only — teacher control/i).waitFor({ state: "detached", timeout: 20_000 });
+  check("A: whiteboard grant makes the student board editable", true);
+  await wbActs.first().click();
   await S.getByText(/Read-only — teacher control/i).waitFor({ timeout: 20_000 });
   check("A: whiteboard revocation flips the student board to read-only", true);
+  // The mic was granted above — revoke it (Mute → Allow mic).
   await T.locator('button[aria-label="Mute"]').first().click();
   await T.locator('button[aria-label="Allow mic"]').first().waitFor({ timeout: 15_000 });
-  check("A: teacher mute moderation applies to the student", true);
+  check("A: teacher mic revocation applies to the student", true);
   await shot(T, "a-teacher-moderation");
 
   console.error("::warning::phase — A: end class");

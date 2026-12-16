@@ -182,6 +182,56 @@ export function LiveClassRoom({ classId }: { classId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canEnter]);
 
+  /* ── LiveKit token refresh when media grants change ────────────────────
+   * The room token embeds the publish permissions (canPublish/canPublishSources)
+   * minted at connect time. A student connects with the flags they have at
+   * admission — teachers moderate Allow camera / Allow mic afterwards — so
+   * without a re-mint the grant would stay dead until the student reloads.
+   * Watch the OWN row (refreshed by the 5s self poll); on a change, re-mint
+   * and remount the room with the fresh token so the granted tracks publish.
+   * Security is unchanged: only the server decides what the new token allows.
+   */
+  const grantKey = own ? `${own.can_speak ? 1 : 0}${own.can_video ? 1 : 0}` : null;
+  const lastGrantKey = useRef<string | null>(null);
+  const intentionalDisconnect = useRef(false);
+  useEffect(() => {
+    if (grantKey === null) {
+      lastGrantKey.current = null;
+      return;
+    }
+    if (lastGrantKey.current === null) {
+      lastGrantKey.current = grantKey;
+      return;
+    }
+    if (lastGrantKey.current === grantKey) return;
+    // Not connected yet: keep the stale baseline so this effect re-fires
+    // once the room is ready and picks the change up then.
+    if (!canEnter || lk.state !== "ready") return;
+    lastGrantKey.current = grantKey;
+    (async () => {
+      try {
+        const res = await fetch(`/api/live-class/classes/${classId}/token`, {
+          method: "POST",
+          headers: { "content-type": "application/json", ...tokenHeader },
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || !body.token) return;
+        intentionalDisconnect.current = true;
+        window.setTimeout(() => {
+          intentionalDisconnect.current = false;
+        }, 5000);
+        setLk({
+          state: "ready",
+          token: body.token,
+          url: body.serverUrl ?? body.server_url,
+          roomName: body.roomName ?? body.room_name,
+        });
+      } catch {
+        /* transient — a page reload retries the mint */
+      }
+    })();
+  }, [grantKey, canEnter, lk.state, classId, tokenHeader]);
+
   /* ── Recording status (visible REC indicator) ────────────────────────── */
   useEffect(() => {
     if (!cls || !canEnter || (cls.status !== "waiting" && cls.status !== "live")) {
@@ -539,6 +589,7 @@ export function LiveClassRoom({ classId }: { classId: string }) {
           {lk.state === "ready" && lk.token && lk.url ? (
             <div className="relative h-full w-full">
             <LiveKitRoom
+              key={lk.token}
               className="h-full w-full"
               serverUrl={lk.url}
               token={lk.token}
@@ -546,6 +597,13 @@ export function LiveClassRoom({ classId }: { classId: string }) {
               video
               connect
               onDisconnected={() => {
+                // A deliberate token refresh (media-grant change) remounts
+                // this room — that fires this handler too. Don't navigate
+                // away for an intentional reconnect.
+                if (intentionalDisconnect.current) {
+                  intentionalDisconnect.current = false;
+                  return;
+                }
                 // Keep the class-scoped credential on disconnect: this event
                 // also fires when the room component unmounts (navigation),
                 // and deleting the credential there locked returning students
