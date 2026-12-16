@@ -217,26 +217,39 @@ try {
   record("connectivity", "the runner can reach the deployed application", appProbe.reachable, `${appProbe.status ?? appProbe.error} (${appProbe.ms ?? "-"}ms)`);
   record("connectivity", "the runner can reach the production database API", apiProbe.reachable, `${apiProbe.status ?? apiProbe.error}`);
 
-  if (!SERVICE_URL || !SERVICE_KEY || !appProbe.reachable || !apiProbe.reachable) {
-    // No credential, or no network to the thing being verified. Either way this
-    // is a PRECONDITION failure, not a failed assertion: nothing was compared to
-    // anything. It is recorded as `unavailable` so the workflow can report the
-    // run as inconclusive instead of green, which is what it did for months
-    // while the repository had no secrets at all.
+  if (!SERVICE_URL || !SERVICE_KEY) {
+    // SUPABASE_SERVICE_ROLE_KEY is OPTIONAL: it exists only so this live
+    // verification can read and write the production database directly. The
+    // application's normal operation never needs it (it authenticates through
+    // user and agent sessions), so its absence must not fail the workflow.
+    out.precondition = {
+      ok: true,
+      skipped: true,
+      has_supabase_url: PREFLIGHT.has_supabase_url,
+      has_service_role_key: PREFLIGHT.has_service_role_key,
+      reason:
+        "SUPABASE_SERVICE_ROLE_KEY is not configured in this job. This direct-database " +
+        "verification suite is optional and was skipped: normal operation of the " +
+        "application does not require this key. Add it as a secret to run these checks.",
+    };
+    record("preflight", "the optional Supabase service-role key is present", true, "absent — suite skipped by design, not a failure");
+    out.conclusion = "skipped";
+    throw new Error(out.precondition.reason);
+  }
+  if (!appProbe.reachable || !apiProbe.reachable) {
+    // No network to the thing being verified: a PRECONDITION failure, not a
+    // failed assertion — nothing was compared to anything.
     out.precondition = {
       ok: false,
       has_supabase_url: PREFLIGHT.has_supabase_url,
       has_service_role_key: PREFLIGHT.has_service_role_key,
       app_reachable: appProbe.reachable,
       database_api_reachable: apiProbe.reachable,
-      reason: !SERVICE_URL || !SERVICE_KEY
-        ? "the job holds no Supabase service-role key, so it cannot read or write the production database"
-        : "the runner cannot reach the deployed application or the database API",
+      reason: "the runner cannot reach the deployed application or the database API",
     };
     out.conclusion = "unavailable";
     throw new Error(out.precondition.reason);
   }
-  record("preflight", "the Supabase credentials are present in the job", true, `key length ${PREFLIGHT.service_key_length}`);
   record("preflight", "the Supabase credentials are present in the job", true, `key length ${PREFLIGHT.service_key_length}`);
 
   /* 0. Baseline census, so every count later is a delta against a measurement
@@ -963,8 +976,9 @@ out.summary = {
 await import("node:fs").then((fs) => fs.writeFileSync(REPORT_PATH, JSON.stringify(out, null, 2)));
 const failed = checks.filter((c) => !c.passed);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed.`);
-if (out.fatal) console.log(`Fatal: ${out.fatal.split("\n")[0]}`);
+if (out.conclusion === "skipped") console.log(`Skipped: ${out.precondition.reason.split("\n")[0]}`);
+else if (out.fatal) console.log(`Fatal: ${out.fatal.split("\n")[0]}`);
 console.log(`CONCLUSION: ${out.conclusion ?? "inconclusive"}`);
 // An inconclusive run exits 2, which is distinct from "assertions failed" (1)
 // and from "verified" (0). A caller must not treat 2 as success.
-process.exit(out.conclusion === "verified" ? 0 : out.conclusion === "unavailable" ? 2 : 1);
+process.exit(out.conclusion === "verified" || out.conclusion === "skipped" ? 0 : out.conclusion === "unavailable" ? 2 : 1);

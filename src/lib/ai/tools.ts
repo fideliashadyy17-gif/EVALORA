@@ -347,6 +347,38 @@ export const TOOLS: ToolDefinition[] = [
       "Use when the teacher asks to create, organize or launch a competition, contest or tournament («crée une compétition»). Name each phase and give its exact question count when the teacher states them — the questions are generated and attached automatically. Always saved as a draft; publication stays an administrator action.",
   },
   {
+    name: "list_competitions",
+    title: "List competitions",
+    description:
+      "List the competitions of the caller's organization: title, category, level, status, visibility and schedule. Newest first.",
+    risk: ordinary("competitions.view", "competitions"),
+    input: emptySchema(
+      {
+        status: str("Optional status filter: draft, published, active, completed, archived.", { maxLength: 20 }),
+        limit: int("How many to return (1-50, default 20).", { minimum: 1, maximum: 50 }),
+      },
+      [],
+    ),
+    modelHint:
+      "Use when the user asks which competitions exist, the status of a competition, or refers to \u201cthe previous competition\u201d and no id is known — list first, never guess an id.",
+  },
+  {
+    name: "get_competition",
+    title: "Get one competition with its phases",
+    description:
+      "Return one competition with its event, its ordered phases (name, type, exact question count) and the number of questions attached to its paper.",
+    risk: ordinary("competitions.view", "competitions"),
+    input: emptySchema(
+      {
+        competition_id: uuid("The competition id, or omit and pass a title to search by name."),
+        title: str("Optional title to search when the id is unknown.", { maxLength: 160 }),
+      },
+      [],
+    ),
+    modelHint:
+      "Use for questions about one competition's phases, question counts or setup. If the user gave only a name, pass the title; if neither is known, list_competitions first.",
+  },
+  {
     name: "update_quiz",
     title: "Update a quiz or paper",
     description:
@@ -840,6 +872,97 @@ export const TOOLS: ToolDefinition[] = [
     ),
     modelHint:
       "Confirm the destination class with a human before proposing this. Never move a student to resolve an ambiguity in the question.",
+  },
+
+  /* ─── Live Class ───────────────────────────────────────────────────── */
+  {
+    name: "list_live_classes",
+    title: "List Live Classes",
+    description:
+      "List the Live Classes of the caller's organization: title, subject, format (tutoring or group), schedule, status and participant counts. Newest first.",
+    risk: ordinary("classes.view", "live_class"),
+    input: emptySchema(
+      {
+        status: str("Optional status filter: draft, scheduled, live, ended, cancelled.", { maxLength: 20 }),
+        limit: int("How many to return (1-50, default 20).", { minimum: 1, maximum: 50 }),
+      },
+      [],
+    ),
+    modelHint:
+      "Use when the user asks about Live Classes, online tutoring sessions or group classes, their schedule or who took part. Also the first step when the user refers to one without naming it.",
+  },
+  {
+    name: "get_live_class",
+    title: "Get one Live Class with its participants",
+    description:
+      "Return one Live Class with its settings, schedule and current participants (name, role, status).",
+    risk: ordinary("classes.view", "live_class"),
+    input: emptySchema(
+      {
+        class_id: uuid("The Live Class id."),
+        title: str("Optional title to search when the id is unknown.", { maxLength: 200 }),
+      },
+      [],
+    ),
+    modelHint:
+      "Use for questions about one Live Class's participants, schedule or state. If the user gave only a title, pass the title; if neither is known, list_live_classes first.",
+  },
+  {
+    name: "create_live_class",
+    title: "Create a Live Class",
+    description:
+      "Create a Live Class (1:1 tutoring or group) for the organization: title, optional subject and description, and optionally a start time and duration. Without a start time it is saved as a draft; with one it is scheduled. No participant is invited and nothing goes live from here.",
+    risk: ordinaryWrite("classes.edit", "live_class"),
+    input: emptySchema(
+      {
+        title: str("Class title.", { maxLength: 200 }),
+        format: str("Format: tutoring (one-to-one) or group.", { maxLength: 20 }),
+        subject: str("Optional subject.", { maxLength: 120 }),
+        description: str("Optional description.", { maxLength: 4000 }),
+        starts_at: str("Optional start time in ISO 8601. Omit to save as a draft.", { maxLength: 64 }),
+        duration_minutes: int("Duration in minutes (5-600, default 60).", { minimum: 5, maximum: 600 }),
+      },
+      ["title", "format"],
+    ),
+    modelHint:
+      "Use when the teacher asks to create, organize or schedule a Live Class, an online session or a tutoring session. Ask for the title and format if missing; use starts_at only when the teacher gives a time. The creator is added as the teacher participant automatically.",
+  },
+  {
+    name: "invite_live_class_participant",
+    title: "Create a Live Class invitation",
+    description:
+      "Create an invitation link for a Live Class so a participant can join it. Returns the join link. Optionally limit it to one email address, a number of uses and an expiry.",
+    risk: ordinaryWrite("classes.edit", "live_class"),
+    input: emptySchema(
+      {
+        class_id: uuid("The Live Class id."),
+        email: str("Optional: restrict the invitation to this address.", { maxLength: 320 }),
+        expires_in_hours: int("Validity in hours (1-2160, default 168).", { minimum: 1, maximum: 2160 }),
+        max_uses: int("Optional maximum number of uses (1-1000).", { minimum: 1, maximum: 1000 }),
+      },
+      ["class_id"],
+    ),
+    modelHint:
+      "Use when the teacher wants to invite students or a participant to a Live Class. Return the link to the teacher; never invent participants. The class id must be known (get_live_class first if needed).",
+  },
+
+  /* ─── Proctoring ───────────────────────────────────────────────────── */
+  {
+    name: "list_proctoring_reviews",
+    title: "List proctoring incident reviews",
+    description:
+      "List the proctoring incident review history of the organization: which exam and candidate, the decision (confirmed, dismissed, investigating, reopened), who reviewed it and when. Newest first.",
+    risk: ordinary("proctoring.view", "proctoring"),
+    input: emptySchema(
+      {
+        examination_id: uuid("Optional: only reviews for this examination."),
+        decision: str("Optional decision filter: confirmed, dismissed, investigating, reopened.", { maxLength: 20 }),
+        limit: int("How many to return (1-200, default 50).", { minimum: 1, maximum: 200 }),
+      },
+      [],
+    ),
+    modelHint:
+      "Use when the user asks about proctoring, exam surveillance, incidents or academic integrity reviews. Read-only: decisions are made in the proctoring workspace, not here.",
   },
 ];
 

@@ -3923,6 +3923,283 @@ async function getEffectivePermissions(runtime: ToolRuntime, args: Record<string
 
 /* ─────────────────────────── dispatch ─────────────────────────── */
 
+/* ─── Competitions (read) ─────────────────────────────────────────────── */
+
+/** Lists the organization's competitions. Read-only. */
+async function listCompetitions(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const limit = typeof args.limit === "number" ? Math.min(Math.max(Math.round(args.limit), 1), 50) : 20;
+  const status = typeof args.status === "string" && args.status.trim() ? args.status.trim() : null;
+  let query = runtime.supabase
+    .from("competitions")
+    .select("*")
+    .eq("organization_id", runtime.scope.organizationId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (status) query = query.eq("status", status);
+  const { data, error } = await query;
+  if (error) return { ok: false, error: { code: "internal", message: `Competitions could not be read: ${error.message}` }, data: {}, summary: "Competitions could not be read." };
+  const rows = ((data ?? []) as Record<string, unknown>[]).map((row) => ({
+    id: String(row.id),
+    title: String(row.title),
+    category: (row.category as string | null) ?? null,
+    grade_label: ((row.settings as Record<string, unknown> | null)?.grade_label as string | null) ?? null,
+    status: String(row.status ?? "draft"),
+    visibility: (row.visibility as string | null) ?? null,
+  }));
+  const summary = rows.length
+    ? `${rows.length} competition(s):\n` +
+      rows
+        .map((r) => `- \u00ab${r.title}\u00bb (${r.category ?? "no category"}, ${r.grade_label ?? "no level"}) \u2014 status: ${r.status}, visibility: ${r.visibility ?? "private"}`)
+        .join("\n")
+    : "No competition matches this request.";
+  return { ok: true, data: { competitions: rows }, summary, links: [{ label: "Open competitions", href: "/admin/competitions" }] };
+}
+
+/** Returns one competition with its phases and attached question counts. Read-only. */
+async function getCompetition(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const id = typeof args.competition_id === "string" && args.competition_id.trim() ? args.competition_id.trim() : null;
+  const title = typeof args.title === "string" && args.title.trim() ? args.title.trim() : null;
+  if (!id && !title) {
+    return { ok: false, error: { code: "invalid_arguments", message: "Pass competition_id, or title to search by name." }, data: {}, summary: "Pass competition_id, or title to search by name." };
+  }
+  let query = runtime.supabase
+    .from("competitions")
+    .select("*")
+    .eq("organization_id", runtime.scope.organizationId);
+  query = id ? query.eq("id", id) : query.ilike("title", `%${title}%`);
+  const { data, error } = await query.limit(5);
+  if (error) return { ok: false, error: { code: "internal", message: `Competition could not be read: ${error.message}` }, data: {}, summary: "Competition could not be read." };
+  const rows = (data ?? []) as Record<string, unknown>[];
+  if (!rows.length) return { ok: false, error: { code: "not_found", message: "No competition matches. Use list_competitions to see the existing ones." }, data: {}, summary: "No competition matches. Use list_competitions to see the existing ones." };
+  const comp = {
+    ...rows[0],
+    grade_label: ((rows[0].settings as Record<string, unknown> | null)?.grade_label as string | null) ?? null,
+  } as { id: string; title: string; category: string | null; grade_label: string | null; status: string; visibility: string | null; event_id: string | null; quiz_id: string | null };
+  let phases: { title: string; phase_type: string | null; max_questions: number | null; status: string | null; phase_key: string | null }[] = [];
+  if (comp.event_id) {
+    const { data: phaseRows } = await runtime.supabase
+      .from("competition_event_phases")
+      .select("title, phase_type, max_questions, status, phase_key")
+      .eq("event_id", comp.event_id)
+      .order("sort", { ascending: true });
+    phases = (phaseRows ?? []) as typeof phases;
+  }
+  let questionCount = 0;
+  if (comp.quiz_id) {
+    const { count } = await runtime.supabase
+      .from("quiz_questions")
+      .select("id", { count: "exact", head: true })
+      .eq("quiz_id", comp.quiz_id);
+    questionCount = count ?? 0;
+  }
+  const phaseLines = phases.length
+    ? phases
+        .map((p, i) => `  ${i + 1}. \u00ab${p.title}\u00bb \u2014 type: ${p.phase_type ?? "examination"}, questions: ${p.max_questions ?? "?"} (status: ${p.status ?? "draft"})`)
+        .join("\n")
+    : "  (no phases)";
+  const summary =
+    `Competition \u00ab${comp.title}\u00bb \u2014 status: ${comp.status}, visibility: ${comp.visibility ?? "private"}, ` +
+    `category: ${comp.category ?? "none"}, level: ${comp.grade_label ?? "none"}.\n` +
+    `Phases:\n${phaseLines}\nQuestions attached to its paper: ${questionCount}.`;
+  return {
+    ok: true,
+    data: { competition: comp, phases, question_count: questionCount },
+    summary,
+    links: [{ label: "Open competitions", href: "/admin/competitions" }],
+  };
+}
+
+/* ─── Live Class ──────────────────────────────────────────────────────── */
+
+/**
+ * Live Class creator gate, identical to the Live Class API routes: an active
+ * organization member whose role is one of CREATOR_ROLES. Throws ToolError
+ * exactly like the engine's own pre-flight refusals, which surface as
+ * { ok: false, code: "permission_denied", detail } outcomes.
+ */
+async function liveClassCreatorGate(runtime: ToolRuntime): Promise<void> {
+  const auth = await import("../auth");
+  const ctx = await auth.sessionContextForUser(runtime.admin, runtime.actor.userId, runtime.scope.organizationId);
+  if (!ctx) {
+    throw new ToolError("permission_denied", "The acting user is not an active member of this organization.");
+  }
+  if (!auth.can(ctx, runtime.scope.organizationId, auth.CREATOR_ROLES)) {
+    throw new ToolError("permission_denied", "Your role cannot manage Live Classes.");
+  }
+}
+
+/** Lists the organization's Live Classes. Read-only. */
+async function listLiveClasses(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const limit = typeof args.limit === "number" ? Math.min(Math.max(Math.round(args.limit), 1), 50) : 20;
+  const status = typeof args.status === "string" && args.status.trim() ? args.status.trim() : null;
+  let query = runtime.admin
+    .from("live_classes")
+    .select("id, title, subject, format, status, scheduled_at, duration_minutes, created_at")
+    .eq("organization_id", runtime.scope.organizationId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (status) query = query.eq("status", status);
+  const { data, error } = await query;
+  if (error) return { ok: false, error: { code: "internal", message: `Live Classes could not be read: ${error.message}` }, data: {}, summary: "Live Classes could not be read." };
+  const rows = (data ?? []) as { id: string; title: string; subject: string | null; format: string; status: string; scheduled_at: string | null }[];
+  const ids = rows.map((r) => r.id);
+  const counts = new Map<string, number>();
+  if (ids.length) {
+    const { data: parts } = await runtime.admin
+      .from("live_class_participants")
+      .select("class_id")
+      .in("class_id", ids);
+    for (const part of (parts ?? []) as { class_id: string }[]) {
+      counts.set(part.class_id, (counts.get(part.class_id) ?? 0) + 1);
+    }
+  }
+  const summary = rows.length
+    ? `${rows.length} Live Class(es):\n` +
+      rows
+        .map(
+          (r) =>
+            `- \u00ab${r.title}\u00bb (${r.format}${r.subject ? `, ${r.subject}` : ""}) \u2014 status: ${r.status}` +
+            `${r.scheduled_at ? `, starts ${r.scheduled_at}` : ""}, participants: ${counts.get(r.id) ?? 0}`,
+        )
+        .join("\n")
+    : "No Live Class matches this request.";
+  return { ok: true, data: { live_classes: rows }, summary, links: [{ label: "Open Live Classes", href: "/dashboard/live-class" }] };
+}
+
+/** Returns one Live Class with its participants. Read-only. */
+async function getLiveClass(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const id = typeof args.class_id === "string" && args.class_id.trim() ? args.class_id.trim() : null;
+  const title = typeof args.title === "string" && args.title.trim() ? args.title.trim() : null;
+  if (!id && !title) return { ok: false, error: { code: "invalid_arguments", message: "Pass class_id, or title to search by name." }, data: {}, summary: "Pass class_id, or title to search by name." };
+  const liveClass = await import("../liveClass");
+  let row = null;
+  if (id) {
+    row = await liveClass.loadClass(runtime.admin, id);
+  } else {
+    const { data } = await runtime.admin
+      .from("live_classes")
+      .select("*")
+      .eq("organization_id", runtime.scope.organizationId)
+      .ilike("title", `%${title}%`)
+      .limit(5);
+    row = ((data ?? []) as (typeof row)[])[0] ?? null;
+  }
+  if (!row) return { ok: false, error: { code: "not_found", message: "No Live Class matches. Use list_live_classes to see the existing ones." }, data: {}, summary: "No Live Class matches. Use list_live_classes to see the existing ones." };
+  const klass = row as { id: string; title: string; format: string; status: string; scheduled_at: string | null; organization_id: string };
+  if (klass.organization_id !== runtime.scope.organizationId) {
+    return { ok: false, error: { code: "not_found", message: "No Live Class matches in this organization." }, data: {}, summary: "No Live Class matches in this organization." };
+  }
+  const { data: participants } = await runtime.admin
+    .from("live_class_participants")
+    .select("display_name, role, status")
+    .eq("class_id", klass.id);
+  const people = (participants ?? []) as { display_name: string | null; role: string; status: string }[];
+  const summary =
+    `Live Class \u00ab${klass.title}\u00bb \u2014 format: ${klass.format}, status: ${klass.status}` +
+    `${klass.scheduled_at ? `, starts ${klass.scheduled_at}` : ""}.\nParticipants (${people.length}):\n` +
+    (people.length ? people.map((p) => `- ${p.display_name ?? p.role} (${p.role}, ${p.status})`).join("\n") : "  (none)");
+  return { ok: true, data: { live_class: row, participants: people }, summary, links: [{ label: "Open Live Classes", href: "/dashboard/live-class" }] };
+}
+
+/** Creates a Live Class through the platform's own Live Class service. */
+async function createLiveClassTool(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  await liveClassCreatorGate(runtime);
+  const liveClass = await import("../liveClass");
+  const parsed = liveClass.CreateClassInput.safeParse({
+    organization_id: runtime.scope.organizationId,
+    title: args.title,
+    description: args.description ?? undefined,
+    format: args.format,
+    subject: args.subject ?? undefined,
+    scheduled_at: args.starts_at ?? undefined,
+    duration_minutes: args.duration_minutes ?? undefined,
+  });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: { code: "invalid_arguments", message: parsed.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ") },
+      data: {},
+      summary: parsed.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; "),
+    };
+  }
+  const result = await liveClass.createLiveClass(runtime.admin, parsed.data, runtime.actor.userId);
+  if (!result.ok) return { ok: false, error: { code: "internal", message: result.error }, data: {}, summary: result.error };
+  const klass = result.class;
+  const summary =
+    `Live Class \u00ab${klass.title}\u00bb created (id ${klass.id}, format: ${klass.format}, status: ${klass.status}` +
+    `${klass.scheduled_at ? `, starts ${klass.scheduled_at}` : ""}). ` +
+    "You are its teacher participant. No participant has been invited yet.";
+  return {
+    ok: true,
+    data: { live_class: klass },
+    summary,
+    links: [{ label: "Open Live Classes", href: "/dashboard/live-class" }],
+  };
+}
+
+/** Creates an invitation link for a Live Class. */
+async function inviteLiveClassParticipant(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  await liveClassCreatorGate(runtime);
+  const classId = requireUuid(args.class_id, "class_id");
+  const liveClass = await import("../liveClass");
+  const parsed = liveClass.CreateInvitationInput.safeParse({
+    email: args.email ?? undefined,
+    expires_in_hours: args.expires_in_hours ?? undefined,
+    max_uses: args.max_uses ?? undefined,
+  });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: { code: "invalid_arguments", message: parsed.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ") },
+      data: {},
+      summary: parsed.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; "),
+    };
+  }
+  const result = await liveClass.createInvitation(runtime.admin, classId, runtime.actor.userId, parsed.data);
+  if (!result.ok) return { ok: false, error: { code: "internal", message: result.error }, data: {}, summary: result.error };
+  const summary =
+    `Invitation created for Live Class ${classId} \u2014 link: ${result.url} (expires ${result.expires_at}). ` +
+    "Share it with the participants; the class stays in its current state until they join.";
+  return {
+    ok: true,
+    data: { token: result.token, url: result.url, expires_at: result.expires_at },
+    summary,
+  };
+}
+
+/* ─── Proctoring (read) ───────────────────────────────────────────────── */
+
+/** Lists proctoring incident reviews. Read-only. */
+async function listProctoringReviews(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const proctoring = await import("../proctoring");
+  const examId = typeof args.examination_id === "string" && args.examination_id.trim() ? args.examination_id.trim() : undefined;
+  const decision = typeof args.decision === "string" && args.decision.trim() ? args.decision.trim() : undefined;
+  const limit = typeof args.limit === "number" ? Math.min(Math.max(Math.round(args.limit), 1), 200) : 50;
+  const rows = await proctoring.loadReviewHistory(runtime.admin, {
+    organizationId: runtime.scope.organizationId,
+    examId,
+    decision: decision as never,
+    limit,
+  });
+  const summary = rows.length
+    ? `${rows.length} proctoring review(s), newest first:\n` +
+      rows
+        .slice(0, 20)
+        .map(
+          (r: { decision: string; reviewer_email: string | null; created_at: string; exams?: { title?: string } | null; exam_candidates?: { full_name?: string } | null }) =>
+            `- ${r.decision} \u2014 ${r.exams?.title ?? "exam"} / ${r.exam_candidates?.full_name ?? "candidate"} by ${r.reviewer_email ?? "reviewer"} (${r.created_at})`,
+        )
+        .join("\n") +
+      (rows.length > 20 ? `\n\u2026 and ${rows.length - 20} more.` : "")
+    : "No proctoring review matches this request.";
+  return {
+    ok: true,
+    data: { reviews: rows },
+    summary,
+    links: [{ label: "Open proctoring", href: "/admin/proctoring" }],
+  };
+}
+
 const HANDLERS: Record<string, (runtime: ToolRuntime, args: Record<string, unknown>) => Promise<ToolResult>> = {
   get_org_context: (r) => getOrgContext(r),
   list_examinations: listExaminations,
@@ -3967,6 +4244,13 @@ const HANDLERS: Record<string, (runtime: ToolRuntime, args: Record<string, unkno
   diagnose_school: diagnoseSchoolTool,
   create_assessment: createAssessmentTool,
   create_competition: createCompetition,
+  list_competitions: listCompetitions,
+  get_competition: getCompetition,
+  list_live_classes: listLiveClasses,
+  get_live_class: getLiveClass,
+  create_live_class: createLiveClassTool,
+  invite_live_class_participant: inviteLiveClassParticipant,
+  list_proctoring_reviews: listProctoringReviews,
   record_assessment_scores: recordAssessmentScores,
   read_attendance_register: readAttendanceRegister,
   record_attendance: recordAttendance,
