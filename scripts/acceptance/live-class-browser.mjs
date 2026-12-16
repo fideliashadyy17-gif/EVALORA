@@ -549,8 +549,10 @@ try {
   await ctxN.close();
 } catch (err) {
   failed += 1;
-  checks.push({ name: "browser suites completed", passed: false, detail: String(err?.message ?? err).slice(0, 300) });
+  const detail = String(err?.message ?? err).slice(0, 300);
+  checks.push({ name: "browser suites completed", passed: false, detail });
   console.error("FAIL  browser suites:", err?.message ?? err);
+  console.error(`::error::browser suites aborted — ${detail}`);
 } finally {
   await browser.close().catch(() => {});
 }
@@ -567,4 +569,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   for (const c of checks) lines.push(`- ${c.passed ? "✅" : "❌"} ${c.name}${c.detail ? ` — \`${c.detail.replace(/`/g, "'")}\`` : ""}`);
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
 }
+// Surface failures as annotations so the run is diagnosable without
+// downloading artifacts (sandbox cannot reach blob storage redirects).
+for (const c of checks) if (!c.passed) console.error(`::error::${c.name} — ${c.detail}`);
 process.exit(failed ? 1 : 0);
