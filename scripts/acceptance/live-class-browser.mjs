@@ -363,7 +363,7 @@ try {
 
   // Teacher permission controls: revoke the student's whiteboard + mute.
   console.error("::warning::phase — A: moderation controls");
-  await T.getByRole("button", { name: /^People$/i }).click();
+  await T.getByRole("button", { name: /^People/i }).click();
   await T.locator('button[aria-label="Whiteboard"]').first().click();
   await S.getByText(/Read-only — teacher control/i).waitFor({ timeout: 20_000 });
   check("A: whiteboard revocation flips the student board to read-only", true);
