@@ -53,6 +53,23 @@ await test('an unknown provider is refused rather than guessed', async () => {
   assert.equal(readProviderConfig({ AI_MARKING_PROVIDER: 'openai', AI_MARKING_API_KEY: 'k' }), null);
 });
 
+await test('a retired vendor block in the environment never disables Arena marking', async () => {
+  // The retired vendor's variables are deliberately kept in the environment
+  // for rollback until the migration is confirmed. The whole explicit block
+  // (name, key, model) belongs to that vendor: it must be ignored as one, its
+  // key must never be presented to Arena, and the conventional Arena key must
+  // still configure marking.
+  const config = readProviderConfig({
+    AI_MARKING_PROVIDER: 'gemini',
+    AI_MARKING_API_KEY: 'retired-vendor-key',
+    AI_MARKING_MODEL: 'retired-model',
+    ARENA_API_KEY: 'sk-arena-test',
+  });
+  assert.deepEqual(config, { provider: 'arena', model: 'arena-auto', apiKey: 'sk-arena-test' });
+  // Without a conventional Arena key the retired block still configures nothing.
+  assert.equal(readProviderConfig({ AI_MARKING_PROVIDER: 'gemini', AI_MARKING_API_KEY: 'retired-vendor-key' }), null);
+});
+
 await test('without a credential the guide refuses and never calls the transport', async () => {
   let called = false;
   await assert.rejects(

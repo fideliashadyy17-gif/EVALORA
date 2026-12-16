@@ -53,11 +53,19 @@ Module._load = function (request, parent) {
         readProviderConfig: (env = process.env) => {
           const apiKey = env.AI_MARKING_API_KEY?.trim();
           const explicit = env.AI_MARKING_PROVIDER?.trim().toLowerCase();
-          const provider = explicit ?? (apiKey ? "arena" : ["arena"].find((id) => FALLBACK[id].some((k) => env[k]?.trim())));
+          // Mirrors the real resolver: a retired vendor name makes the whole
+          // explicit block (name, key, model) ignorable; only the conventional
+          // Arena keys remain trustworthy in that case.
+          const retired = Boolean(explicit) && explicit !== "arena";
+          const provider = retired
+            ? (["arena"].find((id) => FALLBACK[id].some((k) => env[k]?.trim())) ?? null)
+            : explicit ?? (apiKey ? "arena" : ["arena"].find((id) => FALLBACK[id].some((k) => env[k]?.trim())));
           if (!provider || provider !== "arena") return null;
-          const key = apiKey ?? FALLBACK[provider]?.map((k) => env[k]?.trim()).find(Boolean);
+          const key = retired
+            ? FALLBACK[provider]?.map((k) => env[k]?.trim()).find(Boolean)
+            : apiKey ?? FALLBACK[provider]?.map((k) => env[k]?.trim()).find(Boolean);
           if (!key) return null;
-          return { provider, model: env.AI_MARKING_MODEL?.trim() ?? "test-model", apiKey: key };
+          return { provider, model: retired ? "test-model" : env.AI_MARKING_MODEL?.trim() ?? "test-model", apiKey: key };
         },
       };
     }
