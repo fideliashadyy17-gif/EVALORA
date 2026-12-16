@@ -290,9 +290,18 @@ if (out.preflight.configured.length) {
   let compPlanOk = false;
   let compPlanDetail = "";
   try {
-    const schemaResp = await fetch(`${baseUrl}/api/ai/v1?schema=1`);
-    const schemaBody = await schemaResp.json();
-    const compTool = (schemaBody?.tools ?? []).find((t) => t.name === "create_competition");
+    // The check runs at push time while Vercel may still be serving the
+    // previous build, so wait for the deployed schema to actually carry the
+    // tool input before judging it.
+    let schemaBody = null;
+    let compTool = null;
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      const schemaResp = await fetch(`${baseUrl}/api/ai/v1?schema=1`);
+      schemaBody = await schemaResp.json();
+      compTool = (schemaBody?.tools ?? []).find((t) => t.name === "create_competition");
+      if (compTool?.input?.properties?.title) break;
+      await new Promise((resolve) => setTimeout(resolve, 8000));
+    }
     compSchemaOk = Boolean(
       compTool &&
       compTool.input?.properties?.title &&
@@ -303,7 +312,7 @@ if (out.preflight.configured.length) {
       ? `schema carries title, grade_label, phases[].max_questions (${Object.keys(compTool.input.properties).join(", ")})`
       : "create_competition schema is missing required properties";
     record("assistant", "the deployed create_competition schema advertises title, grade_label and phases[].max_questions", compSchemaOk, compSchemaDetail);
-    if (compTool) {
+    if (compTool?.input?.properties?.title) {
       const compRun = await generateWithProviders(
         {
           system:
@@ -343,6 +352,8 @@ if (out.preflight.configured.length) {
         compPlanDetail = `plan reply not parseable: ${String(err?.message ?? err).slice(0, 120)}`;
       }
       record("assistant", "the model plans the full competition request with the real property names (planning only, no writes)", compPlanOk, compPlanDetail);
+    } else {
+      record("assistant", "the model plans the full competition request with the real property names (planning only, no writes)", false, "skipped: the deployed schema never exposed tool input (build still old?)");
     }
   } catch (err) {
     record("assistant", "the deployed create_competition schema advertises title, grade_label and phases[].max_questions", false, String(err?.message ?? err).slice(0, 160));
