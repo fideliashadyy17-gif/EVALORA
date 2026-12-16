@@ -41,6 +41,8 @@ import {
   type TopicKey,
 } from "./generator";
 import { loadOrganizationContext, type AiOrganizationContext } from "./context";
+import { normalizeDeclaredArgs } from "./intent";
+import { getTool } from "./tools";
 import { materializeExam, MaterializeError } from "./examBuilder";
 import type { QuestionPayload } from "../services/questionAuthoring";
 import { modelExamPlan } from "./model";
@@ -3022,12 +3024,46 @@ async function diagnoseSchoolTool(runtime: ToolRuntime, args: Record<string, unk
  * declares its exact question count; the handler generates exactly that many
  * and refuses to write anything structural if the generator cannot honour it.
  */
-async function createCompetition(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+async function createCompetition(runtime: ToolRuntime, rawArgs: Record<string, unknown>): Promise<ToolResult> {
+  // Every surface enters through the same normalization the planner applies:
+  // a caller (or model) that says `name`/`level`, or phases with `name`/
+  // `questions`, is corrected to the declared property names. Never guessed,
+  // never silently dropped.
+  const declaredProps =
+    ((getTool("create_competition")!.input ?? {}) as { properties?: Record<string, never> }).properties ?? {};
+  const args = normalizeDeclaredArgs(rawArgs, declaredProps);
   const title = boundedString(args.title, "title", 160, 2);
   const description = optionalString(args.description, 1000) ?? null;
   const category = (optionalString(args.category, 40) ?? "general").toLowerCase();
   const educationLevel = optionalString(args.education_level, 40) ?? null;
   const gradeLabel = optionalString(args.grade_label, 80) ?? null;
+
+  // ── Class catalogue ─────────────────────────────────────────────────
+  // The level must name a REAL class of this school. An unknown label (say a
+  // level from another catalogue) is never mapped to a "nearest" class: the
+  // user is asked which class they mean, with the school's actual classes.
+  let classId: string | null = null;
+  if (gradeLabel) {
+    const { data: classRows, error: classErr } = await runtime.admin
+      .from("classes")
+      .select("id, name")
+      .eq("organization_id", runtime.scope.organizationId)
+      .limit(500);
+    if (classErr) throw new ToolError("internal", `The class catalogue could not be read: ${classErr.message}`);
+    const catalogue = (classRows ?? []) as { id: string; name: string | null }[];
+    const wanted = gradeLabel.trim().toLowerCase();
+    const match = catalogue.find((c) => String(c.name ?? "").trim().toLowerCase() === wanted);
+    if (!match) {
+      const labels = catalogue.map((c) => (c.name ?? "").trim()).filter(Boolean);
+      throw new ToolError(
+        "invalid_arguments",
+        labels.length
+          ? `\u00ab${gradeLabel}\u00bb is not a class in this school. Which class do you mean? The classes are: ${labels.join(", ")}.`
+          : `This school has no class called \u00ab${gradeLabel}\u00bb, and no classes are defined yet. Create the class first, or omit the level.`,
+      );
+    }
+    classId = match.id;
+  }
   const format = optionalString(args.format, 40) ?? "live_synchronous";
   const FORMATS = new Set([
     "live_synchronous",
@@ -3074,7 +3110,17 @@ async function createCompetition(runtime: ToolRuntime, args: Record<string, unkn
     if (!["examination", "live_competition"].includes(phaseType)) {
       throw new ToolError("invalid_arguments", `Unknown phase type "${phaseType}" for phase "${phaseTitle}". Use examination or live_competition.`);
     }
-    const questionCount = optionalNumber(phase.max_questions, `phases[${index}].max_questions`, 1, 60) ?? 20;
+    const questionCountRaw = phase.max_questions;
+    if (questionCountRaw === undefined || questionCountRaw === null || questionCountRaw === "") {
+      throw new ToolError(
+        "invalid_arguments",
+        `How many questions should phase \u00ab${phaseTitle}\u00bb run? Give me an exact count (1\u201360) and I will create everything in one go.`,
+      );
+    }
+    const questionCount = optionalNumber(questionCountRaw, `phases[${index}].max_questions`, 1, 60);
+    if (questionCount == null) {
+      throw new ToolError("invalid_arguments", `phases[${index}].max_questions must be an exact question count (1\u201360).`);
+    }
     const topics = (Array.isArray(phase.topics) ? (phase.topics as unknown[]) : [])
       .filter((t): t is TopicKey => typeof t === "string" && TOPIC_CATALOG.some((c) => c.key === t));
     return {
@@ -3254,6 +3300,7 @@ async function createCompetition(runtime: ToolRuntime, args: Record<string, unkn
         status: "draft",
         created_by: runtime.actor.userId ?? null,
         settings: gradeLabel ? { grade_label: gradeLabel } : {},
+        ...(classId ? { class_id: classId } : {}),
         ...(eventId ? { event_id: eventId } : {}),
         ...(quizId ? { quiz_id: quizId } : {}),
       })

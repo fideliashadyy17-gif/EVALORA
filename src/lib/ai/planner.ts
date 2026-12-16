@@ -105,8 +105,12 @@ function planSystemPrompt(allowed: { name: string; description: string; risk: { 
     "EVALORA's real modules: examinations and quizzes (draft \u2192 validation \u2192 publication), question banks, competitions with phases and generated questions, Live Classes (tutoring or group, draft or scheduled), proctoring reviews, students / classes / teachers / subjects, assessments and scores, results and grading, attendance registers, AI agents, and school administration.",
     "Answer in the user's language (French or English); mirror their wording. Short, misspelled or imprecise requests are normal \u2014 interpret them from context.",
     "Return JSON only: {\"steps\":[{\"tool\":\"<name>\",\"args\":{...},\"why\":\"<short reason>\"}]} with at most 3 steps.",
-    "Use ONLY tools from this list; anything else is rejected:",
-    ...allowed.map((tool) => `- ${tool.name}: ${tool.description}`),
+    "Use ONLY tools from this list; anything else is rejected. The JSON Schema of each tool's \"args\" is given — use exactly its property names, types and nesting:",
+    ...allowed.map((tool) => {
+      const schema = (tool as { input?: unknown }).input;
+      const schemaText = schema ? ` ${JSON.stringify(schema)}` : "";
+      return `- ${tool.name}: ${tool.description}\n  args${schemaText}`;
+    }),
     "Rules:",
     "1. Never invent an id, class, student, teacher, subject or feature. If a step needs a record id the user did not give, use a read tool first (e.g. list_examinations) instead of guessing.",
     "2. Prefer the smallest number of steps. A single read tool is a valid plan.",
@@ -176,9 +180,25 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
     if (refusalText && (!Array.isArray(parsed.steps) || parsed.steps.length === 0)) {
       return { steps: [], strategy: "model", refusal: refusalText.slice(0, 500) };
     }
-    const { steps, dropped } = validateModelPlan(parsed, allowedNames);
+    const { steps, dropped, needsInfo } = validateModelPlan(parsed, allowedNames);
+    if (needsInfo.length) {
+      // The model named the action but not everything the schema requires. Ask
+      // for the missing detail instead of executing a call that cannot satisfy
+      // the request (and never with a raw "x is required" error).
+      return { steps: [], strategy: "model", refusal: needsInfo[0] };
+    }
     if (!steps.length) {
       const fallback = rulePlan(instruction, deps.facts);
+      // A rule plan may still pick a tool the caller cannot use: refuse instead
+      // of letting the engine throw mid-run (the same guard as the catch path).
+      const blocked = fallback.steps.filter((s) => !allowedNames.has(s.tool));
+      if (blocked.length) {
+        return {
+          steps: [],
+          strategy: "rules",
+          refusal: `That would require "${blocked[0].tool}", which your permissions do not allow. An administrator can grant it in Role & Access Management.`,
+        };
+      }
       return {
         ...fallback,
         strategy: "rules",

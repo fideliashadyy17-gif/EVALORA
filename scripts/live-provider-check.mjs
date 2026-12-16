@@ -278,6 +278,77 @@ if (out.preflight.configured.length) {
   }
   record("assistant", "a planner-shaped instruction returns a parseable tool plan", planOk, planDetail);
 
+  // Schema-grounded competition planning against the DEPLOYED schema: fetch
+  // what the runtime exposes for create_competition and ask the model to plan
+  // the exact full request a teacher typed. PLANNING ONLY — nothing is
+  // executed, so no test competition or question ever touches production.
+  resetBreakers();
+  clearCache();
+  const baseUrl = (process.env.BASE_URL ?? "https://evalora-edu.online").replace(/\/+$/, "");
+  let compSchemaOk = false;
+  let compSchemaDetail = "schema fetch failed";
+  let compPlanOk = false;
+  let compPlanDetail = "";
+  try {
+    const schemaResp = await fetch(`${baseUrl}/api/ai/v1?schema=1`);
+    const schemaBody = await schemaResp.json();
+    const compTool = (schemaBody?.tools ?? []).find((t) => t.name === "create_competition");
+    compSchemaOk = Boolean(
+      compTool &&
+      compTool.input?.properties?.title &&
+      compTool.input?.properties?.grade_label &&
+      compTool.input?.properties?.phases?.items?.properties?.max_questions,
+    );
+    compSchemaDetail = compSchemaOk
+      ? `schema carries title, grade_label, phases[].max_questions (${Object.keys(compTool.input.properties).join(", ")})`
+      : "create_competition schema is missing required properties";
+    record("assistant", "the deployed create_competition schema advertises title, grade_label and phases[].max_questions", compSchemaOk, compSchemaDetail);
+    if (compTool) {
+      const compRun = await generateWithProviders(
+        {
+          system:
+            "You plan actions for EVALORA, a school assessment platform.\n" +
+            'Return JSON only: {"steps":[{"tool":"<name>","args":{...},"why":"<short reason>"}]} with at most 3 steps.\n' +
+            "Use ONLY tools from this list; the JSON Schema of each tool's \"args\" is given — use exactly its property names:\n" +
+            `- create_competition: ${compTool.description}\n  args ${JSON.stringify(compTool.input)}`,
+          user:
+            "Instruction: Create a mathematics competition named Calculus Competition, category Mathematics, " +
+            "level CE2, exactly one phase named Calculus Competition and exactly 20 questions.",
+          purpose: "planner",
+          timeoutMs: 30_000,
+          retries: 1,
+          containsStudentData: false,
+        },
+        process.env,
+      );
+      try {
+        const raw = compRun.text.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+        const start = raw.indexOf("{");
+        const plan = JSON.parse(start >= 0 ? raw.slice(start, raw.lastIndexOf("}") + 1) : raw);
+        const step = Array.isArray(plan?.steps) ? plan.steps[0] : null;
+        const args = step?.args ?? {};
+        compPlanOk = Boolean(
+          compRun.ok &&
+          step?.tool === "create_competition" &&
+          args.title === "Calculus Competition" &&
+          Array.isArray(args.phases) &&
+          args.phases.length === 1 &&
+          args.phases[0]?.title === "Calculus Competition" &&
+          Number(args.phases[0]?.max_questions) === 20,
+        );
+        compPlanDetail = compPlanOk
+          ? `planned ${step.tool} with title + 1 phase + ${args.phases[0].max_questions} questions`
+          : `model reply did not carry the full request: ${JSON.stringify(plan).slice(0, 160)}`;
+      } catch (err) {
+        compPlanDetail = `plan reply not parseable: ${String(err?.message ?? err).slice(0, 120)}`;
+      }
+      record("assistant", "the model plans the full competition request with the real property names (planning only, no writes)", compPlanOk, compPlanDetail);
+    }
+  } catch (err) {
+    record("assistant", "the deployed create_competition schema advertises title, grade_label and phases[].max_questions", false, String(err?.message ?? err).slice(0, 160));
+    record("assistant", "the model plans the full competition request with the real property names (planning only, no writes)", false, "skipped: " + String(err?.message ?? err).slice(0, 120));
+  }
+
   // Conversation context: turn two refers to a fact established in turn one.
   // EVALORA renders prior context into the prompt, so the probe reproduces
   // that shape rather than a bare stateless ping.

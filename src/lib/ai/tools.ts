@@ -311,7 +311,7 @@ export const TOOLS: ToolDefinition[] = [
     name: "create_competition",
     title: "Create a competition",
     description:
-      "Create a live competition as a DRAFT: name, category, level and an optional schedule or participant limit. A draft opens no registration and is never published from here — an administrator publishes it from Competitions when the schedule and rules are ready.",
+      "Create a live competition as a DRAFT: \"title\" (the competition name), \"category\", \"grade_label\" (the class it is for — must be one of the school's classes), optional \"visibility\", schedule and participant limit, and optional \"phases\": each phase carries its \"title\" and its EXACT \"max_questions\". A draft opens no registration and is never published from here — an administrator publishes it from Competitions when the schedule and rules are ready.",
     risk: ordinaryWrite("competitions.create", "competitions"),
     input: emptySchema(
       {
@@ -333,18 +333,22 @@ export const TOOLS: ToolDefinition[] = [
         ),
         phases: arr(
           "Optional competition phases, in order. One entry creates a single-phase competition; omit for a competition without phases.",
-          obj("A phase.", {
-            title: str("Phase name.", { maxLength: 160 }),
-            phase_type: str("examination (default) or live_competition.", { maxLength: 40 }),
-            max_questions: int("Exact number of questions this phase runs (1–60). The questions are generated and attached to the competition's paper.", { minimum: 1, maximum: 60 }),
-            topics: arr("Optional question-catalogue topic keys for this phase's questions.", str("Topic key.")),
-          }),
+          obj(
+            "A phase.",
+            {
+              title: str("Phase name.", { maxLength: 160 }),
+              phase_type: str("examination (default) or live_competition.", { maxLength: 40 }),
+              max_questions: int("Exact number of questions this phase runs (1-60). The questions are generated and attached to the competition's paper.", { minimum: 1, maximum: 60 }),
+              topics: arr("Optional question-catalogue topic keys for this phase's questions.", str("Topic key.")),
+            },
+            ["title", "max_questions"],
+          ),
         ),
       },
       ["title"],
     ),
     modelHint:
-      "Use when the teacher asks to create, organize or launch a competition, contest or tournament («crée une compétition»). Name each phase and give its exact question count when the teacher states them — the questions are generated and attached automatically. Always saved as a draft; publication stays an administrator action.",
+      "Use when the teacher asks to create, organize or launch a competition, contest or tournament («crée une compétition»). Use exactly the schema property names: title (not name), grade_label (not level) — grade_label must be one of the school's classes; if the user names a level that is not a class, ask which class they mean. Each phase needs its title and its exact max_questions. Always saved as a draft; publication stays an administrator action.",
   },
   {
     name: "list_competitions",

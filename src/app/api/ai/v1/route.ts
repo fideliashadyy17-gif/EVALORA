@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
-export async function GET() {
+export async function GET(request: Request) {
   const provider = describeCoreProvider();
   // Touching the admin client proves the deployment is wired without exposing a
   // key or a table: an unconfigured deployment says so instead of pretending.
@@ -26,12 +26,21 @@ export async function GET() {
   } catch {
     storageReady = false;
   }
+  // `?schema=1` adds each tool's input JSON Schema — the SAME object the MCP
+  // surface serves and the planner is given, so every interface advertises one
+  // identical definition of a tool. Without the flag the response is unchanged.
+  const withSchema = new URL(request.url).searchParams.get("schema") === "1";
   return NextResponse.json(
     {
       protocol: "evalora-ai/1",
       status: storageReady ? "ready" : "unconfigured",
       authentication: "Bearer <agent token>  (created in Agents & approvals)",
-      tools: TOOLS.map((tool) => ({ name: tool.name, title: tool.title, risk: tool.risk.risk })),
+      tools: TOOLS.map((tool) => ({
+        name: tool.name,
+        title: tool.title,
+        risk: tool.risk.risk,
+        ...(withSchema ? { description: tool.description, input: tool.input } : {}),
+      })),
       mcp: { endpoint: "/api/mcp", transport: "streamable-http", protocolVersion: "2025-06-18" },
       model: provider.configured
         ? { configured: true, provider: provider.provider }
