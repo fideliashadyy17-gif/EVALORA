@@ -364,7 +364,18 @@ try {
   // Teacher permission controls: revoke the student's whiteboard + mute.
   console.error("::warning::phase — A: moderation controls");
   await T.getByRole("button", { name: /^People/i }).click();
-  await T.locator('button[aria-label="Whiteboard"]').first().click();
+  await T.waitForTimeout(1500);
+  const wbActs = T.locator('button[aria-label="Whiteboard"]');
+  if ((await wbActs.count()) === 0) {
+    const panel = (await T.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 420);
+    const diag = await T.evaluate(() => ({
+      path: location.pathname,
+      ssKeys: Object.keys(sessionStorage).length,
+      authCookies: document.cookie.split(";").map((c) => c.trim().split("=")[0]).filter((n) => n.includes("sb-")),
+    })).catch((e) => ({ error: String(e) }));
+    throw new Error(`no moderation buttons — page: ${panel} | diag: ${JSON.stringify(diag)}`);
+  }
+  await wbActs.first().click();
   await S.getByText(/Read-only — teacher control/i).waitFor({ timeout: 20_000 });
   check("A: whiteboard revocation flips the student board to read-only", true);
   await T.locator('button[aria-label="Mute"]').first().click();
