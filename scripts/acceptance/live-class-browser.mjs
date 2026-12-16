@@ -466,6 +466,8 @@ try {
   const G2 = await ctxG2.newPage();
   for (const p of [TB, SB, G1, G2]) p.on("dialog", (d) => d.accept().catch(() => {}));
   await signIn(TB, fixtures.teacher.email, fixtures.teacher.password);
+  await signIn(SB, fixtures.student.email, fixtures.student.password);
+  check("B: signed-in student signs in", !SB.url().includes("/login"), SB.url());
 
   const classB = await createClass(TB, `ACC-B-${STAMP}`, "group");
   ids.push(classB);

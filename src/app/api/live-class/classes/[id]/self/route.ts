@@ -26,6 +26,10 @@ export async function GET(
   const p = guard.participant;
   return NextResponse.json({
     ok: true,
+    // Guests resolve through the participant credential; uid-gated RLS on
+    // live_classes can never return their class row, so the room reads the
+    // class from here when the direct query comes back empty.
+    class: guard.classRow,
     participant: {
       id: p.id,
       class_id: p.class_id,
