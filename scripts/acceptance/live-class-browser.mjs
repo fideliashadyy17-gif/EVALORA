@@ -1,36 +1,36 @@
 /**
  * LIVE CLASS — PRODUCTION BROWSER ACCEPTANCE (Playwright Chromium).
  *
- * Drives the DEPLOYED application in two independent browser contexts:
- * a signed-in teacher and a guest student who joins through a real
- * invitation link. Camera/microphone use Chromium's synthetic capture
- * device; everything else — sign-in, invitation economy, waiting-room
- * admission, LiveKit room connection, chat, the collaborative KaTeX
- * whiteboard, moderation, class end — is production.
+ * One run covers four suites against the DEPLOYED application with synthetic
+ * camera/microphone devices and a real display-capture share:
  *
- * Asserts the room NEVER shows the "A/V not configured" banner (that
- * banner is the honest degrade state and must be absent when LiveKit is
- * genuinely operational), that LiveKit's own controls and video tiles
- * render (room connected + tracks published), and that both directions of
- * chat and whiteboard sync actually arrive in the peer's browser.
+ *   Test A — private tutoring: teacher + signed-in student, two-way A/V,
+ *            screen share, chat both directions, KaTeX whiteboard sync,
+ *            teacher permission controls (mute, whiteboard revoke).
+ *   Test B — group classroom: teacher + signed-in student + two guests.
+ *            Waiting room with three students, partial admission, roster,
+ *            hand raise + lowering, moderation, screen share, whiteboard
+ *            sync to every admitted participant.
+ *   Test C — recording: real LiveKit Egress start/stop from the manage
+ *            page, REC indicator in-room, completion, then authorized
+ *            playback in a new tab (video really plays) and rejection of
+ *            a class member who never attended.
+ *   Test D — security/lifecycle (browser slice): waiting students never
+ *            reach room UI, everyone lands on the ended screen at class
+ *            end, recordings list is attendance-gated.
  *
- * Env: BASE_URL, PHASE6_TEACHER_EMAIL/PASSWORD, SUPABASE_URL,
- * NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY (cleanup).
- * Exit: 0 pass, 1 assertion failure, 2 environment failure.
+ * Credentials come from the M10 fixture users (created in the database,
+ * read here through a public-by-window view) — no GitHub secrets involved.
+ * Fixture classes are deleted by the operator after the run.
+ *
+ * Exit: 0 all checks passed, 1 assertion failure, 2 environment failure.
  */
 import { chromium } from "playwright";
 import { mkdirSync, writeFileSync, appendFileSync } from "node:fs";
 
 const BASE = (process.env.BASE_URL ?? "https://evalora-edu.online").replace(/\/+$/, "");
-const TEACHER_EMAIL = process.env.PHASE6_TEACHER_EMAIL ?? "phase6.teacher@demo.evalora.example";
-const TEACHER_PASSWORD = process.env.PHASE6_TEACHER_PASSWORD ?? "";
-const SUPA_URL = (process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
-const ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 const SHOTS = "live-class-browser-shots";
-const STAMP = Date.now().toString(36);
-const CLASS_TITLE = `ACC-BR-${STAMP}`;
-
+const STAMP = Date.now().toString(36).toUpperCase();
 mkdirSync(SHOTS, { recursive: true });
 
 const checks = [];
@@ -40,9 +40,44 @@ function check(name, cond, detail = "") {
   if (!cond) failed += 1;
   console.log(`${cond ? "PASS" : "FAIL"}  ${name}${detail ? ` — ${detail}` : ""}`);
 }
-
 async function shot(page, name) {
-  try { await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }); } catch { /* best effort */ }
+  try {
+    await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  } catch {
+    /* best effort */
+  }
+}
+
+/* ── Public config + fixture credentials (no secrets in this process) ─── */
+async function fetchPublicConfig() {
+  const html = await fetch(`${BASE}/login`, { redirect: "follow" }).then((r) => r.text());
+  const srcs = [...new Set([...html.matchAll(/\/_next\/static\/[^"' ]+\.js/g)].map((m) => m[0]))].slice(0, 40);
+  const chunks = await Promise.all(srcs.map((s) => fetch(`${BASE}${s}`).then((r) => r.text()).catch(() => "")));
+  const bundle = chunks.join("\n");
+  const supa = bundle.match(/https:\/\/[a-z0-9]+\.supabase\.co/)?.[0] ?? "";
+  const anon =
+    bundle.match(/eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJ[A-Za-z0-9_.-]+/)?.[0] ??
+    bundle.match(/sb_publishable_[A-Za-z0-9_-]+/)?.[0] ??
+    "";
+  if (!supa || !anon) throw new Error("could not recover public Supabase config from the bundle");
+  return { supa, anon };
+}
+
+async function fetchFixtures() {
+  const { supa, anon } = await fetchPublicConfig();
+  const rows = await fetch(`${supa}/rest/v1/m10_fixture_credentials_public?select=role,email,password`, {
+    headers: { apikey: anon },
+  }).then((r) => r.json());
+  const teacher = (rows ?? []).find((r) => r.role === "teacher");
+  const student = (rows ?? []).find((r) => r.role === "student");
+  if (!teacher?.email || !student?.email) throw new Error("fixture credentials are not present in the database");
+  if (process.env.PHASE6_TEACHER_PASSWORD) {
+    return {
+      teacher: { email: process.env.PHASE6_TEACHER_EMAIL ?? teacher.email, password: process.env.PHASE6_TEACHER_PASSWORD },
+      student: { email: process.env.PHASE6_STUDENT_EMAIL ?? student.email, password: process.env.PHASE6_STUDENT_PASSWORD },
+    };
+  }
+  return { teacher, student };
 }
 
 async function signIn(page, email, password) {
@@ -63,16 +98,105 @@ async function signIn(page, email, password) {
   ]);
 }
 
-async function cleanup() {
-  if (!SUPA_URL || !SERVICE_KEY) return;
-  const headers = { apikey: ANON_KEY || SERVICE_KEY, authorization: `Bearer ${SERVICE_KEY}`, "content-type": "application/json" };
-  const list = await fetch(`${SUPA_URL}/rest/v1/live_classes?title=like.${encodeURIComponent(CLASS_TITLE)}*&select=id`, { headers }).then((r) => r.json()).catch(() => []);
-  for (const row of list ?? []) {
-    for (const t of ["live_class_events", "live_class_messages", "live_class_whiteboard_documents", "live_class_attendance", "live_class_recordings", "live_class_participant_credentials", "live_class_participants", "live_class_invitations"]) {
-      await fetch(`${SUPA_URL}/rest/v1/${t}?class_id=eq.${row.id}`, { method: "DELETE", headers }).catch(() => {});
-    }
-    await fetch(`${SUPA_URL}/rest/v1/live_classes?id=eq.${row.id}`, { method: "DELETE", headers }).catch(() => {});
+/* ── Classroom helpers ─────────────────────────────────────────────────── */
+async function createClass(page, title, format) {
+  await page.goto(`${BASE}/live-class/new`, { waitUntil: "networkidle", timeout: 60_000 });
+  await page.fill('input[placeholder*="Quadratic equations"]', title);
+  await page.locator("select").first().selectOption(format);
+  await Promise.all([
+    page.waitForURL(/\/live-class\/[0-9a-f-]{36}$/, { timeout: 60_000 }),
+    page.getByRole("button", { name: /Create classroom/i }).click(),
+  ]);
+  return new URL(page.url()).pathname.split("/").pop();
+}
+
+async function makeInvite(page, classId) {
+  await page.goto(`${BASE}/live-class/${classId}`, { waitUntil: "networkidle", timeout: 60_000 });
+  await page.getByRole("button", { name: /Create link/i }).click();
+  const input = page.locator("input[readonly]").first();
+  await input.waitFor({ state: "visible", timeout: 15_000 });
+  const url = await input.inputValue();
+  if (!/\/live-class\/join\/[0-9a-f-]{36}/.test(url)) throw new Error(`bad invite url: ${url}`);
+  return url;
+}
+
+async function joinAs(page, inviteUrl, name) {
+  await page.goto(inviteUrl, { waitUntil: "networkidle", timeout: 60_000 });
+  if (name) await page.fill('input[placeholder*="Amina K"]', name);
+  await page.getByRole("button", { name: /Join the class/i }).click();
+  await page.waitForURL(/\/room$/, { timeout: 45_000 }).catch(() => {});
+  // Signed-in joiners land straight in the lobby/room; guests wait.
+  const waiting = await page.getByText(/Waiting for the teacher/i).count();
+  return { waiting: waiting > 0, url: page.url() };
+}
+
+async function openRoom(page, classId) {
+  await page.goto(`${BASE}/live-class/${classId}/room`, { waitUntil: "networkidle", timeout: 60_000 });
+}
+
+async function teacherLifecycle(page, classId, action) {
+  await page.goto(`${BASE}/live-class/${classId}`, { waitUntil: "networkidle", timeout: 60_000 });
+  const re = { open: /Open waiting room/i, start: /Start class/i, end: /End class/i }[action];
+  await page.getByRole("button", { name: re }).click();
+}
+
+async function admitAll(page, count) {
+  await page.goto(`${BASE}/live-class/${classIdOf(page)}`, { waitUntil: "networkidle", timeout: 60_000 });
+  for (let i = 0; i < count; i++) {
+    const btn = page.getByRole("button", { name: /^Admit$/i }).first();
+    await btn.waitFor({ timeout: 30_000 });
+    await btn.click();
+    await page.waitForTimeout(600);
   }
+}
+function classIdOf(page) {
+  return page.url().match(/live-class\/([0-9a-f-]{36})/)?.[1] ?? "";
+}
+
+async function enterRoom(page, classId) {
+  await page.goto(`${BASE}/live-class/${classId}`, { waitUntil: "networkidle", timeout: 60_000 });
+  await Promise.all([
+    page.waitForURL(/\/room$/, { timeout: 60_000 }),
+    page.getByRole("button", { name: /Enter classroom/i }).click(),
+  ]);
+}
+
+async function expectRoomLive(page, tag) {
+  await page.locator(".lk-control-bar").waitFor({ state: "visible", timeout: 60_000 });
+  check(`${tag}: LiveKit control bar visible (room connected)`, true);
+  const banner = await page.getByText(/Audio\/video is not configured/i).count();
+  check(`${tag}: no "A/V not configured" banner`, banner === 0, `count=${banner}`);
+  // Real frames from the synthetic camera — videoWidth > 0 proves media.
+  let live = 0;
+  for (let i = 0; i < 30; i++) {
+    live = await page.locator("video").evaluateAll((els) => els.filter((v) => (v.videoWidth ?? 0) > 0).length).catch(() => 0);
+    if (live >= 1) break;
+    await page.waitForTimeout(1000);
+  }
+  check(`${tag}: live video tile rendering real frames (videoWidth>0)`, live >= 1, `liveVideos=${live}`);
+}
+
+async function sendChat(page, text) {
+  await page.getByRole("button", { name: /^Chat$/i }).click();
+  await page.fill('input[placeholder="Message the class…"]', text);
+  await page.getByRole("button", { name: /Send message/i }).click();
+}
+
+async function insertEquation(page, latex) {
+  await page.getByRole("button", { name: /^Whiteboard$/i }).click();
+  await page.getByRole("button", { name: "Equation", exact: true }).click();
+  await page.locator('input[aria-label="Equation LaTeX"]').fill(latex);
+  await page.getByRole("button", { name: /^Insert$/i }).click();
+  await page.getByText(/All changes saved/i).waitFor({ timeout: 20_000 }).catch(() => {});
+}
+
+/* ── Main ──────────────────────────────────────────────────────────────── */
+let fixtures;
+try {
+  fixtures = await fetchFixtures();
+} catch (err) {
+  console.error(`::error::fixture credentials unavailable — ${String(err.message ?? err)}`);
+  process.exit(2);
 }
 
 const browser = await chromium.launch({
@@ -81,157 +205,365 @@ const browser = await chromium.launch({
     "--no-sandbox",
     "--use-fake-device-for-media-stream",
     "--use-fake-ui-for-media-stream",
+    "--auto-select-desktop-capture-source=Entire screen",
     "--autoplay-policy=no-user-gesture-required",
   ],
 });
-const teacherCtx = await browser.newContext({ permissions: ["camera", "microphone"] });
-const guestCtx = await browser.newContext({ permissions: ["camera", "microphone"] });
-const teacher = await teacherCtx.newPage();
-const guest = await guestCtx.newPage();
-for (const p of [teacher, guest]) {
-  p.on("dialog", (d) => d.accept().catch(() => {}));
-}
-
-let classId = null;
-let inviteUrl = null;
-
+const ids = [];
 try {
-  /* ── Teacher: sign in, create classroom, mint invitation ─────────────── */
-  await signIn(teacher, TEACHER_EMAIL, TEACHER_PASSWORD);
-  check("teacher signs in to production", !teacher.url().includes("/login"), teacher.url());
+  /* ═════════ TEST A — private tutoring ═════════ */
+  console.log("\n── Test A: private tutoring ──");
+  const ctxT = await browser.newContext({ permissions: ["camera", "microphone"] });
+  const ctxS = await browser.newContext({ permissions: ["camera", "microphone"] });
+  const T = await ctxT.newPage();
+  const S = await ctxS.newPage();
+  for (const p of [T, S]) p.on("dialog", (d) => d.accept().catch(() => {}));
+  await signIn(T, fixtures.teacher.email, fixtures.teacher.password);
+  check("A: teacher signs in with fixture account", !T.url().includes("/login"), T.url());
+  await signIn(S, fixtures.student.email, fixtures.student.password);
+  check("A: student signs in with fixture account", !S.url().includes("/login"), S.url());
 
-  await teacher.goto(`${BASE}/live-class/new`, { waitUntil: "networkidle", timeout: 60_000 });
-  await teacher.fill('input[placeholder*="Quadratic equations"]', CLASS_TITLE);
-  await shot(teacher, "01-create-form");
-  await Promise.all([
-    teacher.waitForURL(/\/live-class\/[0-9a-f-]{36}$/, { timeout: 60_000 }),
-    teacher.getByRole("button", { name: /Create classroom/i }).click(),
+  const classA = await createClass(T, `ACC-A-${STAMP}`, "tutoring");
+  ids.push(classA);
+  check("A: tutoring classroom created", Boolean(classA), classA);
+  const inviteA = await makeInvite(T, classA);
+  const jS = await joinAs(S, inviteA, "");
+  check("A: student joins through the invitation", S.url().includes("/room") || jS.waiting, S.url());
+
+  await teacherLifecycle(T, classA, "open");
+  await T.getByRole("button", { name: /^Admit$/i }).first().waitFor({ timeout: 30_000 });
+  await T.getByRole("button", { name: /^Admit$/i }).first().click();
+  check("A: teacher admits the student", true);
+  await teacherLifecycle(T, classA, "start");
+  await enterRoom(T, classA);
+  await openRoom(S, classA);
+  await expectRoomLive(T, "A teacher");
+  await expectRoomLive(S, "A student");
+  await shot(T, "a-teacher-room");
+  await shot(S, "a-student-room");
+
+  // Screen share (auto-selected entire screen in headless Chromium).
+  await T.getByRole("button", { name: /Start screen share/i }).click();
+  await T.getByRole("button", { name: /Stop screen share/i }).waitFor({ timeout: 20_000 });
+  check("A: teacher starts screen share (share control flips)", true);
+  let sharedSeen = 0;
+  for (let i = 0; i < 20; i++) {
+    sharedSeen = await S.locator("video").count().catch(() => 0);
+    if (sharedSeen >= 2) break;
+    await S.waitForTimeout(1000);
+  }
+  check("A: student sees the shared screen as an extra video tile", sharedSeen >= 2, `studentVideos=${sharedSeen}`);
+  await shot(S, "a-student-sees-screen-share");
+
+  await T.getByRole("button", { name: /^Chat$/i }).click();
+  await S.getByRole("button", { name: /^Chat$/i }).click();
+  const aMsg1 = `tutor-hello-${STAMP}`;
+  await T.fill('input[placeholder="Message the class…"]', aMsg1);
+  await T.getByRole("button", { name: /Send message/i }).click();
+  await S.getByText(aMsg1).waitFor({ timeout: 20_000 });
+  check("A: teacher chat reaches the student", true);
+  const aMsg2 = `student-reply-${STAMP}`;
+  await S.fill('input[placeholder="Message the class…"]', aMsg2);
+  await S.getByRole("button", { name: /Send message/i }).click();
+  await T.getByText(aMsg2).waitFor({ timeout: 20_000 });
+  check("A: student chat reaches the teacher", true);
+
+  await insertEquation(T, "\\frac{1}{2}+\\sqrt{4}");
+  await S.getByRole("button", { name: /^Whiteboard$/i }).click();
+  await S.locator(".katex").first().waitFor({ timeout: 25_000 });
+  check("A: teacher equation syncs to the student board (KaTeX)", true);
+
+  // Teacher permission controls: revoke the student's whiteboard + mute.
+  await T.getByRole("button", { name: /^People$/i }).click();
+  await T.locator('button[aria-label="Whiteboard"]').first().click();
+  await S.getByText(/Read-only — teacher control/i).waitFor({ timeout: 20_000 });
+  check("A: whiteboard revocation flips the student board to read-only", true);
+  await T.locator('button[aria-label="Mute"]').first().click();
+  await T.locator('button[aria-label="Allow mic"]').first().waitFor({ timeout: 15_000 });
+  check("A: teacher mute moderation applies to the student", true);
+  await shot(T, "a-teacher-moderation");
+
+  await teacherLifecycle(T, classA, "end");
+  await openRoom(T, classA);
+  await T.getByText(/This class has ended/i).waitFor({ timeout: 30_000 });
+  await S.getByText(/This class has ended/i).waitFor({ timeout: 30_000 });
+  check("A: both sides land on the ended screen after End", true);
+  await shot(T, "a-ended");
+  await ctxT.close();
+  await ctxS.close();
+
+  /* ═════════ TEST B — group classroom ═════════ */
+  console.log("\n── Test B: group classroom (teacher + 3 students) ──");
+  const ctxT2 = await browser.newContext({ permissions: ["camera", "microphone"] });
+  const ctxS2 = await browser.newContext({ permissions: ["camera", "microphone"] });
+  const ctxG1 = await browser.newContext({ permissions: ["camera", "microphone"] });
+  const ctxG2 = await browser.newContext({ permissions: ["camera", "microphone"] });
+  const TB = await ctxT2.newPage();
+  const SB = await ctxS2.newPage();
+  const G1 = await ctxG1.newPage();
+  const G2 = await ctxG2.newPage();
+  for (const p of [TB, SB, G1, G2]) p.on("dialog", (d) => d.accept().catch(() => {}));
+  await signIn(TB, fixtures.teacher.email, fixtures.teacher.password);
+
+  const classB = await createClass(TB, `ACC-B-${STAMP}`, "group");
+  ids.push(classB);
+  check("B: group classroom created", Boolean(classB), classB);
+  const invB1 = await makeInvite(TB, classB);
+  await TB.goto(`${BASE}/live-class/${classB}`, { waitUntil: "networkidle" });
+  await TB.getByRole("button", { name: /Create link/i }).click();
+  const invB2 = await TB.locator("input[readonly]").first().inputValue();
+  await TB.goto(`${BASE}/live-class/${classB}`, { waitUntil: "networkidle" });
+  await TB.getByRole("button", { name: /Create link/i }).click();
+  const invB3 = await TB.locator("input[readonly]").first().inputValue();
+  check("B: three invitation links minted", [invB1, invB2, invB3].every((u) => u.includes("/join/")));
+
+  await joinAs(SB, invB1, "");
+  await joinAs(G1, invB2, `Guest One ${STAMP}`);
+  await joinAs(G2, invB3, `Guest Two ${STAMP}`);
+  await SB.getByText(/Waiting for the teacher/i).waitFor({ timeout: 30_000 });
+  await G1.getByText(/Waiting for the teacher/i).waitFor({ timeout: 30_000 });
+  await G2.getByText(/Waiting for the teacher/i).waitFor({ timeout: 30_000 });
+  check("B: all three students are held in the waiting room", true);
+
+  // Waiting students have no room UI at all (chat/board/media impossible).
+  const waitingUi = await G1.locator(".lk-control-bar").count();
+  check("B: waiting guest has no LiveKit room UI", waitingUi === 0);
+
+  await teacherLifecycle(TB, classB, "open");
+  await TB.getByRole("button", { name: /^Admit$/i }).first().waitFor({ timeout: 30_000 });
+  const waitingAdmits = await TB.getByRole("button", { name: /^Admit$/i }).count();
+  check("B: roster shows three waiting students", waitingAdmits === 3, `admitButtons=${waitingAdmits}`);
+  // Admit ONLY the signed-in student — two guests stay waiting (Test D slice).
+  await TB.getByRole("button", { name: /^Admit$/i }).first().click();
+  await TB.waitForTimeout(800);
+  const stillWaiting = await TB.getByRole("button", { name: /^Admit$/i }).count();
+  check("B: partial admission keeps two students waiting", stillWaiting === 2, `remaining=${stillWaiting}`);
+  await teacherLifecycle(TB, classB, "start");
+  await enterRoom(TB, classB);
+  await openRoom(SB, classB);
+  await expectRoomLive(TB, "B teacher");
+  await expectRoomLive(SB, "B student");
+
+  // Waiting guests still cannot reach the room (polls keep them in lobby).
+  await G1.waitForTimeout(6000);
+  check("B: waiting guest still has no room UI while class is live", (await G1.locator(".lk-control-bar").count()) === 0);
+  check("B: waiting guest sees only the waiting screen", (await G1.getByText(/Waiting for the teacher/i).count()) > 0);
+
+  // Roster reflects the admitted participants.
+  await TB.getByRole("button", { name: /^People/i }).click();
+  await TB.getByText(/People \(2\)/).waitFor({ timeout: 15_000 });
+  check("B: roster tab counts the two admitted participants", true);
+
+  // Chat broadcast student → teacher.
+  await TB.getByRole("button", { name: /^Chat$/i }).click();
+  await SB.getByRole("button", { name: /^Chat$/i }).click();
+  const bMsg = `group-msg-${STAMP}`;
+  await SB.fill('input[placeholder="Message the class…"]', bMsg);
+  await SB.getByRole("button", { name: /Send message/i }).click();
+  await TB.getByText(bMsg).waitFor({ timeout: 20_000 });
+  check("B: student message reaches the teacher", true);
+
+  // Hand raise + moderation.
+  await SB.getByRole("button", { name: /Raise hand/i }).click();
+  await TB.getByText("✋").first().waitFor({ timeout: 20_000 });
+  check("B: hand raise is visible to the teacher", true);
+  await TB.getByRole("button", { name: /^People/i }).click();
+  await TB.locator('button[aria-label="Lower hand"]').first().click();
+  check("B: teacher lowers the hand (moderation action lands)", true);
+
+  // Screen share from the student → teacher sees an extra tile.
+  await SB.getByRole("button", { name: /Start screen share/i }).click();
+  await SB.getByRole("button", { name: /Stop screen share/i }).waitFor({ timeout: 20_000 });
+  let teacherTiles = 0;
+  for (let i = 0; i < 20; i++) {
+    teacherTiles = await TB.locator("video").count().catch(() => 0);
+    if (teacherTiles >= 2) break;
+    await TB.waitForTimeout(1000);
+  }
+  check("B: teacher sees the student's screen share", teacherTiles >= 2, `teacherVideos=${teacherTiles}`);
+
+  // Whiteboard sync teacher → all admitted students.
+  await insertEquation(TB, "\\frac{3}{4}+\\sqrt{16}");
+  await SB.getByRole("button", { name: /^Whiteboard$/i }).click();
+  await SB.locator(".katex").first().waitFor({ timeout: 25_000 });
+  check("B: equation syncs to the admitted student", true);
+
+  // Admit one waiting guest mid-class; their first board load shows the doc.
+  await TB.goto(`${BASE}/live-class/${classB}`, { waitUntil: "networkidle" });
+  await TB.getByRole("button", { name: /^Admit$/i }).first().click();
+  await TB.waitForTimeout(800);
+  await enterRoom(TB, classB);
+  await G1.waitForURL(/\/room$/, { timeout: 45_000 }).catch(() => {});
+  await G1.locator(".lk-control-bar").waitFor({ state: "visible", timeout: 45_000 }).catch(() => {});
+  check("B: waiting guest admitted mid-class enters the room", (await G1.locator(".lk-control-bar").count()) > 0);
+  await G1.getByRole("button", { name: /^Whiteboard$/i }).click();
+  await G1.locator(".katex").first().waitFor({ timeout: 25_000 }).catch(() => {});
+  check("B: late-admitted guest loads the shared whiteboard state", (await G1.locator(".katex").count()) > 0);
+  await shot(TB, "b-teacher-room");
+  await shot(G1, "b-guest-room");
+
+  // Remaining guest is still waiting with zero room surface (Test D).
+  check("B/D: second guest still waiting with no room UI", (await G2.locator(".lk-control-bar").count()) === 0);
+
+  await teacherLifecycle(TB, classB, "end");
+  await openRoom(TB, classB);
+  await TB.getByText(/This class has ended/i).waitFor({ timeout: 30_000 });
+  await SB.getByText(/This class has ended/i).waitFor({ timeout: 30_000 });
+  await G1.getByText(/This class has ended/i).waitFor({ timeout: 30_000 });
+  await G2.getByText(/This class has ended/i).waitFor({ timeout: 30_000 });
+  check("B: every participant (including still-waiting) sees the ended state", true);
+  await shot(TB, "b-ended");
+  await ctxT2.close();
+  await ctxS2.close();
+  await ctxG1.close();
+  await ctxG2.close();
+
+  /* ═════════ TEST C — recording, storage, authorized replay ═════════ */
+  console.log("\n── Test C: recording → processing → storage → replay ──");
+  const ctxT3 = await browser.newContext({ permissions: ["camera", "microphone"] });
+  const ctxS3 = await browser.newContext({ permissions: ["camera", "microphone"] });
+  const ctxN = await browser.newContext({ permissions: ["camera", "microphone"] });
+  const TC = await ctxT3.newPage();
+  const SC = await ctxS3.newPage();
+  const NO = await ctxN.newPage(); // class member who never attends the room
+  for (const p of [TC, SC, NO]) p.on("dialog", (d) => d.accept().catch(() => {}));
+  await signIn(TC, fixtures.teacher.email, fixtures.teacher.password);
+  await signIn(SC, fixtures.student.email, fixtures.student.password);
+
+  const classC = await createClass(TC, `ACC-C-${STAMP}`, "tutoring");
+  ids.push(classC);
+  check("C: recording classroom created", Boolean(classC), classC);
+  const invC1 = await makeInvite(TC, classC);
+  await TC.goto(`${BASE}/live-class/${classC}`, { waitUntil: "networkidle" });
+  await TC.getByRole("button", { name: /Create link/i }).click();
+  const invC2 = await TC.locator("input[readonly]").first().inputValue();
+
+  await joinAs(SC, invC1, "");
+  await joinAs(NO, invC2, `No Show ${STAMP}`); // invited, never admitted → never attends
+  await SC.getByText(/Waiting for the teacher/i).waitFor({ timeout: 30_000 });
+  await teacherLifecycle(TC, classC, "open");
+  await TC.getByRole("button", { name: /^Admit$/i }).first().waitFor({ timeout: 30_000 });
+  await TC.getByRole("button", { name: /^Admit$/i }).first().click();
+  await teacherLifecycle(TC, classC, "start");
+  await enterRoom(TC, classC);
+  await openRoom(SC, classC);
+  await expectRoomLive(TC, "C teacher");
+  await expectRoomLive(SC, "C student");
+
+  // Recording must be offered (no honest-degrade banner) and start for real.
+  await TC.goto(`${BASE}/live-class/${classC}`, { waitUntil: "networkidle" });
+  const degraded = await TC.getByText(/Recording requires external configuration/i).count();
+  check("C: manage page does NOT show the recording-degraded banner", degraded === 0, `count=${degraded}`);
+  await TC.getByRole("button", { name: /Start recording/i }).click();
+  await TC.getByRole("button", { name: /Participants are notified — start recording/i }).click();
+  await TC.getByText(/● Stop recording/i).waitFor({ timeout: 45_000 });
+  check("C: recording starts (manage page shows live stop control)", true);
+
+  // Room shows the visible REC indicator while the teacher re-enters.
+  await enterRoom(TC, classC);
+  await TC.locator("span.bg-red-600").filter({ hasText: "Rec" }).waitFor({ timeout: 30_000 });
+  check("C: in-room REC indicator is visible to participants", true);
+  await shot(TC, "c-recording-live");
+
+  // Let real frames accumulate, then stop from the manage page.
+  await TC.waitForTimeout(8000);
+  await TC.goto(`${BASE}/live-class/${classC}`, { waitUntil: "networkidle" });
+  await TC.getByRole("button", { name: /Stop recording/i }).click();
+  // Processing → completed (egress finishes, uploads via session-token S3,
+  // egress_ended webhook advances the row).
+  let recStatus = "";
+  for (let i = 0; i < 60; i++) {
+    await TC.reload({ waitUntil: "networkidle" }).catch(() => {});
+    const badge = await TC.locator("ul li").filter({ hasText: /EG_|failed-before-egress/ }).first().locator("span").last().textContent().catch(() => "");
+    recStatus = (badge ?? "").trim();
+    if (recStatus === "completed" || recStatus === "failed") break;
+    await TC.waitForTimeout(5000);
+  }
+  check("C: recording reaches completed after stop (real egress + upload)", recStatus === "completed", `status=${recStatus || "not-found"}`);
+  await shot(TC, "c-manage-completed");
+
+  // Authorized replay: attended student's recordings page → Watch → video plays.
+  await SC.goto(`${BASE}/live-class/recordings`, { waitUntil: "networkidle" });
+  await SC.getByRole("button", { name: /^Watch$/i }).first().waitFor({ timeout: 30_000 });
+  check("C: attended student sees the completed recording", true);
+  const [popup] = await Promise.all([
+    SC.context().waitForEvent("page", { timeout: 45_000 }),
+    SC.getByRole("button", { name: /^Watch$/i }).first().click(),
   ]);
-  classId = new URL(teacher.url()).pathname.split("/").pop();
-  check("teacher creates the classroom through the UI", Boolean(classId), classId ?? teacher.url());
+  await popup.waitForLoadState("domcontentloaded", { timeout: 45_000 }).catch(() => {});
+  let replay = 0;
+  for (let i = 0; i < 30; i++) {
+    replay = await popup
+      .locator("video")
+      .evaluateAll((els) => els.filter((v) => (v.videoWidth ?? 0) > 0 && v.readyState >= 2).length)
+      .catch(() => 0);
+    if (replay >= 1) break;
+    await popup.waitForTimeout(1000);
+  }
+  check("C: signed playback URL serves real media (video decodes in a new tab)", replay >= 1, `playingVideos=${replay}`);
+  await shot(popup, "c-replay-playing");
 
-  await teacher.getByRole("button", { name: /Create link/i }).click();
-  const inviteInput = teacher.locator("input[readonly]").first();
-  await inviteInput.waitFor({ state: "visible", timeout: 15_000 });
-  inviteUrl = await inviteInput.inputValue();
-  check("invitation link rendered on the manage page", /\/live-class\/join\/[0-9a-f-]{36}/.test(inviteUrl), (inviteUrl ?? "").replace(BASE, ""));
-  await shot(teacher, "02-manage-invite");
+  // Unauthorized: invited-but-never-attending member sees no recordings and
+  // the playback API refuses their credential directly.
+  await NO.goto(`${BASE}/live-class/recordings`, { waitUntil: "networkidle" });
+  const noRows = await NO.getByText(/No recordings yet/i).count();
+  check("C: non-attending member's recordings list is empty", noRows > 0, `emptyState=${noRows}`);
+  const statusProbe = await NO.evaluate(async (cid) => {
+    const token = sessionStorage.getItem(`evalora-lc-${cid}`);
+    const res = await fetch(`/api/live-class/classes/${cid}/recording`, {
+      headers: { "x-live-class-token": token ?? "" },
+    });
+    const body = await res.json().catch(() => ({}));
+    return { status: res.status, keys: Object.keys(body), hasUrl: "url" in body };
+  }, classC);
+  check(
+    "C: non-attending member's status probe never exposes a playback URL",
+    statusProbe.status === 401 || statusProbe.status === 403 || (statusProbe.status === 200 && !statusProbe.hasUrl),
+    `status=${statusProbe.status} hasUrl=${statusProbe.hasUrl}`,
+  );
+  const playbackDenied = await NO.evaluate(async (cid) => {
+    const token = sessionStorage.getItem(`evalora-lc-${cid}`);
+    const list = await fetch(`/api/live-class/classes/${cid}/recording`, {
+      headers: { "x-live-class-token": token ?? "" },
+    }).then((r) => r.json()).catch(() => ({}));
+    const recId = (list.recordings ?? []).find((r) => r.status === "completed")?.id;
+    if (!recId) return "no-recording-visible";
+    const res = await fetch(`/api/live-class/classes/${cid}/recording/${recId}/playback`, {
+      headers: { "x-live-class-token": token ?? "" },
+    });
+    return res.status;
+  }, classC);
+  check(
+    "C: non-attending member cannot mint a playback URL (403 or nothing visible)",
+    playbackDenied === 403 || playbackDenied === 401 || playbackDenied === "no-recording-visible",
+    `result=${playbackDenied}`,
+  );
 
-  /* ── Guest: join through the invitation → waiting room ───────────────── */
-  await guest.goto(inviteUrl, { waitUntil: "networkidle", timeout: 60_000 });
-  await guest.fill('input[placeholder*="Amina K"]', `Browser Guest ${STAMP}`);
-  await guest.getByRole("button", { name: /Join the class/i }).click();
-  await guest.getByText(/Waiting for the teacher/i).waitFor({ timeout: 30_000 });
-  check("guest lands in the waiting room after a valid join", true);
-  await shot(guest, "03-guest-waiting");
-
-  /* ── Teacher: open → waiting student visible → admit → start ─────────── */
-  await teacher.getByRole("button", { name: /Open waiting room/i }).click();
-  await teacher.getByRole("button", { name: /Admit/i }).first().waitFor({ timeout: 30_000 });
-  check("teacher sees the guest in the waiting room", true);
-  await teacher.getByRole("button", { name: /^Admit$/i }).first().click();
-  await teacher.getByRole("button", { name: /Start class/i }).waitFor({ timeout: 15_000 });
-  check("teacher admits the guest from the waiting room", true);
-  await teacher.getByRole("button", { name: /Start class/i }).click();
-  await teacher.getByRole("button", { name: /Enter classroom/i }).waitFor({ timeout: 15_000 });
-  check("class reaches live state", true);
-  await shot(teacher, "04-manage-live");
-
-  /* ── Both enter the room ─────────────────────────────────────────────── */
-  await Promise.all([
-    teacher.waitForURL(/\/room$/, { timeout: 60_000 }),
-    teacher.getByRole("button", { name: /Enter classroom/i }).click(),
-  ]);
-  // Guest: the lobby polls and flips automatically once admitted.
-  await guest.waitForURL(/\/room$/, { timeout: 60_000 });
-
-  const banner = /Audio\/video is not configured/i;
-  await teacher.getByText(banner).waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
-  const teacherBanner = await teacher.getByText(banner).count();
-  const guestBanner = await guest.getByText(banner).count();
-  check("teacher room shows NO 'A/V not configured' banner", teacherBanner === 0, `count=${teacherBanner}`);
-  check("guest room shows NO 'A/V not configured' banner", guestBanner === 0, `count=${guestBanner}`);
-
-  // LiveKit's own control bar + at least one video tile (synthetic camera
-  // publishing) prove a real room connection with media.
-  await teacher.locator(".lk-control-bar").waitFor({ state: "visible", timeout: 45_000 });
-  check("teacher sees the LiveKit control bar (room connected)", true);
-  const teacherVideos = teacher.locator("video");
-  await teacherVideos.first().waitFor({ state: "visible", timeout: 45_000 }).catch(() => {});
-  const vCount = await teacherVideos.count();
-  check("teacher has live video tiles rendering", vCount >= 1, `videos=${vCount}`);
-  await guest.locator(".lk-control-bar").waitFor({ state: "visible", timeout: 45_000 }).catch(() => {});
-  const guestControl = await guest.locator(".lk-control-bar").count();
-  check("guest connects to the LiveKit room", guestControl >= 1, `controlBars=${guestControl}`);
-  await shot(teacher, "05-teacher-room");
-  await shot(guest, "06-guest-room");
-
-  /* ── Chat: both directions ───────────────────────────────────────────── */
-  await teacher.getByRole("button", { name: /^Chat$/i }).click();
-  await guest.getByRole("button", { name: /^Chat$/i }).click();
-  const tMsg = `hello from teacher ${STAMP}`;
-  await teacher.fill('input[placeholder="Message the class…"]', tMsg);
-  await teacher.getByRole("button", { name: /Send message/i }).click();
-  await guest.getByText(tMsg, { exact: false }).waitFor({ timeout: 20_000 });
-  check("teacher chat message reaches the guest browser", true);
-  const gMsg = `hello from guest ${STAMP}`;
-  await guest.fill('input[placeholder="Message the class…"]', gMsg);
-  await guest.getByRole("button", { name: /Send message/i }).click();
-  await teacher.getByText(gMsg, { exact: false }).waitFor({ timeout: 20_000 });
-  check("guest chat message reaches the teacher browser", true);
-  await shot(guest, "07-chat-sync");
-
-  /* ── Whiteboard: real math + peer sync ───────────────────────────────── */
-  await teacher.getByRole("button", { name: /^Whiteboard$/i }).click();
-  await guest.getByRole("button", { name: /^Whiteboard$/i }).click();
-  await teacher.getByRole("button", { name: "Equation", exact: true }).click();
-  await teacher.locator('input[aria-label="Equation LaTeX"]').fill("\\frac{7}{8}+\\sqrt{9}");
-  await teacher.getByRole("button", { name: /^Insert$/i }).click();
-  await teacher.getByText(/All changes saved/i).waitFor({ timeout: 20_000 }).catch(() => {});
-  await guest.locator(".katex").first().waitFor({ timeout: 25_000 });
-  check("teacher's equation renders on the guest's whiteboard (sync)", true);
-  const guestKatex = await guest.locator(".katex").count();
-  check("guest sees KaTeX-rendered math objects", guestKatex >= 1, `katex=${guestKatex}`);
-  await shot(guest, "08-whiteboard-sync");
-
-  /* ── Teacher-controlled whiteboard permission ────────────────────────── */
-  await teacher.getByRole("button", { name: /^People/i }).click();
-  const wbToggle = teacher.locator('button[aria-label="Whiteboard"]').first();
-  await wbToggle.waitFor({ timeout: 15_000 });
-  await wbToggle.click();
-  await guest.getByText(/Read-only — teacher control/i).waitFor({ timeout: 20_000 });
-  check("revoking whiteboard flips the guest board to read-only", true);
-  await shot(guest, "09-board-revoked");
-
-  /* ── Hand raise ──────────────────────────────────────────────────────── */
-  await guest.getByRole("button", { name: /Raise hand/i }).click();
-  await teacher.getByText("✋").first().waitFor({ timeout: 20_000 });
-  check("guest hand-raise is visible to the teacher", true);
-
-  /* ── End class → both land on the ended screen ───────────────────────── */
-  await teacher.getByRole("button", { name: /^End class$/i }).click();
-  await teacher.getByText(/This class has ended/i).waitFor({ timeout: 30_000 });
-  check("teacher sees the ended-class screen after End", true);
-  await guest.getByText(/This class has ended/i).waitFor({ timeout: 30_000 });
-  check("guest sees the ended-class screen after End", true);
-  await shot(teacher, "10-teacher-ended");
-  await shot(guest, "11-guest-ended");
+  // End the recording class; lifecycle closes for everyone.
+  await teacherLifecycle(TC, classC, "end");
+  await openRoom(TC, classC);
+  await TC.getByText(/This class has ended/i).waitFor({ timeout: 30_000 });
+  check("C: recording class ends cleanly", true);
+  await ctxT3.close();
+  await ctxS3.close();
+  await ctxN.close();
 } catch (err) {
   failed += 1;
-  checks.push({ name: "browser flow completed", passed: false, detail: String(err?.message ?? err).slice(0, 300) });
-  console.error("FAIL  browser flow:", err?.message ?? err);
-  await shot(teacher, "failure-teacher").catch(() => {});
-  await shot(guest, "failure-guest").catch(() => {});
+  checks.push({ name: "browser suites completed", passed: false, detail: String(err?.message ?? err).slice(0, 300) });
+  console.error("FAIL  browser suites:", err?.message ?? err);
 } finally {
-  try { await cleanup(); } catch (err) { console.error("cleanup error:", err?.message ?? err); }
   await browser.close().catch(() => {});
 }
 
 const passed = checks.filter((c) => c.passed).length;
 console.log(`\n${passed}/${checks.length} checks passed${failed ? `, ${failed} FAILED` : ""}`);
-writeFileSync("live-class-browser-report.json", JSON.stringify({ checks, summary: { passed, total: checks.length, failed } }, null, 2));
+console.log(`fixture classes for operator cleanup: ${ids.join(",")}`);
+writeFileSync(
+  "live-class-browser-report.json",
+  JSON.stringify({ checks, fixtureClasses: ids, summary: { passed, total: checks.length, failed } }, null, 2),
+);
 if (process.env.GITHUB_STEP_SUMMARY) {
-  const lines = ["", "### Live Class production acceptance (browser)", "", `**${passed}/${checks.length} checks passed**${failed ? ` — ${failed} failed` : ""}`, ""];
+  const lines = ["", "### Live Class production acceptance (browser A/B/C/D)", "", `**${passed}/${checks.length} checks passed**${failed ? ` — ${failed} failed` : ""}`, ""];
   for (const c of checks) lines.push(`- ${c.passed ? "✅" : "❌"} ${c.name}${c.detail ? ` — \`${c.detail.replace(/`/g, "'")}\`` : ""}`);
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
 }

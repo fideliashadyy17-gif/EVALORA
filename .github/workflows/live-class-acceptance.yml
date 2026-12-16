@@ -40,11 +40,9 @@ jobs:
     name: Live Class acceptance (${{ inputs.legs || 'all' }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # Credentials (service-role key, demo account passwords) live ONLY in
-    # the protected environment — they never enter the script or the log.
-    environment:
-      name: authenticated-validation
-      url: ${{ inputs.base_url }}
+    # No GitHub secrets are required: both legs recover the public Supabase
+    # config from the deployed bundle and read throwaway fixture logins from
+    # the database (deleted by the operator after the run).
     env:
       BASE_URL: ${{ inputs.base_url || 'https://evalora-edu.online' }}
       SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}

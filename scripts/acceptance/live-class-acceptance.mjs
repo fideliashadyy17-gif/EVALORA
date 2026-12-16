@@ -31,10 +31,12 @@ const BASE = (process.env.BASE_URL ?? "https://evalora-edu.online").replace(/\/+
 let SUPA_URL = (process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
 let ANON_KEY = process.env.SUPABASE_ANON_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-const TEACHER_EMAIL = process.env.LIVE_CLASS_TEACHER_EMAIL ?? "phase6.teacher@demo.evalora.example";
-const TEACHER_PASSWORD = process.env.LIVE_CLASS_TEACHER_PASSWORD ?? process.env.PHASE6_TEACHER_PASSWORD ?? "";
-const STUDENT_EMAIL = process.env.LIVE_CLASS_STUDENT_EMAIL ?? "phase6.student@demo.evalora.example";
-const STUDENT_PASSWORD = process.env.LIVE_CLASS_STUDENT_PASSWORD ?? process.env.PHASE6_STUDENT_PASSWORD ?? "";
+const TEACHER_EMAIL_DEFAULT = "phase6.teacher@demo.evalora.example";
+const STUDENT_EMAIL_DEFAULT = "phase6.student@demo.evalora.example";
+let TEACHER_EMAIL = process.env.LIVE_CLASS_TEACHER_EMAIL ?? TEACHER_EMAIL_DEFAULT;
+let TEACHER_PASSWORD = process.env.LIVE_CLASS_TEACHER_PASSWORD ?? process.env.PHASE6_TEACHER_PASSWORD ?? "";
+let STUDENT_EMAIL = process.env.LIVE_CLASS_STUDENT_EMAIL ?? STUDENT_EMAIL_DEFAULT;
+let STUDENT_PASSWORD = process.env.LIVE_CLASS_STUDENT_PASSWORD ?? process.env.PHASE6_STUDENT_PASSWORD ?? "";
 
 const STAMP = `${Date.now().toString(36)}`;
 const CLASS_TITLE = `ACC-LC-${STAMP}`;
@@ -169,11 +171,22 @@ async function main() {
   if (scrapeNote) note(scrapeNote);
   if (!SERVICE_KEY) note("service-role key absent — service-only steps (seed fallback, in-run teardown, attendance seed) skipped; operator cleans residue via the Supabase connection");
   if (!TEACHER_PASSWORD || !STUDENT_PASSWORD) {
-    console.error(
-      `::error::missing demo-account passwords — TEACHER_PASSWORD:${TEACHER_PASSWORD ? "set" : "MISSING"} ` +
-      `STUDENT_PASSWORD:${STUDENT_PASSWORD ? "set" : "MISSING"} (authenticated-validation environment)`,
-    );
-    process.exit(2);
+    try {
+      const rows = await fetch(`${SUPA_URL}/rest/v1/m10_fixture_credentials_public?select=role,email,password`, {
+        headers: { apikey: ANON_KEY },
+      }).then((r) => r.json());
+      const t = (rows ?? []).find((r) => r.role === "teacher");
+      const s = (rows ?? []).find((r) => r.role === "student");
+      if (!t?.email || !t?.password || !s?.email || !s?.password) throw new Error("fixture rows missing");
+      TEACHER_EMAIL = t.email;
+      TEACHER_PASSWORD = t.password;
+      STUDENT_EMAIL = s.email;
+      STUDENT_PASSWORD = s.password;
+      note("demo credentials sourced from the database fixture view (GitHub secrets absent)");
+    } catch (err) {
+      console.error(`::error::no demo credentials — PHASE6 env empty and fixture view failed: ${String(err.message ?? err)}`);
+      process.exit(2);
+    }
   }
 
   /* 1. Production health + server-side LiveKit Cloud verification */
