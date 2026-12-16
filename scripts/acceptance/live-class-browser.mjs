@@ -265,19 +265,23 @@ try {
   const jS = await joinAs(S, inviteA, "");
   check("A: student joins through the invitation", S.url().includes("/room") || jS.waiting, `url=${S.url()} alert=${jS.alert ?? "-"}`);
 
+  console.error("::warning::phase — A: open waiting room");
   await teacherLifecycle(T, classA, "open");
   await T.getByRole("button", { name: /^Admit$/i }).first().waitFor({ timeout: 30_000 });
   await T.getByRole("button", { name: /^Admit$/i }).first().click();
   check("A: teacher admits the student", true);
   await teacherLifecycle(T, classA, "start");
+  console.error("::warning::phase — A: enter room");
   await enterRoom(T, classA);
   await openRoom(S, classA);
   await expectRoomLive(T, "A teacher");
   await expectRoomLive(S, "A student");
+  console.error("::warning::phase — A: both rooms live");
   await shot(T, "a-teacher-room");
   await shot(S, "a-student-room");
 
   // Screen share (auto-selected entire screen in headless Chromium).
+  console.error("::warning::phase — A: screen share");
   await T.getByRole("button", { name: /Start screen share/i }).click();
   await T.getByRole("button", { name: /Stop screen share/i }).waitFor({ timeout: 20_000 });
   check("A: teacher starts screen share (share control flips)", true);
@@ -290,6 +294,7 @@ try {
   check("A: student sees the shared screen as an extra video tile", sharedSeen >= 2, `studentVideos=${sharedSeen}`);
   await shot(S, "a-student-sees-screen-share");
 
+  console.error("::warning::phase — A: chat sync");
   await T.getByRole("button", { name: /^Chat$/i }).click();
   await S.getByRole("button", { name: /^Chat$/i }).click();
   const aMsg1 = `tutor-hello-${STAMP}`;
@@ -303,12 +308,14 @@ try {
   await T.getByText(aMsg2).waitFor({ timeout: 20_000 });
   check("A: student chat reaches the teacher", true);
 
+  console.error("::warning::phase — A: whiteboard sync");
   await insertEquation(T, "\\frac{1}{2}+\\sqrt{4}");
   await S.getByRole("button", { name: /^Whiteboard$/i }).click();
   await S.locator(".katex").first().waitFor({ timeout: 25_000 });
   check("A: teacher equation syncs to the student board (KaTeX)", true);
 
   // Teacher permission controls: revoke the student's whiteboard + mute.
+  console.error("::warning::phase — A: moderation controls");
   await T.getByRole("button", { name: /^People$/i }).click();
   await T.locator('button[aria-label="Whiteboard"]').first().click();
   await S.getByText(/Read-only — teacher control/i).waitFor({ timeout: 20_000 });
@@ -318,6 +325,7 @@ try {
   check("A: teacher mute moderation applies to the student", true);
   await shot(T, "a-teacher-moderation");
 
+  console.error("::warning::phase — A: end class");
   await teacherLifecycle(T, classA, "end");
   await openRoom(T, classA);
   await T.getByText(/This class has ended/i).waitFor({ timeout: 30_000 });
@@ -584,7 +592,7 @@ try {
   await ctxN.close();
 } catch (err) {
   failed += 1;
-  const detail = String(err?.message ?? err).slice(0, 300);
+  const detail = String(err?.stack ?? err?.message ?? err).slice(0, 500);
   checks.push({ name: "browser suites completed", passed: false, detail });
   console.error("FAIL  browser suites:", err?.message ?? err);
   console.error(`::error::browser suites aborted — ${detail}`);
