@@ -80,7 +80,7 @@ jobs:
 
       - name: Browser acceptance setup (Playwright Chromium)
         if: env.LEGS == 'all' || env.LEGS == 'browser'
-        run: npm install --no-save playwright@1.49.1
+        run: npm install --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
 
       - name: Browser acceptance (teacher + guest against production)
         if: env.LEGS == 'all' || env.LEGS == 'browser'
