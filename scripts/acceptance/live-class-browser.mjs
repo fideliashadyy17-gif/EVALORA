@@ -194,7 +194,18 @@ async function expectRoomLive(page, tag) {
   }
   if (!connected) {
     const text = (await page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 320);
-    check(`${tag}: LiveKit control bar visible (room connected)`, false, `page: ${text}`);
+    // Names and lengths only — never values (credentials stay out of logs).
+    const diag = await page
+      .evaluate(() => ({
+        path: location.pathname,
+        sessionStorage: Object.entries(sessionStorage).map(([k, v]) => `${k}(${v.length})`),
+        authCookies: document.cookie
+          .split(";")
+          .map((c) => c.trim().split("=")[0])
+          .filter((n) => n.includes("sb-") || n.includes("auth")),
+      }))
+      .catch((e) => ({ error: String(e) }));
+    check(`${tag}: LiveKit control bar visible (room connected)`, false, `page: ${text} | diag: ${JSON.stringify(diag)}`);
     throw new Error(`${tag}: room never connected — ${text.slice(0, 160)}`);
   }
   check(`${tag}: LiveKit control bar visible (room connected)`, true);
