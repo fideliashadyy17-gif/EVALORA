@@ -79,6 +79,7 @@ export async function GET(request: Request) {
         const egress = egressEnvStatus();
         return {
           configured: egress.configured,
+          mode: egress.mode,
           missing: egress.missing,
           setup: egress.setup,
         };
