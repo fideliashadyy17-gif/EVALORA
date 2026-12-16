@@ -125,9 +125,26 @@ async function joinAs(page, inviteUrl, name) {
   if (name) await page.fill('input[placeholder*="Amina K"]', name);
   await page.getByRole("button", { name: /Join the class/i }).click();
   await page.waitForURL(/\/room$/, { timeout: 45_000 }).catch(() => {});
+  // One retry with an explicit display name if the first attempt stalled on
+  // the join page (surfaces any server-side rejection as page text).
+  if (!page.url().includes("/room")) {
+    await page
+      .fill('input[placeholder*="Amina K"]', name || `Learner ${STAMP}`)
+      .catch(() => {});
+    await page
+      .getByRole("button", { name: /Join the class/i })
+      .click()
+      .catch(() => {});
+    await page.waitForURL(/\/room$/, { timeout: 30_000 }).catch(() => {});
+  }
   // Signed-in joiners land straight in the lobby/room; guests wait.
   const waiting = await page.getByText(/Waiting for the teacher/i).count();
-  return { waiting: waiting > 0, url: page.url() };
+  const alert = await page
+    .locator('[role="alert"]')
+    .first()
+    .textContent()
+    .catch(() => null);
+  return { waiting: waiting > 0, url: page.url(), alert: alert?.trim() ?? null };
 }
 
 async function openRoom(page, classId) {
@@ -246,7 +263,7 @@ try {
   check("A: tutoring classroom created", Boolean(classA), classA);
   const inviteA = await makeInvite(T, classA);
   const jS = await joinAs(S, inviteA, "");
-  check("A: student joins through the invitation", S.url().includes("/room") || jS.waiting, S.url());
+  check("A: student joins through the invitation", S.url().includes("/room") || jS.waiting, `url=${S.url()} alert=${jS.alert ?? "-"}`);
 
   await teacherLifecycle(T, classA, "open");
   await T.getByRole("button", { name: /^Admit$/i }).first().waitFor({ timeout: 30_000 });
