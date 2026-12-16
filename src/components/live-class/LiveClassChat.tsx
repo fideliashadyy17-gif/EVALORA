@@ -85,6 +85,13 @@ export function LiveClassChat({
     }
 
     const supabase = createClient();
+    const mergeRows = (rows: ChatMessage[]) => {
+      setMessages((prev) => {
+        const map = new Map(prev.map((m) => [m.id, m]));
+        for (const r of rows) map.set(r.id, r);
+        return [...map.values()].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+      });
+    };
     (async () => {
       const [history] = await Promise.all([
         supabase
@@ -111,8 +118,26 @@ export function LiveClassChat({
       )
       .subscribe();
 
+    // Delivery fallback: realtime is the fast path, but a missed socket
+    // frame must never strand a classroom without chat. The authorized
+    // server route re-syncs the list on a slow cadence; rows dedupe by id.
+    const pull = async () => {
+      try {
+        const res = await fetch(`/api/live-class/classes/${classId}/chat`, { headers: tokenHeader });
+        const body = await res.json().catch(() => ({}));
+        if (!cancelled && res.ok && Array.isArray(body.messages)) {
+          mergeRows(body.messages as ChatMessage[]);
+          if (body.names) setNames(body.names as Record<string, string>);
+        }
+      } catch {
+        /* transient — next tick retries */
+      }
+    };
+    const fallback = setInterval(() => pull().catch(() => undefined), 5000);
+
     return () => {
       cancelled = true;
+      clearInterval(fallback);
       supabase.removeChannel(channel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
