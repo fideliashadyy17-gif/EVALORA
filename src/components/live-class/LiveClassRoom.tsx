@@ -123,8 +123,12 @@ export function LiveClassRoom({ classId }: { classId: string }) {
       setOwn((data as RosterRow | null) ?? null);
     }
 
-    // Roster: credential route for guests, uid-gated safe view for sessions.
-    if (tokenHeader["x-live-class-token"]) {
+    // Roster through the authorized route in both modes: guests pass their
+    // class credential; signed-in participants resolve server-side from the
+    // session cookie (the same path /self uses). The direct uid-gated view
+    // read is skipped — it only works when the browser client attaches a
+    // session to PostgREST, and the server session is authoritative anyway.
+    {
       const res = await fetch(`/api/live-class/classes/${classId}/participants`, {
         headers: jsonHeaders,
       }).catch(() => null);
@@ -132,13 +136,6 @@ export function LiveClassRoom({ classId }: { classId: string }) {
         const body = await res.json().catch(() => ({}));
         setRoster((body.participants as RosterRow[] | null) ?? []);
       }
-    } else {
-      const { data } = await supabase
-        .from("live_class_participants_safe")
-        .select("*")
-        .eq("class_id", classId)
-        .order("created_at");
-      if (data) setRoster(data as RosterRow[]);
     }
   }, [classId, tokenHeader]);
 
