@@ -58,22 +58,21 @@ async function lkCall(host: string, path: string, init?: RequestInit): Promise<L
 
 async function ensureWebhook(): Promise<Record<string, unknown>> {
   const hosts = ["beta-api.livekit.cloud", "api.livekit.cloud"];
+  const attempts: Array<{ host: string; status: number; body: string }> = [];
   let projects: LkResult | null = null;
   let usedHost = "";
   for (const host of hosts) {
     const r = await lkCall(host, "/v0/projects");
+    attempts.push({ host, status: r.status, body: r.status >= 200 && r.status < 300 ? "" : r.text.slice(0, 160) });
     if (r.status >= 200 && r.status < 300) {
       projects = r;
       usedHost = host;
       break;
     }
-    if (r.status !== 404) {
-      projects = r;
-      usedHost = host;
-      break;
-    }
   }
-  if (!projects) return { ok: false, stage: "projects", error: "no endpoint responded" };
+  if (!projects) {
+    return { ok: false, stage: "projects", attempts };
+  }
   if (projects.status < 200 || projects.status >= 300) {
     return { ok: false, stage: "projects", host: usedHost, status: projects.status, body: projects.text };
   }
