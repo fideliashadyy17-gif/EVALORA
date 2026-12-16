@@ -308,6 +308,32 @@ export const TOOLS: ToolDefinition[] = [
     modelHint: "Use when the teacher asks for a quiz rather than a full timed examination.",
   },
   {
+    name: "create_competition",
+    title: "Create a competition",
+    description:
+      "Create a live competition as a DRAFT: name, category, level and an optional schedule or participant limit. A draft opens no registration and is never published from here — an administrator publishes it from Competitions when the schedule and rules are ready.",
+    risk: ordinaryWrite("competitions.create", "competitions"),
+    input: emptySchema(
+      {
+        title: str("Competition name.", { maxLength: 160 }),
+        description: str("Short description.", { maxLength: 1000 }),
+        category: str("Category label: academic, sports, arts, technology, other.", { maxLength: 40 }),
+        grade_label: str("Level label, e.g. Grade 9."),
+        education_level: str("Education level: primary, secondary, tertiary, mixed.", { maxLength: 40 }),
+        format: str(
+          "Format: live_synchronous, scheduled_individual, online_examination, school_vs_school, individual_ranking, team.",
+          { maxLength: 40 },
+        ),
+        starts_at: str("Optional start time in ISO 8601.", { maxLength: 40 }),
+        ends_at: str("Optional end time in ISO 8601.", { maxLength: 40 }),
+        max_participants: int("Optional participant cap (1–100000).", { minimum: 1, maximum: 100000 }),
+      },
+      ["title"],
+    ),
+    modelHint:
+      "Use when the teacher asks to create, organize or launch a competition, contest or tournament («crée une compétition»). Always saved as a draft; publication stays an administrator action.",
+  },
+  {
     name: "update_quiz",
     title: "Update a quiz or paper",
     description:
