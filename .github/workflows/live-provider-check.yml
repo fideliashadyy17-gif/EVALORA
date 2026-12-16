@@ -1,6 +1,7 @@
 name: Live provider check
 
-# Proves a configured AI provider actually answers, using a synthetic prompt.
+# Proves the configured AI provider (Arena AI) actually answers, using a
+# synthetic prompt.
 #
 # This is a separate workflow from `live-ai-verification` because they answer
 # different questions. That one asks "is production healthy?" and needs a
@@ -50,7 +51,9 @@ jobs:
         # 2 is NOT treated as success, and NOT treated as an error to be hidden:
         # the summary says which of the three happened.
         env:
-          AI_CORE_GEMINI_API_KEY: ${{ secrets.AI_CORE_GEMINI_API_KEY }}
+          # The key is never accepted as a dispatch input: on a public
+          # repository, run inputs are readable through the runs API.
+          ARENA_API_KEY: ${{ secrets.ARENA_API_KEY }}
           AI_CORE_ALLOW_PAID: ${{ vars.AI_CORE_ALLOW_PAID }}
         run: |
           set +e

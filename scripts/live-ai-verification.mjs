@@ -864,13 +864,13 @@ try {
    Three outcomes are recorded and they are not the same thing:
      • no key  → "not configured"; the deterministic path is the product.
      • key, call fails → a real failure with a real HTTP status.
-     • key, call succeeds → a real, billed-nothing, free-tier response.
+     • key, call succeeds → a real response from the Arena API.
    The suite must never report a provider as working because a key exists. */
-// Gemini is the only AI provider EVALORA ships (Groq and OpenRouter were
-// removed on 2026-11-30). Adding an id here is how a future provider joins the
-// probe; leaving an unshipped id here would report a permanent failure.
+// Arena AI is the only AI provider EVALORA ships (Gemini and the other vendors
+// were removed on 2026-12-16). Adding an id here is how a future provider joins
+// the probe; leaving an unshipped id here would report a permanent failure.
 const PROVIDER_KEYS = {
-  gemini: ["AI_CORE_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"],
+  arena: ["AI_CORE_ARENA_API_KEY", "ARENA_API_KEY"],
 };
 const providerPresence = Object.fromEntries(
   Object.entries(PROVIDER_KEYS).map(([id, names]) => [
@@ -892,16 +892,19 @@ async function probeProvider(id, key) {
   try {
     // The model is a deployment setting, so the probe asks for the same one
     // production uses rather than a hard-coded id that has already been retired
-    // (this probe asked for gemini-2.5-flash long after Google withdrew it for
-    // new keys, which read as "the provider is down").
-    const model = process.env.AI_CORE_GEMINI_MODEL?.trim() || "gemini-3.8-flash";
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+    // (this probe once asked for a withdrawn Gemini id, which read as "the
+    // provider is down"). Arena speaks the OpenAI Chat Completions format with
+    // a Bearer key and a required output bound.
+    const model = process.env.AI_CORE_ARENA_MODEL?.trim() || "arena-auto";
+    const url = "https://api.arena.ai/v1/chat/completions";
     const response = await fetch(url, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
       body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: 'Reply with exactly this JSON: {"ok":true}' }] }],
-        generationConfig: { temperature: 0, maxOutputTokens: 32, responseMimeType: "application/json" },
+        model,
+        temperature: 0,
+        max_tokens: 32,
+        messages: [{ role: "user", content: 'Reply with exactly this JSON: {"ok":true}' }],
       }),
       signal: controller.signal,
     });
@@ -930,13 +933,13 @@ for (const [id, key] of Object.entries(providerPresence)) {
   anyProviderAttempted = true;
   const probe = await probeProvider(id, key);
   out.evidence.providers[id] = probe;
-  record("providers", `${id} answered a real free-tier request`, probe.ok, `HTTP ${probe.status} in ${probe.ms}ms`);
+  record("providers", `${id} answered a real request`, probe.ok, `HTTP ${probe.status} in ${probe.ms}ms`);
 }
 
 if (!anyProviderAttempted) {
   // Not a failure: with no provider key the product is *meant* to run on the
   // deterministic router. Say so, and keep the conclusion honest.
-  record("providers", "a free-tier provider is available", false, "none configured; deterministic router is the active path");
+  record("providers", "an AI provider is available", false, "none configured; deterministic router is the active path");
 }
 
 /* ── One summary, computed last ──────────────────────────────────────────

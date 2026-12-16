@@ -11,11 +11,11 @@
  * stored, so a model reply that quotes a correct option is discarded rather
  * than saved.
  */
-import { modelJsonTransport, readProviderConfig } from "./ai-marking";
+import { modelJsonTransport, readProviderConfig, type AiProviderId } from "./ai-marking";
 import { findHintLeaks, MAX_HINT_LEVELS, MIN_HINT_LENGTH, MAX_HINT_LENGTH, type HintLeakInput } from "./examHints";
 
 export type HintTransport = (input: {
-  provider: "openai" | "anthropic" | "gemini";
+  provider: AiProviderId;
   model: string;
   apiKey: string;
   system: string;
@@ -23,11 +23,11 @@ export type HintTransport = (input: {
 }) => Promise<string>;
 
 export type HintAvailability =
-  | { configured: true; provider: "openai" | "anthropic" | "gemini"; model: string }
+  | { configured: true; provider: AiProviderId; model: string }
   | { configured: false; reason: string };
 
 export const HINT_AI_NOT_CONFIGURED =
-  "AI hint drafting is not available on this deployment because no model credential is configured. Add AI_MARKING_PROVIDER and AI_MARKING_API_KEY (or OPENAI_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY) to enable it. Hints can still be written manually.";
+  "AI hint drafting is not available on this deployment because no model credential is configured. Add AI_MARKING_PROVIDER and AI_MARKING_API_KEY (or ARENA_API_KEY) to enable it. Hints can still be written manually.";
 
 export function describeHintGeneration(env: NodeJS.ProcessEnv = process.env): HintAvailability {
   const config = readProviderConfig(env);

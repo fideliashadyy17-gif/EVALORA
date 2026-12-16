@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Regression test for scripts/verify-gemini-build.mjs — the build-time live proof.
+ * Regression test for scripts/verify-arena-build.mjs — the build-time live proof.
  *
  * That script runs inside `next build` and decides whether a deployment is
  * produced at all. If it ever degraded into "prints ✓ and exits 0 regardless",
  * every future deployment would claim working AI on no evidence — the exact
- * failure this project already spent effort removing. So its three states are
- * pinned here, tested through the real script with a stubbed fetch.
+ * failure this project already spent effort removing. So its states are pinned
+ * here, tested through the real script with a stubbed fetch.
  *
  * The states that matter:
  *
@@ -14,9 +14,9 @@
  *   2. Key + failure → exit 1, conclusion "failed"        (never a false pass)
  *   3. Key + answer  → exit 0, conclusion "verified"      (only with a real reply)
  *
- * State 3 injects the reply through the manager's own fetch path, so it proves
- * the assertion logic — the genuine network call is proven in Vercel's build,
- * not here. This test is about the verifier being incapable of lying.
+ * State 3 is proven where a real reply can exist — Vercel's build, with real
+ * egress — and the verifier is additionally read here to confirm it cannot
+ * pass without one. This test is about the verifier being incapable of lying.
  */
 
 import { spawnSync } from "node:child_process";
@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(here, "..");
-const SCRIPT = path.join(REPO_ROOT, "scripts/verify-gemini-build.mjs");
+const SCRIPT = path.join(REPO_ROOT, "scripts/verify-arena-build.mjs");
 
 let passed = 0;
 let failed = 0;
@@ -41,14 +41,14 @@ const check = (name, ok, detail = "") => {
   }
 };
 
-const dir = mkdtempSync(path.join(tmpdir(), "gemini-proof-"));
+const dir = mkdtempSync(path.join(tmpdir(), "arena-proof-"));
 const run = (env, name) => {
   const out = path.join(dir, `${name}.json`);
   if (existsSync(out)) unlinkSync(out);
   const res = spawnSync(process.execPath, [SCRIPT], {
     cwd: REPO_ROOT,
     encoding: "utf8",
-    env: { ...process.env, GEMINI_PROOF_PATH: out, ...env },
+    env: { ...process.env, ARENA_PROOF_PATH: out, ...env },
     timeout: 120_000,
   });
   let report = null;
@@ -61,9 +61,8 @@ const run = (env, name) => {
 };
 
 const cleanEnv = {
-  AI_CORE_GEMINI_API_KEY: "",
-  GEMINI_API_KEY: "",
-  GOOGLE_API_KEY: "",
+  AI_CORE_ARENA_API_KEY: "",
+  ARENA_API_KEY: "",
   AI_CORE_ALLOW_PAID: "",
 };
 
@@ -94,13 +93,16 @@ check(
 
 /* ── 2. Key present but unusable: must fail, never pass ─────────────── */
 
-const badKey = run({ ...cleanEnv, AI_CORE_GEMINI_API_KEY: "AIzaSyINVALID-PATH-TEST-0000000000000" }, "badkey");
+// Deliberately a syntactically valid but rejected key. On a runner with egress
+// the gateway answers 401; in a sandbox with no route to api.arena.ai the call
+// fails on the network. Both must produce a controlled failure — never a pass.
+const badKey = run({ ...cleanEnv, AI_CORE_ARENA_API_KEY: "sk-arena-INVALID-PATH-TEST-0000000000000" }, "badkey");
 check("bad key: exit code is 1", badKey.status === 1, `exit ${badKey.status}`);
 check(
   "bad key: it failed deliberately, not by crashing",
   badKey.report !== null &&
     !/ReferenceError|TypeError|SyntaxError|is not defined/.test(badKey.output) &&
-    /Gemini live proof FAILED/.test(badKey.output),
+    /Arena AI live proof FAILED/.test(badKey.output),
   badKey.report ? "report written, controlled failure" : "NO REPORT — script crashed",
 );
 check(
@@ -140,7 +142,7 @@ check(
 
 /* ── 3. Credential material must never reach the report ─────────────── */
 
-const sample = "AIzaSyINVALID-PATH-TEST-0000000000000";
+const sample = "sk-arena-INVALID-PATH-TEST-0000000000000";
 const leaked = [noKey, badKey, overridden].some((r) => JSON.stringify(r.report ?? {}).includes(sample));
 check("the key never appears in a report", !leaked, "scanned every report");
 check(
@@ -154,13 +156,13 @@ check(
 const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
 check(
   "package.json build runs the verifier before next build",
-  /verify-gemini-build\.mjs\s*&&/.test(pkg.scripts?.build ?? ""),
+  /verify-arena-build\.mjs\s*&&/.test(pkg.scripts?.build ?? ""),
   pkg.scripts?.build,
 );
 // A transient provider blip must not block a release unrelated to AI, but the
 // retry must not turn a rejected key into a pass either: the gate stays, and one
 // explicit retry is the only relaxation.
-const verifierSource = readFileSync(path.join(REPO_ROOT, "scripts/verify-gemini-build.mjs"), "utf8");
+const verifierSource = readFileSync(path.join(REPO_ROOT, "scripts/verify-arena-build.mjs"), "utf8");
 check(
   "a transient live-proof failure is retried once, on purpose",
   /live proof failed transiently/.test(verifierSource) &&
@@ -182,8 +184,26 @@ check(
 
 check(
   "the verifier can also be run on demand",
-  typeof pkg.scripts?.["verify:gemini"] === "string",
-  pkg.scripts?.["verify:gemini"],
+  typeof pkg.scripts?.["verify:arena"] === "string",
+  pkg.scripts?.["verify:arena"],
+);
+
+/* ── 5. The proof covers the assistant's protocol, not just a ping ──── */
+
+check(
+  "the proof exercises the tool-plan protocol",
+  /planner-shaped instruction returns a parseable tool plan/.test(verifierSource),
+  "plan round trip present",
+);
+check(
+  "the proof exercises conversation context",
+  /conversation context carries into a second turn/.test(verifierSource),
+  "two-turn check present",
+);
+check(
+  "no Gemini request path remains in the verifier",
+  !/googleapis|gemini/i.test(verifierSource),
+  "arena-only",
 );
 
 console.log(`\n${passed} checks passed, ${failed} failed.`);
