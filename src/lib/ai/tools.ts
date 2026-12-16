@@ -311,7 +311,7 @@ export const TOOLS: ToolDefinition[] = [
     name: "create_competition",
     title: "Create a competition",
     description:
-      "Create a live competition as a DRAFT: \"title\" (the competition name), \"category\", \"grade_label\" (the class it is for — must be one of the school's classes), optional \"visibility\", schedule and participant limit, and optional \"phases\": each phase carries its \"title\" and its EXACT \"max_questions\". A draft opens no registration and is never published from here — an administrator publishes it from Competitions when the schedule and rules are ready.",
+      "Create a live competition as a DRAFT: \"title\" (the competition name), \"category\", \"grade_label\" (the class it is for — must be one of the school's classes), optional \"visibility\", schedule and participant limit, and optional \"phases\": each phase carries its \"title\" and its EXACT \"max_questions\". The draft is created with EVERYTHING the request names \u2014 title, class, visibility (private by default) and its phases with their exact question counts \u2014 through this tool's arguments below; none of it needs another page. Only publishing and opening registration are administrator actions on the Competitions pages, and are never done from here.",
     risk: ordinaryWrite("competitions.create", "competitions"),
     input: emptySchema(
       {

@@ -22,7 +22,7 @@ import { callModel, extractJsonObject, resolveCoreProvider, CoreModelError } fro
 import { TOOLS } from "./tools";
 import { executeTool, type AiOrgSettings, type EngineDeps, type ExecutionOutcome } from "./engine";
 import { renderContextForModel } from "./context";
-import { planFromRules, validateModelPlan, type PageFacts, type PlanStep } from "./intent";
+import { competitionNameIn, planFromRules, validateModelPlan, type PageFacts, type PlanStep } from "./intent";
 import { operationRules, type DeferralSink } from "./operations";
 import { firstTopicIn } from "./generator";
 import { ToolError, type ActorIdentity, type CallScope, type ToolResult } from "./types";
@@ -119,6 +119,7 @@ function planSystemPrompt(allowed: { name: string; description: string; risk: { 
     "5. If required details are missing (a class, a name, a count, a time), do NOT guess: return {\"steps\":[]} and ask ONE precise question in \"refusal\", in the user's language. Gather the details progressively across turns — one question at a time — then plan the action.",
     "6. Use the <conversation> context: answer follow-ups and references like \u00ab cette classe \u00bb, \u00ab l'examen pr\u00e9c\u00e9dent \u00bb or \u00ab la comp\u00e9tition pr\u00e9c\u00e9dente \u00bb from what was already said; never ask twice for a detail already given.",
     "7. If no tool fits, return {\"steps\":[]} and put a short user-facing reason in \"refusal\".",
+    "8. Never tell the user that something a tool's args schema supports cannot be done or set \"from here\". If the schema covers the request (visibility, phases, counts, classes), plan the tool with those arguments. A refusal is only for genuinely missing information — and then it must be a question.",
     "Do not include commentary outside the JSON object.",
   ].join("\n");
 }
@@ -178,6 +179,32 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
     // action" threw away the only sentence the user could act on.
     const refusalText = typeof parsed?.refusal === "string" ? String(parsed.refusal).trim() : "";
     if (refusalText && (!Array.isArray(parsed.steps) || parsed.steps.length === 0)) {
+      // A QUESTION is a clarification and the final answer: ask it.
+      if (refusalText.includes("?")) {
+        return { steps: [], strategy: "model", refusal: refusalText.slice(0, 500) };
+      }
+      // A plain decline is not the last word when the deterministic router can
+      // map the request completely: the model's "I can't set visibility or add
+      // phases" style hedges (observed in production) must not block an
+      // operation the tool schema fully supports. The request must STATE its
+      // name (never invented from the instruction text), and no sensitive step
+      // is ever run this way.
+      const fallback = rulePlan(instruction, deps.facts);
+      const permitted = fallback.steps.length > 0 && fallback.steps.every((s) => allowedNames.has(s.tool));
+      const safe = fallback.steps.every((s) => {
+        const def = TOOLS.find((t) => t.name === s.tool);
+        return def ? def.risk.risk !== "sensitive" : false;
+      });
+      const named = fallback.steps.every((s) => s.tool !== "create_competition" || competitionNameIn(instruction) !== null);
+      if (permitted && safe && named) {
+        return {
+          ...fallback,
+          strategy: "rules",
+          note:
+            "The model declined, but the request was complete and matches a supported operation, " +
+            "so EVALORA's deterministic router planned it.",
+        };
+      }
       return { steps: [], strategy: "model", refusal: refusalText.slice(0, 500) };
     }
     const { steps, dropped, needsInfo } = validateModelPlan(parsed, allowedNames);
