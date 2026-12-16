@@ -55,9 +55,14 @@ function note(msg) {
   console.log(`NOTE  ${msg}`);
 }
 
-async function http(url, { method = "GET", headers = {}, body, token } = {}) {
+async function http(url, { method = "GET", headers = {}, body, token, partToken, cookie } = {}) {
   const h = { ...headers };
   if (token) h.authorization = `Bearer ${token}`;
+  // Live-class participant credential (server-only header, class-scoped).
+  if (partToken) h["x-live-class-token"] = partToken;
+  // Supabase session cookie — the app's server client reads sessions from
+  // cookies only (createServerClient), never from an Authorization header.
+  if (cookie) h.cookie = cookie;
   if (body !== undefined && !h["content-type"]) h["content-type"] = "application/json";
   const res = await fetch(url, { method, headers: h, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
   const text = await res.text();
@@ -89,7 +94,20 @@ async function passwordGrant(email, password) {
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`password grant failed for ${email}: ${res.status} ${json.error_code ?? json.error ?? ""}`);
-  return { jwt: json.access_token, user: json.user };
+  // The app authenticates server routes from the @supabase/ssr session
+  // cookie (sb-<ref>-auth-token, base64- prefixed JSON — the exact format
+  // decodeChunkedCookieValue accepts).
+  const session = {
+    access_token: json.access_token,
+    refresh_token: json.refresh_token,
+    expires_in: json.expires_in ?? 3600,
+    expires_at: Math.floor(Date.now() / 1000) + (json.expires_in ?? 3600),
+    token_type: json.token_type ?? "bearer",
+    user: json.user,
+  };
+  const ref = new URL(SUPA_URL).hostname.split(".")[0];
+  const cookie = `sb-${ref}-auth-token=base64-${Buffer.from(JSON.stringify(session)).toString("base64url")}`;
+  return { jwt: json.access_token, cookie, user: json.user };
 }
 
 /* ── Fixture state (teardown in finally) ───────────────────────────────── */
@@ -232,7 +250,7 @@ async function main() {
   let classId = null;
   const createRes = await http(`${BASE}/api/live-class/classes`, {
     method: "POST",
-    token: teacher.jwt,
+    cookie: teacher.cookie,
     body: { organization_id: teacherOrg?.organization_id ?? DEMO_ORG, title: CLASS_TITLE, format: "group", subject: "Acceptance", duration_minutes: 30 },
   });
   if (createRes.status === 201 && createRes.json?.class?.id) {
@@ -268,9 +286,9 @@ async function main() {
   const ROOM = `class-${classId}`;
 
   /* 4. Invitations (real token economy) */
-  const inviteA = await http(`${BASE}/api/live-class/classes/${classId}/invite`, { method: "POST", token: teacher.jwt, body: { expires_in_hours: 24 } });
-  const inviteB = await http(`${BASE}/api/live-class/classes/${classId}/invite`, { method: "POST", token: teacher.jwt, body: { expires_in_hours: 24 } });
-  const inviteR = await http(`${BASE}/api/live-class/classes/${classId}/invite`, { method: "POST", token: teacher.jwt, body: { expires_in_hours: 24 } });
+  const inviteA = await http(`${BASE}/api/live-class/classes/${classId}/invite`, { method: "POST", cookie: teacher.cookie, body: { expires_in_hours: 24 } });
+  const inviteB = await http(`${BASE}/api/live-class/classes/${classId}/invite`, { method: "POST", cookie: teacher.cookie, body: { expires_in_hours: 24 } });
+  const inviteR = await http(`${BASE}/api/live-class/classes/${classId}/invite`, { method: "POST", cookie: teacher.cookie, body: { expires_in_hours: 24 } });
   check("teacher mints invitation links", [inviteA, inviteB, inviteR].every((r) => r.status === 200 && r.json?.ok && typeof r.json.token === "string"), `statuses=${[inviteA.status, inviteB.status, inviteR.status].join(",")}`);
   const tokenA = inviteA.json?.token;
   const tokenB = inviteB.json?.token;
@@ -281,7 +299,7 @@ async function main() {
   check("join rejects a malformed invitation token", badJoin.status === 400 || badJoin.status === 404, `status=${badJoin.status}`);
   const ghostJoin = await http(`${BASE}/api/live-class/join`, { method: "POST", body: { token: "00000000-0000-4000-8000-000000000099" } });
   check("join rejects an unknown invitation token (404)", ghostJoin.status === 404, `status=${ghostJoin.status}`);
-  const revokeRes = await http(`${BASE}/api/live-class/classes/${classId}/invite`, { method: "DELETE", token: teacher.jwt, body: { invitation_id: inviteR.json?.invitation_id } });
+  const revokeRes = await http(`${BASE}/api/live-class/classes/${classId}/invite`, { method: "DELETE", cookie: teacher.cookie, body: { invitation_id: inviteR.json?.invitation_id } });
   check("teacher revokes an invitation", revokeRes.status === 200, `status=${revokeRes.status}`);
   const revokedJoin = await http(`${BASE}/api/live-class/join`, { method: "POST", body: { token: tokenR, guest_name: "Revoked Guest" } });
   check("revoked invitation refuses join (410)", revokedJoin.status === 410, `status=${revokedJoin.status}`);
@@ -300,31 +318,31 @@ async function main() {
   check("guest rejoin without a display name is rejected (CHECK contract)", joinNoName.status === 400 || joinNoName.status === 200, `status=${joinNoName.status} (rejoin of an existing guest keeps its stored name)`);
 
   /* 6. Open the waiting room; waiting students are locked out of everything */
-  const openRes = await http(`${BASE}/api/live-class/classes/${classId}`, { method: "PATCH", token: teacher.jwt, body: { action: "open" } });
+  const openRes = await http(`${BASE}/api/live-class/classes/${classId}`, { method: "PATCH", cookie: teacher.cookie, body: { action: "open" } });
   check("teacher opens the waiting room", openRes.status === 200 && openRes.json?.class?.status === "waiting", `status=${openRes.status}`);
 
-  const waitChat = await http(`${BASE}/api/live-class/classes/${classId}/chat`, { method: "POST", token: credA, body: { body: "should be blocked" } });
+  const waitChat = await http(`${BASE}/api/live-class/classes/${classId}/chat`, { method: "POST", partToken: credA, body: { body: "should be blocked" } });
   check("waiting guest cannot chat (403)", waitChat.status === 403, `status=${waitChat.status}`);
-  const waitWb = await http(`${BASE}/api/live-class/classes/${classId}/whiteboard`, { method: "POST", token: credA, body: { page: 1, document: { objects: [], background: "grid" } } });
+  const waitWb = await http(`${BASE}/api/live-class/classes/${classId}/whiteboard`, { method: "POST", partToken: credA, body: { page: 1, document: { objects: [], background: "grid" } } });
   check("waiting guest cannot write the whiteboard (403)", waitWb.status === 403, `status=${waitWb.status}`);
-  const waitToken = await http(`${BASE}/api/live-class/classes/${classId}/token`, { method: "POST", token: credA });
+  const waitToken = await http(`${BASE}/api/live-class/classes/${classId}/token`, { method: "POST", partToken: credA });
   check("waiting guest cannot mint a LiveKit token (403)", waitToken.status === 403, `status=${waitToken.status}`);
 
   /* 7. Admission + live */
-  const admitA = await http(`${BASE}/api/live-class/classes/${classId}/participants`, { method: "POST", token: teacher.jwt, body: { participant_id: partAId, action: "admit" } });
+  const admitA = await http(`${BASE}/api/live-class/classes/${classId}/participants`, { method: "POST", cookie: teacher.cookie, body: { participant_id: partAId, action: "admit" } });
   check("teacher admits guest A from the waiting room", admitA.status === 200 && admitA.json?.participant?.status === "admitted", `status=${admitA.status}`);
-  const startRes = await http(`${BASE}/api/live-class/classes/${classId}`, { method: "PATCH", token: teacher.jwt, body: { action: "start" } });
+  const startRes = await http(`${BASE}/api/live-class/classes/${classId}`, { method: "PATCH", cookie: teacher.cookie, body: { action: "start" } });
   check("teacher starts the class (live)", startRes.status === 200 && startRes.json?.class?.status === "live", `status=${startRes.status}`);
 
   /* 8. Live-surface checks with real credentials */
-  const chatSend = await http(`${BASE}/api/live-class/classes/${classId}/chat`, { method: "POST", token: credA, body: { body: `hello from acceptance ${STAMP}` } });
+  const chatSend = await http(`${BASE}/api/live-class/classes/${classId}/chat`, { method: "POST", partToken: credA, body: { body: `hello from acceptance ${STAMP}` } });
   check("admitted guest chats while class is live", chatSend.status === 200 && !!chatSend.json?.id, `status=${chatSend.status}`);
-  const chatB = await http(`${BASE}/api/live-class/classes/${classId}/chat`, { method: "POST", token: credB, body: { body: "still waiting" } });
+  const chatB = await http(`${BASE}/api/live-class/classes/${classId}/chat`, { method: "POST", partToken: credB, body: { body: "still waiting" } });
   check("still-waiting guest B cannot chat while class is live (403)", chatB.status === 403, `status=${chatB.status}`);
-  const chatHistory = await http(`${BASE}/api/live-class/classes/${classId}/chat`, { token: credA });
+  const chatHistory = await http(`${BASE}/api/live-class/classes/${classId}/chat`, { partToken: credA });
   check("admitted guest reads chat history + roster names", chatHistory.status === 200 && Array.isArray(chatHistory.json?.messages) && chatHistory.json.messages.length >= 1, `messages=${chatHistory.json?.messages?.length ?? "?"}`);
 
-  const mintA = await http(`${BASE}/api/live-class/classes/${classId}/token`, { method: "POST", token: credA });
+  const mintA = await http(`${BASE}/api/live-class/classes/${classId}/token`, { method: "POST", partToken: credA });
   check("admitted guest mints a real LiveKit room token", mintA.status === 200 && typeof mintA.json?.token === "string", `status=${mintA.status}`);
   if (mintA.status === 200) {
     const claims = JSON.parse(Buffer.from(mintA.json.token.split(".")[1], "base64url").toString("utf8"));
@@ -337,42 +355,42 @@ async function main() {
     check("token ttl is bounded to the class window (≤ duration + 30 min slack)", Number.isFinite(ttl) && ttl > 0 && ttl <= 30 * 60 + 1800 + 300, `ttl=${ttl}s`);
     note("LiveKit token minted by the DEPLOYED server with production credentials (claims verified, token not printed).");
   }
-  const mintB = await http(`${BASE}/api/live-class/classes/${classId}/token`, { method: "POST", token: credB });
+  const mintB = await http(`${BASE}/api/live-class/classes/${classId}/token`, { method: "POST", partToken: credB });
   check("waiting guest B still cannot mint a token (403)", mintB.status === 403, `status=${mintB.status}`);
 
-  const wb1 = await http(`${BASE}/api/live-class/classes/${classId}/whiteboard`, { method: "POST", token: credA, body: { page: 1, document: { objects: [{ id: "acc1", type: "math", x: 10, y: 10, latex: "\\frac{1}{2}+\\sqrt{4}", color: "#111827", scale: 1 }], background: "grid" } } });
+  const wb1 = await http(`${BASE}/api/live-class/classes/${classId}/whiteboard`, { method: "POST", partToken: credA, body: { page: 1, document: { objects: [{ id: "acc1", type: "math", x: 10, y: 10, latex: "\\frac{1}{2}+\\sqrt{4}", color: "#111827", scale: 1 }], background: "grid" } } });
   check("admitted guest saves a real math whiteboard page", wb1.status === 200 && wb1.json?.version === 1, `status=${wb1.status} v=${wb1.json?.version}`);
-  const wbConflict = await http(`${BASE}/api/live-class/classes/${classId}/whiteboard`, { method: "POST", token: credA, body: { page: 1, document: { objects: [], background: "grid" }, expected_version: 99 } });
+  const wbConflict = await http(`${BASE}/api/live-class/classes/${classId}/whiteboard`, { method: "POST", partToken: credA, body: { page: 1, document: { objects: [], background: "grid" }, expected_version: 99 } });
   check("stale whiteboard version is rejected (409)", wbConflict.status === 409, `status=${wbConflict.status}`);
-  const wbB = await http(`${BASE}/api/live-class/classes/${classId}/whiteboard`, { method: "POST", token: credB, body: { page: 1, document: { objects: [], background: "grid" } } });
+  const wbB = await http(`${BASE}/api/live-class/classes/${classId}/whiteboard`, { method: "POST", partToken: credB, body: { page: 1, document: { objects: [], background: "grid" } } });
   check("waiting guest B cannot write the whiteboard while live (403)", wbB.status === 403, `status=${wbB.status}`);
-  const wbRead = await http(`${BASE}/api/live-class/classes/${classId}/whiteboard?page=1`, { token: credB });
+  const wbRead = await http(`${BASE}/api/live-class/classes/${classId}/whiteboard?page=1`, { partToken: credB });
   check("waiting guest B cannot read the live whiteboard (403)", wbRead.status === 403, `status=${wbRead.status}`);
 
-  const roster = await http(`${BASE}/api/live-class/classes/${classId}/participants`, { token: credA });
+  const roster = await http(`${BASE}/api/live-class/classes/${classId}/participants`, { partToken: credA });
   check("admitted guest sees the roster (A admitted, B waiting)", roster.status === 200 && (roster.json?.participants ?? []).some((p) => p.status === "admitted") && (roster.json?.participants ?? []).some((p) => p.status === "waiting"), `n=${roster.json?.participants?.length ?? "?"}`);
 
-  const selfA = await http(`${BASE}/api/live-class/classes/${classId}/self`, { token: credA });
+  const selfA = await http(`${BASE}/api/live-class/classes/${classId}/self`, { partToken: credA });
   check("credential holder resolves own participant row", selfA.status === 200 && selfA.json?.participant?.id === partAId, `status=${selfA.status}`);
 
   /* 9. Session students outside the class are refused (tenant/roster isolation) */
-  const sSelf = await http(`${BASE}/api/live-class/classes/${classId}/self`, { token: student.jwt });
+  const sSelf = await http(`${BASE}/api/live-class/classes/${classId}/self`, { cookie: student.cookie });
   check("non-participant student session refused (403)", sSelf.status === 403, `status=${sSelf.status}`);
-  const sParts = await http(`${BASE}/api/live-class/classes/${classId}/participants`, { token: student.jwt });
+  const sParts = await http(`${BASE}/api/live-class/classes/${classId}/participants`, { cookie: student.cookie });
   check("non-participant student cannot read the roster (403)", sParts.status === 403, `status=${sParts.status}`);
-  const sChat = await http(`${BASE}/api/live-class/classes/${classId}/chat`, { method: "POST", token: student.jwt, body: { body: "intrusion" } });
+  const sChat = await http(`${BASE}/api/live-class/classes/${classId}/chat`, { method: "POST", cookie: student.cookie, body: { body: "intrusion" } });
   check("non-participant student cannot chat (403)", sChat.status === 403, `status=${sChat.status}`);
-  const sToken = await http(`${BASE}/api/live-class/classes/${classId}/token`, { method: "POST", token: student.jwt });
+  const sToken = await http(`${BASE}/api/live-class/classes/${classId}/token`, { method: "POST", cookie: student.cookie });
   check("non-participant student cannot mint a room token (403)", sToken.status === 403, `status=${sToken.status}`);
 
   /* 10. Cross-class credential denial */
-  const class2 = await http(`${BASE}/api/live-class/classes`, { method: "POST", token: teacher.jwt, body: { organization_id: teacherOrg?.organization_id ?? DEMO_ORG, title: `${CLASS_TITLE}-2`, format: "tutoring", duration_minutes: 30 } });
+  const class2 = await http(`${BASE}/api/live-class/classes`, { method: "POST", cookie: teacher.cookie, body: { organization_id: teacherOrg?.organization_id ?? DEMO_ORG, title: `${CLASS_TITLE}-2`, format: "tutoring", duration_minutes: 30 } });
   const class2Id = class2.json?.class?.id;
   if (class2Id) {
     fixture.class2Id = class2Id;
-    const cross = await http(`${BASE}/api/live-class/classes/${class2Id}/token`, { method: "POST", token: credA });
+    const cross = await http(`${BASE}/api/live-class/classes/${class2Id}/token`, { method: "POST", partToken: credA });
     check("class-A credential rejected on class B (class-bound credential)", cross.status === 403, `status=${cross.status}`);
-    const crossSelf = await http(`${BASE}/api/live-class/classes/${class2Id}/self`, { token: credA });
+    const crossSelf = await http(`${BASE}/api/live-class/classes/${class2Id}/self`, { partToken: credA });
     check("class-A credential cannot read class B rows", crossSelf.status === 403, `status=${crossSelf.status}`);
   } else {
     check("second classroom created for cross-class probes", false, JSON.stringify(class2.json ?? {}).slice(0, 160));
@@ -391,7 +409,7 @@ async function main() {
   check("anon client cannot write into the recordings bucket", anonInsert.status >= 400, `status=${anonInsert.status}`);
 
   /* 13. Recording: honest branch or REAL egress run */
-  const recStart = await http(`${BASE}/api/live-class/classes/${classId}/recording`, { method: "POST", token: teacher.jwt, body: { action: "start", confirmed: true } });
+  const recStart = await http(`${BASE}/api/live-class/classes/${classId}/recording`, { method: "POST", cookie: teacher.cookie, body: { action: "start", confirmed: true } });
   if (!recordingConfigured) {
     check("recording start answers 503 with exact setup steps while infra absent", recStart.status === 503 && Array.isArray(recStart.json?.setup) && recStart.json.setup.some((s) => s.includes("LIVEKIT_EGRESS_S3_ENDPOINT")), `status=${recStart.status}`);
     note("Test C (recording + replay) is BLOCKED on external configuration: LiveKit Cloud Egress enablement + S3 credentials. Everything else in the recording contract (honest degrade, attendance gate, safe keys) is asserted here and in the offline suites.");
@@ -402,7 +420,7 @@ async function main() {
     // real room with real participants.
     if (recStart.status === 200 && recStart.json?.recording?.id) {
       check("egress start accepted by LiveKit Cloud with storage configured", true, `recording=${recStart.json.recording.id}`);
-      await http(`${BASE}/api/live-class/classes/${classId}/recording`, { method: "POST", token: teacher.jwt, body: { action: "stop", recording_id: recStart.json.recording.id } });
+      await http(`${BASE}/api/live-class/classes/${classId}/recording`, { method: "POST", cookie: teacher.cookie, body: { action: "stop", recording_id: recStart.json.recording.id } });
       note("stopped immediately — no room exists in this leg; the browser suite asserts completion + replay");
     } else {
       check(
@@ -415,21 +433,21 @@ async function main() {
   }
 
   /* 14. End class → admitted flips to left; history is read-only */
-  const endRes = await http(`${BASE}/api/live-class/classes/${classId}`, { method: "PATCH", token: teacher.jwt, body: { action: "end" } });
+  const endRes = await http(`${BASE}/api/live-class/classes/${classId}`, { method: "PATCH", cookie: teacher.cookie, body: { action: "end" } });
   check("teacher ends the class", endRes.status === 200 && endRes.json?.class?.status === "completed", `status=${endRes.status}`);
   const afterEnd = await rest(`live_class_participants?class_id=eq.${classId}&select=id,status`);
   const statuses = Object.fromEntries((afterEnd.json ?? []).map((p) => [p.id, p.status]));
   check("admitted participant flipped to left at class end", statuses[partAId] === "left", JSON.stringify(statuses));
-  const chatAfter = await http(`${BASE}/api/live-class/classes/${classId}/chat`, { method: "POST", token: credA, body: { body: "late" } });
+  const chatAfter = await http(`${BASE}/api/live-class/classes/${classId}/chat`, { method: "POST", partToken: credA, body: { body: "late" } });
   check("former participant cannot chat after the class (403)", chatAfter.status === 403, `status=${chatAfter.status}`);
-  const wbAfter = await http(`${BASE}/api/live-class/classes/${classId}/whiteboard`, { method: "POST", token: credA, body: { page: 2, document: { objects: [], background: "grid" } } });
+  const wbAfter = await http(`${BASE}/api/live-class/classes/${classId}/whiteboard`, { method: "POST", partToken: credA, body: { page: 2, document: { objects: [], background: "grid" } } });
   check("former participant cannot write history (403)", wbAfter.status === 403, `status=${wbAfter.status}`);
-  const wbHistory = await http(`${BASE}/api/live-class/classes/${classId}/whiteboard?page=1`, { token: credA });
+  const wbHistory = await http(`${BASE}/api/live-class/classes/${classId}/whiteboard?page=1`, { partToken: credA });
   check("former participant can READ the historical whiteboard", wbHistory.status === 200 && wbHistory.json?.version >= 1, `status=${wbHistory.status} v=${wbHistory.json?.version}`);
-  const chatHistoryAfter = await http(`${BASE}/api/live-class/classes/${classId}/chat`, { token: credA });
+  const chatHistoryAfter = await http(`${BASE}/api/live-class/classes/${classId}/chat`, { partToken: credA });
   check("former participant reads historical chat (read-only)", chatHistoryAfter.status === 200, `status=${chatHistoryAfter.status}`);
 
-  const tokenAfterEnd = await http(`${BASE}/api/live-class/classes/${classId}/token`, { method: "POST", token: credA });
+  const tokenAfterEnd = await http(`${BASE}/api/live-class/classes/${classId}/token`, { method: "POST", partToken: credA });
   check("room token refused after the class ends", tokenAfterEnd.status === 409 || tokenAfterEnd.status === 403, `status=${tokenAfterEnd.status}`);
 }
 
