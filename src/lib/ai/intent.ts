@@ -126,7 +126,18 @@ export interface IntentRule {
    * selected class, subject, day — so an instruction like "take the register"
    * does not have to repeat what the user can already see.
    */
-  build: (text: string, resolveTopic?: TopicResolver, facts?: PageFacts) => PlanStep | null;
+  build: (
+    text: string,
+    resolveTopic?: TopicResolver,
+    facts?: PageFacts,
+    /**
+     * Asks the user a precise question instead of falling through to the
+     * generic "could not map" reply. The rule returns null after deferring, so
+     * a request whose subject cannot be resolved never silently becomes a
+     * paper about the wrong subject.
+     */
+    defer?: (question: string, why: string) => void,
+  ) => PlanStep | null;
 }
 
 export const text = (instruction: string): string => instruction.trim();
@@ -268,8 +279,44 @@ export const INTENT_RULES: IntentRule[] = [
     },
   },
   {
+    name: "create_competition",
+    // A competition is its own action: "Crée une compétition" must reach the
+    // competition tool, never the examination family and never the generic
+    // "could not map it to a specific action" reply.
+    test: (t) =>
+      /\b(create|build|make|start|launch|organize|organise|set\s*up|prepare|pr[ée]parer?|draft|cr[ée]er?|fais|faire|organiser?|lancer?)\b/i.test(t) &&
+      /\b(?:comp[ée]titions?|concours|tournois?|tournaments?)\b/i.test(t),
+    build: (t) => {
+      // A name the sentence states is the name the draft gets. Without one the
+      // instruction itself becomes the title (the create_quiz precedent) — a
+      // draft an administrator renames on the Competitions page, not a name the
+      // router invented.
+      const named =
+        /(?:appel[ée]e?|nomm[ée]e?|named|called|titled)\s+[«"'“]?([^»"'”.,;]{2,120})/i.exec(t)?.[1]?.trim() ??
+        /[«"'“]([^»"'”]{2,120})[»"'”]/.exec(t)?.[1]?.trim();
+      // "appelée Maths Sprint pour la Grade 9" names the competition "Maths
+      // Sprint"; the tail states the level, which travels as grade_label.
+      const title = named
+        ? named.replace(/\s+(?:pour|for|dans|in|sur|on|à|au)\b.*$/i, "").trim() || named
+        : text(t).slice(0, 160);
+      const gradeLabel = /(myp\s*[1-5]|grade\s*\d{1,2}|classe\s*\d{1,2})/i.exec(t)?.[0];
+      return {
+        tool: "create_competition",
+        args: {
+          title,
+          ...(gradeLabel ? { grade_label: gradeLabel.replace(/\b([a-z])/, (m) => m.toUpperCase()) } : {}),
+        },
+        why: "The instruction asks for a new competition; it is created as a draft.",
+      };
+    },
+  },
+  {
     name: "create_examination",
-    test: (t) => /\b(create|build|make|generate|prepare|draft|write)\b/i.test(t) && /\b(exam|examination|paper|test|assessment)\b/i.test(t),
+    // English and French: "Prépare un examen" is as everyday as "prepare an
+    // exam", and both must reach this rule rather than the generic refusal.
+    test: (t) =>
+      /\b(create|build|make|generate|prepare|pr[ée]parer?|draft|write|cr[ée]er?|fais|faire|r[ée]diger?|[ée]cris|ecrire)\b/i.test(t) &&
+      /\b(exam|examination|paper|test|assessment|examens?|(?:[ée]preuve|epreuve)s?)\b/i.test(t),
     build: (t) => ({
       tool: "create_examination",
       args: { instruction: text(t), source: "auto" },
@@ -278,14 +325,25 @@ export const INTENT_RULES: IntentRule[] = [
   },
   {
     name: "create_quiz",
-    test: (t) => /\b(create|build|make|generate)\b/i.test(t) && /\bquiz\b/i.test(t),
-    build: (t, resolveTopic) => {
+    test: (t) => /\b(create|build|make|generate|prepare|pr[ée]parer?|cr[ée]er?|fais|faire)\b/i.test(t) && /\bquiz\b/i.test(t),
+    build: (t, resolveTopic, _facts, defer) => {
       const count = countFrom(t, "questions?");
-      // The topic MUST be forwarded. It used to be dropped, so "a fractions quiz"
-      // was filled with the grade's default algebra material and saved — a
-      // plausible object about the wrong subject, which is worse than a refusal.
+      // The topic MUST be forwarded when the sentence names one: "a fractions
+      // quiz" filled with the grade's default algebra material is a plausible
+      // object about the wrong subject, which is worse than a refusal. A NAMED
+      // subject the catalogue cannot resolve therefore becomes a precise
+      // question instead of the generic "could not map" reply. When NO subject
+      // is named ("a quiz for my class"), the handler's grade-default topics
+      // are the designed answer and the plan proceeds.
       const topic = resolveTopic?.(t) ?? null;
-      if (!topic) return null;
+      const named = /(?:\bsur\b|\bon\b|\babout\b)\s+([^.;,]{3,80})/i.exec(t)?.[1]?.trim() ?? null;
+      if (named && !topic) {
+        defer?.(
+          `Which topic should the quiz cover? “${named.slice(0, 60)}” is not one EVALORA can generate from.`,
+          "The instruction names a subject the question generator cannot produce.",
+        );
+        return null;
+      }
       const duration = durationMinutesFrom(t);
       // "four options per question" is as common as "4 options".
       const optionsWord = /\b(\d|one|two|three|four|five|six|seven|eight)\s*(?:answer\s+)?(?:options|choices)\b/i.exec(t)?.[1];
@@ -301,9 +359,11 @@ export const INTENT_RULES: IntentRule[] = [
           grade_label: gradeLabel ? gradeLabel.replace(/\b([a-z])/, (m) => m.toUpperCase()) : undefined,
           ...(duration ? { duration_minutes: duration } : {}),
           ...(options ? { options_per_question: Number(options) } : {}),
-          generate: { question_count: count ?? 8, topics: [topic] },
+          generate: { question_count: count ?? 8, ...(topic ? { topics: [topic] } : {}) },
         },
-        why: "The instruction asks for a quiz on a named topic.",
+        why: topic
+          ? "The instruction asks for a quiz on a named topic."
+          : "The instruction asks for a quiz; its grade's default topics fill it.",
       };
     },
   },
@@ -313,15 +373,23 @@ export const INTENT_RULES: IntentRule[] = [
     // request EVALORA cannot understand. The count becomes `count`, and the
     // questions are saved when the teacher asked for them to exist.
     test: (t) =>
-      /\b(generate|author|create|make|build|give me|add|write|produce|prepare|draft)\b/i.test(t) &&
+      /\b(generate|author|create|make|build|give me|add|write|produce|prepare|pr[ée]parer?|cr[ée]er?|fais|faire|draft)\b/i.test(t) &&
       /\bquestions?\b/i.test(t) &&
       !/\b(exam|examination|paper|test|assessment|quiz)\b/i.test(t),
-    build: (t, resolveTopic) => {
+    build: (t, resolveTopic, _facts, defer) => {
       // The topic MUST come from the catalogue. The previous hand-written list
       // named topics that do not exist ("fractions", "trigonometry"), so those
-      // instructions generated zero questions.
+      // instructions generated zero questions. With a sink bound, the miss asks
+      // the teacher precisely which topic is meant instead of declaring that
+      // the request could not be mapped.
       const topic = resolveTopic?.(t) ?? null;
-      if (!topic) return null;
+      if (!topic) {
+        defer?.(
+          "Which topic should the questions cover? Name one I can generate from.",
+          "The question generator only produces topics in the catalogue.",
+        );
+        return null;
+      }
       // One extractor for every rule: tolerant of the words a teacher inserts
       // between the number and the noun, and of a spelled-out number.
       const asked = countFrom(t, "questions?");
@@ -460,7 +528,9 @@ export function planFromRules(
     // reach the examination rule because none of these match it.
     for (const rule of [...(extraRules ?? []), ...INTENT_RULES]) {
       if (!rule.test(part)) continue;
-      const step = rule.build(part, resolveTopic, facts);
+      const step = rule.build(part, resolveTopic, facts, (question, why) => {
+        deferrals?.push({ question, why });
+      });
       if (!step) continue;
       const signature = `${step.tool}:${JSON.stringify(step.args)}`;
       if (seen.has(signature)) { matched = true; break; }

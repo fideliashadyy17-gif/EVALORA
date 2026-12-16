@@ -1,0 +1,405 @@
+// The assistant's command path: a real instruction must reach the tool that
+// performs it. This suite is the regression guard for the reported failure —
+// "Crée une compétition" was answered with "I could not map it to a specific
+// action" instead of being routed to the competition action.
+//
+// Three layers are proven, on the three mandated phrases (« Crée une
+// compétition », « Crée un quiz pour ma classe », « Prépare un examen »):
+//   1. the deterministic router (rules) recognises them, in French and English;
+//   2. the model planner is actually offered the competition tool and its own
+//      refusals reach the user instead of being overwritten by generic text;
+//   3. the execution engine runs the real create_competition handler under the
+//      permission gate, journaling the write and never opening registration.
+//
+// No network and no database: the model is a stub transport, the Supabase
+// clients record calls. The planner, the engine and the handlers are the REAL
+// modules, compiled with the project's own tsconfig.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire, Module } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+
+// ── Compile the planner/engine closure with the project's path aliases ──
+const outDir = mkdtempSync(path.join(tmpdir(), "evalora-routing-"));
+const tsconfigPath = path.join(outDir, "tsconfig.json");
+writeFileSync(
+  tsconfigPath,
+  JSON.stringify(
+    {
+      extends: path.join(root, "tsconfig.json"),
+      compilerOptions: {
+        noEmit: false,
+        outDir: path.join(outDir, "out"),
+        rootDir: path.join(root, "src"),
+        module: "commonjs",
+        moduleResolution: "node",
+        target: "es2022",
+        esModuleInterop: true,
+        skipLibCheck: true,
+        declaration: false,
+        sourceMap: false,
+        allowImportingTsExtensions: false,
+        verbatimModuleSyntax: false,
+      },
+      include: [path.join(root, "src/lib/ai/planner.ts"), path.join(root, "src/lib/ai/engine.ts")],
+    },
+    null,
+    2,
+  ),
+);
+try {
+  execFileSync(process.execPath, [path.join(root, "node_modules/typescript/lib/tsc.js"), "-p", tsconfigPath], {
+    stdio: "pipe",
+    env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=6144" },
+  });
+} catch {
+  // tsc exits non-zero on the repo's pre-existing ".ts extension" import
+  // warnings in unrelated files; the JavaScript is emitted all the same.
+}
+
+// ── Load the compiled modules: server-only is a marker package, "@/" is the
+//    Next alias, and bare specifiers resolve from the repo's node_modules. ──
+const repoRequire = createRequire(path.join(root, "package.json"));
+const requireCompiled = createRequire(import.meta.url);
+const originalLoad = Module._load;
+Module._load = function (request, parent, isMain) {
+  if (request === "server-only") return {};
+  if (request.startsWith("@/")) request = path.join(outDir, "out", request.slice(2));
+  else if (request.endsWith(".ts")) request = request.slice(0, -3) + ".js";
+  if (request.startsWith(".") || request.startsWith("/")) return originalLoad.call(this, request, parent, isMain);
+  if (!request.startsWith("node:")) return originalLoad.call(this, repoRequire.resolve(request), parent, isMain);
+  return originalLoad.apply(this, arguments);
+};
+const planner = requireCompiled(path.join(outDir, "out/lib/ai/planner.js"));
+const engine = requireCompiled(path.join(outDir, "out/lib/ai/engine.js"));
+const intent = requireCompiled(path.join(outDir, "out/lib/ai/intent.js"));
+const operations = requireCompiled(path.join(outDir, "out/lib/ai/operations.js"));
+const tools = requireCompiled(path.join(outDir, "out/lib/ai/tools.js"));
+const risk = requireCompiled(path.join(outDir, "out/lib/ai/risk.js"));
+const generator = requireCompiled(path.join(outDir, "out/lib/ai/generator.js"));
+Module._load = originalLoad;
+
+const { planInstruction, runInstruction } = planner;
+const { executeTool, DEFAULT_AI_SETTINGS } = engine;
+const { planFromRules } = intent;
+const { operationRules } = operations;
+const { getTool } = tools;
+const { riskOf, approvalRequired } = risk;
+const { firstTopicIn } = generator;
+
+const ORG = "de000000-0000-4000-8000-000000000c01";
+const USER = "de000000-0000-4000-8000-000000000c02";
+const ACTOR = { kind: "human", userId: USER, userEmail: "teacher@example.org" };
+const SCOPE = { surface: "native", organizationId: ORG, requestId: crypto.randomUUID() };
+const ENV = { ARENA_API_KEY: "sk-test-not-real" };
+
+let n = 0;
+const test = async (name, fn) => {
+  await fn();
+  n += 1;
+  console.log(`  ✓ ${name}`);
+};
+const ok = (cond, message) => {
+  if (!cond) throw new Error(message);
+};
+const eq = (actual, expected, message) => {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(`${message ?? ""} expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+  }
+};
+
+/** Rules-only planning with the deferral sink bound, as the real router binds it. */
+function rules(instruction, facts) {
+  const sink = [];
+  const result = planFromRules(instruction, firstTopicIn, facts, operationRules(sink), sink);
+  return { ...result, questions: sink.map((d) => d.question) };
+}
+
+/** A recording Supabase-shaped client: enough of the query builder for the engine. */
+function fakeClient(log) {
+  const make = (table) => {
+    const state = { table, op: "select", payload: null, mode: "rows" };
+    const b = {
+      insert(p) { state.op = "insert"; state.payload = p; return b; },
+      update(p) { state.op = "update"; state.payload = p; return b; },
+      upsert(p) { state.op = "upsert"; state.payload = p; return b; },
+      delete() { state.op = "delete"; return b; },
+      select() { return b; },
+      eq() { return b; }, is() { return b; }, gte() { return b; }, in() { return b; },
+      order() { return b; }, limit() { return b; },
+      single() { state.mode = "single"; return b; },
+      maybeSingle() { state.mode = "maybeSingle"; return b; },
+      then(resolve, reject) {
+        log.push({ table: state.table, op: state.op, payload: state.payload });
+        const key = `${state.table}:${state.op}`;
+        let data = state.mode === "rows" ? [] : null;
+        if (key === "ai_executions:insert" && state.mode === "single") data = { id: `exec-${log.length}` };
+        if (key === "competitions:insert" && state.mode === "single") {
+          data = { id: `comp-${log.length}`, title: state.payload?.title, status: state.payload?.status };
+        }
+        return Promise.resolve({ data, error: null, count: null }).then(resolve, reject);
+      },
+    };
+    return b;
+  };
+  return {
+    log,
+    auth: { getUser: async () => ({ data: { user: { id: USER } } }) },
+    from: make,
+  };
+}
+
+const settings = { ...DEFAULT_AI_SETTINGS };
+
+/** Stub model transport: returns a canned planner JSON and records the prompt. */
+const transportReturning = (json, seen) => async (request) => {
+  seen?.push(request);
+  return typeof json === "function" ? json(request) : json;
+};
+const transportFailing = async () => {
+  throw new Error("model down");
+};
+
+const modelPlanFor = (tool, args) =>
+  JSON.stringify({ steps: [{ tool, args, why: "The instruction asks for it." }] });
+
+/* ── 1. The deterministic router recognises the mandated phrases ─────── */
+
+await test("« Crée une compétition » routes to the competition action (rules)", () => {
+  const p = rules("Crée une compétition");
+  eq(p.steps.length, 1, "must plan exactly one step");
+  eq(p.steps[0].tool, "create_competition");
+  ok(String(p.steps[0].args.title ?? "").length >= 2, "a draft needs a title");
+  ok(!/could not map it to a specific action/i.test(p.refusal ?? ""), `generic refusal returned: ${p.refusal}`);
+});
+
+await test("« Crée une compétition appelée Maths Sprint pour la Grade 9 » carries the name and level", () => {
+  const p = rules("Crée une compétition appelée Maths Sprint pour la Grade 9");
+  eq(p.steps[0].tool, "create_competition");
+  eq(p.steps[0].args.title, "Maths Sprint");
+  eq(p.steps[0].args.grade_label, "Grade 9");
+});
+
+await test("« Crée un quiz pour ma classe » routes to the quiz action (rules)", () => {
+  const p = rules("Crée un quiz pour ma classe", { classId: "de000000-0000-4000-8000-000000000f01" });
+  eq(p.steps.length, 1, "must plan exactly one step");
+  eq(p.steps[0].tool, "create_quiz");
+  ok(p.steps[0].args.generate.question_count >= 1, "the paper must plan questions");
+  ok(!/could not map it to a specific action/i.test(p.refusal ?? ""), `generic refusal returned: ${p.refusal}`);
+});
+
+await test("« Crée un quiz sur les fractions » forwards the named topic", () => {
+  const p = rules("Crée un quiz sur les fractions");
+  eq(p.steps[0].tool, "create_quiz");
+  eq(p.steps[0].args.generate.topics, ["fractions_percentages"]);
+});
+
+await test("an unresolvable quiz topic asks a precise question instead of « I don't understand »", () => {
+  const p = rules("Crée un quiz sur la photosynthèse");
+  eq(p.steps.length, 0, "a wrong-subject paper must never be planned");
+  ok(p.questions.length === 1, `expected a precise question, got refusal: ${p.refusal}`);
+  ok(/topic/i.test(p.questions[0]), `question must name the missing fact: ${p.questions[0]}`);
+});
+
+await test("« Prépare un examen » routes to the examination action (rules)", () => {
+  const p = rules("Prépare un examen");
+  eq(p.steps.length, 1, "must plan exactly one step");
+  eq(p.steps[0].tool, "create_examination");
+  ok(String(p.steps[0].args.instruction ?? "").length >= 3, "the instruction must reach the handler");
+});
+
+await test("the other creation intents still route: devoirs and question banks", () => {
+  eq(rules("Crée un devoir sur les fractions").steps[0].tool, "create_assessment");
+  eq(rules("Crée un devoir sur les fractions").steps[0].args.category_key, "homework");
+  eq(rules("Crée des questions sur les fractions").steps[0].tool, "generate_question");
+});
+
+await test("English creation intents are unchanged", () => {
+  eq(rules("create a competition named Science Cup").steps[0].tool, "create_competition");
+  eq(rules("create a competition named Science Cup").steps[0].args.title, "Science Cup");
+  eq(rules("create a quiz for my class").steps[0].tool, "create_quiz");
+  eq(rules("add a class test named Algebra Quiz").steps[0].tool, "create_assessment");
+  eq(rules("create a homework on fractions").steps[0].tool, "create_assessment");
+  eq(rules("prepare an exam on algebra").steps[0].tool, "create_examination");
+  eq(rules("generate a question on fractions").steps[0].tool, "generate_question");
+});
+
+/* ── 2. The model planner is offered the tool and keeps its refusals ── */
+
+await await test("the planner prompt transmits create_competition with its description", async () => {
+  const seen = [];
+  const instruction = "Crée une compétition";
+  const plan = await planInstruction(instruction, {
+    admin: fakeClient([]), supabase: fakeClient([]), actor: ACTOR, scope: SCOPE,
+    settings, hasPermission: async () => true, env: ENV, containsStudentData: false,
+    modelTransport: transportReturning(modelPlanFor("create_competition", { title: "Compétition" }), seen),
+  });
+  eq(seen.length, 1, "the model must be called once");
+  const prompt = `${seen[0].system}\n${seen[0].user}`;
+  ok(prompt.includes("create_competition"), "the tool name must be sent to the model");
+  ok(prompt.includes("competition"), "the tool description must be sent to the model");
+  eq(plan.steps[0].tool, "create_competition");
+  eq(plan.strategy, "model");
+});
+
+await test("a model plan for each mandated phrase is accepted and routed", async () => {
+  const cases = [
+    ["Crée une compétition", "create_competition", { title: "Nouvelle compétition" }],
+    ["Crée un quiz pour ma classe", "create_quiz", { title: "Quiz", generate: { question_count: 8 } }],
+    ["Prépare un examen", "create_examination", { instruction: "Prépare un examen", source: "auto" }],
+  ];
+  for (const [instruction, tool, args] of cases) {
+    const plan = await planInstruction(instruction, {
+      admin: fakeClient([]), supabase: fakeClient([]), actor: ACTOR, scope: SCOPE,
+      settings, hasPermission: async () => true, env: ENV, containsStudentData: false,
+      modelTransport: transportReturning(modelPlanFor(tool, args)),
+    });
+    eq(plan.steps[0]?.tool, tool, `model plan for ${JSON.stringify(instruction)}`);
+  }
+});
+
+await test("a well-formed model refusal (« steps:[] + refusal ») reaches the user unchanged", async () => {
+  const refusal = "Quel est le nom de la compétition, et pour quel niveau ?";
+  const plan = await planInstruction("Crée une compétition", {
+    admin: fakeClient([]), supabase: fakeClient([]), actor: ACTOR, scope: SCOPE,
+    settings, hasPermission: async () => true, env: ENV, containsStudentData: false,
+    modelTransport: transportReturning(JSON.stringify({ steps: [], refusal })),
+  });
+  eq(plan.steps.length, 0);
+  eq(plan.refusal, refusal, "the model's precise question must not be overwritten");
+  ok(!/could not map it to a specific action/i.test(plan.refusal), "generic text must not replace it");
+  eq(plan.strategy, "model");
+});
+
+await test("user context and conversation context reach the model prompt", async () => {
+  const seen = [];
+  await planInstruction("Crée une compétition", {
+    admin: fakeClient([]), supabase: fakeClient([]), actor: ACTOR, scope: SCOPE,
+    settings, hasPermission: async () => true, env: ENV, containsStudentData: false,
+    context: "You are working in Grade 9 Mathematics. Earlier in this conversation the teacher created the class test Algebra Quiz.",
+    modelTransport: transportReturning(modelPlanFor("create_competition", { title: "T" }), seen),
+  });
+  const prompt = `${seen[0].system}\n${seen[0].user}`;
+  ok(prompt.includes("Grade 9 Mathematics"), "page/user context must be preserved");
+  ok(prompt.includes("Algebra Quiz"), "conversation history must be preserved");
+});
+
+await test("when the model path is down, the French rules still route « Crée une compétition »", async () => {
+  // This is the production failure mode: the model path unavailable, so the
+  // deterministic router answers. It used to answer with the generic refusal.
+  const plan = await planInstruction("Crée une compétition", {
+    admin: fakeClient([]), supabase: fakeClient([]), actor: ACTOR, scope: SCOPE,
+    settings, hasPermission: async () => true, env: ENV, containsStudentData: false,
+    modelTransport: transportFailing,
+  });
+  eq(plan.steps[0]?.tool, "create_competition", "the rules fallback must know the competition action");
+  eq(plan.strategy, "rules");
+});
+
+/* ── 3. The execution engine triggers the tool under permissions ─────── */
+
+await test("the tool is a plain draft write: permission, module and no confirmation gate", () => {
+  const tool = getTool("create_competition");
+  ok(Boolean(tool), "the registry must contain create_competition");
+  eq(tool.risk.permission, "competitions.create");
+  eq(tool.risk.module, "competitions");
+  ok(tool.risk.writes, "it must declare its write");
+  ok(Boolean(tool.modelHint), "a modelHint is what puts the tool before the planner");
+  eq(riskOf("create_competition"), "ordinary", "a draft competition is an ordinary write");
+  eq(
+    approvalRequired({ tool: "create_competition", requireApprovalForSensitive: true, actorKind: "human", execute: true }),
+    false,
+    "a draft competition needs no confirmation, like a draft quiz",
+  );
+  eq(
+    approvalRequired({ tool: "publish_examination", requireApprovalForSensitive: true, actorKind: "human", execute: true }),
+    true,
+    "sensitive writes keep their confirmation gate (confirmations preserved)",
+  );
+  ok(
+    (getTool("create_assessment").input.required ?? []).includes("confirm"),
+    "the homework tool keeps its explicit human-confirmation requirement",
+  );
+});
+
+await test("runInstruction executes the real create_competition handler and journals it", async () => {
+  const log = [];
+  const run = await runInstruction("Crée une compétition appelée Maths Sprint", {
+    admin: fakeClient(log), supabase: fakeClient(log), actor: ACTOR, scope: SCOPE,
+    settings, hasPermission: async () => true, env: ENV, containsStudentData: false,
+    modelTransport: transportFailing, // rules path — the fallback must EXECUTE too
+  });
+  eq(run.plan.steps[0]?.tool, "create_competition");
+  eq(run.outcomes.length, 1);
+  eq(run.outcomes[0].ok, true, JSON.stringify(run.outcomes[0]));
+  eq(run.outcomes[0].data?.status, "draft", "an AI write can only ever create a draft");
+  const insert = log.find((c) => c.table === "competitions" && c.op === "insert");
+  ok(Boolean(insert), "the handler must insert the competition row");
+  eq(insert.payload.organization_id, ORG);
+  eq(insert.payload.status, "draft");
+  eq(insert.payload.title, "Maths Sprint", "the stated name must be the draft title");
+  ok(log.some((c) => c.table === "ai_executions" && c.op === "insert"), "the engine must journal the execution");
+  ok(!log.some((c) => c.table === "ai_tool_approvals"), "an ordinary draft write must not queue an approval");
+});
+
+await test("without its permission the tool never executes and writes nothing", async () => {
+  // Two gates, both proven: the planner drops tools the actor may not call and
+  // says so precisely; the engine refuses a direct call on the same grounds.
+  const log = [];
+  const run = await runInstruction("Crée une compétition appelée Maths Sprint", {
+    admin: fakeClient(log), supabase: fakeClient(log), actor: ACTOR, scope: SCOPE,
+    settings, hasPermission: async () => false, env: ENV, containsStudentData: false,
+    modelTransport: transportFailing,
+  });
+  eq(run.outcomes.length, 0, "an unpermitted plan must not reach the engine");
+  ok(/create_competition/.test(run.plan.refusal ?? ""), `plan must name the blocked tool: ${run.plan.refusal}`);
+  ok(!log.some((c) => c.table === "competitions" && c.op === "insert"), "no competition row may be written");
+
+  // A direct call is refused by the engine itself — it throws a ToolError
+  // before any handler runs.
+  const thrown = await executeTool(
+    { tool: "create_competition", args: { title: "X" }, actor: ACTOR, scope: SCOPE },
+    { hasPermission: async () => false, admin: fakeClient(log), supabase: fakeClient(log), env: ENV },
+  ).then(() => null, (e) => e);
+  ok(Boolean(thrown), "the engine must refuse the call");
+  eq(thrown.code, "permission_denied");
+  ok(/competitions\.create/.test(thrown.message), thrown.message);
+  ok(!log.some((c) => c.table === "competitions" && c.op === "insert"), "still no competition row");
+});
+
+await test("a model-authored plan executes through the same engine path", async () => {
+  const log = [];
+  const run = await runInstruction("Crée une compétition", {
+    admin: fakeClient(log), supabase: fakeClient(log), actor: ACTOR, scope: SCOPE,
+    settings, hasPermission: async () => true, env: ENV, containsStudentData: false,
+    modelTransport: transportReturning(
+      modelPlanFor("create_competition", { title: "Coupe de sciences", category: "academic" }),
+    ),
+  });
+  eq(run.plan.strategy, "model");
+  eq(run.outcomes[0]?.ok, true, JSON.stringify(run.outcomes[0]));
+  const insert = log.find((c) => c.table === "competitions" && c.op === "insert");
+  eq(insert?.payload?.title, "Coupe de sciences");
+});
+
+// The engine is one path for both planners; a direct call must obey the same rules.
+await test("executeTool enforces the request identity before any write", async () => {
+  const log = [];
+  const anonymous = { ...fakeClient(log), auth: { getUser: async () => ({ data: { user: null } }) } };
+  const outcome = await executeTool(
+    { tool: "create_competition", args: { title: "X" }, actor: ACTOR, scope: SCOPE },
+    {
+      hasPermission: async () => true, admin: fakeClient(log), supabase: anonymous, env: ENV,
+    },
+  ).then((v) => ({ value: v }), (e) => ({ error: e }));
+  eq(outcome.value?.code ?? outcome.error?.code, "unauthenticated");
+  ok(!log.some((c) => c.table === "competitions" && c.op === "insert"), "no write without a verified identity");
+});
+
+rmSync(outDir, { recursive: true, force: true });
+console.log(`\nAI instruction routing: ${n} checks passed.`);

@@ -164,8 +164,13 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
       },
     );
     const parsed = extractJsonObject(reply.text) as Record<string, unknown>;
-    if (typeof parsed?.refusal === "string" && !Array.isArray(parsed.steps)) {
-      return { steps: [], strategy: "model", refusal: String(parsed.refusal).slice(0, 500) };
+    // The prompt tells the model to answer `{"steps":[],"refusal":"..."}` when no
+    // tool fits. An empty steps array IS a refusal: dropping the model's precise
+    // reply and replacing it with the generic "could not map it to a specific
+    // action" threw away the only sentence the user could act on.
+    const refusalText = typeof parsed?.refusal === "string" ? String(parsed.refusal).trim() : "";
+    if (refusalText && (!Array.isArray(parsed.steps) || parsed.steps.length === 0)) {
+      return { steps: [], strategy: "model", refusal: refusalText.slice(0, 500) };
     }
     const { steps, dropped } = validateModelPlan(parsed, allowedNames);
     if (!steps.length) {

@@ -2999,6 +2999,75 @@ async function diagnoseSchoolTool(runtime: ToolRuntime, args: Record<string, unk
  * built from the acting user, so an agent cannot borrow the executor's
  * permissions to write a grade.
  */
+/**
+ * Creates a competition as a DRAFT.
+ *
+ * Mirrors the admin action's draft creation, deliberately thinner: no access
+ * code and no registrations — those are administrator steps on the Competitions
+ * pages. The status is written as `draft` here and cannot be anything else, so
+ * an AI write never opens registration or publishes a competition.
+ */
+async function createCompetition(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const title = boundedString(args.title, "title", 160, 2);
+  const description = optionalString(args.description, 1000) ?? null;
+  const category = (optionalString(args.category, 40) ?? "general").toLowerCase();
+  const educationLevel = optionalString(args.education_level, 40) ?? null;
+  const gradeLabel = optionalString(args.grade_label, 80) ?? null;
+  const format = optionalString(args.format, 40) ?? "live_synchronous";
+  const FORMATS = new Set([
+    "live_synchronous",
+    "scheduled_individual",
+    "online_examination",
+    "school_vs_school",
+    "individual_ranking",
+    "team",
+  ]);
+  if (!FORMATS.has(format)) {
+    throw new ToolError("invalid_arguments", `Unknown competition format "${format}". Use one of: ${[...FORMATS].join(", ")}.`);
+  }
+  const startsAt = optionalString(args.starts_at, 40) ?? null;
+  const endsAt = optionalString(args.ends_at, 40) ?? null;
+  for (const [field, value] of [["starts_at", startsAt], ["ends_at", endsAt]] as const) {
+    if (value && Number.isNaN(Date.parse(value))) {
+      throw new ToolError("invalid_arguments", `"${field}" must be an ISO 8601 date or time, e.g. 2026-03-01T09:00:00Z.`);
+    }
+  }
+  if (startsAt && endsAt && new Date(endsAt) < new Date(startsAt)) {
+    throw new ToolError("invalid_arguments", "The competition cannot end before it starts.");
+  }
+  const maxParticipants = optionalNumber(args.max_participants, "max_participants", 1, 100000);
+
+  const { data, error } = await runtime.admin
+    .from("competitions")
+    .insert({
+      organization_id: runtime.scope.organizationId,
+      title,
+      description,
+      category,
+      format,
+      education_level: educationLevel,
+      starts_at: startsAt,
+      ends_at: endsAt,
+      max_participants: maxParticipants,
+      // Draft is the only status this tool may write: publication is an
+      // administrator action on the Competitions pages, never an AI write.
+      status: "draft",
+      visibility: "private",
+      created_by: runtime.actor.userId ?? null,
+      settings: gradeLabel ? { grade_label: gradeLabel } : {},
+    })
+    .select("id, title, status")
+    .single();
+  if (error || !data) {
+    throw new ToolError("internal", error?.message || "The competition could not be created.");
+  }
+  return {
+    ok: true,
+    summary: `Created the competition “${data.title as string}” as a draft (${String(data.id)}). A draft opens no registration: publish it from Admin → Competitions when the schedule, rules and access codes are ready.`,
+    data: { id: data.id, title: data.title, status: data.status },
+  };
+}
+
 async function createAssessmentTool(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
   if (args.confirm !== true) {
     throw new ToolError("invalid_arguments", `"confirm" must be true; confirm the details with a human first.`);
@@ -3651,6 +3720,7 @@ const HANDLERS: Record<string, (runtime: ToolRuntime, args: Record<string, unkno
   create_subject: createSubjectTool,
   diagnose_school: diagnoseSchoolTool,
   create_assessment: createAssessmentTool,
+  create_competition: createCompetition,
   record_assessment_scores: recordAssessmentScores,
   read_attendance_register: readAttendanceRegister,
   record_attendance: recordAttendance,

@@ -389,18 +389,24 @@ const assessmentRules: IntentRule[] = [
   {
     name: "create_assessment",
     test: (t) =>
-      /\b(create|add|set|give|assign|new|make)\b/i.test(t) &&
-      /\b(homework|assignment|assessment|test|quiz|project|coursework|classwork|exercise)\b/i.test(t) &&
-      !/\b(exam|examination|paper)\b/i.test(t),
+      /\b(create|add|set|give|assign|new|make|cr[ée]er?|fais|faire|donner?|assigner?)\b/i.test(t) &&
+      /\b(homework|assignment|assessment|test|quiz|project|coursework|classwork|exercise|devoirs?|travaux)\b/i.test(t) &&
+      !/\b(exam|examination|paper|examens?|(?:[ée]preuve|epreuve)s?)\b/i.test(t) &&
+      // A plain quiz request ("Crée un quiz", "create a quiz") is the quiz tool,
+      // not a classroom assessment: "quiz" stays an assessment noun only when
+      // the sentence names another assessment kind ("a class test named Algebra
+      // Quiz"). Without this, English "create a quiz for my class" was captured
+      // here and asked what the assignment was about.
+      (!/\bquiz\b/i.test(t) ||
+        /\b(homework|assignment|assessment|test|project|coursework|classwork|exercise|devoirs?)\b/i.test(t)),
     build: (t, _resolveTopic, facts) => {
       const title =
-        /(?:named|called|titled)\s+["“']?([^"”'.,;]{2,120})/i.exec(t)?.[1]?.trim() ??
-        /\bon\s+([^.,;]{3,120})/i.exec(t)?.[1]?.trim() ??
-        /\babout\s+([^.,;]{3,120})/i.exec(t)?.[1]?.trim();
+        /(?:named|called|titled|appel[ée]e?|nomm[ée]e?)\s+[«"'“]?([^»"'”.,;]{2,120})/i.exec(t)?.[1]?.trim() ??
+        /\b(?:sur|on|about)\s+([^.,;]{3,120})/i.exec(t)?.[1]?.trim();
       if (!title) return need("What is the assignment about?", "An assessment needs a title.");
       const categoryKey =
-        /\bhomework\b/i.test(t) ? "homework"
-        : /\bproject\b/i.test(t) ? "project"
+        /\b(homework|devoirs?)\b/i.test(t) ? "homework"
+        : /\b(project|projet)s?\b/i.test(t) ? "project"
         : /\bquiz\b/i.test(t) ? "quiz"
         : /\bclasswork\b/i.test(t) ? "classwork"
         : /\bpractical\b/i.test(t) ? "practical"
