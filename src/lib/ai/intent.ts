@@ -583,14 +583,95 @@ export function planFromRules(
   };
 }
 
+type JsonSchemaLike = {
+  type?: string;
+  properties?: Record<string, JsonSchemaLike>;
+  required?: string[];
+  items?: JsonSchemaLike;
+  description?: string;
+};
+
+/**
+ * Renames a model argument to the declared property it unambiguously means.
+ * Runs BEFORE the undeclared-drop, so a model that answers `name` for `title`
+ * is corrected instead of silently emptied. Mappings are only applied when the
+ * target property exists, is not already set, and the mapping cannot collide
+ * with another declared property — `level` is resolved by its value because it
+ * can mean either an education level or a class label.
+ */
+export function normalizeDeclaredArgs(
+  args: Record<string, unknown>,
+  properties: Record<string, JsonSchemaLike>,
+): Record<string, unknown> {
+  const declared = Object.keys(properties);
+  const out: Record<string, unknown> = { ...args };
+  const rename = (source: string, target: string) => {
+    if (declared.includes(target) && !declared.includes(source) && out[target] === undefined && out[source] !== undefined) {
+      out[target] = out[source];
+      delete out[source];
+    }
+  };
+  rename("name", "title");
+  if (declared.includes("education_level") || declared.includes("grade_label")) {
+    const value = typeof out.level === "string" ? out.level.trim().toLowerCase() : null;
+    if (value && ["primary", "secondary", "tertiary", "mixed"].includes(value)) rename("level", "education_level");
+    else rename("level", "grade_label");
+  }
+  // Nested entries of array-of-object arguments: phase definitions in
+  // particular. `name` means `title`, `questions`/`question_count` mean the
+  // declared count property — valid nested data is preserved, never guessed.
+  for (const key of declared) {
+    const schema = properties[key];
+    if (schema?.type !== "array" || !schema.items?.properties) continue;
+    const items = schema.items;
+    const entryList = Array.isArray(out[key]) ? (out[key] as unknown[]) : null;
+    if (!entryList) continue;
+    out[key] = entryList.map((entry) => {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) return entry;
+      const row = entry as Record<string, unknown>;
+      const nested: Record<string, unknown> = { ...row };
+      const nestedRename = (source: string, target: string) => {
+        if (items.properties![target] && !items.properties![source] && nested[target] === undefined && nested[source] !== undefined) {
+          nested[target] = nested[source];
+          delete nested[source];
+        }
+      };
+      nestedRename("name", "title");
+      nestedRename("questions", "max_questions");
+      nestedRename("question_count", "max_questions");
+      return nested;
+    });
+  }
+  return out;
+}
+
+function missingDetailQuestion(toolName: string, missing: Array<{ key: string; description?: string }>): string {
+  const detail = missing
+    .map(({ key, description }) => {
+      const why = (description ?? "").trim().replace(/\.$/, "");
+      return why ? `${key} — ${why}` : key;
+    })
+    .join(", ");
+  return `Before I can run \"${toolName}\", I still need one detail: ${detail}. What should I use?`;
+}
+
+/**
+ * Cleans and checks a model-produced plan.
+ *
+ * Steps are only returned when every declared REQUIRED argument is present
+ * (top level and inside nested structures such as phases). An incomplete step
+ * becomes a clarification question in `needsInfo` — the caller must ask instead
+ * of executing a call that cannot satisfy the request.
+ */
 export function validateModelPlan(
   raw: unknown,
   allowedNames: Set<string>,
-): { steps: PlanStep[]; dropped: string[] } {
+): { steps: PlanStep[]; dropped: string[]; needsInfo: string[] } {
   const body = raw as Record<string, unknown>;
   const list = Array.isArray(body?.steps) ? body.steps : [];
   const steps: PlanStep[] = [];
   const dropped: string[] = [];
+  const needsInfo: string[] = [];
   for (const entry of list.slice(0, 3)) {
     const row = (entry ?? {}) as Record<string, unknown>;
     const name = typeof row.tool === "string" ? row.tool : "";
@@ -600,16 +681,43 @@ export function validateModelPlan(
     }
     const definition = getTool(name)!;
     const args = row.args && typeof row.args === "object" && !Array.isArray(row.args) ? (row.args as Record<string, unknown>) : {};
+    const schema = definition.input as JsonSchemaLike;
+    const properties = schema.properties ?? {};
+    const normalized = normalizeDeclaredArgs(args, properties);
     // Only declared properties survive: an undeclared argument is dropped, not
     // forwarded to a handler that might read it.
-    const properties = (definition.input as { properties?: Record<string, unknown> }).properties ?? {};
     const declared = Object.keys(properties);
     const cleaned: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(args)) {
+    for (const [key, value] of Object.entries(normalized)) {
       if (declared.length === 0 || declared.includes(key)) cleaned[key] = value;
+    }
+    // Required arguments must be present: ask instead of executing.
+    const blank = (v: unknown) => v === undefined || v === null || v === "";
+    const missing: Array<{ key: string; description?: string }> = [];
+    for (const key of schema.required ?? []) {
+      if (blank(cleaned[key])) missing.push({ key, description: properties[key]?.description });
+    }
+    // Nested required (e.g. each declared phase needs its name and count).
+    for (const key of declared) {
+      const prop = properties[key];
+      if (prop?.type !== "array" || !prop.items?.required?.length || !Array.isArray(cleaned[key])) continue;
+      const items = prop.items;
+      cleaned[key] = (cleaned[key] as unknown[]).map((entry, index) => {
+        const nestedRow = (entry ?? {}) as Record<string, unknown>;
+        for (const nestedKey of items.required ?? []) {
+          if (blank(nestedRow[nestedKey])) {
+            missing.push({ key: `${key}[${index}].${nestedKey}`, description: items.properties?.[nestedKey]?.description });
+          }
+        }
+        return entry;
+      });
+    }
+    if (missing.length) {
+      needsInfo.push(missingDetailQuestion(definition.title || name, missing));
+      continue;
     }
     steps.push({ tool: name, args: cleaned, why: typeof row.why === "string" ? row.why.slice(0, 300) : "" });
   }
-  return { steps, dropped };
+  return { steps, dropped, needsInfo };
 }
 

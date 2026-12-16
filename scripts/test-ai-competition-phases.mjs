@@ -158,6 +158,7 @@ await db.exec(`
   create table public.academic_years (id uuid primary key default gen_random_uuid(), organization_id uuid, label text);
   create table public.quiz_sessions (id uuid primary key default gen_random_uuid());
   create table public.questions (id uuid primary key, organization_id uuid, prompt text, type text, status text);
+  create table public.education_levels (id uuid primary key default gen_random_uuid());
   insert into public.organizations (id) values ('${ORG}');
   insert into public.profiles (id, email) values ('${USER}', 'teacher@example.org');
 `);
@@ -166,17 +167,20 @@ const m0011 = migration("0011_class_question_bank_events.sql");
 const m0001 = migration("0001_evalora_foundation.sql");
 const mPhaseKey = migration("20261206090000_tie_breaker_phase_key.sql");
 const eventLinkAlter = (() => {
-  // 0011 alters competitions twice; only the event_id link is needed here.
+  // 0011 alters competitions twice: class_id then event_id. Both are needed.
   const marker = m0011.indexOf("add column if not exists event_id");
   const start = m0011.lastIndexOf("alter table public.competitions", marker);
   return m0011.slice(start, m0011.indexOf(";", marker) + 1);
 })();
+const classIdAlter = m0011.match(/alter table public\.competitions\s+add column if not exists class_id[^;]*;/)[0];
 await db.exec([
+  extract(m0003, /create table if not exists public\.classes \(/),
   extract(m0001, /create table public\.quizzes \(/),
   extract(m0001, /create table public\.quiz_questions \(/),
   extract(m0003, /create table if not exists public\.competitions \(/),
   extract(m0011, /create table if not exists public\.competition_events \(/),
   eventLinkAlter,
+  classIdAlter,
   extract(m0011, /create table if not exists public\.competition_event_phases \(/),
   // The phase-key vocabulary migration replaces the original CHECK.
   mPhaseKey.slice(mPhaseKey.indexOf("alter table public.competition_event_phases")),
@@ -191,8 +195,20 @@ const resetTables = async () => {
 
 const PG_TABLES = new Set([
   "competitions", "competition_events", "competition_event_phases",
-  "quizzes", "quiz_questions", "questions",
+  "quizzes", "quiz_questions", "questions", "classes",
 ]);
+
+// The school's REAL class catalogue (Oak). The level of a competition must
+// name one of these; anything else is a clarification, never a silent mapping.
+const OAK_CLASSES = [
+  "AP1 (AB)", "AP1 (BC)", "CP", "CE1", "CE2", "CI", "CM1", "KG",
+  "Grade 6", "Grade 7", "Grade 8", "Grade 9", "Grade 10", "Grade 11", "Grade 12", "Grade 13",
+];
+for (const name of OAK_CLASSES) {
+  await db.query("insert into public.classes (organization_id, name) values ($1, $2)", [ORG, name]);
+}
+const classIdFor = async (name) =>
+  (await one("select id from classes where organization_id = $1 and name = $2", [ORG, name])).id;
 
 // ── A supabase-shaped client over PGlite, with an in-memory fallback for the
 //    engine's journal tables. ────────────────────────────────────────────
@@ -325,6 +341,8 @@ const transportFailing = async () => {
 
 const MANDATED =
   "Create a mathematics competition named Calculus Competition, category Mathematics, level EP1, with exactly one phase named Calculus Competition and exactly 20 questions.";
+// Same request against a level that IS in the school's class catalogue.
+const MANDATED_CE2 = MANDATED.replace("level EP1", "level CE2");
 
 /* ── 1. The plan carries name, category, level, phase and count ───────── */
 
@@ -356,14 +374,14 @@ await test("the model planner's phase plan passes schema validation", async () =
 
 /* ── 2. The real EP1 creation, verified in the database ───────────────── */
 
-await test("EP1 competition with one phase and 20 questions is created and counted in the DB", async () => {
+await test("a valid-class competition with one phase and 20 questions is created and counted in the DB", async () => {
   await resetTables();
   const admin = makeClient();
   const supabase = makeClient();
   seamLog.questions.length = 0;
   seamLog.papers.length = 0;
   failQuestionSaveAt = Infinity;
-  const run = await runInstruction(MANDATED, {
+  const run = await runInstruction(MANDATED_CE2, {
     admin, supabase, actor: ACTOR, scope: SCOPE,
     settings: {}, hasPermission: async () => true, env: ENV, containsStudentData: false,
     modelTransport: transportFailing, // the deterministic router plans and executes
@@ -379,6 +397,8 @@ await test("EP1 competition with one phase and 20 questions is created and count
   eq(comp.status, "draft");
   eq(comp.visibility, "private");
   eq(comp.category, "mathematics");
+  eq(comp.class_id, await classIdFor("CE2"), "the competition is linked to the CE2 class row");
+  eq(comp.settings?.grade_label, "CE2");
   ok(comp.event_id, "the event must be linked");
   ok(comp.quiz_id, "the question paper must be linked");
 
@@ -458,7 +478,7 @@ await test("a refused question save leaves no structure behind", async () => {
   await resetTables();
   seamLog.questions.length = 0;
   failQuestionSaveAt = 7; // the 7th saved question is refused
-  const run = await runInstruction(MANDATED, {
+  const run = await runInstruction(MANDATED_CE2, {
     admin: makeClient(), supabase: makeClient(), actor: ACTOR, scope: SCOPE,
     settings: {}, hasPermission: async () => true, env: ENV, containsStudentData: false,
     modelTransport: transportFailing,
@@ -470,6 +490,28 @@ await test("a refused question save leaves no structure behind", async () => {
   eq(await count("select count(*) as n from competition_event_phases"), 0, "no phase row survives a failure");
   eq(await count("select count(*) as n from competition_events"), 0, "no event row survives a failure");
   eq(await count("select count(*) as n from quizzes"), 0, "no paper survives a failure");
+});
+
+await test("EP1 is not a class: the user is asked which class, and nothing is created", async () => {
+  await resetTables();
+  seamLog.questions.length = 0;
+  failQuestionSaveAt = Infinity;
+  const run = await runInstruction(MANDATED, {
+    admin: makeClient(), supabase: makeClient(), actor: ACTOR, scope: SCOPE,
+    settings: {}, hasPermission: async () => true, env: ENV, containsStudentData: false,
+    modelTransport: transportFailing, // deterministic router plans, the catalogue answers
+  });
+  eq(run.outcomes.length, 1);
+  eq(run.outcomes[0].ok, false, JSON.stringify(run.outcomes[0]));
+  const reply = String(run.outcomes[0].detail ?? "");
+  ok(reply.includes("EP1"), "the question names what the user said");
+  ok(reply.includes("?"), "the reply is a question, not an error dump");
+  ok(!/is required/i.test(reply), `must not answer with a raw error — got: ${reply}`);
+  ok(reply.includes("CE2"), "the question shows the school's real classes");
+  eq(await count("select count(*) as n from competitions"), 0, "EP1 never becomes a competition");
+  eq(await count("select count(*) as n from competition_event_phases"), 0);
+  eq(await count("select count(*) as n from questions"), 0);
+  eq(seamLog.questions.length, 0, "no question is generated for a rejected level");
 });
 
 Module._load = originalLoad;
