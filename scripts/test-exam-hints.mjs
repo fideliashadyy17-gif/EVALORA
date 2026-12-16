@@ -45,14 +45,16 @@ Module._load = function (request, parent) {
   if (parent?.filename === aiFile) {
     if (request === "./examHints") return hintsRules;
     if (request === "./ai-marking") {
-      const FALLBACK = { openai: ["OPENAI_API_KEY"], anthropic: ["ANTHROPIC_API_KEY"], gemini: ["GEMINI_API_KEY", "GOOGLE_API_KEY"] };
+      // Mirrors the real readProviderConfig since Arena AI became the sole
+      // provider: arena only, explicit AI_MARKING_* or the conventional key.
+      const FALLBACK = { arena: ["AI_CORE_ARENA_API_KEY", "ARENA_API_KEY"] };
       return {
         modelJsonTransport: async () => { throw new Error("transport not stubbed"); },
         readProviderConfig: (env = process.env) => {
           const apiKey = env.AI_MARKING_API_KEY?.trim();
           const explicit = env.AI_MARKING_PROVIDER?.trim().toLowerCase();
-          const provider = explicit ?? (apiKey ? "openai" : ["openai", "anthropic", "gemini"].find((id) => FALLBACK[id].some((k) => env[k]?.trim())));
-          if (!provider) return null;
+          const provider = explicit ?? (apiKey ? "arena" : ["arena"].find((id) => FALLBACK[id].some((k) => env[k]?.trim())));
+          if (!provider || provider !== "arena") return null;
           const key = apiKey ?? FALLBACK[provider]?.map((k) => env[k]?.trim()).find(Boolean);
           if (!key) return null;
           return { provider, model: env.AI_MARKING_MODEL?.trim() ?? "test-model", apiKey: key };
@@ -225,14 +227,14 @@ await checkAsync("a configured provider is used, and its reply is sanitised befo
   const result = await suggestHints(
     { prompt: "Explain why people settle near rivers.", type: "open_ended", subject: "Social Science" },
     {
-      env: { AI_MARKING_PROVIDER: "openai", AI_MARKING_API_KEY: "test-key" },
+      env: { AI_MARKING_PROVIDER: "arena", AI_MARKING_API_KEY: "test-key" },
       transport: async ({ system, user }) => {
         seenPrompt = `${system}\n${user}`;
         return JSON.stringify({ hints: [{ level: 1, body: "Think about what a river provides to a community." }] });
       },
     },
   );
-  assert.equal(result.provider, "openai");
+  assert.equal(result.provider, "arena");
   assert.equal(result.drafts.length, 1);
   assert.match(seenPrompt, /pedagogical hints/);
 });

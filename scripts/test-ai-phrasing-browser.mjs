@@ -67,7 +67,7 @@ for (const vp of VIEWPORTS) {
 
   const modelCalls = requests
     .slice(before)
-    .filter((url) => /openai\.com|anthropic\.com|generativelanguage\.googleapis\.com/.test(url));
+    .filter((url) => /openai\.com|anthropic\.com|generativelanguage\.googleapis\.com|api\.arena\.ai/.test(url));
   ok(`no model provider contacted on render at ${vp.width}`, modelCalls.length === 0, `${modelCalls.length} call(s)`);
 
   // ── The computed plan is present and is not AI-labelled ───────────────

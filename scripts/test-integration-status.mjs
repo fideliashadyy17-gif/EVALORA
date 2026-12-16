@@ -48,9 +48,9 @@ const byKey = (list) => Object.fromEntries(list.map((i) => [i.key, i]));
 // ── 3. CONFIGURING A PROVIDER CHANGES EXACTLY ONE ANSWER ─────────────────
 {
   const before = byKey(integrationStatus({}));
-  const after = byKey(integrationStatus({ AI_MARKING_PROVIDER: "openai", AI_MARKING_API_KEY: "k" }));
+  const after = byKey(integrationStatus({ AI_MARKING_PROVIDER: "arena", AI_MARKING_API_KEY: "k" }));
   eq(after.ai_phrasing.state, "configured", "a configured model is reported as configured");
-  check(after.ai_phrasing.detail.includes("openai"), "and names the provider, so an operator can verify it");
+  check(after.ai_phrasing.detail.includes("arena"), "and names the provider, so an operator can verify it");
   check(/labelled/i.test(after.ai_phrasing.detail), "and repeats that generated wording is labelled");
   eq(after.live_proctoring.state, before.live_proctoring.state, "which does not turn on live proctoring");
   eq(after.sso.state, before.sso.state, "nor SSO");

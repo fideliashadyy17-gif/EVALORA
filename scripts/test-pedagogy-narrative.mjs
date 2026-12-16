@@ -84,7 +84,7 @@ const reply = (plans) => JSON.stringify({ plans });
 // ── 3. A GOOD REPLY IS ACCEPTED, UNDER ITS OWN KEY ───────────────────────
 {
   const result = await phraseRemediations([weakness()], [plan()], {
-    env: { AI_MARKING_PROVIDER: "openai", AI_MARKING_API_KEY: "test-key" },
+    env: { AI_MARKING_PROVIDER: "arena", AI_MARKING_API_KEY: "test-key" },
     transport: async () => reply([{ key: "remediate:topic:Fractions", text: "Work through the three fractions questions the class missed, then re-ask 3 similar ones and aim for 40% correct." }]),
   });
   eq(result.available, true, "a configured provider is used");
@@ -137,7 +137,7 @@ const reply = (plans) => JSON.stringify({ plans });
 // ── 8. A PROVIDER FAILURE DOES NOT BECOME A PLAN ─────────────────────────
 {
   const result = await phraseRemediations([weakness()], [plan()], {
-    env: { AI_MARKING_PROVIDER: "openai", AI_MARKING_API_KEY: "test-key" },
+    env: { AI_MARKING_PROVIDER: "arena", AI_MARKING_API_KEY: "test-key" },
     transport: async () => {
       throw new Error("The model provider refused the request (HTTP 429).");
     },
@@ -151,7 +151,7 @@ const reply = (plans) => JSON.stringify({ plans });
 {
   let called = false;
   const result = await phraseRemediations([], [], {
-    env: { AI_MARKING_PROVIDER: "openai", AI_MARKING_API_KEY: "test-key" },
+    env: { AI_MARKING_PROVIDER: "arena", AI_MARKING_API_KEY: "test-key" },
     transport: async () => {
       called = true;
       return reply([]);

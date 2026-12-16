@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * Pick a Gemini model that actually answers, and prove it before production
+ * Pick an Arena AI model that actually answers, and prove it before production
  * depends on it.
  *
  * Why this is a separate step from the build gate: the gate answers one
  * question — "does the configured model work?" — and fails the build when it
  * doesn't. That is correct for releases but useless for repair, because every
- * candidate costs a full build cycle to test. This script asks ListModels what
- * the key can use, then calls a handful of candidates directly and reports
+ * candidate costs a full build cycle to test. This script asks GET /v1/models
+ * what the key can use, then calls a handful of candidates directly and reports
  * which ones answered and how fast.
  *
  * One endpoint, one key, fixed synthetic prompts. No student data, no prompts
@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const REPORT_PATH = process.env.RESOLVE_MODEL_REPORT ?? path.join(REPO_ROOT, "gemini-model-resolution.json");
+const REPORT_PATH = process.env.RESOLVE_MODEL_REPORT ?? path.join(REPO_ROOT, "arena-model-resolution.json");
 
 const original = Module._load;
 Module._load = function (request) {
@@ -58,17 +58,17 @@ Module._load = original;
 
 const redact = typeof manager.redact === "function" ? manager.redact : (s) => String(s);
 
-const key = providers.PROVIDERS.gemini.keys.map((k) => process.env[k]).find((v) => v && v.trim());
+const key = providers.PROVIDERS.arena.keys.map((k) => process.env[k]).find((v) => v && v.trim());
 if (!key) {
   writeFileSync(
     REPORT_PATH,
-    JSON.stringify({ conclusion: "unavailable", reason: "No Gemini key present." }, null, 2),
+    JSON.stringify({ conclusion: "unavailable", reason: "No Arena AI key present." }, null, 2),
   );
-  console.log("⏭  No Gemini key present — nothing to resolve. Not a pass.");
+  console.log("⏭  No Arena AI key present — nothing to resolve. Not a pass.");
   process.exit(2);
 }
 
-const BASE = providers.PROVIDER_ENDPOINTS.gemini;
+const MODELS_URL = "https://api.arena.ai/v1/models";
 
 /** Presence only. Never the value, never a prefix. */
 console.log(`Key present (${key.length} chars), not printed.`);
@@ -78,31 +78,23 @@ console.log(`Key present (${key.length} chars), not printed.`);
 let listed = [];
 let listStatus = null;
 try {
-  const res = await fetch(`${BASE}?key=${encodeURIComponent(key)}`, { method: "GET" });
+  const res = await fetch(MODELS_URL, { method: "GET", headers: { authorization: `Bearer ${key}` } });
   listStatus = res.status;
   const payload = await res.json().catch(() => null);
-  listed = (Array.isArray(payload?.models) ? payload.models : [])
-    .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
-    .map((m) => String(m.name || "").replace(/^models\//, ""))
+  listed = (Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.models) ? payload.models : [])
+    .map((m) => String(m?.id ?? m?.name ?? ""))
     .filter(Boolean);
 } catch (err) {
-  console.log(`ListModels failed: ${redact(String(err?.message ?? err))}`);
+  console.log(`GET /v1/models failed: ${redact(String(err?.message ?? err))}`);
 }
-console.log(`ListModels HTTP ${listStatus}: ${listed.length} model(s) support generateContent.`);
+console.log(`GET /v1/models HTTP ${listStatus}: ${listed.length} model(s) available to this key.`);
 
-/* ── 2. Candidates: the obvious ones first, then anything current ───── */
+/* ── 2. Candidates: the router first, then anything current ─────────── */
 
-// Ordered by intent, not by wish: an alias that tracks the current release
-// first, then current stable ids, then whatever this key lists.
-const preferred = [
-  "gemini-flash-latest",
-  "gemini-3.5-flash",
-  "gemini-2.5-flash",
-  "gemini-3.1-flash-lite",
-  "gemini-2.5-flash-lite",
-  "gemini-flash-lite-latest",
-];
-const candidates = [...new Set([...preferred.filter((m) => listed.includes(m)), ...listed])].slice(0, 12);
+// Ordered by intent, not by wish: the router every key can call first, then the
+// models this key actually lists.
+const preferred = ["arena-auto", "coding-router-preview"];
+const candidates = [...new Set([...preferred.filter((m) => listed.length === 0 || listed.includes(m)), ...listed])].slice(0, 12);
 
 const PROMPT = "Reply with exactly the word: PONG.";
 const TIMEOUT_MS = 25_000;
@@ -110,7 +102,7 @@ const TIMEOUT_MS = 25_000;
 console.log(`Testing ${candidates.length} candidate(s) against the live endpoint...\n`);
 
 const results = [];
-for (const model of candidates) {
+for (const modelId of candidates) {
   const started = Date.now();
   const attempt = await manager.generateWithProviders(
     {
@@ -120,20 +112,20 @@ for (const model of candidates) {
       containsStudentData: false,
       timeoutMs: TIMEOUT_MS,
       retries: 0,
-      only: ["gemini"],
+      only: ["arena"],
     },
-    { ...process.env, AI_CORE_GEMINI_MODEL: model, AI_CORE_PROVIDER: "gemini" },
+    { ...process.env, AI_CORE_ARENA_MODEL: modelId, AI_CORE_PROVIDER: "arena" },
   );
   const ms = Date.now() - started;
   const ok = attempt.ok === true && typeof attempt.text === "string" && attempt.text.trim().length > 0;
   results.push({
-    model,
+    model: modelId,
     ok,
     ms,
     reply: ok ? attempt.text.trim().slice(0, 60) : undefined,
     failure: ok ? undefined : `${attempt.failure?.kind ?? "unknown"}: ${redact(attempt.failure?.message ?? "").slice(0, 160)}`,
   });
-  console.log(`  ${ok ? "✓" : "✗"} ${model.padEnd(28)} ${String(ms).padStart(6)}ms  ${ok ? `"${attempt.text.trim().slice(0, 40)}"` : results.at(-1).failure}`);
+  console.log(`  ${ok ? "✓" : "✗"} ${modelId.padEnd(28)} ${String(ms).padStart(6)}ms  ${ok ? `"${attempt.text.trim().slice(0, 40)}"` : results.at(-1).failure}`);
 }
 
 /* ── 3. Verdict ─────────────────────────────────────────────────────── */
@@ -144,7 +136,7 @@ const conclusion = working.length ? "verified" : "failed";
 const out = {
   generatedAt: new Date().toISOString(),
   conclusion,
-  listModelsStatus: listStatus,
+  modelsHttpStatus: listStatus,
   modelsAvailable: listed.length,
   recommended: working[0]?.model ?? null,
   results,
@@ -154,10 +146,10 @@ writeFileSync(REPORT_PATH, JSON.stringify(out, null, 2));
 console.log("");
 if (working.length) {
   console.log(`${working.length}/${results.length} candidate(s) answered.`);
-  console.log(`RECOMMENDED: AI_CORE_GEMINI_MODEL=${working[0].model} (${working[0].ms}ms)`);
+  console.log(`RECOMMENDED: AI_CORE_ARENA_MODEL=${working[0].model} (${working[0].ms}ms)`);
   console.log("Set that as a Vercel environment variable rather than editing source.");
 } else {
-  console.log(`0/${results.length} candidates answered. The key is valid (ListModels ${listStatus})`);
+  console.log(`0/${results.length} candidates answered. The key is valid (GET /v1/models ${listStatus})`);
   console.log("but no tested model produced text — this is a provider-side problem, not a credential one.");
 }
 process.exit(working.length ? 0 : 1);

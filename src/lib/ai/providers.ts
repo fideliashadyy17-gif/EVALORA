@@ -1,35 +1,36 @@
 /**
- * EVALORA AI CORE — free-tier provider registry.
+ * EVALORA AI CORE — the AI provider registry.
  *
- * Every provider EVALORA can talk to, described by what it actually costs and
- * what it actually allows. The point of the table is to make the answer to
- * "will this spend money?" a value in code rather than a hope.
+ * Arena AI (https://api.arena.ai) is the single AI provider EVALORA talks to.
+ * The table describes what it actually costs and what it actually allows, so
+ * the answer to "will this spend money?" is a value in code rather than a hope.
+ *
+ * History: this registry used to describe Gemini as the single supported
+ * provider, with OpenAI / Anthropic / Arena listed only to be refused. Gemini
+ * was removed on 2026-12-16: every model request EVALORA makes — the dashboard
+ * assistant, the AI agent, exam generation, marking suggestions, exam hints —
+ * now goes to Arena AI and nowhere else. The paid-approval machinery stays
+ * (see `approved`), because "one provider" must not mean "unbounded spend".
  *
  * Three rules govern this file:
  *
  *   1. `free: true` means a permanent, documented free tier — not a trial, not
- *      promotional credit, not an introductory allowance. Anything that expires
- *      or bills after a threshold is `free: false` and is refused by the router
- *      unless an administrator has explicitly approved paid spending.
+ *      promotional credit, not an introductory allowance. Arena bills every
+ *      request to the workspace balance, so it is `free: false`, honestly.
  *   2. Limits are recorded because they are operational, not decorative: the
  *      circuit breaker and the quota detector read these numbers to decide when
  *      to stop calling a provider rather than keep hammering a 429.
- *   3. Presence of a key is not permission to use it. `paid` and `free` are
- *      separate facts, and the manager checks both.
+ *   3. Presence of a key is not by itself permission to use it — with exactly
+ *      one deliberate exception: `approved`, below.
  *
  * Sources are recorded per provider so a future reader can re-verify rather
  * than trust this comment.
  */
 
-export type ProviderId =
-  | "gemini"
-  | "openai"
-  | "anthropic"
-  | "arena"
-  | "ollama";
+export type ProviderId = "arena";
 
 /** How a provider is spoken to. Determines which adapter handles it. */
-export type WireFormat = "gemini" | "openai" | "anthropic";
+export type WireFormat = "openai";
 
 export interface ProviderLimits {
   /** Requests per minute, or null when the provider publishes none. */
@@ -79,8 +80,25 @@ export interface ProviderSpec {
    * a second provider was configured, every student-data request would have
    * been routed to it on the strength of a policy page nobody had read. A
    * default that grants access is the wrong shape for children's data.
+   *
+   * An operator may additionally attest per environment with
+   * `AI_CORE_ARENA_STUDENT_DATA=1`; the manager requires BOTH this record and
+   * that attestation before student data is sent anywhere.
    */
   studentDataAuthorized: boolean;
+  /**
+   * Whether this provider is EVALORA's deliberately integrated, approved AI
+   * backend — the one whose presence in the environment is itself the
+   * administrator's decision to use it.
+   *
+   * Every other paid provider still requires `AI_CORE_ALLOW_PAID=1`. The
+   * difference is deliberate and narrow: Arena AI is the only AI backend this
+   * product ships, it was integrated on purpose, and there is no free tier that
+   * a misconfiguration could silently prefer or fall back from. Installing its
+   * key IS the spending approval. `approved` exists so that rule is a value in
+   * code that a test can hold to, not a sentence in a comment.
+   */
+  approved: boolean;
   /** Environment variables consulted, in order. First non-empty wins. */
   keys: string[];
   /** Default model per purpose. */
@@ -88,7 +106,7 @@ export interface ProviderSpec {
   /**
    * Additional models to try when the provider says the *model* is busy.
    *
-   * Some providers pool capacity per model rather than per account, and a free
+   * Some providers pool capacity per model rather than per account, and a busy
    * model's pool can be saturated while the credential itself is perfectly
    * healthy. That is not a reason to fail a request that a different model on
    * the same provider would answer, and it is certainly not a reason to hand
@@ -97,9 +115,6 @@ export interface ProviderSpec {
    * Used only for capacity failures (`rate_limited`). A wrong model id, a bad
    * key or a malformed request is a fact about this call and moves on
    * immediately — trying other model ids would only disguise it.
-   *
-   * Kept for providers that pool capacity per model (Gemini does as well), so
-   * a busy free model can be answered by a sibling instead of failing.
    */
   fallbackModels?: string[];
   /** Where the claim can be re-checked. */
@@ -111,95 +126,43 @@ export interface ProviderSpec {
 /**
  * The registry.
  *
- * Gemini is the single supported AI provider. The table still describes the
- * paid providers (OpenAI, Anthropic, Arena) because they are *known* and
- * explicitly refused without approval — keeping them visible is what makes the
- * refusal auditable — and `ollama` for self-hosted deployments.
+ * Arena AI is the single supported AI provider. Every other vendor has been
+ * removed rather than merely disabled: a table that still routes to them is a
+ * fallback waiting to happen, and the mission of this registry is that no
+ * request leaves EVALORA for any model host but api.arena.ai.
  *
- * Groq and OpenRouter were removed on 2026-11-30. Groq was a second free tier
- * that doubled the paths needing verification for no functional gain, and
- * OpenRouter routed student-facing prompts to an upstream vendor that varies
- * per request, which cannot be named in a data-processing agreement.
+ * Arena speaks the OpenAI Chat Completions wire format
+ * (https://platform.arena.ai/docs/api). Authentication is
+ * `Authorization: Bearer <key>`; requests must bound their output tokens or the
+ * gateway answers 422 `billing_unbounded_request`; a 429 carries `Retry-After`.
+ * Errors arrive as `{ "error": { "code", "message", "type", "trace_id" } }`.
  */
 export const PROVIDERS: Record<ProviderId, ProviderSpec> = {
-  gemini: {
-    id: "gemini",
-    label: "Google Gemini",
-    wire: "gemini",
-    free: true,
-    limits: { rpm: 10, tpm: 250_000, rpd: 250, contextTokens: 1_000_000 },
-    commercialUseOnFreeTier: true,
-    trainsOnFreeTier: true,
-    studentDataAuthorized: false,
-    keys: ["AI_CORE_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"],
-    // The default, not the decision. `AI_CORE_GEMINI_MODEL` always wins (see
-    // `modelOverride`), and production pins `gemini-3.1-flash-lite` there, so a
-    // retirement or a free-tier change is a dashboard edit rather than a commit.
-    models: { planner: "gemini-3.8-flash", generator: "gemini-3.8-flash" },
-    source: "https://ai.google.dev/gemini-api/docs/rate-limits",
-    note:
-      "The only AI provider EVALORA supports. Free tier is rate-limited and Google states free-tier prompts may be used to improve their products, so identifiable student data is only sent after the operator attests zero-retention processing (AI_CORE_GEMINI_STUDENT_DATA=1).",
-  },
-  openai: {
-    id: "openai",
-    label: "OpenAI",
-    wire: "openai",
-    free: false,
-    limits: null,
-    commercialUseOnFreeTier: true,
-    trainsOnFreeTier: false,
-    studentDataAuthorized: false,
-    keys: ["AI_CORE_OPENAI_API_KEY", "OPENAI_API_KEY"],
-    models: { planner: "gpt-4o-mini", generator: "gpt-4o-mini" },
-    source: "https://openai.com/api/pricing/",
-    note: "Billed per token. No permanent free tier. Requires explicit paid approval.",
-  },
-  anthropic: {
-    id: "anthropic",
-    label: "Anthropic",
-    wire: "anthropic",
-    free: false,
-    limits: null,
-    commercialUseOnFreeTier: true,
-    trainsOnFreeTier: false,
-    studentDataAuthorized: false,
-    keys: ["AI_CORE_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"],
-    models: { planner: "claude-sonnet-4-5", generator: "claude-sonnet-4-5" },
-    source: "https://www.anthropic.com/pricing",
-    note: "Billed per token. No permanent free tier. Requires explicit paid approval.",
-  },
   arena: {
     id: "arena",
-    label: "Arena API",
+    label: "Arena AI",
     wire: "openai",
     free: false,
-    limits: null,
-    commercialUseOnFreeTier: false,
-    trainsOnFreeTier: false,
-    studentDataAuthorized: false,
-    keys: ["AI_CORE_ARENA_API_KEY", "ARENA_API_KEY"],
-    models: { planner: "coding-router-preview", generator: "coding-router-preview" },
-    source: "https://platform.arena.ai/docs/api",
-    note:
-      "OpenAI/Anthropic-compatible gateway. Every request is charged to the workspace balance; no free tier is documented, and the router model is tuned for coding tools rather than school workloads. Left disabled: enabling it requires explicit paid approval.",
-  },
-  ollama: {
-    id: "ollama",
-    label: "Self-hosted (Ollama / OpenAI-compatible)",
-    wire: "openai",
-    free: true,
-    limits: null,
+    // Arena publishes per-workspace limits (request rate and input tokens per
+    // minute) on the Usage page rather than as global constants, so there is
+    // nothing honest to put here. The circuit breaker and the Retry-After
+    // header are what actually stop a runaway loop.
+    limits: { rpm: null, tpm: null, rpd: null, contextTokens: null },
     commercialUseOnFreeTier: true,
     trainsOnFreeTier: false,
-    // The only provider that may hold student data without an external legal
-    // question: it runs on infrastructure the school controls, so no third
-    // party receives anything at all.
-    studentDataAuthorized: true,
-    keys: ["AI_CORE_LOCAL_API_KEY"],
-    models: { planner: "llama3.1", generator: "llama3.1" },
-    source: "https://github.com/ollama/ollama/blob/main/docs/openai.md",
+    studentDataAuthorized: false,
+    approved: true,
+    keys: ["AI_CORE_ARENA_API_KEY", "ARENA_API_KEY"],
+    // `arena-auto` is the model every key can call: it routes to a model chosen
+    // for the task and answers `"model": "arena-router"`. A direct model id from
+    // GET /v1/models can be pinned with `AI_CORE_ARENA_MODEL`, which replaces
+    // this list outright — a model retirement or a routing preference is a
+    // dashboard edit rather than a commit.
+    models: { planner: "arena-auto", generator: "arena-auto" },
+    source: "https://platform.arena.ai/docs/api",
     note:
-      "Runs on infrastructure the school controls, so there is no per-token cost and no third party sees the data. Base URL comes from AI_CORE_LOCAL_BASE_URL.",
+      "The only AI provider EVALORA supports. Every request is charged to the workspace balance (https://platform.arena.ai/docs/api), and Arena does not fall back to another model when a request fails. " +
+      "Identifiable student data is only sent when the operator attests zero-retention processing in this environment (AI_CORE_ARENA_STUDENT_DATA=1); without it those requests stay on EVALORA's deterministic engine.",
   },
 };
 
@@ -207,34 +170,27 @@ export const PROVIDER_LIST: ProviderSpec[] = Object.values(PROVIDERS);
 
 /** Where each wire format sends its requests. */
 export const WIRE_ENDPOINTS: Record<WireFormat, string> = {
-  gemini: "https://generativelanguage.googleapis.com/v1beta/models",
-  openai: "https://api.openai.com/v1/chat/completions",
-  anthropic: "https://api.anthropic.com/v1/messages",
+  openai: "https://api.arena.ai/v1/chat/completions",
 };
 
 /**
- * Endpoints per provider. `openai`-wire providers share a shape but not a host,
- * so the host lives here rather than in the wire-format table.
+ * Endpoints per provider. Kept as a table rather than a constant so a
+ * self-hosted or future entry can carry its own host without touching the wire
+ * format.
  */
 export const PROVIDER_ENDPOINTS: Record<ProviderId, string> = {
-  gemini: "https://generativelanguage.googleapis.com/v1beta/models",
-
-  openai: "https://api.openai.com/v1/chat/completions",
-  anthropic: "https://api.anthropic.com/v1/messages",
   arena: "https://api.arena.ai/v1/chat/completions",
-  ollama: "", // resolved from AI_CORE_LOCAL_BASE_URL at call time
 };
 
 /**
  * The model id a 404 body asked us to use instead, if it named one.
  *
- * Google retires model ids and answers 404 with a message like "This model
- * models/gemini-2.5-flash is no longer available to new users. Please update
- * your code to use models/gemini-3.8-flash". That sentence is a free, exact
- * instruction for repairing the deployment — throwing it away and showing a
- * bare 404 is what turns a five-minute fix into a hunt. We read it at request
- * time so a retirement that happens after this commit still reports its own
- * remedy in the error, rather than silently looking like an outage.
+ * Providers retire model ids and some answer 404 with a message that names the
+ * replacement. That sentence is a free, exact instruction for repairing the
+ * deployment — throwing it away and showing a bare 404 is what turns a
+ * five-minute fix into a hunt. We read it at request time so a retirement that
+ * happens after this commit still reports its own remedy in the error, rather
+ * than silently looking like an outage.
  */
 export function suggestedModelFrom(body: string): string | null {
   if (!body) return null;
@@ -249,9 +205,9 @@ export const isProviderId = (value: string): value is ProviderId =>
  * The providers that may be called with no money at risk: free tier, and
  * commercial use permitted on that tier.
  *
- * This is the filter the manager applies before anything else. A provider that
- * fails it is not merely lower priority — it is unreachable without explicit
- * administrator approval, so a misconfiguration cannot quietly spend money.
+ * Arena is not among them — it bills per request — so this list is empty on
+ * purpose. What lets EVALORA use Arena is `approved` on its spec, not a
+ * pretense that the calls are free.
  */
 export const FREE_PROVIDERS: ProviderId[] = PROVIDER_LIST
   .filter((p) => p.free && p.commercialUseOnFreeTier)

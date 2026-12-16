@@ -20,9 +20,9 @@
 import { modelJsonTransport, readProviderConfig } from "../ai-marking";
 import { generateWithProviders, providerStatus as aiProviderStatus, type ProviderResult } from "./providerManager";
 
-export type ProviderId = "openai" | "anthropic" | "gemini";
+export type ProviderId = "arena";
 
-export const PROVIDER_IDS: ProviderId[] = ["openai", "anthropic", "gemini"];
+export const PROVIDER_IDS: ProviderId[] = ["arena"];
 
 export interface CoreProviderConfig {
   provider: ProviderId;
@@ -33,15 +33,11 @@ export interface CoreProviderConfig {
 }
 
 const CORE_DEFAULTS: Record<ProviderId, string> = {
-  openai: "gpt-4o-mini",
-  anthropic: "claude-sonnet-4-5",
-  gemini: "gemini-3.8-flash",
+  arena: "arena-auto",
 };
 
 const CORE_KEYS: Record<ProviderId, string[]> = {
-  openai: ["AI_CORE_OPENAI_API_KEY", "OPENAI_API_KEY"],
-  anthropic: ["AI_CORE_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"],
-  gemini: ["AI_CORE_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"],
+  arena: ["AI_CORE_ARENA_API_KEY", "ARENA_API_KEY"],
 };
 
 const read = (env: NodeJS.ProcessEnv, key: string): string | undefined => {
@@ -72,9 +68,7 @@ export function resolveCoreProvider(
   };
   push(explicit);
   push(preferred?.provider ?? undefined);
-  push("openai");
-  push("anthropic");
-  push("gemini");
+  push("arena");
 
   for (const provider of order) {
     const key = keyFor(provider);
@@ -98,10 +92,10 @@ export type CoreAvailability =
   | { configured: false; reason: string };
 
 export const CORE_NOT_CONFIGURED =
-  "No model credential is configured for the AI core on this deployment. Add AI_CORE_OPENAI_API_KEY, " +
-  "AI_CORE_ANTHROPIC_API_KEY or AI_CORE_GEMINI_API_KEY (or set AI_CORE_PROVIDER with a provider key), " +
-  "or configure AI marking with AI_MARKING_PROVIDER / AI_MARKING_API_KEY. Until one exists, the assistant " +
-  "can still build examinations with EVALORA's deterministic generator, and nothing is presented as model output.";
+  "No model credential is configured for the AI core on this deployment. Add ARENA_API_KEY " +
+  "(or AI_CORE_ARENA_API_KEY), or configure AI marking with AI_MARKING_PROVIDER / AI_MARKING_API_KEY. " +
+  "Until one exists, the assistant can still build examinations with EVALORA's deterministic generator, " +
+  "and nothing is presented as model output.";
 
 export function describeCoreProvider(
   env: NodeJS.ProcessEnv = process.env,
@@ -244,9 +238,9 @@ export async function callModel(
   if (result.text.length > max) throw new CoreModelError("invalid_response", "The model reply was too large to be used.");
   return {
     text: result.text,
-    // The manager only returns free-tier or approved providers, all of which are
-    // in the legacy union or are reported honestly as their own id.
-    provider: (result.provider ?? "gemini") as ProviderId,
+    // The manager only returns configured, permitted providers; the id it
+    // reports is the one that actually answered.
+    provider: (result.provider ?? "arena") as ProviderId,
     model: result.model ?? "unknown",
     attempts: result.attempts,
   };
@@ -283,11 +277,11 @@ export function describeAiProviders(env: NodeJS.ProcessEnv = process.env): {
     ? `Model: ${labels[0]}${order.length > 1 ? ` (+${order.length - 1} fallback)` : ""}`
     : "Deterministic engine";
   const detail = configured
-    ? `Requests may be answered by ${labels.join(", ")}, in that order, and fall back automatically. ` +
-      "Every provider here has a permanent free tier; nothing bills without AI_CORE_ALLOW_PAID=1."
+    ? `Requests are answered by ${labels.join(", ")}${order.length > 1 ? ", in that order" : ""}. ` +
+      "Arena AI is EVALORA's approved AI provider and bills each request to the workspace balance."
     : status.skippedPaid.length
-      ? `A credential exists for ${status.skippedPaid.join(", ")}, which bill per token, and paid use is not approved. ` +
-        "The deterministic engine handles every request until a free provider is configured or an administrator sets AI_CORE_ALLOW_PAID=1."
+      ? `A credential exists for ${status.skippedPaid.join(", ")}, which bills per token, and paid use is not approved. ` +
+        "The deterministic engine handles every request until an administrator sets AI_CORE_ALLOW_PAID=1."
       : "No AI provider is configured. Every request is handled by EVALORA's deterministic router and generator, which is fully functional.";
   return { configured, order, skippedPaid: status.skippedPaid, allowPaid: status.allowPaid, label, detail };
 }

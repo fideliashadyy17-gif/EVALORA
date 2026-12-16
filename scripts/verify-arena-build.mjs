@@ -1,23 +1,26 @@
 #!/usr/bin/env node
 /**
- * Build-time live proof that the configured Gemini key actually answers.
+ * Build-time live proof that the configured Arena AI key actually answers.
  *
  * Why this runs during `next build` rather than in the sandbox:
  *
  *   The development sandbox used to configure EVALORA has no route to
- *   generativelanguage.googleapis.com at all — DNS and direct-IP both return
- *   000. A "live" check run there would fail for network reasons and prove
- *   nothing about the key. Vercel's build machine has open egress and holds
- *   the same production environment the server runs with, so a check there is
- *   a real check: same key, same manager, same privacy filter, real socket.
+ *   api.arena.ai at all — TLS is reset before any request leaves. A "live"
+ *   check run there would fail for network reasons and prove nothing about the
+ *   key. Vercel's build machine has open egress and holds the same production
+ *   environment the server runs with, so a check there is a real check: same
+ *   key, same manager, same privacy filter, real socket.
  *
  * What is proven, in order:
  *
  *   1. The key is present in the *build* environment (i.e. the server runtime
  *      environment), not merely stored in a dashboard.
- *   2. A synthetic prompt gets a real answer back from Gemini through the
+ *   2. A synthetic prompt gets a real answer back from Arena AI through the
  *      project's own provider manager — no hand-rolled fetch.
- *   3. The privacy guard refuses that same provider when the request is marked
+ *   3. The reply arrives in the JSON protocol the assistant's tool planning
+ *      depends on, and a planner-shaped prompt yields a parseable plan.
+ *   4. Conversation context survives a second turn that references the first.
+ *   5. The privacy guard refuses that same provider when the request is marked
  *      as carrying student data, before any socket opens.
  *
  * It is skipped when no key is configured so that preview builds and forks do
@@ -34,7 +37,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const REPORT_PATH = process.env.GEMINI_PROOF_PATH ?? path.join(REPO_ROOT, "gemini-build-proof.json");
+const REPORT_PATH = process.env.ARENA_PROOF_PATH ?? path.join(REPO_ROOT, "arena-build-proof.json");
 
 /* ── module loading (same technique as scripts/live-provider-check.mjs) ── */
 
@@ -64,30 +67,34 @@ const providers = load("src/lib/ai/providers.ts");
 // Load the real roles module and wire the relative requires the manager uses,
 // so this exercises the same code the application runs rather than a stub.
 const roles = load("src/lib/ai/agents/roles.ts");
+const aiMarking = load("src/lib/ai-marking.ts");
 Module._load = function (request) {
   if (request === "./providers") return providers;
   if (request === "./agents/roles") return roles;
+  if (request === "./providerManager") return manager;
+  if (request === "../ai-marking") return aiMarking;
   if (request === "server-only" || request === "next/cache" || request === "next/headers") return {};
   return original.apply(this, arguments);
 };
 const manager = load("src/lib/ai/providerManager.ts");
+const providerCore = load("src/lib/ai/provider.ts");
 Module._load = original;
 
 const redact = typeof manager.redact === "function" ? manager.redact : (s) => String(s);
 
 /* ── the check ─────────────────────────────────────────────────────── */
 
-// Fixed string so a future reader can see exactly what left the building.
+// Fixed strings so a future reader can see exactly what left the building.
 const SYNTHETIC_PROMPT =
-  "Reply with exactly the word: PONG. This is an automated connectivity check for a school management system. Do not explain.";
+  'Reply with exactly this JSON object and nothing else: {"pong":true}. This is an automated connectivity check for a school management system.';
 
-// An explicit, auditable escape hatch. Without it, a transient Google outage
+// An explicit, auditable escape hatch. Without it, a transient provider outage
 // on release day would block every deployment, including security fixes. With
 // it, an operator can still ship — but the report says the AI was NOT proven,
 // so nobody can mistake an override for evidence.
 const OVERRIDDEN = process.env.AI_CORE_SKIP_LIVE_PROOF === "1";
 
-const configuredKey = providers.PROVIDERS.gemini.keys
+const configuredKey = providers.PROVIDERS.arena.keys
   .map((k) => process.env[k])
   .find((v) => typeof v === "string" && v.trim().length > 0);
 
@@ -105,7 +112,7 @@ if (OVERRIDDEN) {
     checks: [],
   };
   writeFileSync(REPORT_PATH, JSON.stringify(out, null, 2));
-  console.log("⚠️  Gemini live proof SKIPPED BY OVERRIDE — AI is UNVERIFIED for this build.");
+  console.log("⚠️  Arena AI live proof SKIPPED BY OVERRIDE — AI is UNVERIFIED for this build.");
   console.log("    Unset AI_CORE_SKIP_LIVE_PROOF to restore the gate.");
   process.exit(0);
 }
@@ -114,47 +121,46 @@ if (!configuredKey) {
   const out = {
     generatedAt: new Date().toISOString(),
     conclusion: "unavailable",
-    reason: "No Gemini key present in the build environment; live proof skipped.",
+    reason: "No Arena AI key present in the build environment; live proof skipped.",
     summary: { passed: 0, total: 0 },
     checks: [],
   };
   writeFileSync(REPORT_PATH, JSON.stringify(out, null, 2));
-  console.log("⏭  Gemini live proof SKIPPED — no key in the build environment. Not a pass.");
+  console.log("⏭  Arena AI live proof SKIPPED — no key in the build environment. Not a pass.");
   process.exit(0);
 }
 
 record("key", "key is present in the runtime environment", true, `present, ${configuredKey.length} chars`);
 
-let answer = null;
-let failure = null;
-// The probe budget is configurable because "slow" and "broken" are different
-// diagnoses and the build log is the only place we can tell them apart.
-const probeTimeoutMs = Number(process.env.AI_CORE_PROBE_TIMEOUT_MS ?? 30_000) || 30_000;
-const startedProbe = Date.now();
-try {
-  answer = await manager.generateWithProviders({
-    system: "You are a connectivity probe for a school management system. Reply with a single JSON object and nothing else.",
-    user: SYNTHETIC_PROMPT,
+const ask = (over = {}) =>
+  manager.generateWithProviders({
     purpose: "planner",
     containsStudentData: false,
-    timeoutMs: probeTimeoutMs,
+    timeoutMs: Number(process.env.AI_CORE_PROBE_TIMEOUT_MS ?? 30_000) || 30_000,
     // Same retry policy as production. The manager treats 503 "high demand"
     // and 429 as transient; a probe that disabled retries would fail on a
     // blip that real traffic rides out, and report a working integration as
     // broken. Measuring the degraded path is not the same as measuring the
     // path users take.
     retries: Number(process.env.AI_CORE_PROBE_RETRIES ?? 2),
-    // allowPaid intentionally unset: free tier only. A paid provider cannot
-    // answer this and the run cannot spend money.
+    ...over,
+    system: over.system ?? "You are a connectivity probe for a school management system. Return JSON only.",
+    user: over.user ?? SYNTHETIC_PROMPT,
   });
+
+let answer = null;
+let failure = null;
+const startedProbe = Date.now();
+try {
+  answer = await ask();
 } catch (err) {
   failure = err;
 }
 
-// A single transient blip from a free-tier provider must not block a release
-// that has nothing to do with AI. The probe is retried once on a transient
-// failure; a rejected key or a wrong provider model still fails immediately,
-// because retrying those would only delay a real diagnosis.
+// A single transient blip must not block a release that has nothing to do with
+// AI. The probe is retried once on a transient failure; a rejected key or a
+// wrong provider model still fails immediately, because retrying those would
+// only delay a real diagnosis.
 {
   const transient = (outcome) =>
     ["timeout", "provider_error", "rate_limited", "quota_exhausted", ""].includes(
@@ -167,14 +173,7 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 5_000));
     failure = null;
     try {
-      answer = await manager.generateWithProviders({
-        system: "You are a connectivity probe for a school management system. Reply with a single JSON object and nothing else.",
-        user: SYNTHETIC_PROMPT,
-        purpose: "planner",
-        containsStudentData: false,
-        timeoutMs: probeTimeoutMs,
-        retries: Number(process.env.AI_CORE_PROBE_RETRIES ?? 2),
-      });
+      answer = await ask();
     } catch (err) {
       failure = err;
     }
@@ -185,7 +184,7 @@ const elapsedMs = Date.now() - startedProbe;
 
 record(
   "connectivity",
-  "a real request reached Gemini and returned text",
+  "a real request reached Arena AI and returned text",
   answer?.ok === true && typeof answer?.text === "string" && answer.text.trim().length > 0,
   failure
     ? `threw: ${failure?.message ?? failure}`
@@ -196,15 +195,83 @@ record(
 
 record(
   "connectivity",
-  "the answer came from gemini, not a fallback",
-  String(answer?.provider ?? "").toLowerCase() === "gemini",
+  "the answer came from arena, not anything else",
+  String(answer?.provider ?? "").toLowerCase() === "arena",
   `provider: ${answer?.provider ?? "none"}, model: ${answer?.model ?? "none"}`,
 );
+
+// The JSON protocol every EVALORA model exchange relies on: the planner, the
+// exam generator, the marking suggester and the hint drafter all ask for a JSON
+// object and parse it with `extractJsonObject`. If the wire changed shape, this
+// is where it shows up — before a teacher ever sees a broken assistant.
+let protocolOk = false;
+let protocolDetail = "";
+try {
+  const parsed = providerCore.extractJsonObject(answer?.text ?? "");
+  protocolOk = parsed !== null && typeof parsed === "object";
+  protocolDetail = `parsed ${JSON.stringify(parsed).slice(0, 80)}`;
+} catch (err) {
+  protocolDetail = `not parseable: ${err?.message ?? err}`;
+}
+record("protocol", "the reply parses as a JSON object (extractJsonObject)", protocolOk, protocolDetail);
+
+// A planner-shaped exchange: the same system prompt shape `planInstruction`
+// uses, with a real tool catalogue entry, and an instruction that must produce
+// a plan. This is the assistant's message round trip through Arena AI.
+let planOk = false;
+let planDetail = "";
+try {
+  const planReply = await ask({
+    system:
+      'You plan actions for EVALORA, a school assessment platform.\n' +
+      'Return JSON only: {"steps":[{"tool":"<name>","args":{...},"why":"<short reason>"}]} with at most 3 steps.\n' +
+      "Use ONLY tools from this list; anything else is rejected:\n" +
+      "- create_quiz: Create a new quiz draft with generated questions.\n" +
+      "- generate_question: Author and save questions in the question bank.\n" +
+      "Do not include commentary outside the JSON object.",
+    user: "Instruction: Create a draft quiz called Fractions Practice for Grade 8.",
+  });
+  const plan = providerCore.extractJsonObject(planReply.text ?? "");
+  const steps = Array.isArray(plan?.steps) ? plan.steps : null;
+  planOk = Boolean(steps && steps.length > 0 && typeof steps[0]?.tool === "string");
+  planDetail = planOk
+    ? `steps: ${steps.map((s) => s.tool).join(", ")}`
+    : `no usable steps in ${JSON.stringify(plan).slice(0, 120)}`;
+} catch (err) {
+  planDetail = `plan round trip failed: ${err?.message ?? err}`;
+}
+record("assistant", "a planner-shaped instruction returns a parseable tool plan", planOk, planDetail);
+
+// Conversation context: turn two refers to a fact established in turn one.
+// EVALORA renders prior context into the prompt (organization, page and
+// transcript context), so the probe reproduces that shape rather than a bare
+// stateless ping.
+let contextOk = false;
+let contextDetail = "";
+try {
+  const turn1 = await ask({
+    system: "You are EVALORA's assistant. Follow instructions exactly. Return JSON only.",
+    user: 'Remember this code word: ZORASTES. Reply exactly {"ack":true}.',
+  });
+  const turn2 = await ask({
+    system: "You are EVALORA's assistant. Follow instructions exactly. Return JSON only.",
+    user:
+      "Earlier in this conversation:\n" +
+      "user: Remember this code word: ZORASTES.\n" +
+      `assistant: ${String(turn1.text ?? "").slice(0, 200)}\n` +
+      'Now answer: what was the code word? Reply exactly {"code":"<the word>"}.',
+  });
+  contextOk = /ZORASTES/i.test(String(turn2.text ?? ""));
+  contextDetail = `second turn replied: ${String(turn2.text ?? "").slice(0, 100)}`;
+} catch (err) {
+  contextDetail = `context round trip failed: ${err?.message ?? err}`;
+}
+record("assistant", "conversation context carries into a second turn", contextOk, contextDetail);
 
 record(
   "security",
   "the failure/attempt record contains no credential material",
-  !/AIza|AQ\.Ab8|Bearer\s+[A-Za-z0-9._-]{20,}/.test(JSON.stringify(answer ?? {}) + String(failure?.message ?? "")),
+  !/AIza|sk-[0-9A-Za-z_-]{8,}|Bearer\s+[A-Za-z0-9._-]{20,}/.test(JSON.stringify(answer ?? {}) + String(failure?.message ?? "")),
   "scanned reply + attempts for key-shaped strings",
 );
 
@@ -237,27 +304,22 @@ record(
 
 /* ── Diagnostics: what does this key actually have access to? ───────── */
 
-// When connectivity fails, "which models can this key even use" is the next
-// question, and guessing model ids costs a full build cycle each time. Google
-// answers it directly. Model names and methods only — never the key, never a
-// prompt.
-const gotText = answer?.ok === true && typeof answer?.text === "string" && answer.text.trim().length > 0;
-if (!gotText) {
-  const base = providers.PROVIDER_ENDPOINTS.gemini;
-  try {
-    const res = await fetch(`${base}?key=${encodeURIComponent(configuredKey)}`, { method: "GET" });
-    const payload = await res.json().catch(() => null);
-    const models = Array.isArray(payload?.models) ? payload.models : [];
-    const usable = models
-      .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
-      .map((m) => String(m.name || "").replace(/^models\//, ""))
-      .filter(Boolean);
-    console.log(`\nDIAGNOSTIC: ListModels HTTP ${res.status}; ${usable.length} model(s) support generateContent:`);
-    for (const name of usable.slice(0, 40)) console.log(`  - ${name}`);
-    if (!usable.length) console.log(`  (none — body: ${redact(JSON.stringify(payload)).slice(0, 300)})`);
-  } catch (err) {
-    console.log(`\nDIAGNOSTIC: ListModels unavailable — ${redact(String(err?.message ?? err))}`);
-  }
+// Model names and counts only — never the key, never a prompt. GET /v1/models
+// answers "which models can this key call", which is the next question when a
+// model id is wrong, and it proves authentication independently of the probe.
+try {
+  const res = await fetch("https://api.arena.ai/v1/models", {
+    method: "GET",
+    headers: { authorization: `Bearer ${configuredKey}` },
+  });
+  const payload = await res.json().catch(() => null);
+  const models = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.models) ? payload.models : [];
+  const ids = models.map((m) => String(m?.id ?? m?.name ?? "")).filter(Boolean);
+  console.log(`\nDIAGNOSTIC: GET /v1/models HTTP ${res.status}; ${ids.length} model(s) available to this key:`);
+  for (const name of ids.slice(0, 40)) console.log(`  - ${name}`);
+  if (!ids.length) console.log(`  (none — body: ${redact(JSON.stringify(payload)).slice(0, 300)})`);
+} catch (err) {
+  console.log(`\nDIAGNOSTIC: GET /v1/models unavailable — ${redact(String(err?.message ?? err))}`);
 }
 
 const passed = checks.filter((c) => c.passed).length;
@@ -266,8 +328,8 @@ const verified = passed === checks.length;
 const out = {
   generatedAt: new Date().toISOString(),
   conclusion: verified ? "verified" : "failed",
-  provider: "gemini",
-  model: providers.PROVIDERS.gemini.models.generator,
+  provider: "arena",
+  model: answer?.model ?? providers.PROVIDERS.arena.models.generator,
   summary: { passed, total: checks.length },
   checks,
 };
@@ -283,13 +345,15 @@ if (out.conclusion !== "verified") {
 // Fail the build loudly rather than ship a deployment whose AI is silently dead.
 if (!verified) {
   const kind = answer?.failure?.kind ?? "";
-  console.error("\nGemini live proof FAILED. Refusing to produce a deployment that claims AI works.");
+  console.error("\nArena AI live proof FAILED. Refusing to produce a deployment that claims AI works.");
   if (kind === "timeout") {
-    console.error(`Gemini accepted the model but did not answer within ${probeTimeoutMs}ms.`);
+    console.error(`Arena AI accepted the model but did not answer within ${process.env.AI_CORE_PROBE_TIMEOUT_MS ?? 30000}ms.`);
     console.error("That is a real round-trip exceeding the budget, not a rejected key.");
-    console.error("Re-run once; if it recurs, the free tier is saturated or the model is slow.");
+    console.error("Re-run once; if it recurs, the workspace is rate limited or the model is slow.");
   } else if (kind === "auth") {
-    console.error("The key was REJECTED by Google. It is wrong, revoked, or lacks access to this model.");
+    console.error("The key was REJECTED by Arena AI. It is wrong, revoked, or lacks access to this model.");
+  } else if (kind === "payment_required") {
+    console.error("The workspace is out of credits. Add funds at https://platform.arena.ai/dashboard and re-run.");
   } else if (["provider_error", "rate_limited", "quota_exhausted"].includes(kind)) {
     console.error(`The failure was '${kind}', which may be transient. Re-run the build;`);
     console.error("if you must ship anyway, set AI_CORE_SKIP_LIVE_PROOF=1 and treat AI as unverified.");

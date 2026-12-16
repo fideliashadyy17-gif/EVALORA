@@ -11,7 +11,7 @@
  * separate, audited action that writes the mark.
  */
 
-export type AiProviderId = "openai" | "anthropic" | "gemini";
+export type AiProviderId = "arena";
 
 export type AiProviderConfig = {
   provider: AiProviderId;
@@ -61,20 +61,16 @@ export type AiMarkingAvailability =
   | { configured: false; reason: string };
 
 const DEFAULT_MODELS: Record<AiProviderId, string> = {
-  openai: "gpt-4o-mini",
-  anthropic: "claude-sonnet-4-5",
-  gemini: "gemini-2.5-flash",
+  arena: "arena-auto",
 };
 
 /** Conventional key names, so an operator can just drop a key in. */
 const FALLBACK_KEYS: Record<AiProviderId, string[]> = {
-  openai: ["OPENAI_API_KEY"],
-  anthropic: ["ANTHROPIC_API_KEY"],
-  gemini: ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
+  arena: ["AI_CORE_ARENA_API_KEY", "ARENA_API_KEY"],
 };
 
 export const NOT_CONFIGURED_REASON =
-  "AI-assisted marking is not available because no model credential is configured for this deployment. Add AI_MARKING_PROVIDER and AI_MARKING_API_KEY (or the provider's own key variable) to enable it. Nothing is generated without one.";
+  "AI-assisted marking is not available because no model credential is configured for this deployment. Add AI_MARKING_PROVIDER and AI_MARKING_API_KEY (or ARENA_API_KEY) to enable it. Nothing is generated without one.";
 
 export type AiMarkingErrorCode = "unconfigured" | "provider" | "invalid_response";
 
@@ -100,12 +96,13 @@ export function readProviderConfig(env: NodeJS.ProcessEnv = process.env): AiProv
 
   // A provider is only usable when its key is present. Declaring a provider
   // without a key is a configuration mistake, not a licence to fabricate.
+  // Arena AI is the only provider this deployment speaks to.
   const provider =
     (explicit as AiProviderId | undefined) ??
-    (apiKey ? "openai" : (["openai", "anthropic", "gemini"] as AiProviderId[]).find((id) => FALLBACK_KEYS[id].some((k) => readEnv(env, k)))) ??
+    (apiKey ? "arena" : (["arena"] as AiProviderId[]).find((id) => FALLBACK_KEYS[id].some((k) => readEnv(env, k)))) ??
     null;
 
-  if (!provider || !["openai", "anthropic", "gemini"].includes(provider)) return null;
+  if (!provider || !["arena"].includes(provider)) return null;
 
   const key = apiKey ?? FALLBACK_KEYS[provider].map((k) => readEnv(env, k)).find(Boolean);
   if (!key) return null;
@@ -218,57 +215,34 @@ export function parseSuggestions(raw: unknown, request: MarkingRequest): Marking
  * The provider boundary itself, exported so other suggestion features (hints)
  * reuse exactly one HTTP implementation. It returns raw model text and never
  * invents content when the provider fails.
+ *
+ * Speaks the Arena API's OpenAI Chat Completions format
+ * (https://platform.arena.ai/docs/api): `Authorization: Bearer`, a bounded
+ * `max_tokens` (the gateway rejects unbounded requests with 422
+ * `billing_unbounded_request`), and the OpenAI response envelope. No other
+ * provider host is reachable from this function — Gemini and the other vendors
+ * were removed when Arena AI became EVALORA's sole AI backend.
  */
 export async function modelJsonTransport({ provider, model, apiKey, system, user }: Parameters<MarkingTransport>[0]): Promise<string> {
-  if (provider === "openai") {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model,
-        temperature: 0,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: user },
-        ],
-      }),
-    });
-    if (!res.ok) throw new AiMarkingError("provider", `The model provider refused the request (HTTP ${res.status}).`);
-    const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-    const text = body.choices?.[0]?.message?.content;
-    if (!text) throw new AiMarkingError("provider", "The model provider returned an empty response.");
-    return text;
+  if (provider !== "arena") {
+    throw new AiMarkingError("provider", `Unknown model provider "${provider}". EVALORA speaks to Arena AI only.`);
   }
-
-  if (provider === "anthropic") {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model, max_tokens: 1200, temperature: 0, system, messages: [{ role: "user", content: user }] }),
-    });
-    if (!res.ok) throw new AiMarkingError("provider", `The model provider refused the request (HTTP ${res.status}).`);
-    const body = (await res.json()) as { content?: { type?: string; text?: string }[] };
-    const text = body.content?.find((part) => part.type === "text")?.text;
-    if (!text) throw new AiMarkingError("provider", "The model provider returned an empty response.");
-    return text;
-  }
-
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: system }] },
-        contents: [{ role: "user", parts: [{ text: user }] }],
-        generationConfig: { temperature: 0, responseMimeType: "application/json" },
-      }),
-    },
-  );
+  const res = await fetch("https://api.arena.ai/v1/chat/completions", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({
+      model,
+      temperature: 0,
+      max_tokens: 1200,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+    }),
+  });
   if (!res.ok) throw new AiMarkingError("provider", `The model provider refused the request (HTTP ${res.status}).`);
-  const body = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-  const text = body.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("");
+  const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+  const text = body.choices?.[0]?.message?.content;
   if (!text) throw new AiMarkingError("provider", "The model provider returned an empty response.");
   return text;
 }

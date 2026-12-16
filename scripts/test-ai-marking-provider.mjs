@@ -32,22 +32,25 @@ await test('an empty environment configures nothing', async () => {
 });
 
 await test('naming a provider without a key is not enough', async () => {
-  assert.equal(readProviderConfig({ AI_MARKING_PROVIDER: 'openai' }), null);
+  assert.equal(readProviderConfig({ AI_MARKING_PROVIDER: 'arena' }), null);
 });
 
 await test('a conventional provider key alone is enough, with a default model', async () => {
-  const config = readProviderConfig({ OPENAI_API_KEY: 'sk-test' });
-  assert.equal(config.provider, 'openai');
-  assert.equal(config.model, 'gpt-4o-mini');
+  const config = readProviderConfig({ ARENA_API_KEY: 'sk-test' });
+  assert.equal(config.provider, 'arena');
+  assert.equal(config.model, 'arena-auto');
 });
 
 await test('an explicit provider, key and model are honoured', async () => {
-  const config = readProviderConfig({ AI_MARKING_PROVIDER: 'anthropic', AI_MARKING_API_KEY: 'k', AI_MARKING_MODEL: 'claude-x' });
-  assert.deepEqual(config, { provider: 'anthropic', model: 'claude-x', apiKey: 'k' });
+  const config = readProviderConfig({ AI_MARKING_PROVIDER: 'arena', AI_MARKING_API_KEY: 'k', AI_MARKING_MODEL: 'arena-x' });
+  assert.deepEqual(config, { provider: 'arena', model: 'arena-x', apiKey: 'k' });
 });
 
 await test('an unknown provider is refused rather than guessed', async () => {
   assert.equal(readProviderConfig({ AI_MARKING_PROVIDER: 'mistral', AI_MARKING_API_KEY: 'k' }), null);
+  // Gemini and the other former vendors are no longer providers at all.
+  assert.equal(readProviderConfig({ AI_MARKING_PROVIDER: 'gemini', AI_MARKING_API_KEY: 'k' }), null);
+  assert.equal(readProviderConfig({ AI_MARKING_PROVIDER: 'openai', AI_MARKING_API_KEY: 'k' }), null);
 });
 
 await test('without a credential the guide refuses and never calls the transport', async () => {
@@ -61,10 +64,10 @@ await test('without a credential the guide refuses and never calls the transport
 
 await test('a valid reply becomes suggestions in criterion order', async () => {
   const outcome = await suggestCriterionMarks(request, {
-    env: { OPENAI_API_KEY: 'sk-test' },
+    env: { ARENA_API_KEY: 'sk-test' },
     transport: async () => goodReply,
   });
-  assert.equal(outcome.provider, 'openai');
+  assert.equal(outcome.provider, 'arena');
   assert.equal(outcome.suggestions.length, 2);
   assert.deepEqual(outcome.suggestions.map((s) => s.criterionId), ['c1', 'c2']);
   assert.equal(outcome.suggestions[1].marks, 2.5);
@@ -130,10 +133,10 @@ await test('proposed marks above what the question is worth are rejected', async
 
 await test('JSON wrapped in prose is still read', async () => {
   const outcome = await suggestCriterionMarks(request, {
-    env: { AI_MARKING_API_KEY: 'k', AI_MARKING_PROVIDER: 'gemini' },
+    env: { AI_MARKING_API_KEY: 'k', AI_MARKING_PROVIDER: 'arena' },
     transport: async () => `Here are the marks:\n${goodReply}\nI hope that helps.`,
   });
-  assert.equal(outcome.provider, 'gemini');
+  assert.equal(outcome.provider, 'arena');
   assert.equal(outcome.suggestions.length, 2);
 });
 
@@ -150,6 +153,35 @@ await test('the prompt quotes the answer as data and lists every criterion', asy
   assert.ok(user.includes(JSON.stringify(request.answer)), 'the answer is quoted verbatim');
   assert.ok(user.includes('id=c1') && user.includes('id=c2'));
   assert.ok(user.includes('max=4'));
+});
+
+await test('the real transport talks only to Arena AI, with a cost bound', async () => {
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    return new Response(JSON.stringify({ choices: [{ message: { content: goodReply } }] }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  };
+  try {
+    const text = await mod.modelJsonTransport({ provider: 'arena', model: 'arena-auto', apiKey: 'sk-test', system: 's', user: 'u' });
+    assert.equal(text, goodReply);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, 'https://api.arena.ai/v1/chat/completions');
+    assert.equal(calls[0].init.headers.authorization, 'Bearer sk-test');
+    const body = JSON.parse(calls[0].init.body);
+    assert.ok(Number.isFinite(body.max_tokens) && body.max_tokens > 0, 'output must be cost-bounded');
+    assert.equal(body.response_format, undefined, 'no undocumented parameters');
+    await assert.rejects(
+      () => mod.modelJsonTransport({ provider: 'gemini', model: 'x', apiKey: 'k', system: 's', user: 'u' }),
+      (error) => error instanceof mod.AiMarkingError && error.code === 'provider',
+    );
+    assert.equal(calls.length, 1, 'no request may be built for a non-Arena provider');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
 
 console.log(`\n${n} AI-marking provider checks passed (no network, injected transport).`);

@@ -3,14 +3,15 @@
  * A retired provider model must not present itself as an outage.
  *
  * Found in production, not in review: the live build gate sent a real request
- * and Google answered 404 — "This model models/gemini-2.5-flash is no longer
- * available to new users. Please update your code to use models/gemini-3.8-flash".
- * The key was valid, the network was fine, the integration was correct; the
- * model id in our registry had been retired underneath us.
+ * and the provider answered 404 — "This model ... is no longer available to new
+ * users. Please update your code to use models/...". The key was valid, the
+ * network was fine, the integration was correct; the model id in the registry
+ * had been retired underneath us.
  *
  * That is the failure mode these checks pin down:
  *
- *   • the registry no longer pins the retired id;
+ *   • the registry pins only model ids that actually exist (the router id every
+ *     Arena key can call);
  *   • a 404 that names a replacement produces an error message that says so,
  *     instead of a bare status code that reads like an outage;
  *   • a 404 that names nothing does not invent a suggestion;
@@ -71,22 +72,22 @@ const check = (name, ok, detail = "") => {
 
 /* ── 1. The registry must not pin a model we already know is retired ── */
 
-const gemini = providers.PROVIDERS.gemini;
-const pinned = Object.values(gemini.models);
+const arena = providers.PROVIDERS.arena;
+const pinned = Object.values(arena.models);
 check(
-  "gemini registry does not pin the retired gemini-2.5-flash",
-  !pinned.includes("gemini-2.5-flash"),
+  "arena registry pins the router model every key can call",
+  pinned.length > 0 && pinned.every((m) => m === "arena-auto"),
   `pinned: ${pinned.join(", ")}`,
 );
 check(
-  "gemini registry advertises the model Google currently serves",
-  pinned.includes("gemini-3.8-flash"),
+  "arena registry pins no vendor-legacy model id",
+  !pinned.some((m) => /gemini|gpt-|claude-/i.test(m)),
   `pinned: ${pinned.join(", ")}`,
 );
 check(
-  "gemini is still the free tier with training caveats recorded",
-  gemini.free === true && gemini.trainsOnFreeTier === true,
-  "free tier + training disclosure intact (privacy rule still applies)",
+  "arena is recorded as paid with no training reservation",
+  arena.free === false && arena.trainsOnFreeTier === false,
+  "paid + no-training disclosure intact (privacy rule still applies)",
 );
 
 /* ── 2. A retirement 404 must name its own remedy ───────────────────── */
@@ -95,13 +96,13 @@ const retiredBody = JSON.stringify({
   error: {
     code: 404,
     message:
-      "This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features.",
+      "This model models/arena-old-model is no longer available to new users. Please update your code to use models/arena-new-model for the latest features.",
   },
 });
 
 check(
   "extracts the replacement model from a retirement message",
-  providers.suggestedModelFrom(retiredBody) === "gemini-3.8-flash",
+  providers.suggestedModelFrom(retiredBody) === "arena-new-model",
   String(providers.suggestedModelFrom(retiredBody)),
 );
 check(
@@ -116,8 +117,8 @@ check("an empty body yields no suggestion", providers.suggestedModelFrom("") ===
 // Simulate the retirement of whatever the registry currently pins, naming a
 // hypothetical successor. Written this way so the check keeps testing the
 // mechanism after the registry is bumped, rather than encoding today's ids.
-const currentModel = gemini.models.planner;
-const successor = "gemini-9.9-flash";
+const currentModel = arena.models.planner;
+const successor = "arena-successor-model";
 const retirementBody = JSON.stringify({
   error: {
     code: 404,
@@ -135,7 +136,7 @@ const answer = await manager.generateWithProviders(
     fetchImpl: async () =>
       new Response(retirementBody, { status: 404, headers: { "content-type": "application/json" } }),
   },
-  { AI_CORE_GEMINI_API_KEY: "test-key-not-real", AI_CORE_PROVIDER: "gemini" },
+  { AI_CORE_ARENA_API_KEY: "test-key-not-real", AI_CORE_PROVIDER: "arena" },
 );
 
 check("the manager reports failure, not success", answer.ok === false, `ok: ${answer.ok}`);
@@ -166,7 +167,7 @@ const selfAnswer = await manager.generateWithProviders(
     retries: 0,
     fetchImpl: async () => new Response(selfBody, { status: 404 }),
   },
-  { AI_CORE_GEMINI_API_KEY: "test-key-not-real", AI_CORE_PROVIDER: "gemini" },
+  { AI_CORE_ARENA_API_KEY: "test-key-not-real", AI_CORE_PROVIDER: "arena" },
 );
 check(
   "a suggestion identical to the pinned model adds no misleading hint",
@@ -179,7 +180,7 @@ check(
 const leakyBody = JSON.stringify({
   error: {
     code: 404,
-    message: "use models/gemini-3.8-flash?key=AIzaSyABCDEFGHIJKLMNOPQRSTUVWXYZ012345",
+    message: "use models/arena-new-model?token=sk-arena-ABCDEFGHIJKLMNOPQRSTUVWXYZ012345",
   },
 });
 const leakAnswer = await manager.generateWithProviders(
@@ -191,11 +192,11 @@ const leakAnswer = await manager.generateWithProviders(
     retries: 0,
     fetchImpl: async () => new Response(leakyBody, { status: 404 }),
   },
-  { AI_CORE_GEMINI_API_KEY: "test-key-not-real", AI_CORE_PROVIDER: "gemini" },
+  { AI_CORE_ARENA_API_KEY: "test-key-not-real", AI_CORE_PROVIDER: "arena" },
 );
 check(
   "a key-shaped string in the 404 body is redacted from the error",
-  !/AIzaSyABCDEFGHIJKLMNOPQRSTUVWXYZ012345/.test(leakAnswer.failure?.message ?? ""),
+  !/sk-arena-ABCDEFGHIJKLMNOPQRSTUVWXYZ012345/.test(leakAnswer.failure?.message ?? ""),
   "redaction still applies to the hint path",
 );
 
@@ -210,23 +211,23 @@ check(
   "modelOverride(env, id)",
 );
 check(
-  "AI_CORE_GEMINI_MODEL overrides the registry model",
-  manager.modelOverride({ AI_CORE_GEMINI_MODEL: "gemini-flash-latest" }, "gemini") === "gemini-flash-latest",
+  "AI_CORE_ARENA_MODEL overrides the registry model",
+  manager.modelOverride({ AI_CORE_ARENA_MODEL: "arena-pinned-model" }, "arena") === "arena-pinned-model",
   "override honoured",
 );
 check(
   "without the variable the registry model is used",
-  manager.modelOverride({}, "gemini") === null,
+  manager.modelOverride({}, "arena") === null,
   "no override, no surprise",
 );
 check(
   "a blank override is ignored rather than blanking the model",
-  manager.modelOverride({ AI_CORE_GEMINI_MODEL: "   " }, "gemini") === null,
+  manager.modelOverride({ AI_CORE_ARENA_MODEL: "   " }, "arena") === null,
   "whitespace treated as unset",
 );
 
 // And prove the override reaches the request, not just the helper.
-let requestedUrl = "";
+let requestedModel = "";
 await manager.generateWithProviders(
   {
     system: "probe",
@@ -234,17 +235,17 @@ await manager.generateWithProviders(
     purpose: "planner",
     containsStudentData: false,
     retries: 0,
-    fetchImpl: async (url) => {
-      requestedUrl = String(url);
-      return new Response(JSON.stringify({ candidates: [] }), { status: 200 });
+    fetchImpl: async (url, init) => {
+      requestedModel = String(JSON.parse(init.body).model ?? "");
+      return new Response(JSON.stringify({ choices: [{ message: { content: "{}" } }] }), { status: 200 });
     },
   },
-  { AI_CORE_GEMINI_API_KEY: "test-key-not-real", AI_CORE_PROVIDER: "gemini", AI_CORE_GEMINI_MODEL: "gemini-flash-latest" },
+  { AI_CORE_ARENA_API_KEY: "test-key-not-real", AI_CORE_PROVIDER: "arena", AI_CORE_ARENA_MODEL: "arena-pinned-model" },
 );
 check(
-  "the override model appears in the real request URL",
-  requestedUrl.includes("gemini-flash-latest"),
-  requestedUrl.split("?")[0].slice(-60),
+  "the override model appears in the real request body",
+  requestedModel === "arena-pinned-model",
+  `model: ${requestedModel}`,
 );
 
 console.log(`\n${passed} checks passed, ${failed} failed.`);

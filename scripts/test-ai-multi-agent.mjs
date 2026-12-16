@@ -256,8 +256,8 @@ test('student data may not go to a provider that is not authorized to receive it
 });
 
 test('the shipped registry authorizes no external provider for student data', () => {
-  for (const id of ['gemini', 'openai', 'anthropic', 'arena']) {
-    eq(providersMod.PROVIDERS[id].studentDataAuthorized, false);
+  for (const spec of Object.values(providersMod.PROVIDERS)) {
+    eq(spec.studentDataAuthorized, false, `${spec.id} must not be pre-authorized for student data`);
   }
 });
 
@@ -265,14 +265,16 @@ test('non-student data may go anywhere on the free tier', () => {
   eq(providerMayReceive({ free: true, trainsOnFreeTier: true, studentDataAuthorized: false }, { containsStudentData: false }), true);
 });
 
-test('Gemini is recorded as training on free-tier traffic, so it needs an attestation', () => {
-  eq(providersMod.PROVIDERS.gemini.trainsOnFreeTier, true);
-  // Groq and OpenRouter were removed on 2026-11-30; `trainsOnFreeTier` is no
-  // longer the discriminator between providers, because there is only one.
+test('Arena is recorded as not training on traffic, but still needs an attestation for student data', () => {
+  eq(providersMod.PROVIDERS.arena.trainsOnFreeTier, false);
+  eq(providersMod.PROVIDERS.arena.studentDataAuthorized, false,
+     'no training reservation is not authorization: a student-data attestation is still required');
 });
 
-test('Gemini is the only AI provider EVALORA ships as free', () => {
-  eq(providersMod.FREE_PROVIDERS.filter((id) => id !== 'ollama'), ['gemini']);
+test('Arena AI is the only AI provider EVALORA ships, and it is not free', () => {
+  eq(Object.keys(providersMod.PROVIDERS), ['arena']);
+  eq(providersMod.FREE_PROVIDERS, [], 'Arena bills per request; EVALORA ships no free-tier provider');
+  eq(providersMod.PROVIDERS.arena.approved, true, 'it is the approved, deliberately integrated provider');
 });
 
 console.log(`\n${count} multi-agent checks passed (no network, no credential).`);

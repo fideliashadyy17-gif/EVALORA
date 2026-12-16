@@ -233,7 +233,7 @@ try {
 
   await test('a non-manager cannot revoke an agent', async () => {
     await db.query(
-      `insert into public.ai_agents(id, organization_id, name, status, owner_id) values ($1, $2, 'Gemini', 'approved', $3)`,
+      `insert into public.ai_agents(id, organization_id, name, status, owner_id) values ($1, $2, 'Aster', 'approved', $3)`,
       [OTHER_AGENT, ORG, OWNER],
     );
     // A teacher-level member (no manage rights on the org).

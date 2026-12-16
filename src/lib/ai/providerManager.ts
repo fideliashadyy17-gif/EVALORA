@@ -41,7 +41,6 @@ import {
   suggestedModelFrom,
   type ProviderId,
   type ProviderSpec,
-  type WireFormat,
 } from "./providers";
 
 /* ── Public shapes ──────────────────────────────────────────────────── */
@@ -159,13 +158,13 @@ const read = (env: NodeJS.ProcessEnv, key: string): string | undefined => {
 /**
  * An explicitly configured model for a provider, or null.
  *
- * Model ids are the most volatile part of any provider integration — Google
- * retired gemini-2.5-flash mid-project and its own 404 pointed at an id that
- * ListModels did not list. Rewriting source to chase that is the wrong
- * response: the code already knows how to talk to the provider, and only the
- * name needs to change. `AI_CORE_GEMINI_MODEL` (or AI_CORE_<PROVIDER>_MODEL)
- * makes that a deployment setting instead of a code change, so a retirement
- * can be answered from the dashboard in minutes.
+ * Model ids are the most volatile part of any provider integration — providers
+ * retire them mid-project, and a 404 can point at an id that the catalogue does
+ * not list. Rewriting source to chase that is the wrong response: the code
+ * already knows how to talk to the provider, and only the name needs to change.
+ * `AI_CORE_ARENA_MODEL` (or AI_CORE_<PROVIDER>_MODEL) makes that a deployment
+ * setting instead of a code change, so a retirement can be answered from the
+ * dashboard in minutes.
  */
 export function modelOverride(env: NodeJS.ProcessEnv, id: ProviderId): string | null {
   const value = read(env, `AI_CORE_${id.toUpperCase()}_MODEL`);
@@ -200,22 +199,20 @@ export function providerKey(env: NodeJS.ProcessEnv, id: ProviderId): string | nu
   return null;
 }
 
-/** Base URL overrides, for self-hosted and for tests. */
-function endpointFor(env: NodeJS.ProcessEnv, id: ProviderId): string | null {
-  if (id === "ollama") {
-    const base = read(env, "AI_CORE_LOCAL_BASE_URL");
-    if (!base) return null;
-    return `${base.replace(/\/+$/, "")}/v1/chat/completions`;
-  }
+/** Where the provider receives requests. */
+function endpointFor(_env: NodeJS.ProcessEnv, id: ProviderId): string | null {
   return PROVIDER_ENDPOINTS[id] || null;
 }
 
 /**
- * Whether paid providers are authorised.
+ * Whether paid providers beyond the approved one are authorised.
  *
  * Deliberately an explicit, human-set environment flag rather than a default or
  * an inference. `AI_CORE_ALLOW_PAID=1` in the deployment is the administrator
- * saying "a bill is acceptable"; anything else means free providers only.
+ * saying "a bill is acceptable". The one provider EVALORA ships — Arena AI —
+ * does not need this flag: it is `approved` in the registry, because installing
+ * its key is itself the deliberate act (see `ProviderSpec.approved`). Any other
+ * paid provider is unreachable without this switch.
  */
 export function paidAllowed(env: NodeJS.ProcessEnv): boolean {
   return read(env, "AI_CORE_ALLOW_PAID") === "1";
@@ -243,12 +240,16 @@ export function resolveOrder(
   const allowed = all.filter((spec) => {
     if (options.only && !options.only.includes(spec.id)) return false;
     if (!configured(spec.id)) return false;
-    if (!spec.free && !allowPaid) return false;
+    // An approved provider (Arena AI, the deliberately integrated sole backend)
+    // is authorised by its configuration alone; every other paid provider needs
+    // the explicit spending switch.
+    if (!spec.free && !allowPaid && !spec.approved) return false;
     if (spec.free && !spec.commercialUseOnFreeTier && !allowPaid) return false;
     return true;
   });
   const skippedPaid = all.filter(
-    (spec) => configured(spec.id) && !spec.free && !allowPaid && (!options.only || options.only.includes(spec.id)),
+    (spec) =>
+      configured(spec.id) && !spec.free && !spec.approved && !allowPaid && (!options.only || options.only.includes(spec.id)),
   );
 
   const explicit = read(env, "AI_CORE_PROVIDER");
@@ -416,7 +417,7 @@ const SECRET_SHAPES = [
 
 /**
  * Exported so build-time proofs and diagnostics can scrub a provider body
- * before printing it. It was module-private, and `verify-gemini-build.mjs`
+ * before printing it. It was module-private, and `verify-arena-build.mjs`
  * compensated with `typeof manager.redact === "function" ? ... : identity`,
  * which meant the gate was silently *not* redacting. A fallback that quietly
  * disables the safety property it is guarding is worse than no fallback.
@@ -435,7 +436,7 @@ export const redact = (value: string): string => {
 function retirementHint(body: string, current: string): string {
   const suggested = suggestedModelFrom(body);
   if (!suggested || suggested === current) return "";
-  return ` — the configured model "${current}" is retired; Google now serves "${suggested}"`;
+  return ` — the configured model "${current}" is retired; the provider now serves "${suggested}"`;
 }
 
 const SAFE_REASON = (body: string): string => {
@@ -446,78 +447,59 @@ const SAFE_REASON = (body: string): string => {
 
 /* ── Request bodies ─────────────────────────────────────────────────── */
 
-function bodyFor(spec: ProviderSpec, model: string, system: string, user: string): unknown {
-  if (spec.wire === "gemini") {
-    return {
-      system_instruction: { parts: [{ text: system }] },
-      contents: [{ role: "user", parts: [{ text: user }] }],
-      generationConfig: { temperature: 0, responseMimeType: "application/json" },
-    };
-  }
-  if (spec.wire === "anthropic") {
+/**
+ * The request body for the OpenAI Chat Completions wire — the format the Arena
+ * API speaks (https://platform.arena.ai/docs/api).
+ *
+ * Deliberately only documented parameters:
+ *
+ *   • `max_tokens` — required, not optional. Arena answers 422
+ *     `billing_unbounded_request` to any request with no upper bound on its
+ *     cost, and a per-purpose bound is the cheapest insurance against a
+ *     runaway completion.
+ *   • `temperature: 0` — the planner and the marking suggester need the same
+ *     prompt to give the same shape of answer; every JSON protocol in EVALORA
+ *     assumes a parsable object, not a creative one.
+ *   • `messages` — system then user, exactly as the Chat Completions format
+ *     defines them.
+ *
+ * Nothing else is sent: `response_format` and the other optional fields are not
+ * part of what Arena documents, and an invented parameter turns a working
+ * integration into a 400 the moment a routed model rejects it. JSON is
+ * requested in the prompts (every EVALORA prompt ends in "Return JSON only")
+ * and enforced by `extractJsonObject` on the way back in.
+ */
+function bodyFor(spec: ProviderSpec, model: string, system: string, user: string, purpose: "planner" | "generator"): unknown {
+  if (spec.wire === "openai") {
     return {
       model,
-      max_tokens: 1600,
       temperature: 0,
-      system,
-      messages: [{ role: "user", content: user }],
+      // A plan is a few hundred tokens; a full examination proposal is far
+      // larger. The bound is a cost ceiling, not a promise of length — replies
+      // are validated (and rejected) against their own schemas afterwards.
+      max_tokens: purpose === "generator" ? 16_384 : 4_096,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
     };
   }
-  // OpenAI-compatible: OpenAI, Arena, Ollama.
-  //
-  // `json_object` has a precondition that Gemini's equivalent does not: the
-  // messages must mention JSON, or the request is rejected outright. (The
-  // so literally — "'messages' must contain the word 'json' in some form" —
-  // and answers HTTP 400 when a prompt omits it. The application's planner
-  // prompt happens to say "Return JSON only", so the first integration worked;
-  // but a caller whose prompt never used the word would succeed on Gemini and
-  // fail on an OpenAI-wire provider, which would turn a routine failover into an outage that looks
-  // like the secondary provider being down.
-  //
-  // Rather than trust every caller's phrasing, the requirement is satisfied
-  // here, once, where the JSON mode is requested. The instruction is appended
-  // only when it is missing, so prompts are otherwise untouched.
-  const wantsJsonMentioned = (value: string) => /\bjson\b/i.test(value);
-  const systemWithJsonMode =
-    wantsJsonMentioned(system) || wantsJsonMentioned(user)
-      ? system
-      : `${system}\nRespond with a single JSON object and nothing else.`;
-  return {
-    model,
-    temperature: 0,
-    response_format: { type: "json_object" },
-    messages: [
-      { role: "system", content: systemWithJsonMode },
-      { role: "user", content: user },
-    ],
-  };
+  // Unreachable while "openai" is the only wire format; kept so a second wire
+  // cannot be added without deciding what its body looks like.
+  return { model, messages: [{ role: "system", content: system }, { role: "user", content: user }] };
 }
 
-function urlFor(spec: ProviderSpec, model: string, apiKey: string, env: NodeJS.ProcessEnv): string {
-  const base = endpointFor(env, spec.id)!;
-  if (spec.wire === "gemini") return `${base}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  return base;
+function urlFor(spec: ProviderSpec, _model: string, _apiKey: string, env: NodeJS.ProcessEnv): string {
+  return endpointFor(env, spec.id)!;
 }
 
-function headersFor(spec: ProviderSpec, apiKey: string): Record<string, string> {
-  if (spec.wire === "anthropic") {
-    return { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" };
-  }
-  if (spec.wire === "gemini") return { "content-type": "application/json" };
+function headersFor(_spec: ProviderSpec, apiKey: string): Record<string, string> {
   return { "content-type": "application/json", authorization: `Bearer ${apiKey}` };
 }
 
-/** Pulls the text out of each provider's envelope. */
-function textFrom(wire: WireFormat, payload: unknown): string | null {
+/** Pulls the text out of the OpenAI Chat Completions envelope. */
+function textFrom(payload: unknown): string | null {
   const body = payload as Record<string, unknown>;
-  if (wire === "gemini") {
-    const candidates = body?.candidates as { content?: { parts?: { text?: string }[] } }[] | undefined;
-    return candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") || null;
-  }
-  if (wire === "anthropic") {
-    const content = body?.content as { type?: string; text?: string }[] | undefined;
-    return content?.find((part) => part.type === "text")?.text || null;
-  }
   const choices = body?.choices as { message?: { content?: string } }[] | undefined;
   return choices?.[0]?.message?.content || null;
 }
@@ -562,8 +544,8 @@ function recordUsage(record: UsageRecord): void {
  * Only successful replies are cached, and only while the cache is explicitly
  * enabled — a stale plan is worse than a slow one during development. The key
  * includes neither the provider nor the model, because the point is to reuse an
- * answer across a fallback (the same question answered by a second provider should satisfy a
- * later Gemini-shaped request).
+ * answer across a model change (the same question answered after a re-route
+ * should satisfy a later identical request).
  */
 const cache = new Map<string, { text: string; at: number }>();
 const CACHE_TTL_MS = 10 * 60_000;
@@ -617,12 +599,10 @@ export async function generateWithProviders(
     only: request.only,
   });
 
-  // EVALORA runs one supported AI provider (Gemini), plus any self-hosted or
-  // explicitly approved paid provider an operator configures.
-  // Ordering is the registry order unless AI_CORE_PROVIDER / _PRIORITY says
-  // otherwise, and every rule above has already removed anything ineligible:
-  // an unusable provider is not attempted, so a chain never "tries" a paid or
-  // unauthorized provider and relies on it failing.
+  // EVALORA runs one supported AI provider (Arena AI). Ordering is the registry
+  // order unless AI_CORE_PROVIDER / _PRIORITY says otherwise, and every rule
+  // above has already removed anything ineligible: an unusable provider is not
+  // attempted, so a chain never "tries" a provider and relies on it failing.
   //
   // Privacy filter, applied before any order is built. When the request carries
   // student data, only a provider explicitly authorized to receive it survives:
@@ -672,10 +652,10 @@ export async function generateWithProviders(
   if (!order.length) {
     const paid = skippedPaid.map((s) => s.id);
     const failure: ProviderFailure = {
-      provider: "gemini",
+      provider: "arena",
       kind: skippedPaid.length ? "paid_not_approved" : "no_credential",
       message: skippedPaid.length
-        ? `A credential exists for ${paid.join(", ")}, which bill per token, and paid use is not approved. Set AI_CORE_ALLOW_PAID=1 only if a bill is acceptable, or configure a free provider.`
+        ? `A credential exists for ${paid.join(", ")}, which bills per token, and paid use is not approved. Set AI_CORE_ALLOW_PAID=1 only if a bill is acceptable.`
         : "No AI provider credential is configured. The deterministic router handles every request.",
     };
     return { ok: false, text: "", provider: null, model: null, attempts, failure };
@@ -730,7 +710,7 @@ export async function generateWithProviders(
         const response = await fetchImpl(urlFor(spec, model, apiKey, env), {
           method: "POST",
           headers: headersFor(spec, apiKey),
-          body: JSON.stringify(bodyFor(spec, model, request.system, request.user)),
+          body: JSON.stringify(bodyFor(spec, model, request.system, request.user, purpose)),
           signal: controller.signal,
         });
         const ms = now() - started;
@@ -778,7 +758,7 @@ export async function generateWithProviders(
         }
 
         const payload = await response.json().catch(() => null);
-        const text = textFrom(spec.wire, payload);
+        const text = textFrom(payload);
         if (!text || !text.trim()) {
           const failure: ProviderFailure = {
             provider: spec.id,
@@ -812,13 +792,17 @@ export async function generateWithProviders(
           if (oldest) cache.delete(oldest[0]);
         }
         const first = attempts[0];
+        // Typed through `string` on purpose: with a single shipped provider the
+        // cross-provider branch is statically dead, but the record is kept so a
+        // future second provider restores visible fallback evidence.
+        const firstId: string = first?.provider ?? "";
         const fallback: FallbackRecord | undefined =
-          first && first.provider !== spec.id
+          firstId && firstId !== (spec.id as string)
             ? {
-                from: first.provider,
+                from: firstId as ProviderId,
                 to: spec.id,
-                reason: (first.failure?.kind ?? lastFailure?.kind ?? "provider_error") as FailureKind,
-                message: `${PROVIDERS[first.provider].label} -> ${spec.label} after ${first.failure?.kind ?? "provider_error"}; answered in ${ms}ms`,
+                reason: (first?.failure?.kind ?? lastFailure?.kind ?? "provider_error") as FailureKind,
+                message: `${PROVIDERS[firstId as ProviderId].label} -> ${spec.label} after ${first?.failure?.kind ?? "provider_error"}; answered in ${ms}ms`,
               }
             : undefined;
         return { ok: true, text, provider: spec.id, model, attempts, ...(fallback ? { fallback } : {}) };

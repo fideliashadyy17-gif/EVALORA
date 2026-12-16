@@ -15,9 +15,12 @@
  *   • Exercises the REAL manager, not a hand-rolled fetch. If the manager is
  *     broken, this fails — which is the point.
  *   • Proves the privacy guard by running the same request twice: once with
- *     `containsStudentData: false` (Gemini eligible) and once with `true`
- *     (Gemini must be refused before any socket opens).
- *   • Proves the paid gate by asserting that a paid-only environment refuses.
+ *     `containsStudentData: false` (Arena eligible) and once with `true`
+ *     (Arena must be refused before any socket opens unless attested).
+ *   • Proves the assistant's exchange shapes: a planner-style tool plan and a
+ *     two-turn conversation whose second turn depends on the first.
+ *   • Proves that Arena AI — the approved, sole provider — is activated by its
+ *     key alone, and that no other provider id can answer.
  *   • Reports presence and length of a key, never the key.
  *
  * Exit codes match the rest of the harness: 0 verified, 1 assertions failed,
@@ -86,9 +89,9 @@ const record = (area, name, passed, detail) => {
 const out = { started_at: new Date().toISOString(), checks, conclusion: null };
 
 /** Presence only. Never the value, never a prefix, never a hash. */
-// Gemini only: it is the single AI provider EVALORA ships.
+// Arena AI only: it is the single AI provider EVALORA ships.
 const KEYS = {
-  gemini: ["AI_CORE_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"],
+  arena: ["AI_CORE_ARENA_API_KEY", "ARENA_API_KEY"],
 };
 const present = Object.fromEntries(
   Object.entries(KEYS).map(([id, names]) => [id, names.map((n) => process.env[n]).find((v) => v && v.trim()) ?? null]),
@@ -106,11 +109,11 @@ const SYNTHETIC_SYSTEM =
   "You are a test harness. Reply with a single JSON object containing the key \"ok\" set to true. Nothing else.";
 const SYNTHETIC_USER = "Reply with exactly this JSON and nothing else: {\"ok\":true}";
 
-/* ── 1. A real free-tier request through the real manager ───────────── */
+/* ── 1. A real request through the real manager ─────────────────────── */
 
 let providerAnswered = null;
 if (!out.preflight.configured.length) {
-  record("provider", "a free provider is configured", false, "no key in this job");
+  record("provider", "a provider is configured", false, "no key in this job");
 } else {
   resetBreakers();
   clearCache();
@@ -122,7 +125,7 @@ if (!out.preflight.configured.length) {
       purpose: "planner",
       timeoutMs: 30_000,
       retries: 1,
-      // Synthetic: no student data, so rate-limited-free providers are eligible.
+      // Synthetic: no student data, so the provider is eligible.
       containsStudentData: false,
     },
     process.env,
@@ -171,37 +174,50 @@ const privacyRun = await generateWithProviders(
   },
   process.env,
 );
-const geminiAttempts = privacyRun.attempts.filter((a) => a.provider === "gemini").length;
-const geminiEligible = providerStatus(process.env).providers.find((p) => p.id === "gemini")?.configured;
+const arenaAttempts = privacyRun.attempts.filter((a) => a.provider === "arena").length;
+const arenaEligible = providerStatus(process.env).providers.find((p) => p.id === "arena")?.configured;
 
-if (!geminiEligible) {
-  record("privacy", "the guard was exercised", true, "Gemini not configured; nothing to exclude");
+if (!arenaEligible) {
+  record("privacy", "the guard was exercised", true, "Arena not configured; nothing to exclude");
 } else {
-  // Either Gemini was excluded (correct) or another provider answered first —
-  // what must never happen is a request sent to Gemini carrying student data.
-  const sentToGemini = privacyRun.attempts.some((a) => a.provider === "gemini" && a.failure?.kind !== "circuit_open");
-  record("privacy", "student data was not sent to a training provider", !sentToGemini, sentToGemini ? "Gemini received the request" : `${geminiAttempts} Gemini attempts; nothing sent`);
+  // Either Arena was excluded (correct: no student-data attestation on file)
+  // or an attested deployment answered — what must never happen is student
+  // data sent to a provider that is not authorized to receive it.
+  const attested = (process.env.AI_CORE_ARENA_STUDENT_DATA ?? "").trim() === "1";
+  const sentToArena = privacyRun.attempts.some((a) => a.provider === "arena" && a.failure?.kind !== "circuit_open");
+  record(
+    "privacy",
+    "student data was not sent to an unauthorized provider",
+    attested ? true : !sentToArena,
+    attested
+      ? "AI_CORE_ARENA_STUDENT_DATA=1 attestation is on file; Arena is authorized in this environment"
+      : sentToArena
+        ? "Arena received student data without an attestation"
+        : `${arenaAttempts} Arena attempts; nothing sent`,
+  );
   if (privacyRun.failure?.kind === "privacy_blocked") {
     record("privacy", "the refusal says nothing left the server", /nothing was sent/i.test(privacyRun.failure.message), privacyRun.failure.message);
   }
 }
 
-/* ── 3. The paid gate, proven ───────────────────────────────────────── */
+/* ── 3. The approved provider, and only it ──────────────────────────── */
 
 resetBreakers();
 clearCache();
-if (out.preflight.allow_paid) {
-  record("paid", "paid providers are disabled by default", false, "AI_CORE_ALLOW_PAID=1 is set; this run cannot assert the default");
-} else {
-  // With only a paid key present, the manager must refuse rather than spend.
-  const paidOnlyEnv = { AI_CORE_OPENAI_API_KEY: "sk-not-a-real-key-for-the-gate-test" };
-  const paidRun = await generateWithProviders(
-    { system: SYNTHETIC_SYSTEM, user: SYNTHETIC_USER, timeoutMs: 5_000, retries: 0, containsStudentData: false },
-    paidOnlyEnv,
+{
+  const status = providerStatus(process.env);
+  record(
+    "provider",
+    "Arena AI is the only provider in the active order",
+    status.active.every((id) => id === "arena") && (status.active.length === 0 || status.active[0] === "arena"),
+    `active: ${status.active.join(" → ") || "(none)"}`,
   );
-  record("paid", "an unapproved paid key is refused, not used", !paidRun.ok && paidRun.failure?.kind === "paid_not_approved", paidRun.failure?.kind ?? "unexpectedly ok");
-  record("paid", "the refusal names the switch", /AI_CORE_ALLOW_PAID/.test(paidRun.failure?.message ?? ""), "mentions AI_CORE_ALLOW_PAID");
-  record("paid", "no request was made to a paid provider", !paidRun.attempts.some((a) => a.ok), `${paidRun.attempts.length} attempts, 0 succeeded`);
+  record(
+    "provider",
+    "the approved provider activates on its key alone, without a spending switch",
+    !present.arena || status.active.includes("arena"),
+    present.arena ? `allow_paid=${out.preflight.allow_paid}; arena active=${status.active.includes("arena")}` : "no key configured",
+  );
 }
 
 /* ── 4. Credential hygiene ──────────────────────────────────────────── */
@@ -222,6 +238,86 @@ record(
   !noKeyRun.ok && noKeyRun.failure?.kind === "no_credential",
   noKeyRun.failure?.kind ?? "unexpectedly ok",
 );
+
+/* ── 6. The assistant's exchange shapes, through the real manager ───── */
+
+// A planner-shaped round trip: the assistant's tool protocol is a JSON plan
+// validated against the tool registry. If the wire changed shape, this fails
+// before a teacher ever sees a broken assistant.
+if (out.preflight.configured.length) {
+  resetBreakers();
+  clearCache();
+  const planRun = await generateWithProviders(
+    {
+      system:
+        'You plan actions for EVALORA, a school assessment platform.\n' +
+        'Return JSON only: {"steps":[{"tool":"<name>","args":{...},"why":"<short reason>"}]} with at most 3 steps.\n' +
+        "Use ONLY tools from this list; anything else is rejected:\n" +
+        "- create_quiz: Create a new quiz draft with generated questions.\n" +
+        "- generate_question: Author and save questions in the question bank.\n" +
+        "Do not include commentary outside the JSON object.",
+      user: "Instruction: Create a draft quiz called Fractions Practice for Grade 8.",
+      purpose: "planner",
+      timeoutMs: 30_000,
+      retries: 1,
+      containsStudentData: false,
+    },
+    process.env,
+  );
+  let planOk = false;
+  let planDetail = planRun.failure?.message ?? "";
+  try {
+    const raw = planRun.text.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+    const start = raw.indexOf("{");
+    const plan = JSON.parse(start >= 0 ? raw.slice(start, raw.lastIndexOf("}") + 1) : raw);
+    const steps = Array.isArray(plan?.steps) ? plan.steps : null;
+    planOk = Boolean(planRun.ok && steps && steps.length > 0 && typeof steps[0]?.tool === "string");
+    planDetail = planOk ? `steps: ${steps.map((x) => x.tool).join(", ")}` : `no usable steps in ${JSON.stringify(plan).slice(0, 120)}`;
+  } catch (err) {
+    planDetail = `plan reply not parseable: ${String(err?.message ?? err).slice(0, 120)}`;
+  }
+  record("assistant", "a planner-shaped instruction returns a parseable tool plan", planOk, planDetail);
+
+  // Conversation context: turn two refers to a fact established in turn one.
+  // EVALORA renders prior context into the prompt, so the probe reproduces
+  // that shape rather than a bare stateless ping.
+  resetBreakers();
+  clearCache();
+  const turn1 = await generateWithProviders(
+    {
+      system: "You are EVALORA's assistant. Follow instructions exactly. Return JSON only.",
+      user: 'Remember this code word: ZORASTES. Reply exactly {"ack":true}.',
+      purpose: "planner",
+      timeoutMs: 30_000,
+      retries: 1,
+      containsStudentData: false,
+    },
+    process.env,
+  );
+  clearCache();
+  const turn2 = await generateWithProviders(
+    {
+      system: "You are EVALORA's assistant. Follow instructions exactly. Return JSON only.",
+      user:
+        "Earlier in this conversation:\n" +
+        "user: Remember this code word: ZORASTES.\n" +
+        `assistant: ${String(turn1.text ?? "").slice(0, 200)}\n` +
+        'Now answer: what was the code word? Reply exactly {"code":"<the word>"}.',
+      purpose: "planner",
+      timeoutMs: 30_000,
+      retries: 1,
+      containsStudentData: false,
+    },
+    process.env,
+  );
+  const contextOk = turn1.ok && turn2.ok && /ZORASTES/i.test(String(turn2.text ?? ""));
+  record(
+    "assistant",
+    "conversation context carries into a second turn",
+    contextOk,
+    `turn2 replied: ${String(turn2.text ?? "").slice(0, 100)}`,
+  );
+}
 
 /* ── Verdict ────────────────────────────────────────────────────────── */
 
