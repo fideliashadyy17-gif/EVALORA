@@ -231,6 +231,8 @@ async function sendChat(page, text) {
 async function insertEquation(page, latex) {
   await page.getByRole("button", { name: /^Whiteboard$/i }).click();
   await page.getByRole("button", { name: "Equation", exact: true }).click();
+  // The Equation tool opens its dialog on pointer-down on the canvas.
+  await page.locator("canvas").click({ position: { x: 180, y: 140 } });
   // MathLive renders a <math-field> custom element (not an input); set the
   // value directly and emit the input event the dialog listens for.
   const mf = page.locator('math-field[aria-label="Equation LaTeX"]');
