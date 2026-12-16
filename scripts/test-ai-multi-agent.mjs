@@ -167,7 +167,7 @@ test('read-only roles are flagged as such', () => {
 test('no role lists a tool that does not exist in the registry', () => {
   const start = toolsSrc.indexOf('export const TOOLS: ToolDefinition[] = [');
   const real = new Set([...toolsSrc.slice(start).matchAll(/^    name: "([a-z_]+)",$/gm)].map((m) => m[1]));
-  eq(real.size, 48, 'registry must still hold 48 tools');
+  eq(real.size, 55, 'registry must still hold 55 tools');
   const missing = [];
   for (const role of AGENT_ROLE_LIST) {
     for (const tool of role.tools) if (!real.has(tool)) missing.push(`${role.id}:${tool}`);

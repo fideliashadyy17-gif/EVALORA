@@ -6,7 +6,8 @@
 // all-clear, which is the one thing this harness exists to prevent.
 //
 // This test runs the real script with no credentials — the state in which it
-// reports `unavailable` — and asserts the report is internally consistent. It
+// reports `skipped` (the service-role key is optional) — and asserts the report
+// is internally consistent. It
 // makes no network call beyond the ones the script already makes to nothing.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -61,13 +62,19 @@ try {
     assert.notEqual(report.conclusion, 'verified', 'with no credential this run verified nothing');
   });
 
-  test('the exit code distinguishes "unavailable" from "verified"', () => {
-    assert.equal(result.status, 2, 'a run with no credential must exit 2, not 0');
+  test('an absent optional service-role key skips cleanly instead of failing', () => {
+    // The key exists only for this direct-database verification suite. Normal
+    // operation of the application never needs it, so its absence must not fail
+    // the workflow: the suite skips, exits 0, and says why — while still never
+    // concluding "verified".
+    assert.equal(result.status, 0, 'a skipped run must exit 0: the key is optional');
+    assert.equal(report.conclusion, 'skipped', 'the conclusion must say the suite was skipped');
+    assert.notEqual(report.conclusion, 'verified', 'a skipped run verified nothing');
   });
 
   test('the report names the precondition that was missing', () => {
-    assert.ok(report.fatal, 'a fatal reason must be recorded');
-    assert.match(String(report.fatal), /service-role key|credential|reach/i, 'the reason must be specific');
+    assert.ok(report.fatal || report.precondition?.reason, 'a reason must be recorded');
+    assert.match(String(report.fatal ?? report.precondition?.reason), /SUPABASE_SERVICE_ROLE_KEY|service-role key|credential|reach/i, 'the reason must be specific');
   });
 
   test('the provider section records absence rather than claiming success', () => {
