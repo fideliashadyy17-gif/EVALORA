@@ -327,11 +327,24 @@ export const TOOLS: ToolDefinition[] = [
         starts_at: str("Optional start time in ISO 8601.", { maxLength: 40 }),
         ends_at: str("Optional end time in ISO 8601.", { maxLength: 40 }),
         max_participants: int("Optional participant cap (1–100000).", { minimum: 1, maximum: 100000 }),
+        visibility: str(
+          "Visibility of the draft: private (default), unlisted, or public. Publication and registration stay closed until an administrator opens them.",
+          { maxLength: 20 },
+        ),
+        phases: arr(
+          "Optional competition phases, in order. One entry creates a single-phase competition; omit for a competition without phases.",
+          obj("A phase.", {
+            title: str("Phase name.", { maxLength: 160 }),
+            phase_type: str("examination (default) or live_competition.", { maxLength: 40 }),
+            max_questions: int("Exact number of questions this phase runs (1–60). The questions are generated and attached to the competition's paper.", { minimum: 1, maximum: 60 }),
+            topics: arr("Optional question-catalogue topic keys for this phase's questions.", str("Topic key.")),
+          }),
+        ),
       },
       ["title"],
     ),
     modelHint:
-      "Use when the teacher asks to create, organize or launch a competition, contest or tournament («crée une compétition»). Always saved as a draft; publication stays an administrator action.",
+      "Use when the teacher asks to create, organize or launch a competition, contest or tournament («crée une compétition»). Name each phase and give its exact question count when the teacher states them — the questions are generated and attached automatically. Always saved as a draft; publication stays an administrator action.",
   },
   {
     name: "update_quiz",

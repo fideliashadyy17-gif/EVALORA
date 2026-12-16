@@ -67,8 +67,17 @@ try {
 const repoRequire = createRequire(path.join(root, "package.json"));
 const requireCompiled = createRequire(import.meta.url);
 const originalLoad = Module._load;
+// Seams for the authoring services and the session rebuild the create-family
+// handlers use; the routing tests never generate questions but the handler
+// still rebuilds the acting user's session before any write.
+const seams = {
+  "../auth": { sessionContextForUser: async (_admin, userId, organizationId) => ({ userId, organizationId }) },
+  "../services/questionAuthoring": { saveQuestionForActor: async () => ({ ok: true, id: crypto.randomUUID() }) },
+  "../services/paperAuthoring": { savePaperForActor: async () => ({ ok: true, id: crypto.randomUUID() }) },
+};
 Module._load = function (request, parent, isMain) {
   if (request === "server-only") return {};
+  if (seams[request]) return seams[request];
   if (request.startsWith("@/")) request = path.join(outDir, "out", request.slice(2));
   else if (request.endsWith(".ts")) request = request.slice(0, -3) + ".js";
   if (request.startsWith(".") || request.startsWith("/")) return originalLoad.call(this, request, parent, isMain);
@@ -82,7 +91,8 @@ const operations = requireCompiled(path.join(outDir, "out/lib/ai/operations.js")
 const tools = requireCompiled(path.join(outDir, "out/lib/ai/tools.js"));
 const risk = requireCompiled(path.join(outDir, "out/lib/ai/risk.js"));
 const generator = requireCompiled(path.join(outDir, "out/lib/ai/generator.js"));
-Module._load = originalLoad;
+// The shim stays installed for the whole run: the handler imports its seams
+// lazily, after these top-level loads.
 
 const { planInstruction, runInstruction } = planner;
 const { executeTool, DEFAULT_AI_SETTINGS } = engine;
@@ -401,5 +411,6 @@ await test("executeTool enforces the request identity before any write", async (
   ok(!log.some((c) => c.table === "competitions" && c.op === "insert"), "no write without a verified identity");
 });
 
+Module._load = originalLoad;
 rmSync(outDir, { recursive: true, force: true });
 console.log(`\nAI instruction routing: ${n} checks passed.`);

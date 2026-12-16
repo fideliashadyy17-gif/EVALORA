@@ -42,6 +42,7 @@ import {
 } from "./generator";
 import { loadOrganizationContext, type AiOrganizationContext } from "./context";
 import { materializeExam, MaterializeError } from "./examBuilder";
+import type { QuestionPayload } from "../services/questionAuthoring";
 import { modelExamPlan } from "./model";
 import { scoreAnswer } from "../scoring";
 
@@ -3007,6 +3008,20 @@ async function diagnoseSchoolTool(runtime: ToolRuntime, args: Record<string, unk
  * pages. The status is written as `draft` here and cannot be anything else, so
  * an AI write never opens registration or publishes a competition.
  */
+/**
+ * Creates a competition as a DRAFT, with its phases and its questions.
+ *
+ * Mirrors the admin draft creation, deliberately thinner: no access code and no
+ * registrations — those are administrator steps on the Competitions pages. The
+ * status is written as `draft` here and cannot be anything else, so an AI write
+ * never opens registration or publishes a competition.
+ *
+ * Questions come from the existing Evalora authoring mechanism — the same
+ * `saveQuestionForActor` / `savePaperForActor` path the examination builder
+ * uses — so bank validation, plan limits and permissions all apply. Each phase
+ * declares its exact question count; the handler generates exactly that many
+ * and refuses to write anything structural if the generator cannot honour it.
+ */
 async function createCompetition(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
   const title = boundedString(args.title, "title", 160, 2);
   const description = optionalString(args.description, 1000) ?? null;
@@ -3025,6 +3040,12 @@ async function createCompetition(runtime: ToolRuntime, args: Record<string, unkn
   if (!FORMATS.has(format)) {
     throw new ToolError("invalid_arguments", `Unknown competition format "${format}". Use one of: ${[...FORMATS].join(", ")}.`);
   }
+  // Visibility is an explicit parameter and is written to the row; the default
+  // is private, and visibility never implies publication — status stays draft.
+  const visibility = optionalString(args.visibility, 20) ?? "private";
+  if (!["private", "unlisted", "public"].includes(visibility)) {
+    throw new ToolError("invalid_arguments", `Unknown visibility "${visibility}". Use private, unlisted or public.`);
+  }
   const startsAt = optionalString(args.starts_at, 40) ?? null;
   const endsAt = optionalString(args.ends_at, 40) ?? null;
   for (const [field, value] of [["starts_at", startsAt], ["ends_at", endsAt]] as const) {
@@ -3037,35 +3058,260 @@ async function createCompetition(runtime: ToolRuntime, args: Record<string, unkn
   }
   const maxParticipants = optionalNumber(args.max_participants, "max_participants", 1, 100000);
 
-  const { data, error } = await runtime.admin
-    .from("competitions")
-    .insert({
-      organization_id: runtime.scope.organizationId,
-      title,
-      description,
-      category,
-      format,
-      education_level: educationLevel,
-      starts_at: startsAt,
-      ends_at: endsAt,
-      max_participants: maxParticipants,
-      // Draft is the only status this tool may write: publication is an
-      // administrator action on the Competitions pages, never an AI write.
-      status: "draft",
-      visibility: "private",
-      created_by: runtime.actor.userId ?? null,
-      settings: gradeLabel ? { grade_label: gradeLabel } : {},
-    })
-    .select("id, title, status")
-    .single();
-  if (error || !data) {
-    throw new ToolError("internal", error?.message || "The competition could not be created.");
+  // ── Phases ───────────────────────────────────────────────────────────
+  // A single phase is the ordinary case; the structure is never forced. The
+  // phase keys follow the closed vocabulary of `competition_event_phases`
+  // (see src/lib/competitions/phases.ts), in competition order — the
+  // tie-breaker is reserved: it is created on demand by organizers only.
+  const PHASE_KEYS = ["elimination", "quarter_final", "semi_final", "final", "grand_final"] as const;
+  const rawPhases = Array.isArray(args.phases) ? (args.phases as unknown[]).filter((p): p is Record<string, unknown> => Boolean(p) && typeof p === "object") : [];
+  if (rawPhases.length > PHASE_KEYS.length) {
+    throw new ToolError("invalid_arguments", `A competition can declare at most ${PHASE_KEYS.length} phases (the tie-breaker is created on demand, not declared).`);
   }
-  return {
-    ok: true,
-    summary: `Created the competition “${data.title as string}” as a draft (${String(data.id)}). A draft opens no registration: publish it from Admin → Competitions when the schedule, rules and access codes are ready.`,
-    data: { id: data.id, title: data.title, status: data.status },
+  const phases = rawPhases.map((phase, index) => {
+    const phaseTitle = boundedString(phase.title, `phases[${index}].title`, 160, 2);
+    const phaseType = optionalString(phase.phase_type, 40) ?? "examination";
+    if (!["examination", "live_competition"].includes(phaseType)) {
+      throw new ToolError("invalid_arguments", `Unknown phase type "${phaseType}" for phase "${phaseTitle}". Use examination or live_competition.`);
+    }
+    const questionCount = optionalNumber(phase.max_questions, `phases[${index}].max_questions`, 1, 60) ?? 20;
+    const topics = (Array.isArray(phase.topics) ? (phase.topics as unknown[]) : [])
+      .filter((t): t is TopicKey => typeof t === "string" && TOPIC_CATALOG.some((c) => c.key === t));
+    return {
+      title: phaseTitle,
+      phaseType,
+      questionCount,
+      topics,
+      phaseKey: PHASE_KEYS[index],
+      sort: index + 1,
+    };
+  });
+
+  // ── Questions: the existing Evalora authoring mechanism ──────────────
+  // The acting human's session is rebuilt from their verified membership: the
+  // authoring services need a SessionContext, and an agent must never supply
+  // one of its own (the same rule the examination builder follows).
+  const { sessionContextForUser } = await import("../auth");
+  const session = await sessionContextForUser(runtime.admin, runtime.actor.userId, runtime.scope.organizationId);
+  if (!session) throw new ToolError("permission_denied", "The acting user is not an active member of this organization.");
+  const authoringActor = {
+    ctx: session,
+    organizationId: runtime.scope.organizationId,
+    supabase: runtime.supabase,
+    // Present only on the external-agent path, exactly as the exam builder.
+    authorize: runtime.authorize,
   };
+
+  const questionIdsByPhase: string[][] = [];
+  const allQuestionIds: string[] = [];
+  if (phases.length) {
+    const { saveQuestionForActor } = await import("../services/questionAuthoring");
+    for (const phase of phases) {
+      const built = buildExamPlan({
+        title: phase.title,
+        durationMinutes: 30,
+        questionCount: phase.questionCount,
+        topics: phase.topics.length ? phase.topics : topicsForGrade(gradeOrderFromLabel(gradeLabel ?? undefined)),
+        // One flat section so the generator's count is exact for any number,
+        // including small ones the default section split would round up.
+        sections: [{ id: "A", title: "Q", share: 1 }],
+        seed: `${title}|${phase.title}|${phase.questionCount}|competition`,
+        gradeLabel: gradeLabel ?? undefined,
+      });
+      // The exact count is a requirement, not a hope: a phase promised 20
+      // questions must not ship with 17 and a silent gap.
+      if (built.plan.questions.length !== phase.questionCount) {
+        throw new ToolError(
+          "internal",
+          `The generator produced ${built.plan.questions.length} of the ${phase.questionCount} questions promised for phase "${phase.title}", so nothing was created.`,
+        );
+      }
+      const ids: string[] = [];
+      for (const question of built.plan.questions) {
+        const config: Record<string, unknown> = { ...(question.config ?? {}) };
+        if (question.type === "assess_parts" && question.parts?.length) config.parts = question.parts;
+        if (question.type === "open_ended" && question.markingCriteria) config.marking_criteria = question.markingCriteria;
+        if (question.topic) config.topic_label = question.topic;
+        const saved = await saveQuestionForActor(
+          {
+            type: question.type as QuestionPayload["type"],
+            prompt: question.prompt,
+            explanation: question.explanation,
+            points: Number(question.points),
+            difficulty: question.difficulty,
+            topic: question.topic,
+            subtopic: question.subtopic,
+            status: "draft",
+            config,
+            options: (question.options ?? []).map((o) => ({ label: o.label, is_correct: o.is_correct })),
+          },
+          authoringActor,
+        );
+        if ("error" in saved) {
+          throw new ToolError(
+            "internal",
+            `A generated question for phase "${phase.title}" was refused (${saved.error})${ids.length ? ` after ${ids.length} were saved as drafts in the bank` : ""}, so the competition was not created.`,
+          );
+        }
+        ids.push(saved.id);
+      }
+      if (ids.length !== phase.questionCount) {
+        throw new ToolError("internal", `Phase "${phase.title}" kept ${ids.length} of ${phase.questionCount} saved questions, so nothing was created.`);
+      }
+      questionIdsByPhase.push(ids);
+      allQuestionIds.push(...ids);
+    }
+  }
+
+  // ── The paper that carries the questions ─────────────────────────────
+  // A competition runs on a quiz/paper: the admin console counts the
+  // competition's questions from the linked quiz. One section per phase keeps
+  // each phase's share explicit in the paper structure.
+  let quizId: string | null = null;
+  if (allQuestionIds.length) {
+    const { savePaperForActor } = await import("../services/paperAuthoring");
+    const saved = await savePaperForActor(
+      {
+        title,
+        description: description ?? undefined,
+        status: "draft",
+        randomize_questions: false,
+        randomize_options: false,
+        time_per_question_seconds: 60,
+        question_ids: allQuestionIds,
+        sections: phases.map((phase, index) => ({
+          id: String.fromCharCode(65 + index),
+          title: phase.title,
+          questions: phase.questionCount,
+          marks: 0,
+        })),
+        grade_label: gradeLabel ?? undefined,
+        subject: category === "general" ? undefined : category,
+      },
+      authoringActor,
+    );
+    if ("error" in saved) {
+      throw new ToolError("internal", `The competition paper was refused (${saved.error}); the generated questions remain as drafts in the question bank and the competition was not created.`);
+    }
+    quizId = saved.id;
+  }
+
+  // ── Structure: event, competition, phases ────────────────────────────
+  let eventId: string | null = null;
+  let competitionId: string | null = null;
+  const cleanup = async () => {
+    // Best-effort: the draft questions in the bank are kept (they are valid
+    // bank items on their own, exactly as the quiz tool leaves them).
+    try {
+      if (competitionId) await runtime.admin.from("competitions").delete().eq("id", competitionId).eq("organization_id", runtime.scope.organizationId);
+    } catch { /* best effort */ }
+    try {
+      if (eventId) await runtime.admin.from("competition_events").delete().eq("id", eventId).eq("organization_id", runtime.scope.organizationId);
+    } catch { /* best effort */ }
+    try {
+      if (quizId) await runtime.admin.from("quizzes").delete().eq("id", quizId).eq("organization_id", runtime.scope.organizationId);
+    } catch { /* best effort */ }
+  };
+
+  try {
+    if (phases.length) {
+      // The event name is unique per organization; a reused name gets a suffix
+      // rather than failing the whole creation.
+      let eventName = title;
+      for (let attempt = 0; attempt < 2 && !eventId; attempt += 1) {
+        const { data, error } = await runtime.admin
+          .from("competition_events")
+          .insert({
+            organization_id: runtime.scope.organizationId,
+            name: eventName,
+            status: "draft",
+            settings: {},
+            created_by: runtime.actor.userId ?? null,
+          })
+          .select("id")
+          .single();
+        if (data && !error) eventId = data.id as string;
+        else eventName = `${title} (${crypto.randomUUID().slice(0, 6)})`;
+      }
+      if (!eventId) throw new ToolError("internal", "The competition event could not be created, so nothing was written.");
+    }
+
+    const { data: competition, error: competitionError } = await runtime.admin
+      .from("competitions")
+      .insert({
+        organization_id: runtime.scope.organizationId,
+        title,
+        description,
+        category,
+        format,
+        education_level: educationLevel,
+        starts_at: startsAt,
+        ends_at: endsAt,
+        max_participants: maxParticipants,
+        visibility,
+        // Draft is the only status this tool may write: publication is an
+        // administrator action on the Competitions pages, never an AI write.
+        status: "draft",
+        created_by: runtime.actor.userId ?? null,
+        settings: gradeLabel ? { grade_label: gradeLabel } : {},
+        ...(eventId ? { event_id: eventId } : {}),
+        ...(quizId ? { quiz_id: quizId } : {}),
+      })
+      .select("id, title, status, visibility")
+      .single();
+    if (competitionError || !competition) {
+      throw new ToolError("internal", competitionError?.message || "The competition could not be created.");
+    }
+    competitionId = competition.id as string;
+
+    const phaseRows: { id: string; title: string; phase_key: string; max_questions: number }[] = [];
+    if (phases.length) {
+      const { data: rows, error: phasesError } = await runtime.admin
+        .from("competition_event_phases")
+        .insert(
+          phases.map((phase) => ({
+            event_id: eventId,
+            phase_key: phase.phaseKey,
+            phase_type: phase.phaseType,
+            title: phase.title,
+            status: "draft",
+            max_questions: phase.questionCount,
+            qualification_rule: {},
+            sort: phase.sort,
+          })),
+        )
+        .select("id, title, phase_key, max_questions");
+      if (phasesError || !rows || rows.length !== phases.length) {
+        throw new ToolError("internal", phasesError?.message || "The competition phases could not be created.");
+      }
+      phaseRows.push(...(rows as typeof phaseRows));
+    }
+
+    const totalQuestions = allQuestionIds.length;
+    return {
+      ok: true,
+      data: {
+        id: competitionId,
+        title,
+        status: "draft",
+        visibility,
+        quiz_id: quizId,
+        event_id: eventId,
+        phases: phaseRows,
+        question_count: totalQuestions,
+        question_ids: allQuestionIds,
+      },
+      summary:
+        `Created the draft competition \u201c${title}\u201d (visibility: ${visibility})` +
+        (phaseRows.length
+          ? ` with ${phaseRows.length} phase(s): ${phaseRows.map((p) => `${p.title} \u2014 ${p.max_questions} question(s)`).join(", ")}. ${totalQuestions} question(s) were generated, saved as drafts in the question bank and attached to the competition paper.`
+          : `. No phases or questions were requested.`) +
+        ` Publication and registration stay closed \u2014 an administrator opens them from Admin \u2192 Competitions.`,
+    };
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
 }
 
 async function createAssessmentTool(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
