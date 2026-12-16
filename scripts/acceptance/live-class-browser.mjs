@@ -539,6 +539,29 @@ try {
   await TB.locator('button[aria-label="Lower hand"]').first().click();
   check("B: teacher lowers the hand (moderation action lands)", true);
 
+  // Media grants: students join with can_speak/can_video = false (teacher
+  // moderation is the intended design). Publishing screen share requires the
+  // room token to carry can_video, so the teacher grants camera + mic from the
+  // People panel; the student's 5s /self poll flips the grant key, re-mints the
+  // token and remounts the room with the wider permissions.
+  await TB.getByRole("button", { name: "Allow camera", exact: true }).first().click();
+  await TB.getByRole("button", { name: "Allow mic", exact: true }).first().click();
+  await TB.getByRole("button", { name: "Stop camera", exact: true }).first().waitFor({ timeout: 20_000 });
+  await TB.getByRole("button", { name: "Mute", exact: true }).first().waitFor({ timeout: 20_000 });
+  check("B: teacher grants camera + mic to the admitted student", true);
+  // The student's own camera can only publish after the re-minted token lands
+  // (publishing without the grant fails 403), so a second live video tile on
+  // the student page proves the remounted room is connected with the grants.
+  let studentLive = 0;
+  for (let i = 0; i < 40; i++) {
+    studentLive = await SB.locator("video")
+      .evaluateAll((els) => els.filter((v) => (v.videoWidth ?? 0) > 0).length)
+      .catch(() => 0);
+    if (studentLive >= 2) break;
+    await SB.waitForTimeout(1000);
+  }
+  check("B: student room reconnects with granted publish permissions", studentLive >= 2, `studentLiveVideos=${studentLive}`);
+
   // Screen share from the student → teacher sees an extra tile.
   await SB.getByRole("button", { name: /^Share screen$/i }).click();
   await SB.getByRole("button", { name: /Stop screen share/i }).waitFor({ timeout: 20_000 });
