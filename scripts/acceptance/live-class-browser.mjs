@@ -179,7 +179,24 @@ async function enterRoom(page, classId) {
 }
 
 async function expectRoomLive(page, tag) {
-  await page.locator(".lk-control-bar").waitFor({ state: "visible", timeout: 60_000 });
+  let connected = true;
+  try {
+    await page.locator(".lk-control-bar").waitFor({ state: "visible", timeout: 45_000 });
+  } catch {
+    // One reload: the room re-mints on load and runner→LiveKit hiccups are
+    // transient. If it still fails, surface the page's own status text.
+    await page.reload({ waitUntil: "networkidle", timeout: 30_000 }).catch(() => {});
+    try {
+      await page.locator(".lk-control-bar").waitFor({ state: "visible", timeout: 45_000 });
+    } catch {
+      connected = false;
+    }
+  }
+  if (!connected) {
+    const text = (await page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 320);
+    check(`${tag}: LiveKit control bar visible (room connected)`, false, `page: ${text}`);
+    throw new Error(`${tag}: room never connected — ${text.slice(0, 160)}`);
+  }
   check(`${tag}: LiveKit control bar visible (room connected)`, true);
   const banner = await page.getByText(/Audio\/video is not configured/i).count();
   check(`${tag}: no "A/V not configured" banner`, banner === 0, `count=${banner}`);
