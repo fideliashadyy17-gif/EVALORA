@@ -229,18 +229,23 @@ async function sendChat(page, text) {
 }
 
 async function insertEquation(page, latex) {
+  console.error("::warning::phase — eq: open board");
   await page.getByRole("button", { name: /^Whiteboard$/i }).click();
+  console.error("::warning::phase — eq: equation tool");
   await page.getByRole("button", { name: "Equation", exact: true }).click();
   // The Equation tool opens its dialog on pointer-down on the canvas.
+  console.error("::warning::phase — eq: canvas pointer-down");
   await page.locator("canvas").click({ position: { x: 180, y: 140 } });
   // MathLive renders a <math-field> custom element (not an input); set the
   // value directly and emit the input event the dialog listens for.
   const mf = page.locator('math-field[aria-label="Equation LaTeX"]');
+  console.error("::warning::phase — eq: math-field");
   await mf.waitFor({ state: "visible", timeout: 15_000 });
   await mf.evaluate((el, v) => {
     el.value = v;
     el.dispatchEvent(new Event("input", { bubbles: true }));
   }, latex);
+  console.error("::warning::phase — eq: insert click");
   await page.getByRole("button", { name: /^Insert$/i }).click();
   // Verify the equation landed and saved on the INSERTING board first —
   // otherwise a sync failure and an insert failure look identical.
@@ -406,6 +411,7 @@ try {
 
   console.error("::warning::phase — A: whiteboard sync");
   await insertEquation(T, "\\frac{1}{2}+\\sqrt{4}");
+  console.error("::warning::phase — eq: student board tab + katex wait");
   await S.getByRole("button", { name: /^Whiteboard$/i }).click();
   await S.locator(".katex").first().waitFor({ timeout: 25_000 });
   check("A: teacher equation syncs to the student board (KaTeX)", true);
@@ -705,7 +711,12 @@ try {
   await ctxN.close();
 } catch (err) {
   failed += 1;
-  const detail = String(err?.stack ?? err?.message ?? err).slice(0, 500);
+  // Workflow commands end at the first newline — flatten the stack so
+  // Playwright's call log (locator + source line) survives into the
+  // annotation instead of being truncated away.
+  const detail = String(err?.stack ?? err?.message ?? err)
+    .replace(/\s*\n\s*/g, " | ")
+    .slice(0, 700);
   checks.push({ name: "browser suites completed", passed: false, detail });
   console.error("FAIL  browser suites:", err?.message ?? err);
   console.error(`::error::browser suites aborted — ${detail}`);
