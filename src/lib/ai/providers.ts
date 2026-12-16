@@ -7,7 +7,8 @@
  *
  * History: this registry used to describe Gemini as the single supported
  * provider, with OpenAI / Anthropic / Arena listed only to be refused. Gemini
- * was removed on 2026-12-16: every model request EVALORA makes — the dashboard
+ * was removed on 2026-12-16 (see the arena/00791be5 migration): every model
+ * request EVALORA makes — the dashboard
  * assistant, the AI agent, exam generation, marking suggestions, exam hints —
  * now goes to Arena AI and nowhere else. The paid-approval machinery stays
  * (see `approved`), because "one provider" must not mean "unbounded spend".
