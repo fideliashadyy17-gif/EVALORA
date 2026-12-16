@@ -230,7 +230,13 @@ async function sendChat(page, text) {
 
 async function insertEquation(page, latex) {
   console.error("::warning::phase — eq: open board");
-  await page.getByRole("button", { name: /^Whiteboard$/i }).click();
+  // The People panel renders a moderation button that also has the accessible
+  // name "Whiteboard" (icon-only, aria-label). The tab is the only one with
+  // visible text, so match on text to stay unambiguous.
+  await page
+    .getByRole("button", { name: /^Whiteboard$/i })
+    .filter({ hasText: /^Whiteboard$/i })
+    .click();
   console.error("::warning::phase — eq: equation tool");
   await page.getByRole("button", { name: "Equation", exact: true }).click();
   // The Equation tool opens its dialog on pointer-down on the canvas.
@@ -502,8 +508,12 @@ try {
   check("B: roster shows three waiting students", waitingAdmits === 3, `admitButtons=${waitingAdmits}`);
   // Admit ONLY the signed-in student — two guests stay waiting (Test D slice).
   await TB.getByRole("button", { name: /^Admit$/i }).first().click();
-  await TB.waitForTimeout(800);
-  const stillWaiting = await TB.getByRole("button", { name: /^Admit$/i }).count();
+  let stillWaiting = 3;
+  for (let i = 0; i < 20; i++) {
+    await TB.waitForTimeout(500);
+    stillWaiting = await TB.getByRole("button", { name: /^Admit$/i }).count();
+    if (stillWaiting === 2) break;
+  }
   check("B: partial admission keeps two students waiting", stillWaiting === 2, `remaining=${stillWaiting}`);
   await teacherLifecycle(TB, classB, "start");
   await enterRoom(TB, classB);
