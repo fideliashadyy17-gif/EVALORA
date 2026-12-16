@@ -1,3 +1,4 @@
+import { egressEnvStatus } from "@/lib/liveClass";
 import { verifyLiveKitIntegration, type LiveKitVerificationReport } from "@/lib/livekit";
 import { NextResponse } from "next/server";
 
@@ -71,6 +72,17 @@ export async function GET(request: Request) {
         },
         supabaseProctoringIndependent: true,
       },
+      // Recording infrastructure contract: names of missing variables only —
+      // never values. `configured: true` means the Egress/S3 environment is
+      // present, NOT that a recording has succeeded (see live_class_recordings).
+      liveClassRecording: (() => {
+        const egress = egressEnvStatus();
+        return {
+          configured: egress.configured,
+          missing: egress.missing,
+          setup: egress.setup,
+        };
+      })(),
     },
     {
       status: 200,
