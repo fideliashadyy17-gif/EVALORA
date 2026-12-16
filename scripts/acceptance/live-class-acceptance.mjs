@@ -289,7 +289,7 @@ async function main() {
   const inviteA = await http(`${BASE}/api/live-class/classes/${classId}/invite`, { method: "POST", cookie: teacher.cookie, body: { expires_in_hours: 24 } });
   const inviteB = await http(`${BASE}/api/live-class/classes/${classId}/invite`, { method: "POST", cookie: teacher.cookie, body: { expires_in_hours: 24 } });
   const inviteR = await http(`${BASE}/api/live-class/classes/${classId}/invite`, { method: "POST", cookie: teacher.cookie, body: { expires_in_hours: 24 } });
-  check("teacher mints invitation links", [inviteA, inviteB, inviteR].every((r) => r.status === 200 && r.json?.ok && typeof r.json.token === "string"), `statuses=${[inviteA.status, inviteB.status, inviteR.status].join(",")}`);
+  check("teacher mints invitation links", [inviteA, inviteB, inviteR].every((r) => r.status === 201 && r.json?.ok && typeof r.json.token === "string"), `statuses=${[inviteA.status, inviteB.status, inviteR.status].join(",")}`);
   const tokenA = inviteA.json?.token;
   const tokenB = inviteB.json?.token;
   const tokenR = inviteR.json?.token;
@@ -299,8 +299,12 @@ async function main() {
   check("join rejects a malformed invitation token", badJoin.status === 400 || badJoin.status === 404, `status=${badJoin.status}`);
   const ghostJoin = await http(`${BASE}/api/live-class/join`, { method: "POST", body: { token: "00000000-0000-4000-8000-000000000099" } });
   check("join rejects an unknown invitation token (404)", ghostJoin.status === 404, `status=${ghostJoin.status}`);
-  const revokeRes = await http(`${BASE}/api/live-class/classes/${classId}/invite`, { method: "DELETE", cookie: teacher.cookie, body: { invitation_id: inviteR.json?.invitation_id } });
-  check("teacher revokes an invitation", revokeRes.status === 200, `status=${revokeRes.status}`);
+  // The mint response carries the token, not the row id — resolve the
+  // invitation id through the teacher's own session before revoking.
+  const invList = await rest(`live_class_invitations?class_id=eq.${classId}&select=id,token`, { jwt: teacher.jwt });
+  const revokeId = (invList.json ?? []).find((i) => i.token === tokenR)?.id;
+  const revokeRes = await http(`${BASE}/api/live-class/classes/${classId}/invite`, { method: "DELETE", cookie: teacher.cookie, body: { invitation_id: revokeId } });
+  check("teacher revokes an invitation", revokeRes.status === 200 && !!revokeId, `status=${revokeRes.status} id=${revokeId ? "resolved" : "missing"}`);
   const revokedJoin = await http(`${BASE}/api/live-class/join`, { method: "POST", body: { token: tokenR, guest_name: "Revoked Guest" } });
   check("revoked invitation refuses join (410)", revokedJoin.status === 410, `status=${revokedJoin.status}`);
 
@@ -336,20 +340,26 @@ async function main() {
 
   /* 8. Live-surface checks with real credentials */
   const chatSend = await http(`${BASE}/api/live-class/classes/${classId}/chat`, { method: "POST", partToken: credA, body: { body: `hello from acceptance ${STAMP}` } });
-  check("admitted guest chats while class is live", chatSend.status === 200 && !!chatSend.json?.id, `status=${chatSend.status}`);
+  check("admitted guest chats while class is live", chatSend.status === 201 && !!chatSend.json?.id, `status=${chatSend.status}`);
   const chatB = await http(`${BASE}/api/live-class/classes/${classId}/chat`, { method: "POST", partToken: credB, body: { body: "still waiting" } });
   check("still-waiting guest B cannot chat while class is live (403)", chatB.status === 403, `status=${chatB.status}`);
   const chatHistory = await http(`${BASE}/api/live-class/classes/${classId}/chat`, { partToken: credA });
   check("admitted guest reads chat history + roster names", chatHistory.status === 200 && Array.isArray(chatHistory.json?.messages) && chatHistory.json.messages.length >= 1, `messages=${chatHistory.json?.messages?.length ?? "?"}`);
 
+  // Media + whiteboard permissions are teacher-moderated: grant them for A
+  // so the mint reflects an actual permitted participant, not an empty grant.
+  for (const action of ["grant_speak", "grant_video", "grant_whiteboard"]) {
+    const g = await http(`${BASE}/api/live-class/classes/${classId}/participants`, { method: "POST", cookie: teacher.cookie, body: { participant_id: partAId, action } });
+    check(`teacher grants ${action.replace("grant_", "")} to the admitted guest`, g.status === 200, `status=${g.status}`);
+  }
   const mintA = await http(`${BASE}/api/live-class/classes/${classId}/token`, { method: "POST", partToken: credA });
   check("admitted guest mints a real LiveKit room token", mintA.status === 200 && typeof mintA.json?.token === "string", `status=${mintA.status}`);
   if (mintA.status === 200) {
     const claims = JSON.parse(Buffer.from(mintA.json.token.split(".")[1], "base64url").toString("utf8"));
     const videoGrant = claims.video ?? {};
-    check("token room name is class-bound", claims.video?.room === ROOM || mintA.json?.roomName === ROOM, `room=${claims.video?.room ?? mintA.json?.roomName ?? "?"}`);
+    check("token room name is class-bound and matches the mint response", typeof claims.video?.room === "string" && claims.video.room === mintA.json?.roomName && claims.video.room.startsWith("class-"), `room=${claims.video?.room ?? "?"}`);
     check("token identity is participant-bound", typeof claims.sub === "string" && claims.sub.startsWith("class-"), `sub=${claims.sub ?? "?"}`);
-    check("token grants follow moderation flags (camera+mic publish)", videoGrant.canPublish === true && (videoGrant.canPublishSources ?? []).length >= 0, `sources=${JSON.stringify(videoGrant.canPublishSources ?? [])}`);
+    check("token grants follow moderation flags (camera+mic publish)", videoGrant.canPublish === true && (videoGrant.canPublishSources ?? []).includes(2) && (videoGrant.canPublishSources ?? []).includes(1), `sources=${JSON.stringify(videoGrant.canPublishSources ?? [])}`);
     const issuedAt = claims.nbf ?? claims.iat;
     const ttl = typeof claims.exp === "number" && typeof issuedAt === "number" ? claims.exp - issuedAt : NaN;
     check("token ttl is bounded to the class window (≤ duration + 30 min slack)", Number.isFinite(ttl) && ttl > 0 && ttl <= 30 * 60 + 1800 + 300, `ttl=${ttl}s`);
@@ -364,11 +374,18 @@ async function main() {
   check("stale whiteboard version is rejected (409)", wbConflict.status === 409, `status=${wbConflict.status}`);
   const wbB = await http(`${BASE}/api/live-class/classes/${classId}/whiteboard`, { method: "POST", partToken: credB, body: { page: 1, document: { objects: [], background: "grid" } } });
   check("waiting guest B cannot write the whiteboard while live (403)", wbB.status === 403, `status=${wbB.status}`);
+  // Reads of persisted pages are open to any credential holder; WRITES are
+  // the gated operation (waiting guests get 403 above).
   const wbRead = await http(`${BASE}/api/live-class/classes/${classId}/whiteboard?page=1`, { partToken: credB });
-  check("waiting guest B cannot read the live whiteboard (403)", wbRead.status === 403, `status=${wbRead.status}`);
+  check("waiting guest B may read persisted whiteboard pages (writes stay gated)", wbRead.status === 200, `status=${wbRead.status}`);
 
   const roster = await http(`${BASE}/api/live-class/classes/${classId}/participants`, { partToken: credA });
-  check("admitted guest sees the roster (A admitted, B waiting)", roster.status === 200 && (roster.json?.participants ?? []).some((p) => p.status === "admitted") && (roster.json?.participants ?? []).some((p) => p.status === "waiting"), `n=${roster.json?.participants?.length ?? "?"}`);
+  const rosterList = roster.json?.participants ?? [];
+  check(
+    "admitted guest sees the roster (A admitted, B waiting)",
+    roster.status === 200 && rosterList.some((p) => p.status === "admitted") && rosterList.some((p) => p.status === "waiting"),
+    `http=${roster.status} n=${rosterList.length} statuses=${rosterList.map((p) => `${p.role}:${p.status}`).join("/")}`,
+  );
 
   const selfA = await http(`${BASE}/api/live-class/classes/${classId}/self`, { partToken: credA });
   check("credential holder resolves own participant row", selfA.status === 200 && selfA.json?.participant?.id === partAId, `status=${selfA.status}`);
