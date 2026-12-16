@@ -242,7 +242,16 @@ async function insertEquation(page, latex) {
     el.dispatchEvent(new Event("input", { bubbles: true }));
   }, latex);
   await page.getByRole("button", { name: /^Insert$/i }).click();
-  await page.getByText(/All changes saved/i).waitFor({ timeout: 20_000 }).catch(() => {});
+  // Verify the equation landed and saved on the INSERTING board first —
+  // otherwise a sync failure and an insert failure look identical.
+  try {
+    await page.locator(".katex").first().waitFor({ timeout: 15_000 });
+    await page.getByText(/All changes saved/i).waitFor({ timeout: 20_000 });
+  } catch (err) {
+    const text = (await page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300);
+    const katex = await page.locator(".katex").count().catch(() => -1);
+    throw new Error(`equation did not land on the inserting board (katex=${katex}) — ${text}`);
+  }
 }
 
 /* ── Main ──────────────────────────────────────────────────────────────── */
