@@ -299,12 +299,29 @@ export const INTENT_RULES: IntentRule[] = [
       const title = named
         ? named.replace(/\s+(?:pour|for|dans|in|sur|on|à|au)\b.*$/i, "").trim() || named
         : text(t).slice(0, 160);
-      const gradeLabel = /(myp\s*[1-5]|grade\s*\d{1,2}|classe\s*\d{1,2})/i.exec(t)?.[0];
+      const level = /(myp\s*[1-5]|grade\s*\d{1,2}|classe\s*\d{1,2})/i.exec(t)?.[0] ??
+        /(?:level|niveau)\s+([A-Za-z]{1,5}\s?\d{0,2})/i.exec(t)?.[1];
+      const category = /(?:category|cat[ée]gorie)\s+([A-Za-z]{3,40})/i.exec(t)?.[1];
+      // "one phase named Calculus Competition ... 20 questions": the phases the
+      // sentence names are planned with their exact counts. The model path
+      // handles richer structures; this keeps the deterministic fallback honest
+      // for the common single-phase request.
+      const phaseMatch = /(\d{1,2}|one|two|three|four|five)\s+phases?\s+(?:named|called|appel[ée]e?|nomm[ée]e?)\s+[«"'“]?([^»"'”.,;]{2,60}?)(?=\s+and\b|[,.;]|$)/i.exec(t);
+      const phaseCount = phaseMatch ? (/^\d{1,2}$/.test(phaseMatch[1]) ? Number(phaseMatch[1]) : { one: 1, two: 2, three: 3, four: 4, five: 5 }[phaseMatch[1].toLowerCase()] ?? 1) : 0;
+      const phaseQuestionCount = Number(/(\d{1,3})\s+questions?\b/i.exec(t)?.[1] ?? "");
+      const phases = phaseCount === 1 && phaseMatch
+        ? [{
+            title: phaseMatch[2].trim(),
+            ...(Number.isFinite(phaseQuestionCount) && phaseQuestionCount >= 1 ? { max_questions: phaseQuestionCount } : {}),
+          }]
+        : undefined;
       return {
         tool: "create_competition",
         args: {
           title,
-          ...(gradeLabel ? { grade_label: gradeLabel.replace(/\b([a-z])/, (m) => m.toUpperCase()) } : {}),
+          ...(level ? { grade_label: level.replace(/\b([a-z])/, (m) => m.toUpperCase()) } : {}),
+          ...(category ? { category } : {}),
+          ...(phases ? { phases } : {}),
         },
         why: "The instruction asks for a new competition; it is created as a draft.",
       };
