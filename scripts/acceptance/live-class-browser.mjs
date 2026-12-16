@@ -530,11 +530,12 @@ try {
   await TB.getByText(bMsg).waitFor({ timeout: 20_000 });
   check("B: student message reaches the teacher", true);
 
-  // Hand raise + moderation.
+  // Hand raise + moderation. The badge only renders inside the People
+  // panel, so open that tab on the teacher's page BEFORE waiting for it.
   await SB.getByRole("button", { name: /Raise hand/i }).click();
+  await TB.getByRole("button", { name: /^People/i }).click();
   await TB.getByText("✋").first().waitFor({ timeout: 20_000 });
   check("B: hand raise is visible to the teacher", true);
-  await TB.getByRole("button", { name: /^People/i }).click();
   await TB.locator('button[aria-label="Lower hand"]').first().click();
   check("B: teacher lowers the hand (moderation action lands)", true);
 
