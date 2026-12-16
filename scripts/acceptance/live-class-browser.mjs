@@ -282,7 +282,7 @@ try {
 
   // Screen share (auto-selected entire screen in headless Chromium).
   console.error("::warning::phase — A: screen share");
-  await T.getByRole("button", { name: /Start screen share/i }).click();
+  await T.getByRole("button", { name: /^Share screen$/i }).click();
   await T.getByRole("button", { name: /Stop screen share/i }).waitFor({ timeout: 20_000 });
   check("A: teacher starts screen share (share control flips)", true);
   let sharedSeen = 0;
@@ -415,7 +415,7 @@ try {
   check("B: teacher lowers the hand (moderation action lands)", true);
 
   // Screen share from the student → teacher sees an extra tile.
-  await SB.getByRole("button", { name: /Start screen share/i }).click();
+  await SB.getByRole("button", { name: /^Share screen$/i }).click();
   await SB.getByRole("button", { name: /Stop screen share/i }).waitFor({ timeout: 20_000 });
   let teacherTiles = 0;
   for (let i = 0; i < 20; i++) {
