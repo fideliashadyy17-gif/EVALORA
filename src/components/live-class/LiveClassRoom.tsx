@@ -169,8 +169,10 @@ export function LiveClassRoom({ classId }: { classId: string }) {
       setLk({
         state: "ready",
         token: body.token,
-        url: body.server_url,
-        roomName: body.room_name,
+        // The mint route answers with camelCase (serverUrl/roomName); accept
+        // snake_case too so older cached bundles keep connecting.
+        url: body.serverUrl ?? body.server_url,
+        roomName: body.roomName ?? body.room_name,
       });
     } catch {
       setLk({ state: "error", error: "Network error while starting audio/video." });
