@@ -119,7 +119,9 @@ export const ChatInput = z.object({
 export const WhiteboardSaveInput = z.object({
   page: z.coerce.number().int().min(1).max(WB_MAX_PAGES),
   document: z.unknown(),
-  expected_version: z.coerce.number().int().min(1).optional(),
+  // 0 is a legitimate base: an absent page row has current version 0, so the
+  // first save of a fresh page legitimately carries expected_version 0.
+  expected_version: z.coerce.number().int().min(0).optional(),
 });
 
 export const StatusInput = z.object({
