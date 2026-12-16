@@ -1,0 +1,98 @@
+name: Live Class Acceptance (production)
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Production base URL (the public domain — Vercel's *.vercel.app host is a challenge page)
+        required: false
+        default: https://evalora-edu.online
+      legs:
+        description: Which legs to run
+        type: choice
+        required: false
+        default: all
+        options:
+          - all
+          - api
+          - browser
+  workflow_call:
+    inputs:
+      base_url:
+        description: Production base URL
+        required: false
+        type: string
+        default: https://evalora-edu.online
+      legs:
+        required: false
+        type: string
+        default: all
+
+# Two separate dispatches against the same commit are what prove the commit
+# is the artifact production serves; two legs of the same run share one
+# checkout, so each leg also prints the commit it tested.
+concurrency:
+  group: live-class-acceptance-${{ inputs.base_url }}
+  cancel-in-progress: false
+
+jobs:
+  live-class-acceptance:
+    name: Live Class acceptance (${{ inputs.legs || 'all' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Credentials (service-role key, demo account passwords) live ONLY in
+    # the protected environment — they never enter the script or the log.
+    environment:
+      name: authenticated-validation
+      url: ${{ inputs.base_url }}
+    env:
+      BASE_URL: ${{ inputs.base_url || 'https://evalora-edu.online' }}
+      SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      PHASE6_TEACHER_EMAIL: phase6.teacher@demo.evalora.example
+      PHASE6_TEACHER_PASSWORD: ${{ secrets.PHASE6_TEACHER_PASSWORD }}
+      PHASE6_STUDENT_EMAIL: phase6.student@demo.evalora.example
+      PHASE6_STUDENT_PASSWORD: ${{ secrets.PHASE6_STUDENT_PASSWORD }}
+      LEGS: ${{ inputs.legs || 'all' }}
+      NODE_OPTIONS: "--max-old-space-size=6144"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Report build under test
+        run: |
+          echo "commit=$(git rev-parse HEAD)"
+          curl -fsS "$BASE_URL/api/health" | head -c 600
+          echo
+
+      - name: API + database acceptance (real production routes, sessions, storage)
+        if: env.LEGS == 'all' || env.LEGS == 'api'
+        run: node scripts/acceptance/live-class-acceptance.mjs
+
+      - name: Browser acceptance setup (Playwright Chromium)
+        if: env.LEGS == 'all' || env.LEGS == 'browser'
+        run: npm install --no-save playwright@1.49.1
+
+      - name: Browser acceptance (teacher + guest against production)
+        if: env.LEGS == 'all' || env.LEGS == 'browser'
+        run: node scripts/acceptance/live-class-browser.mjs
+
+      - name: Upload acceptance artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-class-acceptance-${{ github.run_id }}
+          if-no-files-found: ignore
+          retention-days: 14
+          path: |
+            live-class-*-report.json
+            live-class-browser-shots/
