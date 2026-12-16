@@ -152,6 +152,9 @@ await db.exec(`
   create table public.quiz_sessions (id uuid primary key default gen_random_uuid());
   create table public.questions (id uuid primary key, organization_id uuid, prompt text, type text, status text);
   create table public.education_levels (id uuid primary key default gen_random_uuid());
+  create table public.competition_access_codes (id uuid primary key);
+  create table public.students (id uuid primary key);
+  create table public.session_participants (id uuid primary key);
   insert into public.organizations (id) values ('${ORG}');
   insert into public.profiles (id, email) values ('${USER}', 'teacher@example.org');
   insert into auth.users (id) values ('${USER}');

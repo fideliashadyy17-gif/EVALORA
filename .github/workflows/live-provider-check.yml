@@ -72,16 +72,17 @@ jobs:
           ARENA_API_KEY: ${{ secrets.ARENA_API_KEY }}
         run: |
           set +e
+          node scripts/e2e-competition-real-planner.mjs > /tmp/e2e-out.txt 2>&1
+          code=$?
           {
             echo ""
             echo "### Competition creation E2E (real Arena planner)"
             echo ""
             echo '```'
-            node scripts/e2e-competition-real-planner.mjs 2>&1
-            echo "e2e exit code: $?"
+            tail -n 120 /tmp/e2e-out.txt
+            echo "e2e exit code: $code"
             echo '```'
           } | tee competition-e2e.md
-          code=$(grep -oP 'e2e exit code: \K\d+' competition-e2e.md | tail -1)
           echo "E2E_EXIT_CODE=$code" >> "$GITHUB_ENV"
           exit 0
 
