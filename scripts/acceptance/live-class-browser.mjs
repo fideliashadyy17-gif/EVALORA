@@ -199,20 +199,38 @@ try {
   process.exit(2);
 }
 
-const browser = await chromium.launch({
-  headless: true,
-  args: [
-    "--no-sandbox",
-    "--use-fake-device-for-media-stream",
-    "--use-fake-ui-for-media-stream",
-    "--auto-select-desktop-capture-source=Entire screen",
-    "--autoplay-policy=no-user-gesture-required",
-  ],
+// Any crash outside the suite try/catch must still be visible in the run:
+// artifact downloads are unreachable from the sandbox, annotations are not.
+process.on("uncaughtException", (e) => {
+  console.error(`::error::uncaught — ${String(e?.stack ?? e).slice(0, 700)}`);
+  process.exit(1);
 });
+process.on("unhandledRejection", (e) => {
+  console.error(`::error::unhandled rejection — ${String(e?.stack ?? e).slice(0, 700)}`);
+  process.exit(1);
+});
+
+let browser;
+try {
+  browser = await chromium.launch({
+    headless: true,
+    args: [
+      "--no-sandbox",
+      "--use-fake-device-for-media-stream",
+      "--use-fake-ui-for-media-stream",
+      "--auto-select-desktop-capture-source=Entire screen",
+      "--autoplay-policy=no-user-gesture-required",
+    ],
+  });
+} catch (err) {
+  console.error(`::error::chromium launch failed — ${String(err?.message ?? err).slice(0, 700)}`);
+  process.exit(2);
+}
+console.error("::warning::phase — chromium launched, suites starting");
 const ids = [];
 try {
   /* ═════════ TEST A — private tutoring ═════════ */
-  console.log("\n── Test A: private tutoring ──");
+  console.log("\n── Test A: private tutoring ──"); console.error("::warning::phase — Test A start");
   const ctxT = await browser.newContext({ permissions: ["camera", "microphone"] });
   const ctxS = await browser.newContext({ permissions: ["camera", "microphone"] });
   const T = await ctxT.newPage();
@@ -293,7 +311,7 @@ try {
   await ctxS.close();
 
   /* ═════════ TEST B — group classroom ═════════ */
-  console.log("\n── Test B: group classroom (teacher + 3 students) ──");
+  console.log("\n── Test B: group classroom (teacher + 3 students) ──"); console.error("::warning::phase — Test B start");
   const ctxT2 = await browser.newContext({ permissions: ["camera", "microphone"] });
   const ctxS2 = await browser.newContext({ permissions: ["camera", "microphone"] });
   const ctxG1 = await browser.newContext({ permissions: ["camera", "microphone"] });
@@ -419,7 +437,7 @@ try {
   await ctxG2.close();
 
   /* ═════════ TEST C — recording, storage, authorized replay ═════════ */
-  console.log("\n── Test C: recording → processing → storage → replay ──");
+  console.log("\n── Test C: recording → processing → storage → replay ──"); console.error("::warning::phase — Test C start");
   const ctxT3 = await browser.newContext({ permissions: ["camera", "microphone"] });
   const ctxS3 = await browser.newContext({ permissions: ["camera", "microphone"] });
   const ctxN = await browser.newContext({ permissions: ["camera", "microphone"] });
