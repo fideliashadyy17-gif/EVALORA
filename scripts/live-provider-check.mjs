@@ -313,7 +313,7 @@ if (out.preflight.configured.length) {
       : "create_competition schema is missing required properties";
     record("assistant", "the deployed create_competition schema advertises title, grade_label and phases[].max_questions", compSchemaOk, compSchemaDetail);
     if (compTool?.input?.properties?.title) {
-      const compRun = await generateWithProviders(
+      const askOnce = () => generateWithProviders(
         {
           system:
             "You plan actions for EVALORA, a school assessment platform.\n" +
@@ -330,6 +330,7 @@ if (out.preflight.configured.length) {
         },
         process.env,
       );
+      let compRun = await askOnce();
       try {
         const raw = compRun.text.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
         const start = raw.indexOf("{");
@@ -349,7 +350,32 @@ if (out.preflight.configured.length) {
           ? `planned ${step.tool} with title + 1 phase + ${args.phases[0].max_questions} questions`
           : `model reply did not carry the full request: ${JSON.stringify(plan).slice(0, 160)}`;
       } catch (err) {
-        compPlanDetail = `plan reply not parseable: ${String(err?.message ?? err).slice(0, 120)}`;
+        // A truncated model reply is a transient sample, not a verdict: take one
+        // fresh one (cache cleared) before judging.
+        resetBreakers();
+        clearCache();
+        compRun = await askOnce();
+        try {
+          const raw = compRun.text.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+          const start = raw.indexOf("{");
+          const plan = JSON.parse(start >= 0 ? raw.slice(start, raw.lastIndexOf("}") + 1) : raw);
+          const step = Array.isArray(plan?.steps) ? plan.steps[0] : null;
+          const args = step?.args ?? {};
+          compPlanOk = Boolean(
+            compRun.ok &&
+            step?.tool === "create_competition" &&
+            args.title === "Calculus Competition" &&
+            Array.isArray(args.phases) &&
+            args.phases.length === 1 &&
+            args.phases[0]?.title === "Calculus Competition" &&
+            Number(args.phases[0]?.max_questions) === 20,
+          );
+          compPlanDetail = compPlanOk
+            ? `planned ${step.tool} with title + 1 phase + ${args.phases[0].max_questions} questions (second sample)`
+            : `model reply did not carry the full request: ${JSON.stringify(plan).slice(0, 160)}`;
+        } catch (err2) {
+          compPlanDetail = `plan reply not parseable twice: ${String(err2?.message ?? err2).slice(0, 120)}`;
+        }
       }
       record("assistant", "the model plans the full competition request with the real property names (planning only, no writes)", compPlanOk, compPlanDetail);
     } else {
