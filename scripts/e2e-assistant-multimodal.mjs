@@ -342,7 +342,7 @@ const ok = (label, cond, detail) => {
       dataBase64: (await docxBuffer("The capital of Zorbia is Veltrona.")).toString("base64"),
     },
   ]);
-  const turn = await runConversationTurn(newConversation(), "According to my attached document, what is the capital of Zorbia? Answer briefly.", {
+  const turn = await runConversationTurn(newConversation(), "Using ONLY the attached document (no tools), what is the capital of Zorbia? Answer briefly.", {
     ...depsBase(),
     attachments: [doc],
     containsStudentData: false,
@@ -361,7 +361,7 @@ const ok = (label, cond, detail) => {
       dataBase64: solidPng("16a34a", 64).toString("base64"),
     },
   ]);
-  const turn = await runConversationTurn(newConversation(), "What colour is the image I attached? Answer with one word.", {
+  const turn = await runConversationTurn(newConversation(), "Look at the attached image (no tools): what colour is it? Answer with one word.", {
     ...depsBase(),
     attachments: [img],
     containsStudentData: false,
