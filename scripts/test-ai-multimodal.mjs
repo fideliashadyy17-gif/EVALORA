@@ -522,3 +522,64 @@ const dec = (name, kind, data) =>
 }
 
 console.log(`\ntest-ai-multimodal: ${pass} checks passed.`);
+
+/* ── Part F: attachment questions get answers (deterministic rewrite) ── */
+{
+  console.log("F. attachment question answer path");
+  let calls = 0;
+  const scriptedTransport = async () => {
+    calls += 1;
+    if (calls === 1) return '{"steps": [{"tool": "get_org_context", "args": {}, "why": "context"}], "refusal": ""}';
+    return "Veltrona.";
+  };
+  const planned = await planner.runInstruction(
+    "Using ONLY the attached document (no tools), what is the capital of Zorbia? Answer briefly.",
+    {
+      admin: fakeAdmin(),
+      supabase: fakeAdmin(),
+      actor: { kind: "human", userId: USER, userEmail: "teacher@example.org" },
+      scope: { surface: "native", organizationId: ORG, requestId: crypto.randomUUID() },
+      settings: engine.DEFAULT_AI_SETTINGS,
+      hasPermission: async () => true,
+      modelTransport: scriptedTransport,
+      env: { ARENA_API_KEY: "test-key", CORE_PROVIDER: "arena", CORE_MODEL: "test-model" },
+      attachments: [{ name: "note.docx", kind: "document", text: "The capital of Zorbia is Veltrona.", note: "document" }],
+      containsStudentData: false,
+    },
+  );
+  const fPlan = planned.plan ?? planned;
+  ok("F1 the deflection plan is replaced by a direct answer", (fPlan.steps ?? []).length === 0 && /veltrona/i.test(fPlan.refusal ?? ""), `steps=${(fPlan.steps ?? []).length} refusal=${JSON.stringify(fPlan.refusal)}`);
+  ok("F2 exactly two model calls (plan + answer)", calls === 2, `calls=${calls}`);
+
+  // A WRITE plan is never rewritten — the question mark in a title must not
+  // turn a creation into an answer.
+  let writeCalls = 0;
+  const writeTransport = async () => {
+    writeCalls += 1;
+    return '{"steps": [{"tool": "create_examination", "args": {"instruction": "What is love? examination for CE2 in Mathematics, English, 60 minutes", "title": "What is love?", "grade_label": "CE2", "subject": "Mathematics", "language": "English"}, "why": "create"}], "refusal": ""}';
+  };
+  const writePlan = await planner.runInstruction(
+    'Create an examination called "What is love?" for CE2.',
+    {
+      admin: fakeAdmin(),
+      supabase: fakeAdmin(),
+      actor: { kind: "human", userId: USER, userEmail: "teacher@example.org" },
+      scope: { surface: "native", organizationId: ORG, requestId: crypto.randomUUID() },
+      settings: engine.DEFAULT_AI_SETTINGS,
+      hasPermission: async () => true,
+      // Preview + a satisfied subject gate (production always supplies
+      // subjectScopeGate; the engine refuses subject-scoped content without
+      // one — see engine.js subject authorization).
+      execute: false,
+      subjectScope: async () => ({ allowed: true, label: "test" }),
+      modelTransport: writeTransport,
+      env: { ARENA_API_KEY: "test-key", CORE_PROVIDER: "arena", CORE_MODEL: "test-model" },
+      attachments: [{ name: "ref.txt", kind: "document", text: "Some reference text.", note: "document" }],
+      containsStudentData: false,
+    },
+  );
+  const fWrite = writePlan.plan ?? writePlan;
+  ok("F3 a write plan survives a question mark in its title", (fWrite.steps ?? []).length === 1 && fWrite.steps[0].tool === "create_examination", JSON.stringify(fWrite.steps));
+  ok("F4 the write path makes one model call", writeCalls === 1, `calls=${writeCalls}`);
+}
+console.log("\ntest-ai-multimodal (with F): done.");

@@ -361,7 +361,11 @@ const ok = (label, cond, detail) => {
   });
   const reply = turn.state.turns[turn.state.turns.length - 1].text;
   ok("M1a the REAL model request carries the extracted document text", capturedPrompt.includes("Veltrona") && capturedPrompt.includes('<attachment name="note.docx"'), `prompt carries the parsed DOCX text`);
-  ok("M1b the reply engages with the document's content", /veltrona|zorbia/i.test(reply), `reply: ${reply.slice(0, 160)}`);
+  ok(
+    "M1b the reply engages with the document's content",
+    /veltrona|zorbia/i.test(reply),
+    `reply: ${reply.slice(0, 160)} | plan: ${JSON.stringify(turn.run.plan).slice(0, 300)}`,
+  );
 }
 
 {
@@ -390,7 +394,11 @@ const ok = (label, cond, detail) => {
   });
   const reply = turn.state.turns[turn.state.turns.length - 1].text;
   ok("M2a the REAL model request carries the image pixels", Array.isArray(capturedImages) && capturedImages.some((i) => i.startsWith("data:image/png;base64,")), "image_url vision parts sent");
-  ok("M2b the model names the colour it saw", /\b(green|vert|verde)\b/i.test(reply), `reply: ${reply.slice(0, 160)}`);
+  ok(
+    "M2b the model names the colour it saw",
+    /\b(green|vert|verde)\b/i.test(reply),
+    `reply: ${reply.slice(0, 160)} | plan: ${JSON.stringify(turn.run.plan).slice(0, 300)}`,
+  );
 }
 
 {
