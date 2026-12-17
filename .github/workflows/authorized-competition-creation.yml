@@ -42,7 +42,7 @@ jobs:
 
       - name: The one authorized creation (deployed assistant, MCP tools/call)
         env:
-          EVALORA_BASE_URL: ${{ inputs.base_url }}
+          EVALORA_BASE_URL: ${{ inputs.base_url || 'https://evalora-edu.online' }}
           EVALORA_AGENT_TOKEN: ${{ secrets.EVALORA_AGENT_TOKEN }}
           EVALORA_REPORT_PATH: authorized-creation-report.json
         run: node scripts/authorized-create-competition.mjs

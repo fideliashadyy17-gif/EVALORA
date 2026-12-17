@@ -41,7 +41,7 @@
 
 import { writeFileSync } from "node:fs";
 
-const BASE_URL = (process.env.EVALORA_BASE_URL ?? "https://evalora-edu.online").replace(/\/+$/, "");
+const BASE_URL = (process.env.EVALORA_BASE_URL || "https://evalora-edu.online").replace(/\/+$/, "");
 const MCP_URL = `${BASE_URL}/api/mcp`;
 const TOKEN = process.env.EVALORA_AGENT_TOKEN ?? "";
 const REPORT_PATH = process.env.EVALORA_REPORT_PATH ?? "authorized-creation-report.json";
@@ -179,6 +179,16 @@ function finish(outcome, exitCode) {
   }
   writeFileSync(REPORT_PATH, json + "\n");
   say(`OUTCOME ${outcome} — report written to ${REPORT_PATH}`);
+  // GitHub check annotation + step summary: the outcome stays readable from the
+  // Actions API and the run page even where log hosts are unreachable.
+  console.log(`${exitCode === 0 ? "::notice" : "::error"}::authorized-creation outcome=${outcome} (full report in the run artifact)`);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    try {
+      writeFileSync(process.env.GITHUB_STEP_SUMMARY, `## Authorized creation — ${outcome}\n\n\`\`\`json\n${json}\n\`\`\`\n`);
+    } catch {
+      /* summary is best-effort */
+    }
+  }
   process.exit(exitCode);
 }
 
