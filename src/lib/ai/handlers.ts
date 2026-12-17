@@ -19,6 +19,7 @@ import { CoreModelError } from "./provider";
 import type { MarkingTransport } from "../ai-marking";
 import { AGENT_CLIENTS, createAgent, isKnownPermission } from "./agents";
 import type { AiOrgSettings } from "./engine";
+import { SAAS_HANDLERS } from "./saasTools";
 import { ToolError, type ActorIdentity, type CallScope, type ToolResult, type PreviewBlock } from "./types";
 import {
   type ProposedExam,
@@ -4355,6 +4356,9 @@ const HANDLERS: Record<string, (runtime: ToolRuntime, args: Record<string, unkno
   record_attendance: recordAttendance,
   lock_attendance_register: lockAttendanceRegister,
   transfer_student: transferStudent,
+  /* SaaS Super Admin platform tools (context-gated, read-only). */
+  ...SAAS_HANDLERS,
+
 };
 
 export async function runTool(name: string, args: Record<string, unknown>, runtime: ToolRuntime): Promise<ToolResult> {

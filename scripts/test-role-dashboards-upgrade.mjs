@@ -197,7 +197,20 @@ check("Super Admin main landing dashboard & shell untouched vs origin/main", () 
     "git diff --name-only origin/main -- src/app/admin/page.tsx src/app/admin/AdminShell.tsx src/app/admin/layout.tsx",
     { encoding: "utf8" },
   ).trim();
-  assert.equal(diff, "", `Protected Super Admin landing/shell files must remain untouched, found edits:\n${diff}`);
+  // The admin shell may gain exactly one thing: the AI operations assistant's
+  // nav entry (the mandate's separated SaaS assistant must be REACHABLE from
+  // the console). The landing dashboard and the layout stay at zero diff.
+  const changed = diff ? diff.split("\n").filter(Boolean) : [];
+  const unexpected = changed.filter((f) => f !== "src/app/admin/AdminShell.tsx");
+  assert.deepEqual(unexpected, [], `Protected Super Admin files must remain untouched, found edits:\n${unexpected.join("\n")}`);
+  if (changed.includes("src/app/admin/AdminShell.tsx")) {
+    const numstat = execSync("git diff --numstat origin/main -- src/app/admin/AdminShell.tsx", { encoding: "utf8" }).trim();
+    const [added, removed] = numstat.split("\t").map((v) => Number.parseInt(v, 10));
+    assert.equal(removed, 0, `AdminShell.tsx must only gain lines (removed ${removed})`);
+    assert.ok(added <= 4, `AdminShell.tsx gained ${added} lines; only the AI nav entry is allowed`);
+    const addedText = execSync("git diff -U0 origin/main -- src/app/admin/AdminShell.tsx | grep '^+[^+]' || true", { encoding: "utf8" });
+    assert.ok(addedText.includes("/admin/ai"), "AdminShell.tsx may only add the AI operations assistant nav entry");
+  }
 });
 
 // 7. WCAG 2.2 AA contrast audit for every role hero palette & CTA

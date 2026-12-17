@@ -184,7 +184,7 @@ export interface ModelReply {
  *     and no network. Kept because dozens of existing tests rely on it.
  */
 export async function callModel(
-  input: { system: string; user: string },
+  input: { system: string; user: string; images?: string[] },
   options: ModelCallOptions = {},
 ): Promise<ModelReply> {
   const env = options.env ?? process.env;
@@ -201,6 +201,7 @@ export async function callModel(
         apiKey: config.apiKey,
         system: input.system,
         user: input.user,
+        images: input.images,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : "The model provider failed.";
@@ -217,6 +218,7 @@ export async function callModel(
     {
       system: input.system,
       user: input.user,
+      images: input.images,
       purpose: options.purpose ?? "planner",
       // Undefined stays undefined: the manager treats "unknown" as student data.
       containsStudentData: options.containsStudentData,

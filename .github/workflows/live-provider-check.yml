@@ -28,6 +28,10 @@ on:
       - "scripts/live-provider-check.mjs"
       - "scripts/e2e-competition-real-planner.mjs"
       - "scripts/e2e-assistant-conversations.mjs"
+      - "scripts/e2e-assistant-multimodal.mjs"
+      - "scripts/vision-provider-check.mjs"
+      - "src/lib/ai/attachments.ts"
+      - "src/lib/ai/saasTools.ts"
       - ".github/workflows/live-provider-check.yml"
 
 permissions:
@@ -111,6 +115,53 @@ jobs:
           echo "CONV_E2E_EXIT_CODE=$code" >> "$GITHUB_ENV"
           exit 0
 
+      - name: Vision probe (real model, real image wire)
+        # Proves the model actually SEES an attached image through the same
+        # image_url request body the assistant uses. If this fails, the image
+        # feature must be reported as broken — never claimed from its UI.
+        if: always()
+        env:
+          ARENA_API_KEY: ${{ secrets.ARENA_API_KEY }}
+          AI_CORE_ALLOW_PAID: ${{ vars.AI_CORE_ALLOW_PAID }}
+        run: |
+          set +e
+          node scripts/vision-provider-check.mjs > /tmp/vision-out.txt 2>&1
+          code=$?
+          {
+            echo ""
+            echo "### Vision probe (real provider)"
+            echo ""
+            echo '```'
+            tail -n 60 /tmp/vision-out.txt
+            echo '```'
+          } | tee vision-check.md
+          echo "VISION_EXIT_CODE=$code" >> "$GITHUB_ENV"
+          exit 0
+
+      - name: Multimodal + SaaS partition acceptance (real planner)
+        # The multimodal path (DOCX text + image pixels through the real model)
+        # and the org/SaaS context partition with the REAL planner deciding.
+        # Refuses to run without the key (exit 2); in-memory rows only.
+        if: always()
+        env:
+          ARENA_API_KEY: ${{ secrets.ARENA_API_KEY }}
+          AI_CORE_ALLOW_PAID: ${{ vars.AI_CORE_ALLOW_PAID }}
+        run: |
+          set +e
+          node scripts/e2e-assistant-multimodal.mjs > /tmp/multimodal-out.txt 2>&1
+          code=$?
+          {
+            echo ""
+            echo "### Multimodal + SaaS partition acceptance (real planner)"
+            echo ""
+            echo '```'
+            tail -n 120 /tmp/multimodal-out.txt
+            echo "multimodal e2e exit code: $code"
+            echo '```'
+          } | tee multimodal-e2e.md
+          echo "MULTIMODAL_EXIT_CODE=$code" >> "$GITHUB_ENV"
+          exit 0
+
       - name: Publish the result
         if: always()
         env:
@@ -152,6 +203,8 @@ jobs:
           NODE
           if [ -f competition-e2e.md ]; then cat competition-e2e.md >> provider-comment.md; fi
           if [ -f conversation-e2e.md ]; then cat conversation-e2e.md >> provider-comment.md; fi
+          if [ -f vision-check.md ]; then cat vision-check.md >> provider-comment.md; fi
+          if [ -f multimodal-e2e.md ]; then cat multimodal-e2e.md >> provider-comment.md; fi
           {
             echo ""
             echo "_Run: ${RUN_URL}_"
@@ -187,5 +240,13 @@ jobs:
           fi
           if [ "${CONV_E2E_EXIT_CODE:-1}" != "0" ]; then
             echo "::error::assistant conversation acceptance (real planner) did not verify (exit ${CONV_E2E_EXIT_CODE:-unknown}); see the report above"
+            exit 1
+          fi
+          if [ "${VISION_EXIT_CODE:-1}" != "0" ]; then
+            echo "::error::vision probe did not verify (exit ${VISION_EXIT_CODE:-unknown}); the image feature must not be claimed — see the report above"
+            exit 1
+          fi
+          if [ "${MULTIMODAL_EXIT_CODE:-1}" != "0" ]; then
+            echo "::error::multimodal + SaaS partition acceptance did not verify (exit ${MULTIMODAL_EXIT_CODE:-unknown}); see the report above"
             exit 1
           fi

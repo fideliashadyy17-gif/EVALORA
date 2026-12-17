@@ -1,0 +1,823 @@
+"use client";
+
+/**
+ * The shared premium assistant experience.
+ *
+ * One product identity for both environments: the organization workspace and
+ * the SaaS Super Admin console use the same welcome screen, the same
+ * conversation workspace and the same composer. What changes per surface is
+ * the CONTENT (school quick actions vs platform prompts) and the MODE switch
+ * (the org composer previews before executing; the platform assistant is
+ * read-only, so it just answers).
+ *
+ * Multimodal, and honest about it:
+ *  - Voice input uses the browser's own speech recognition (Web Speech API)
+ *    when the browser has it; when it has not, the button says so instead of
+ *    pretending. The transcript lands in the composer, editable before send.
+ *  - Voice output uses the browser's speech synthesis for assistant replies —
+ *    labelled as a browser voice, never as a studio feature.
+ *  - Images are downscaled client-side and really sent to the model as vision
+ *    parts; documents are parsed server-side into quoted context. Both show
+ *    server truth: a refused file is refused in the chat, not silently dropped.
+ */
+
+import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { Badge, Button, Card, buttonClass } from "@/components/ui";
+import { AssistantTurnCard } from "./AssistantTurnCard";
+
+export interface AssistantTurnItem {
+  tool: string;
+  title: string;
+  ok: boolean;
+  summary?: string;
+  detail?: string;
+  code?: string;
+  approvalId?: string;
+  links?: { label: string; href: string }[];
+  preview?: { kind: string; title: string; sections?: { heading: string; rows?: { label: string; value: string }[]; bullets?: string[] }[] };
+  warnings?: string[];
+  issuedToken?: string;
+}
+
+export interface AssistantTurn {
+  instruction: string;
+  reply: string;
+  strategy: string;
+  executed: AssistantTurnItem[];
+  grounding?: { classes: number; subjects: number; questions: number; examinations: number; modules: string[]; notes: string[] };
+  conversation?: unknown;
+  error?: string;
+  approvalRequired?: boolean;
+  issuedToken?: string;
+  /** The page context the assistant understood, echoed back to the teacher. */
+  pageContext?: { class?: { name?: string } | null; subject?: { name?: string } | null; surface?: string } | null;
+}
+
+export interface AssistantAttachmentInput {
+  name: string;
+  kind: "image" | "document";
+  mime?: string;
+  dataBase64?: string;
+  dataUri?: string;
+}
+
+export interface AssistantSubmitInput {
+  instruction: string;
+  mode: "preview" | "execute";
+  approvalId?: string;
+  requestId?: string;
+  pagePath?: string;
+  conversation?: unknown;
+  attachments?: AssistantAttachmentInput[];
+}
+
+export interface QuickAction {
+  title: string;
+  description: string;
+  instruction: string;
+  icon: ReactNode;
+}
+
+export interface ChipGroup {
+  label: string;
+  chips: { label: string; instruction: string }[];
+}
+
+interface PendingAttachment {
+  id: string;
+  name: string;
+  kind: "image" | "document";
+  mime: string;
+  /** For images: a downscaled data URI. For documents: bare base64. */
+  dataUri?: string;
+  dataBase64?: string;
+  sizeLabel: string;
+  error?: string;
+}
+
+type SavedConversation = {
+  id: string;
+  title: string;
+  updatedAt: number;
+  turns: AssistantTurn[];
+  conversation?: unknown;
+};
+
+export const MAX_ATTACHMENTS = 4;
+const MAX_IMAGE_EDGE = 1600;
+const IMAGE_JPEG_QUALITY = 0.82;
+
+/* ── Browser speech: feature-detected, never faked ───────────────────── */
+
+type SpeechRecognitionLike = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+  onend: (() => void) | null;
+  onerror: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+
+function speechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as Record<string, unknown>;
+  return (w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null) as (new () => SpeechRecognitionLike) | null;
+}
+
+function pickSpeechLanguage(): string {
+  const lang = typeof navigator !== "undefined" ? navigator.language || "fr-FR" : "fr-FR";
+  return lang;
+}
+
+/* ── The workspace ───────────────────────────────────────────────────── */
+
+export function AssistantWorkspace({
+  surface,
+  userName,
+  storageKey,
+  submitAction,
+  quickActions,
+  chipGroups,
+  grounding,
+  pagePath,
+  showModeToggle,
+  hero,
+  headerExtra,
+}: {
+  surface: "org" | "saas";
+  userName: string;
+  storageKey: string;
+  submitAction: (input: AssistantSubmitInput) => Promise<AssistantTurn>;
+  quickActions: QuickAction[];
+  chipGroups: ChipGroup[];
+  grounding: ReactNode;
+  pagePath?: string;
+  showModeToggle: boolean;
+  hero: { eyebrow: string; title: string; subtitle: string };
+  headerExtra?: ReactNode;
+}) {
+  const [instruction, setInstruction] = useState("");
+  const [turns, setTurns] = useState<AssistantTurn[]>([]);
+  const [saved, setSaved] = useState<SavedConversation[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+  const [pending, startTransition] = useTransition();
+  const [listening, setListening] = useState(false);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const [speakingIndex, setSpeakingIndex] = useState<number | null>(null);
+  const [mode, setMode] = useState<"preview" | "execute">("preview");
+  // Feature-detected after mount: rendering this from `typeof window` during
+  // SSR would make the mic's title differ between server and client HTML.
+  const [speechSupported, setSpeechSupported] = useState<boolean | null>(null);
+  useEffect(() => {
+    setSpeechSupported(Boolean(speechRecognitionCtor()));
+  }, []);
+  const conversationState = useRef<unknown>(undefined);
+  const requestId = useRef<string | null>(null);
+  const lastText = useRef("");
+  const recognition = useRef<SpeechRecognitionLike | null>(null);
+  const baseTranscript = useRef("");
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const recentRef = useRef<HTMLDetailsElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const docInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  /* ── Persistence (per surface, so contexts never mix in storage) ─── */
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { saved?: SavedConversation[]; active?: SavedConversation };
+        if (parsed.saved) setSaved(parsed.saved);
+        if (parsed.active) {
+          setTurns(parsed.active.turns ?? []);
+          conversationState.current = parsed.active.conversation;
+        }
+      }
+    } catch {
+      // A corrupted cache must never block the assistant.
+    }
+    setLoaded(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storageKey]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    const active: SavedConversation | null = turns.length
+      ? {
+          id: "active",
+          title: turns[0]?.instruction.slice(0, 60) || "Conversation",
+          updatedAt: Date.now(),
+          turns,
+          conversation: conversationState.current,
+        }
+      : null;
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify({ saved: saved.slice(0, 20), active }));
+    } catch {
+      // Storage full or blocked: the conversation still works in memory.
+    }
+  }, [turns, saved, loaded, storageKey]);
+
+  useEffect(() => {
+    // Scroll with the conversation — but never yank the welcome screen down.
+    if (turns.length === 0) return;
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+  }, [turns.length, pending]);
+
+  /* ── Submit ──────────────────────────────────────────────────────── */
+  const run = useCallback(
+    (textOverride?: string, overrideMode?: "preview" | "execute", approvalId?: string) => {
+      const text = (textOverride ?? instruction).trim();
+      if (text.length < 3 && !attachments.length) return;
+      if (lastText.current !== text || !requestId.current) {
+        requestId.current = crypto.randomUUID();
+        lastText.current = text;
+      }
+      const id = requestId.current;
+      const snapshot = attachments.map((a) => ({
+        name: a.name,
+        kind: a.kind,
+        mime: a.mime,
+        ...(a.dataUri ? { dataUri: a.dataUri } : {}),
+        ...(a.dataBase64 ? { dataBase64: a.dataBase64 } : {}),
+      }));
+      startTransition(async () => {
+        let turn: AssistantTurn;
+        try {
+          turn = await submitAction({
+            instruction: text,
+            mode: overrideMode ?? mode,
+            requestId: id,
+            approvalId,
+            pagePath,
+            conversation: conversationState.current,
+            attachments: snapshot.length ? snapshot : undefined,
+          });
+        } catch {
+          turn = {
+            instruction: text,
+            reply: "The request could not reach the assistant. Nothing was changed — try again.",
+            strategy: "rules",
+            executed: [],
+          };
+        }
+        conversationState.current = turn.conversation ?? conversationState.current;
+        setTurns((prev) => [...prev, turn]);
+        if (turn.error) {
+          // Keep the text and the files: a retry must be able to resend the
+          // same request (same id) after the user fixes or removes something.
+          return;
+        }
+        setAttachments([]);
+        if (!textOverride) setInstruction("");
+        requestId.current = null;
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [instruction, attachments, mode, submitAction, pagePath],
+  );
+
+  /* ── Voice input (Web Speech API, feature-detected) ──────────────── */
+  const toggleListening = useCallback(() => {
+    const Ctor = speechRecognitionCtor();
+    if (!Ctor) {
+      setVoiceNote(
+        "This browser does not support speech input. Chrome and Edge do — your text is safe: type or paste instead.",
+      );
+      return;
+    }
+    if (listening) {
+      recognition.current?.stop();
+      return;
+    }
+    setVoiceNote(null);
+    baseTranscript.current = textareaRef.current?.value ? `${textareaRef.current.value.trim()} ` : "";
+    const rec = new Ctor();
+    rec.lang = pickSpeechLanguage();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.onresult = (event) => {
+      let interim = "";
+      let final = "";
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const result = event.results[i];
+        const piece = result[0]?.transcript ?? "";
+        if (result.isFinal) final += piece;
+        else interim += piece;
+      }
+      if (final) baseTranscript.current += `${final.trim()} `;
+      setInstruction(`${baseTranscript.current}${interim}`);
+    };
+    rec.onend = () => setListening(false);
+    rec.onerror = () => {
+      setListening(false);
+      setVoiceNote("Listening stopped (the browser microphone did not respond). Edit the transcript or try again.");
+    };
+    recognition.current = rec;
+    setListening(true);
+    rec.start();
+  }, [listening]);
+
+  useEffect(() => () => recognition.current?.stop(), []);
+
+  /* ── Voice output (browser speech synthesis) ─────────────────────── */
+  const speak = useCallback((text: string, index: number) => {
+    if (typeof window === "undefined" || !window.speechSynthesis) {
+      setVoiceNote("This browser cannot read replies aloud.");
+      return;
+    }
+    if (speakingIndex === index) {
+      window.speechSynthesis.cancel();
+      setSpeakingIndex(null);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text.slice(0, 4000));
+    utterance.lang = pickSpeechLanguage();
+    utterance.onend = () => setSpeakingIndex(null);
+    window.speechSynthesis.speak(utterance);
+    setSpeakingIndex(index);
+  }, [speakingIndex]);
+
+  /* ── Attachments: real files, honest limits ──────────────────────── */
+  const addImages = useCallback(async (files: FileList | null) => {
+    if (!files?.length) return;
+    for (const file of Array.from(files)) {
+      setAttachments((prev) => {
+        if (prev.length >= MAX_ATTACHMENTS) return prev;
+        return [...prev, { id: crypto.randomUUID(), name: file.name, kind: "image", mime: file.type, sizeLabel: `${Math.round(file.size / 1024)} KB` }];
+      });
+      try {
+        const dataUri = await downscaleImage(file);
+        setAttachments((prev) =>
+          prev.map((a) => (a.name === file.name && !a.dataUri && !a.dataBase64 ? { ...a, dataUri, sizeLabel: `${Math.round(dataUri.length / 1370 / 1024)} KB` } : a)),
+        );
+      } catch {
+        setAttachments((prev) =>
+          prev.map((a) => (a.name === file.name && !a.dataUri && !a.dataBase64 ? { ...a, error: "could not be read" } : a)),
+        );
+      }
+    }
+  }, []);
+
+  const addDocuments = useCallback((files: FileList | null) => {
+    if (!files?.length) return;
+    for (const file of Array.from(files)) {
+      if (attachments.length >= MAX_ATTACHMENTS) break;
+      const id = crypto.randomUUID();
+      setAttachments((prev) => [
+        ...prev,
+        { id, name: file.name, kind: "document", mime: file.type, sizeLabel: `${Math.round(file.size / 1024)} KB` },
+      ]);
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result ?? "");
+        const base64 = result.includes(",") ? result.slice(result.indexOf(",") + 1) : result;
+        setAttachments((prev) => prev.map((a) => (a.id === id ? { ...a, dataBase64: base64 } : a)));
+      };
+      reader.onerror = () => {
+        setAttachments((prev) => prev.map((a) => (a.id === id ? { ...a, error: "could not be read" } : a)));
+      };
+      reader.readAsDataURL(file);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attachments.length]);
+
+  const removeAttachment = useCallback((id: string) => {
+    setAttachments((prev) => prev.filter((a) => a.id !== id));
+  }, []);
+
+  const startNew = () => {
+    if (turns.length) {
+      setSaved((prev) =>
+        [
+          {
+            id: crypto.randomUUID(),
+            title: turns[0]?.instruction.slice(0, 60) || "Conversation",
+            updatedAt: Date.now(),
+            turns,
+            conversation: conversationState.current,
+          },
+          ...prev,
+        ].slice(0, 20),
+      );
+    }
+    setTurns([]);
+    setAttachments([]);
+    conversationState.current = undefined;
+    lastText.current = "";
+    requestId.current = null;
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify({ saved, active: null }));
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const restoreConversation = (item: SavedConversation) => {
+    setTurns(item.turns ?? []);
+    conversationState.current = item.conversation;
+    recentRef.current?.removeAttribute("open");
+  };
+
+  // Computed after mount: a server-rendered "Good evening" would hydrate into
+  // the browser's own time-of-day greeting and trip a mismatch warning.
+  const [greeting, setGreeting] = useState("Welcome");
+  useEffect(() => {
+    const hour = new Date().getHours();
+    setGreeting(hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening");
+  }, []);
+  const canSend = (instruction.trim().length >= 3 || attachments.length > 0) && !pending;
+
+  return (
+    <div className="relative min-h-[calc(100vh-4.5rem)]">
+      {/* Soft aurora backdrop — CSS only, no images. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute -top-32 right-[-10%] h-[32rem] w-[32rem] rounded-full bg-gradient-to-br from-emerald-200/50 via-amber-100/40 to-sky-200/40 blur-3xl" />
+        <div className="absolute bottom-[-15%] left-[-10%] h-[28rem] w-[28rem] rounded-full bg-gradient-to-tr from-amber-200/40 via-rose-100/30 to-emerald-100/40 blur-3xl" />
+      </div>
+
+      <div className="relative mx-auto flex h-[calc(100vh-4.5rem)] max-w-5xl flex-col px-4 sm:px-6">
+        {/* ── Header row ─────────────────────────────────────────── */}
+        <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-800/70">{hero.eyebrow}</p>
+            <h1 className="font-serif text-2xl text-evergreen-950 sm:text-3xl">
+              {surface === "saas" ? "Assistant" : "AI Assistant"}
+            </h1>
+          </div>
+          <div className="flex items-center gap-2">
+            {headerExtra}
+            {saved.length > 0 && (
+              <details ref={recentRef} className="relative">
+                <summary className={buttonClass("ghost", "cursor-pointer list-none text-sm")}>Recent</summary>
+                <Card className="absolute right-0 z-20 mt-2 max-h-80 w-72 max-w-[85vw] overflow-auto p-2 shadow-xl">
+                  {saved.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => restoreConversation(item)}
+                      className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-emerald-50"
+                    >
+                      <span className="block truncate font-medium text-evergreen-900">{item.title}</span>
+                      <span className="text-xs text-evergreen-700/70">{new Date(item.updatedAt).toLocaleDateString()}</span>
+                    </button>
+                  ))}
+                </Card>
+              </details>
+            )}
+            <Button variant="outline" onClick={startNew} disabled={pending}>
+              New conversation
+            </Button>
+          </div>
+        </div>
+
+        {/* ── Grounding strip (server-rendered truth) ───────────── */}
+        {grounding}
+
+        {/* ── Conversation / welcome ────────────────────────────── */}
+        <div ref={scrollRef} className="flex-1 overflow-y-auto pb-4">
+          {turns.length === 0 ? (
+            <Welcome
+              greeting={greeting}
+              userName={userName}
+              hero={hero}
+              chipGroups={chipGroups}
+              quickActions={quickActions}
+              onPick={(text) => {
+                setInstruction(text);
+                run(text);
+              }}
+            />
+          ) : (
+            <div className="space-y-5 py-2">
+              {turns.map((turn, index) => (
+                <AssistantTurnCard
+                  key={index}
+                  turn={turn}
+                  index={index}
+                  speaking={speakingIndex === index}
+                  onSpeak={() => speak(turn.reply, index)}
+                  onApprove={showModeToggle ? (approvalId) => run(turn.instruction, "execute", approvalId) : undefined}
+                />
+              ))}
+              {pending && (
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-700 text-sm font-bold text-white">E</div>
+                  <div className="rounded-2xl rounded-bl-md bg-white/80 px-4 py-3 shadow-sm">
+                    <span className="inline-flex gap-1">
+                      <Dot /> <Dot delay={150} /> <Dot delay={300} />
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* ── Composer ──────────────────────────────────────────── */}
+        <div className="sticky bottom-0 pb-4">
+          {voiceNote && (
+            <div className="mb-2 rounded-xl border border-amber-300/60 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+              {voiceNote}
+              <button type="button" className="ml-2 font-semibold underline" onClick={() => setVoiceNote(null)}>
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {listening && (
+            <div className="mb-2 flex items-center gap-2 rounded-xl border border-rose-300/60 bg-rose-50 px-4 py-2 text-sm font-medium text-rose-800">
+              <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-rose-600" />
+              Listening — speak now (browser speech recognition). Your words appear in the composer and stay editable.
+            </div>
+          )}
+
+          {attachments.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-2">
+              {attachments.map((a) => (
+                <div
+                  key={a.id}
+                  className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-sm shadow-sm ${
+                    a.error ? "border-rose-300 bg-rose-50 text-rose-800" : "border-emerald-200 bg-white/90 text-evergreen-900"
+                  }`}
+                >
+                  {a.kind === "image" && a.dataUri ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={a.dataUri} alt="" className="h-8 w-8 rounded-lg object-cover" />
+                  ) : (
+                    <span className="text-base">{a.kind === "image" ? "🖼" : "📄"}</span>
+                  )}
+                  <span className="max-w-[10rem] truncate">{a.name}</span>
+                  <span className="text-xs text-evergreen-700/70">{a.error ?? a.sizeLabel}</span>
+                  <button type="button" onClick={() => removeAttachment(a.id)} aria-label={`Remove ${a.name}`} className="text-evergreen-700/60 hover:text-rose-600">
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="rounded-2xl border border-evergreen-900/10 bg-white/90 p-2 shadow-[0_8px_30px_rgba(11,47,38,0.10)] backdrop-blur">
+            <textarea
+              ref={textareaRef}
+              value={instruction}
+              onChange={(e) => setInstruction(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") run();
+              }}
+              rows={2}
+              placeholder={
+                listening
+                  ? "Listening… speak now (the transcript is editable)"
+                  : surface === "saas"
+                    ? "Ask about institutions, subscriptions, plans, usage or issues…"
+                    : "Write an instruction, or attach a photo of an exercise…"
+              }
+              className="w-full resize-none border-0 bg-transparent px-3 py-2 text-[15px] text-evergreen-950 outline-none placeholder:text-evergreen-700/50"
+            />
+            <div className="flex flex-wrap items-center gap-2 px-1 pb-1">
+              <input ref={fileInputRef} type="file" accept="image/*" multiple hidden onChange={(e) => addImages(e.target.files)} />
+              <input
+                ref={docInputRef}
+                type="file"
+                accept=".pdf,.docx,.xlsx,.pptx,.txt,.csv,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain"
+                multiple
+                hidden
+                onChange={(e) => addDocuments(e.target.files)}
+              />
+              <ComposerButton
+                onClick={toggleListening}
+                active={listening}
+                title={
+                  speechSupported === false
+                    ? "Speech input is not available in this browser"
+                    : "Speak (browser speech recognition)"
+                }
+              >
+                <MicGlyph pulsing={listening} />
+              </ComposerButton>
+              <ComposerButton onClick={() => fileInputRef.current?.click()} title="Attach an image (sent to the model as vision input)">
+                <ImageGlyph />
+              </ComposerButton>
+              <ComposerButton onClick={() => docInputRef.current?.click()} title="Attach a document (PDF, DOCX, XLSX, PPTX, TXT — read server-side)">
+                <DocGlyph />
+              </ComposerButton>
+
+              <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                {showModeToggle ? (
+                  <div className="flex rounded-full bg-evergreen-900/5 p-0.5 text-xs font-medium">
+                    <button
+                      type="button"
+                      onClick={() => setMode("preview")}
+                      className={`rounded-full px-3 py-1.5 transition ${mode === "preview" ? "bg-white text-evergreen-900 shadow" : "text-evergreen-700"}`}
+                    >
+                      Preview
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMode("execute")}
+                      className={`rounded-full px-3 py-1.5 transition ${mode === "execute" ? "bg-emerald-700 text-white shadow" : "text-evergreen-700"}`}
+                    >
+                      Run for real
+                    </button>
+                  </div>
+                ) : (
+                  <Badge tone="gray">Read-only platform view</Badge>
+                )}
+                <button
+                  type="button"
+                  onClick={() => run()}
+                  disabled={!canSend}
+                  className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-emerald-700 to-emerald-900 px-5 py-2.5 text-sm font-semibold text-white shadow-md transition enabled:hover:from-emerald-800 enabled:hover:to-emerald-950 disabled:opacity-40"
+                >
+                  {pending ? "Working…" : "Send"}
+                  <SendGlyph />
+                </button>
+              </div>
+            </div>
+          </div>
+          <p className="mt-1.5 text-center text-[11px] text-evergreen-700/60">
+            Enter inserts a line · ⌘/Ctrl + Enter sends · replies can be read aloud with the speaker on each message · voice and files
+            use your browser and are never stored
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── Welcome ─────────────────────────────────────────────────────────── */
+
+function Welcome({
+  greeting,
+  userName,
+  hero,
+  chipGroups,
+  quickActions,
+  onPick,
+}: {
+  greeting: string;
+  userName: string;
+  hero: { eyebrow: string; title: string; subtitle: string };
+  chipGroups: ChipGroup[];
+  quickActions: QuickAction[];
+  onPick: (instruction: string) => void;
+}) {
+  return (
+    <div className="flex flex-col items-center pt-6 text-center">
+      <div className="mb-4 h-20 w-20 rounded-3xl bg-gradient-to-br from-emerald-600 via-emerald-700 to-emerald-950 p-[3px] shadow-xl">
+        <div className="flex h-full w-full items-center justify-center rounded-[1.15rem] bg-white/95">
+          <span className="font-serif text-3xl font-bold text-emerald-800">E</span>
+        </div>
+      </div>
+      <p className="text-sm font-medium text-emerald-800/80">
+        {greeting}, {userName}
+      </p>
+      <h2 className="mt-1 max-w-2xl font-serif text-2xl leading-snug text-evergreen-950 sm:text-3xl">
+        {hero.title.split(" ").slice(0, -1).join(" ")}{" "}
+        <span className="bg-gradient-to-r from-emerald-700 to-amber-600 bg-clip-text text-transparent">
+          {hero.title.split(" ").slice(-1)}
+        </span>
+      </h2>
+      <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-evergreen-800/80">{hero.subtitle}</p>
+
+      {chipGroups.map((group) => (
+        <div key={group.label} className="mt-6 w-full">
+          <p className="mb-2 text-left text-xs font-semibold uppercase tracking-[0.14em] text-emerald-800/60">{group.label}</p>
+          <div className="flex flex-wrap gap-2">
+            {group.chips.map((chip) => (
+              <button
+                key={chip.label}
+                type="button"
+                onClick={() => onPick(chip.instruction)}
+                className="rounded-full border border-evergreen-900/10 bg-white/80 px-4 py-2 text-sm text-evergreen-900 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-600/40 hover:shadow-md"
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+
+      {quickActions.length > 0 && (
+        <div className="mt-8 w-full">
+          <p className="mb-2 text-left text-xs font-semibold uppercase tracking-[0.14em] text-emerald-800/60">Start a task</p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {quickActions.map((action) => (
+              <button
+                key={action.title}
+                type="button"
+                onClick={() => onPick(action.instruction)}
+                className="group rounded-2xl border border-evergreen-900/10 bg-white/85 p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-600/40 hover:shadow-lg"
+              >
+                <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-700 to-emerald-950 text-white shadow-sm">
+                  {action.icon}
+                </div>
+                <p className="font-semibold text-evergreen-950">{action.title}</p>
+                <p className="mt-1 text-sm leading-relaxed text-evergreen-800/75">{action.description}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ── Composer building blocks ───────────────────────────────────────── */
+
+function ComposerButton({
+  children,
+  onClick,
+  title,
+  active,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  title: string;
+  active?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      aria-label={title}
+      className={`inline-flex h-9 w-9 items-center justify-center rounded-full border transition ${
+        active
+          ? "border-rose-300 bg-rose-50 text-rose-600"
+          : "border-evergreen-900/10 bg-white text-evergreen-800 hover:border-emerald-600/40 hover:text-emerald-800"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Dot({ delay = 0 }: { delay?: number }) {
+  return (
+    <span
+      className="inline-block h-2 w-2 animate-bounce rounded-full bg-emerald-700/70"
+      style={{ animationDelay: `${delay}ms` }}
+    />
+  );
+}
+
+async function downscaleImage(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file).catch(() => null);
+  if (!bitmap) throw new Error("unreadable image");
+  const scale = Math.min(1, MAX_IMAGE_EDGE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("no canvas");
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+  return canvas.toDataURL("image/jpeg", IMAGE_JPEG_QUALITY);
+}
+
+/* ── Small inline glyphs (no icon library) ──────────────────────────── */
+
+function MicGlyph({ pulsing }: { pulsing?: boolean }) {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={pulsing ? "animate-pulse" : ""}>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </svg>
+  );
+}
+
+function ImageGlyph() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <circle cx="8.5" cy="9.5" r="1.5" />
+      <path d="M3 17l5-5 4 4 3-3 6 6" />
+    </svg>
+  );
+}
+
+function DocGlyph() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M7 3h7l5 5v13H7z" />
+      <path d="M14 3v5h5M9 13h6M9 17h6" />
+    </svg>
+  );
+}
+
+function SendGlyph() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+      <path d="M4 12h14M12 5l7 7-7 7" />
+    </svg>
+  );
+}
+
+export { SendGlyph };

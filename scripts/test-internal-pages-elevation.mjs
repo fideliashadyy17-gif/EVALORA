@@ -50,7 +50,18 @@ const PROTECTED = [
  * read in review. Everything else in PROTECTED stays at an exact zero diff.
  */
 const ADDITIVE_ONLY = {
-  "src/app/dashboard/exams/[id]/paper/page.tsx": { maxInsertions: 12, mustMention: "CandidatePaperDownloadButton" },
+  "src/app/dashboard/exams/[id]/paper/page.tsx": {
+    maxInsertions: 12,
+    mustMention: "CandidatePaperDownloadButton",
+    mustKeep: "<PrintButton />",
+  },
+  // The SaaS console's AI operations assistant needs exactly one nav entry —
+  // a link, nothing else. The rest of the shell stays at a zero-diff contract.
+  "src/app/admin/AdminShell.tsx": {
+    maxInsertions: 4,
+    mustMention: "/admin/ai",
+    mustKeep: "Platform Statistics",
+  },
 };
 
 check("All 6 protected main landing pages + AdminShell + printable exam paper are unmodified (or additively extended)", () => {
@@ -70,8 +81,10 @@ check("All 6 protected main landing pages + AdminShell + printable exam paper ar
     assert.ok(added <= rule.maxInsertions, `${file} gained ${added} lines, cap is ${rule.maxInsertions}`);
     const addedText = execSync(`git diff -U0 origin/main -- "${file}" | grep '^+[^+]' || true`, { encoding: "utf8" });
     assert.ok(addedText.includes(rule.mustMention), `${file} must only add the ${rule.mustMention} control`);
-    // The print action itself is untouched: the page still renders it.
-    assert.ok(fs.readFileSync(file, "utf8").includes("<PrintButton />"), `${file} lost its Print button`);
+    // The control this file is known for stays untouched: the page still
+    // renders it (the printable paper keeps its print button, the admin shell
+    // keeps its existing navigation).
+    assert.ok(fs.readFileSync(file, "utf8").includes(rule.mustKeep), `${file} lost its ${rule.mustKeep} control`);
   }
 });
 

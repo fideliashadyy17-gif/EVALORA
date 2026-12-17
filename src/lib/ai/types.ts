@@ -19,6 +19,11 @@ export interface ActorIdentity {
   /** Originating user: the signed-in teacher, or the agent's owner. */
   userId: string;
   userEmail: string | null;
+  /**
+   * True only when the signed-in identity is a platform super admin, resolved
+   * server-side. SaaS-context tools refuse everyone else.
+   */
+  isPlatformSuperAdmin?: boolean;
   /** Present only for `kind === "agent"`. */
   agentId?: string;
   agentName?: string;
@@ -36,6 +41,12 @@ export interface ActorIdentity {
 export interface CallScope {
   organizationId: string;
   surface: Surface;
+  /**
+   * Operational context: "org" (the organization workspace, default) or
+   * "saas" (the Super Admin SaaS console, platform-scoped). Decided server-side
+   * from the authenticated identity — never from a request parameter.
+   */
+  context?: "org" | "saas";
   /** Correlation id for the journal and for agent-side logs. */
   requestId: string;
 }
@@ -125,6 +136,13 @@ export type ToolRisk = {
   writes: boolean;
   /** True when an approval may be demanded even if the caller holds the right. */
   mayRequireApproval?: boolean;
+  /**
+   * Which operational context the tool belongs to. Default "org": the
+   * organization workspace. "saas" tools exist only in the Super Admin SaaS
+   * console and re-verify the platform identity on every call. The two never
+   * mix — a request context admits only its own tools.
+   */
+  context?: "org" | "saas";
 };
 
 /** One tool as the native assistant, REST caller and MCP client see it. */

@@ -426,6 +426,33 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
     );
   }
 
+  // ── Operational context partition ────────────────────────────────────
+  // Organization tools and SaaS platform tools never mix. The context is
+  // decided server-side from the authenticated identity; a request parameter
+  // cannot smuggle a platform operation into an organization conversation or
+  // the other way around. SaaS tools additionally require the verified
+  // platform super-admin identity on every single call.
+  const wantsSaaS = tool.risk.context === "saas";
+  const inSaaS = request.scope.context === "saas";
+  if (wantsSaaS && !inSaaS) {
+    throw new ToolError(
+      "permission_denied",
+      `"${tool.title}" is a platform operation of the SaaS Super Admin console and is not available in an organization workspace.`,
+    );
+  }
+  if (!wantsSaaS && inSaaS) {
+    throw new ToolError(
+      "permission_denied",
+      `"${tool.title}" is an organization operation. The SaaS Super Admin assistant only runs platform operations.`,
+    );
+  }
+  if (wantsSaaS && !request.actor.isPlatformSuperAdmin) {
+    throw new ToolError(
+      "permission_denied",
+      "Platform operations require a verified platform super admin identity.",
+    );
+  }
+
   // ── Subject scope ───────────────────────────────────────────────────
   // The gate above proves the actor holds `questions.create` or `exams.edit`.
   // It does NOT prove they hold it for THIS subject. Every content tool used to
