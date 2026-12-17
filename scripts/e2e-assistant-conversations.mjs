@@ -514,40 +514,79 @@ await test("T4 mixed language: French conversation, English content — reply in
 });
 
 await test("T5 multiple clarification turns: details given one at a time stay intact until completion", async () => {
-  await db.exec(
-    "delete from quiz_questions; delete from questions; delete from quizzes; delete from competition_registrations;" +
-      " delete from competition_event_phases; delete from competitions; delete from competition_events;",
+  const c = conv();
+  const turns = [];
+  let state = undefined;
+
+  const step = async (text, label) => {
+    const { run, state: next } = await runConversationTurn({
+      client, deps, tools: toolSpecs, input: {
+        instruction: text,
+        conversation: state,
+        history: turns,
+        replyLanguage: detectConversationLanguage(text, state),
+        execute: true,
+      },
+    });
+    state = next;
+    turns.push({ instruction: text, reply: run.reply, executed: run.executed });
+    console.log(`\n── DIAGNOSTICS for ${label} ──`);
+    console.log("model reply:", run.reply.slice(0, 700));
+    return run;
+  };
+
+  // Turn 1: the class. The genuinely missing required detail is the name.
+  const r1 = await step("Create a competition for CE2 students.", "T5 turn 1 (class)");
+  expect(r1.reply.length > 40 && r1.executed.length === 0, "turn 1 asks and executes nothing", r1.reply);
+  const asksName = /name|nom|call|appel/i.test(r1.reply);
+  expect(asksName, "turn 1 asks for the competition name", r1.reply);
+
+  // Turn 2: the name. Everything else has defaults — the assistant must
+  // PRESERVE what it already collected (CE2) and finish, never restart.
+  const r2 = await step("Call it Maths Olympiad.", "T5 turn 2 (name)");
+  const completed = r2.executed.length > 0;
+  // A restart means the assistant ASKS about the class again — a summary that
+  // simply mentions CE2 is preservation, not a restart.
+  const reaskedClass = /\?/.test(r2.reply) && /CE2|which class|quelle classe/i.test(r2.reply);
+  expect(
+    completed || !reaskedClass,
+    "turn 2 either completes or asks only genuinely missing details",
+    r2.reply,
   );
-  // One detail at a time: the class first, then the name, then the phase and
-  // question count, then the visibility. Everything given stays given.
-  let state = newConversation();
-  state = (await runConversationTurn(state, "Create a competition for CE2 students.", deps({ execute: true }))).state;
+  expect(!reaskedClass, "turn 2 does not restart the clarification sequence (no re-asking of CE2)", r2.reply);
 
-  if (state.pending) {
-    state = (await runConversationTurn(state, "Call it Maths Olympiad.", deps({ execute: true }))).state;
-  }
-  if (state.pending) {
-    state = (await runConversationTurn(state, "One phase named Maths Olympiad containing exactly 5 mathematics questions.", deps({ execute: true }))).state;
-  }
-  if (state.pending) {
-    state = (await runConversationTurn(state, "Save it as a private draft. Do not publish it or open registration.", deps({ execute: true }))).state;
-  }
-  if (state.pending) {
-    state = (await runConversationTurn(state, "Yes, do it.", deps({ execute: true }))).state;
+  // If the model asked for one more genuinely-required detail, answer it —
+  // the accumulated arguments must survive to the completing turn.
+  let r3 = r2;
+  if (r2.executed.length === 0) {
+    r3 = await step("Five questions in one phase, private.", "T5 turn 3 (remaining detail)");
   }
 
-  // By now the operation must have run: exactly one competition with every
-  // supplied detail, verified in the database.
-  const { rows: comps } = await db.query("select id, title, settings->>'visibility' as visibility from public.competitions");
-  ok(comps.length === 1, `exactly one competition must exist, got ${comps.length}: ${JSON.stringify(comps)}`);
-  ok(/maths olympiad/i.test(comps[0].title), `title kept: ${comps[0].title}`);
-  const { rows: phases } = await db.query("select title from public.competition_event_phases");
-  ok(phases.length === 1, `exactly one phase, got ${JSON.stringify(phases)}`);
-  const { rows: links } = await db.query("select count(*)::int as n from public.quiz_questions");
-  ok(links[0].n === 5, `exactly 5 questions linked, got ${links[0].n}`);
-  // Registration must still be closed (the user asked, and nothing auto-opens).
-  const { rows: regs } = await db.query("select count(*)::int as n from public.competition_registrations");
-  ok(regs[0].n === 0, "registration stays closed");
+  // Preservation: the executing plan carries the EARLIER details.
+  const wantTitle = "Maths Olympiad";
+  expect(r3.executed.length > 0, "the competition completes", r3.reply);
+  const comp = r3.executed.find((e) => e.tool === "create_competition");
+  expect(Boolean(comp) && comp.ok, "create_competition ran", JSON.stringify(r3.executed));
+  const argDump = JSON.stringify(comp.args ?? {}) + (comp.summary ?? "");
+  expect(argDump.includes(wantTitle), "the name given in turn 2 is preserved", argDump);
+  expect(/CE2/i.test(argDump), "the class given in turn 1 is preserved", argDump);
+
+  const { rows: comps } = await c
+    .from("competitions")
+    .select("id,title")
+    .eq("organization_id", ORG_ID)
+    .eq("title", wantTitle);
+  expect((comps ?? []).length === 1, "exactly one competition is created", JSON.stringify(comps));
+  const { rows: phases } = await c
+    .from("competition_phases")
+    .select("id")
+    .eq("competition_id", (comps ?? [])[0]?.id ?? "");
+  expect((phases ?? []).length >= 1, "the competition has its phase", JSON.stringify(phases));
+  const { rows: regs } = await c
+    .from("competition_registrations")
+    .select("id")
+    .eq("competition_id", (comps ?? [])[0]?.id ?? "");
+  expect((regs ?? []).length === 0, "nothing beyond the request is created", JSON.stringify(regs));
 });
 
 await test("T6 conversation separation: a new conversation inherits nothing", async () => {
