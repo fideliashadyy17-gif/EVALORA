@@ -198,7 +198,7 @@ const CHIP_GROUPS: ChipGroup[] = [
 /* ── The adapter ─────────────────────────────────────────────────────── */
 
 export function AssistantClient({
-  canApproveSensitive: _canApproveSensitive,
+  canApproveSensitive,
   modelConfigured,
   providerLabel,
   userName,

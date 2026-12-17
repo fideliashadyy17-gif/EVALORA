@@ -108,7 +108,7 @@ Module._load = function (request, parent) {
 };
 const manager = load("src/lib/ai/providerManager.ts");
 Module._load = original;
-const { generateWithProviders, providerStatus } = manager;
+const { generateWithProviders } = manager;
 
 const out = { suite: "vision-provider-check", checks: [], summary: {} };
 const record = (name, passed, detail) => {
@@ -116,8 +116,10 @@ const record = (name, passed, detail) => {
   console.log(`  ${passed ? "✓" : "✗"} ${name}${detail ? ` — ${detail}` : ""}`);
 };
 
-const preflight = providerStatus(process.env);
-const configured = (preflight.configured ?? []).map((c) => (typeof c === "string" ? c : c.provider));
+// Key presence — the same env vocabulary the live provider check uses
+// (presence only; never the value).
+const KEY_NAMES = ["AI_CORE_ARENA_API_KEY", "ARENA_API_KEY"];
+const configured = KEY_NAMES.filter((n) => process.env[n] && process.env[n].trim());
 
 if (!configured.length) {
   out.summary = { conclusion: "unavailable", reason: "no provider key configured in this job" };
@@ -127,7 +129,7 @@ if (!configured.length) {
 }
 
 console.log("Vision probe (real provider, real image_url wire):");
-record("provider", true, `configured: ${configured.join(", ")}`);
+record("provider", true, `key present: ${configured.join(", ")}`);
 
 let reply = "";
 let errorDetail = "";

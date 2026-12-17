@@ -168,6 +168,10 @@ function fakeAdmin(tables = {}) {
           filters.push((r) => vals.includes(r[col]));
           return builder;
         },
+        is(col, val) {
+          filters.push((r) => (val === null ? r[col] == null : r[col] === val));
+          return builder;
+        },
         lt(col, val) {
           filters.push((r) => r[col] != null && r[col] < val);
           return builder;
@@ -204,11 +208,14 @@ function fakeAdmin(tables = {}) {
       };
       return builder;
     },
-    async insert() {
-      return { data: null, error: null };
+    insert() {
+      return this.from("_write");
     },
-    async upsert() {
-      return { data: null, error: null };
+    upsert() {
+      return this.from("_write");
+    },
+    delete() {
+      return this.from("_write");
     },
     auth: { getUser: async () => ({ data: { user: { id: USER } } }) },
   };
