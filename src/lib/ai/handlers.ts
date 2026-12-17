@@ -3348,7 +3348,44 @@ async function createCompetition(runtime: ToolRuntime, rawArgs: Record<string, u
       phaseRows.push(...(rows as typeof phaseRows));
     }
 
-    const totalQuestions = allQuestionIds.length;
+    // ── Read back what production actually holds before reporting success ──
+    // A successful response without persisted data is not a successful
+    // operation: the counts reported to the user are re-read from the database,
+    // and a creation that did not persist completely is an error that rolls
+    // back — never a summary of rows that do not exist.
+    const { data: savedCompetition, error: readCompetitionError } = await runtime.admin
+      .from("competitions")
+      .select("id, title, status, visibility")
+      .eq("id", competitionId)
+      .eq("organization_id", runtime.scope.organizationId)
+      .maybeSingle();
+    const { data: savedPhaseRowsRaw, error: readPhasesError } = eventId
+      ? await runtime.admin
+          .from("competition_event_phases")
+          .select("id, title, phase_key, max_questions")
+          .eq("event_id", eventId)
+          .order("sort")
+      : { data: [], error: null };
+    const { data: savedLinkRows, error: readLinksError } = quizId
+      ? await runtime.admin.from("quiz_questions").select("question_id").eq("quiz_id", quizId)
+      : { data: [], error: null };
+    const phasesRead = (savedPhaseRowsRaw ?? []) as typeof phaseRows;
+    const verifiedQuestions = savedLinkRows?.length ?? 0;
+    if (
+      readCompetitionError ||
+      readPhasesError ||
+      readLinksError ||
+      !savedCompetition ||
+      phasesRead.length !== phases.length ||
+      verifiedQuestions !== allQuestionIds.length
+    ) {
+      throw new ToolError(
+        "internal",
+        `The competition was written but reading it back did not match the request (competition ${savedCompetition ? "found" : "missing"}, phases ${phasesRead.length}/${phases.length}, linked questions ${verifiedQuestions}/${allQuestionIds.length}); it has been rolled back rather than reported as created.`,
+      );
+    }
+
+    const totalQuestions = verifiedQuestions;
     return {
       ok: true,
       data: {
@@ -3363,11 +3400,12 @@ async function createCompetition(runtime: ToolRuntime, rawArgs: Record<string, u
         question_ids: allQuestionIds,
       },
       summary:
-        `Created the draft competition \u201c${title}\u201d (visibility: ${visibility})` +
+        `Created the draft competition \u201c${title}\u201d (visibility: ${savedCompetition.visibility})` +
         (phaseRows.length
           ? ` with ${phaseRows.length} phase(s): ${phaseRows.map((p) => `${p.title} \u2014 ${p.max_questions} question(s)`).join(", ")}. ${totalQuestions} question(s) were generated, saved as drafts in the question bank and attached to the competition paper.`
           : `. No phases or questions were requested.`) +
-        ` Publication and registration stay closed \u2014 an administrator opens them from Admin \u2192 Competitions.`,
+        ` Publication and registration stay closed \u2014 an administrator opens them from Admin \u2192 Competitions.` +
+        (totalQuestions ? ` Verified in the database: ${totalQuestions} question(s) linked to the paper.` : ""),
     };
   } catch (error) {
     await cleanup();
