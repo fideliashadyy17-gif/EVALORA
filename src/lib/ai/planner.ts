@@ -385,10 +385,15 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
           .join(" "),
       };
     }
-    // A name the request never states is an invention. Rule 1 says never invent
-    // one — enforced, not trusted: a create_competition title that does not
-    // appear in what the teacher wrote becomes a question, not a draft under a
-    // name the teacher never chose.
+    // A name or a count the request never states is an invention. Rule 1 and
+    // rule 5 say never invent one — enforced, not trusted: a create_competition
+    // title or question count that does not appear in what the teacher wrote
+    // becomes a question, not a draft under details the teacher never chose.
+    const haystack = [
+      instruction,
+      ...(deps.history ?? []).map((t) => t.text),
+      ...Object.values(deps.pending?.args ?? {}).map((v) => (typeof v === "string" ? v : "")),
+    ].join(" ");
     const groundedIn = (value: string): boolean => {
       const norm = (s: string) =>
         s
@@ -399,12 +404,18 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
           .trim();
       // The name may have been given in ANY turn of the conversation — the
       // teacher who named the competition last turn must not be asked again.
-      const haystack = [
-        instruction,
-        ...(deps.history ?? []).map((t) => t.text),
-        ...Object.values(deps.pending?.args ?? {}).map((v) => (typeof v === "string" ? v : "")),
-      ].join(" ");
       return norm(haystack).includes(norm(value));
+    };
+    const NUMBER_WORDS: Record<number, string> = {
+      1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven",
+      8: "eight", 9: "nine", 10: "ten", 11: "eleven", 12: "twelve", 13: "thirteen",
+      14: "fourteen", 15: "fifteen", 16: "sixteen", 17: "seventeen", 18: "eighteen",
+      19: "nineteen", 20: "twenty", 25: "twenty-five", 30: "thirty", 40: "forty",
+      50: "fifty", 60: "sixty",
+    };
+    const groundedCount = (n: number): boolean => {
+      const word = NUMBER_WORDS[n];
+      return new RegExp(`\\b${n}\\b`).test(haystack) || (word ? new RegExp(`\\b${word}\\b`, "i").test(haystack) : false);
     };
     for (const step of steps) {
       if (step.tool !== "create_competition") continue;
@@ -413,6 +424,18 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
         needsInfo.push(
           `Before I create it, what should the competition be called? «${proposed.slice(0, 80)}» is a name I would be inventing — give me the title.`,
         );
+      }
+      const phases = (step.args as { phases?: unknown }).phases;
+      if (Array.isArray(phases)) {
+        for (const phase of phases) {
+          const maxQ = (phase as { max_questions?: unknown }).max_questions;
+          if (typeof maxQ === "number" && Number.isFinite(maxQ) && !groundedCount(maxQ)) {
+            needsInfo.push(
+              `How many questions should the phase have (1–60)? ${maxQ} is a count I would be inventing — tell me the number.`,
+            );
+            break;
+          }
+        }
       }
     }
     if (needsInfo.length) {

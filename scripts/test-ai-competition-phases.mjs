@@ -451,7 +451,7 @@ await test("multi-phase: each phase gets its name, key and exact count", async (
   await resetTables();
   seamLog.questions.length = 0;
   seamLog.papers.length = 0;
-  const run = await runInstruction("Create a competition named Science Cup", {
+  const run = await runInstruction("Create a competition named Science Cup with two phases: Qualifiers with 3 questions and Final with 2 questions", {
     admin: makeClient(), supabase: makeClient(), actor: ACTOR, scope: SCOPE,
     settings: {}, hasPermission: async () => true, env: ENV, containsStudentData: false,
     modelTransport: transportReturning(modelPlanFor("create_competition", {

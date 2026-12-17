@@ -692,6 +692,27 @@ await test("a model plan for the wrong operation is replaced by the deterministi
   eq(await count("select count(*)::int as n from competitions"), 1);
 });
 
+await test("a question count the teacher never stated becomes a question, not a guess", async () => {
+  // Rule 5 says never invent a count — enforced like titles: the plan stops
+  // and asks instead of creating a phase under a number nobody chose.
+  const run = await runModel(
+    "Create a competition called Science Bowl for CE2 students.",
+    modelPlanFor([
+      "create_competition",
+      {
+        title: "Science Bowl",
+        grade_label: "CE2",
+        phases: [{ title: "Round 1", max_questions: 10 }],
+      },
+    ]),
+  );
+  const before = await count("select count(*)::int as n from competitions");
+  eq(run.plan.steps.length, 0, "the invented count must not be executed");
+  ok(/how many|count|combien/i.test(String(run.plan.refusal ?? "")), `expected a count question, got: ${run.plan.refusal ?? ""}`);
+  ok(/\?/.test(String(run.plan.refusal ?? "")), "it must be a question");
+  eq(await count("select count(*)::int as n from competitions"), before);
+});
+
 /* ════════════════════════════════════════════════════════════════════ */
 
 Module._load = originalLoad;
