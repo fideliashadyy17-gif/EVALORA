@@ -646,6 +646,30 @@ await test("a decline for a request with no stated name is honoured, not invente
   eq(await count("select count(*)::int as n from competitions"), 0);
 });
 
+await test("a model-invented name is never used: the teacher is asked instead", async () => {
+  // Observed with the real model: asked to create a competition with NO name,
+  // it proposed "CE2 Mathematics Competition". Rule 1 (never invent a name) is
+  // enforced by the planner now — a title the request never states becomes a
+  // question, and nothing is written.
+  await resetTables();
+  const run = await runModel(
+    "Create a mathematics competition for CE2 students with exactly one phase named Sprint containing exactly 10 questions. Private draft.",
+    modelPlanFor([
+      "create_competition",
+      {
+        title: "CE2 Mathematics Competition",
+        grade_label: "CE2",
+        visibility: "private",
+        phases: [{ title: "Sprint", max_questions: 10 }],
+      },
+    ]),
+  );
+  eq(run.outcomes.length, 0, "an invented name must not be executed");
+  eq(await count("select count(*)::int as n from competitions"), 0);
+  ok(/called|title/i.test(String(run.plan.refusal ?? "")), `expected a naming question, got: ${run.plan.refusal ?? ""}`);
+  ok(/\?/.test(String(run.plan.refusal ?? "")), "it must be a question");
+});
+
 /* ════════════════════════════════════════════════════════════════════ */
 
 Module._load = originalLoad;

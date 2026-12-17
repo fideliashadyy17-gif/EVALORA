@@ -208,6 +208,29 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
       return { steps: [], strategy: "model", refusal: refusalText.slice(0, 500) };
     }
     const { steps, dropped, needsInfo } = validateModelPlan(parsed, allowedNames);
+    // A name the request never states is an invention. Rule 1 says never invent
+    // one — enforced, not trusted: a create_competition title that does not
+    // appear in what the teacher wrote becomes a question, not a draft under a
+    // name the teacher never chose.
+    const groundedIn = (value: string): boolean => {
+      const norm = (s: string) =>
+        s
+          .toLowerCase()
+          .replace(/[\u2010-\u2015-]+/g, "-")
+          .replace(/\s+/g, " ")
+          .replace(/^[^a-z0-9]+|[^a-z0-9]+$/gi, "")
+          .trim();
+      return norm(instruction).includes(norm(value));
+    };
+    for (const step of steps) {
+      if (step.tool !== "create_competition") continue;
+      const proposed = (step.args as { title?: unknown }).title;
+      if (typeof proposed === "string" && proposed.trim() && !groundedIn(proposed)) {
+        needsInfo.push(
+          `Before I create it, what should the competition be called? «${proposed.slice(0, 80)}» is a name I would be inventing — give me the title.`,
+        );
+      }
+    }
     if (needsInfo.length) {
       // The model named the action but not everything the schema requires. Ask
       // for the missing detail instead of executing a call that cannot satisfy

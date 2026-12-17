@@ -259,7 +259,9 @@ await await test("the planner prompt transmits create_competition with its descr
 
 await test("a model plan for each mandated phrase is accepted and routed", async () => {
   const cases = [
-    ["Crée une compétition", "create_competition", { title: "Nouvelle compétition" }],
+    // The name must be STATED by the request: a model plan that invents one
+    // for "Crée une compétition" is answered with a naming question instead.
+    ["Crée une compétition appelée Nouvelle compétition", "create_competition", { title: "Nouvelle compétition" }],
     ["Crée un quiz pour ma classe", "create_quiz", { title: "Quiz", generate: { question_count: 8 } }],
     ["Prépare un examen", "create_examination", { instruction: "Prépare un examen", source: "auto" }],
   ];
@@ -271,6 +273,16 @@ await test("a model plan for each mandated phrase is accepted and routed", async
     });
     eq(plan.steps[0]?.tool, tool, `model plan for ${JSON.stringify(instruction)}`);
   }
+});
+
+await test("a model plan with an invented competition name is answered with a naming question", async () => {
+  const plan = await planInstruction("Crée une compétition", {
+    admin: fakeClient([]), supabase: fakeClient([]), actor: ACTOR, scope: SCOPE,
+    settings, hasPermission: async () => true, env: ENV, containsStudentData: false,
+    modelTransport: transportReturning(modelPlanFor("create_competition", { title: "Nouvelle compétition" })),
+  });
+  eq(plan.steps.length, 0, "an invented name is never executed");
+  ok(/\?/.test(plan.refusal ?? ""), `expected a question, got: ${plan.refusal ?? ""}`);
 });
 
 await test("a well-formed model refusal (« steps:[] + refusal ») reaches the user unchanged", async () => {
@@ -384,7 +396,7 @@ await test("without its permission the tool never executes and writes nothing", 
 
 await test("a model-authored plan executes through the same engine path", async () => {
   const log = [];
-  const run = await runInstruction("Crée une compétition", {
+  const run = await runInstruction("Crée une compétition appelée Coupe de sciences", {
     admin: fakeClient(log), supabase: fakeClient(log), actor: ACTOR, scope: SCOPE,
     settings, hasPermission: async () => true, env: ENV, containsStudentData: false,
     modelTransport: transportReturning(
