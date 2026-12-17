@@ -203,6 +203,8 @@ jobs:
           NODE
           if [ -f competition-e2e.md ]; then cat competition-e2e.md >> provider-comment.md; fi
           if [ -f conversation-e2e.md ]; then cat conversation-e2e.md >> provider-comment.md; fi
+          if [ -f vision-check.md ]; then cat vision-check.md >> provider-comment.md; fi
+          if [ -f multimodal-e2e.md ]; then cat multimodal-e2e.md >> provider-comment.md; fi
           {
             echo ""
             echo "_Run: ${RUN_URL}_"
