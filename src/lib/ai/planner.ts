@@ -375,6 +375,40 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
       return { steps: [], strategy: "model", refusal: refusalText.slice(0, 500) };
     }
     const { steps, dropped, needsInfo } = validateModelPlan(parsed, allowedNames);
+
+    // ── Questions about attached files are ANSWERED, not routed to tools ──
+    // The planner (especially smaller models) sometimes answers a knowledge
+    // question about an attachment by planning a generic read tool, leaving the
+    // user with "Read the live workspace context" instead of an answer. When
+    // the question can be answered from the quoted file data alone, the answer
+    // is produced directly by the model from that data — one honest second
+    // call, no invented facts, no tool side effects.
+    const docData = (deps.attachments ?? []).filter((a) => a.kind === "document" && a.text);
+    const onlyReads = steps.length > 0 && steps.every((s) => {
+      const def = TOOLS.find((t) => t.name === s.tool);
+      return def ? !def.risk.writes : true;
+    });
+    if (docData.length && onlyReads && isQuestionInstruction(instruction)) {
+      const answered = await callModel(
+        {
+          system:
+            "You answer questions about files the user attached. Use ONLY the quoted file data below. " +
+            "Answer briefly and directly in the user's language. If the data does not contain the answer, say so plainly.",
+          user: `${renderAttachmentBlock(deps.attachments)}\n\nQuestion: ${instruction.slice(0, 4000)}`,
+        },
+        {
+          env: deps.env,
+          preferred: { provider: provider.provider, model: provider.model },
+          transport: deps.modelTransport,
+          containsStudentData: deps.containsStudentData,
+        },
+      );
+      const answer = String(answered.text ?? "").trim();
+      if (answer) {
+        return { steps: [], strategy: "model", refusal: answer.slice(0, 500) };
+      }
+    }
+
     // An instruction that names one operation family must never come back
     // planned as a DIFFERENT creation. The model can drift toward a shape it
     // saw elsewhere in the prompt; the teacher's words decide the operation.
@@ -578,3 +612,15 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
 
 export { renderContextForModel, TOOLS, ToolError };
 export type { ToolResult };
+
+
+/** A question the model should answer, not plan an action for. */
+function isQuestionInstruction(instruction: string): boolean {
+  const text = instruction.trim();
+  return (
+    /\?\s*$/.test(text) ||
+    /^(what|who|where|when|why|how|which|is|are|does|do|can|quel|quelle|quels|quelles|que|qui|où|combien|comment|pourquoi|est|sont|cuál|cuáles|qué|quién|dónde|cuándo|por qué|cómo)\b/i.test(
+      text,
+    )
+  );
+}
