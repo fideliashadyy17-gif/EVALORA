@@ -341,15 +341,19 @@ const runModel = (instruction, planJson, overrides = {}) =>
 
 /* ═══ 1. SINGLE SOURCE OF TRUTH ═══════════════════════════════════════ */
 
-await test("registry: 55 tools, every one with a model hint and a schema", () => {
-  eq(TOOLS.length, 55);
+// 55 organization tools + 6 read-only SaaS platform tools (the Super Admin
+// assistant's registry: list_institutions, get_institution, platform_stats,
+// list_subscriptions, platform_usage, platform_issues — context-gated in the
+// engine, see test-ai-multimodal D1–D5).
+await test("registry: 61 tools, every one with a model hint and a schema", () => {
+  eq(TOOLS.length, 61);
   for (const t of TOOLS) {
     ok(t.modelHint && t.modelHint.length > 10, `${t.name} must carry a modelHint`);
     ok(getTool(t.name) === t, `${t.name} must resolve from the index`);
     ok(t.input, `${t.name} must declare an input schema`);
     ok(typeof t.risk.permission === "string" && t.risk.permission.includes("."), `${t.name} must declare a permission key`);
   }
-  eq(toolsForPermissions(() => true).length, 55, "a permitted caller must see all tools");
+  eq(toolsForPermissions(() => true).length, 61, "a permitted caller must see all tools");
 });
 
 /* ═══ 2. LIVE CLASS — real service, real DDL ══════════════════════════ */

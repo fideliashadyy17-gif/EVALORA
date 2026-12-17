@@ -53,9 +53,25 @@ export async function runConversationTurn(
   // independently inside the plan.
   const language = detectConversationLanguage(instruction, state.language);
 
+  // Files attached to THIS message travel with the user turn: documents keep
+  // their extracted text (follow-ups stay in context), images keep their
+  // pixels (re-sent as vision parts while within budget).
+  const attachments = (deps.attachments ?? []).map((a) => ({
+    name: a.name,
+    kind: a.kind,
+    note: a.note,
+    text: a.text,
+    dataUri: a.dataUri,
+  }));
+  const userTurn: ConversationTurn = {
+    role: "user",
+    text: instruction,
+    ...(attachments.length ? { attachments } : {}),
+  };
+
   const run = await runInstruction(instruction, {
     ...deps,
-    history: [...state.turns, { role: "user" as const, text: instruction }],
+    history: [...state.turns, userTurn],
     pending: state.pending,
     replyLanguage: language,
   });
@@ -85,7 +101,7 @@ export async function runConversationTurn(
 
   const turns: ConversationTurn[] = [
     ...state.turns,
-    { role: "user", text: instruction },
+    userTurn,
     { role: "assistant", text: composeReply(run) },
   ];
 

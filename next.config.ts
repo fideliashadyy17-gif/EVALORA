@@ -77,7 +77,12 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // Image attachments travel as data URIs inside server actions. The default
+  // 1 MB action body would reject a photo before the model ever sees it.
   experimental: {
+    serverActions: {
+      bodySizeLimit: "8mb",
+    },
     // Tree-shake large icon/editor/LiveKit barrels at build time so a module
     // that uses one icon does not ship the whole package to the browser.
     optimizePackageImports: [

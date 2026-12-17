@@ -14,8 +14,13 @@
  *     `approval_required` unless an approval already exists.
  */
 
-import { activeOrg, requireUser } from "@/lib/auth";
+import { activeOrg, requireSuperAdmin, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
+import {
+  decodeAttachments,
+  AttachmentError,
+  type AttachmentInput,
+} from "@/lib/ai/attachments";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { audit } from "@/lib/admin";
 import { loadOrganizationContext, renderContextForModel } from "@/lib/ai/context";
@@ -158,6 +163,13 @@ export async function runAssistant(input: {
    * state and therefore can never inherit another conversation's details.
    */
   conversation?: SerializedConversation;
+  /**
+   * Files attached to this message. Documents are parsed server-side into
+   * quoted text context (a PDF never "uploads" past validation without being
+   * read), images are sent to the model as real vision parts. Everything is
+   * request-scoped: nothing is stored.
+   */
+  attachments?: AttachmentInput[];
 }): Promise<AssistantTurn> {
   const instruction = String(input?.instruction ?? "").trim().slice(0, 4000);
   // The one conversation state this turn reads and advances.
@@ -193,6 +205,20 @@ export async function runAssistant(input: {
   const settings = await loadAiSettings(admin, org.id);
   if (!settings.enabled || !settings.nativeAssistantEnabled) {
     return { ...empty, error: "The AI assistant is disabled for this organization." };
+  }
+
+  // ── Attachments: validate and process server-side, honestly ─────────
+  // A PDF that is empty or a 40 MB video is refused here with a clear
+  // message — never silently ignored, never "uploaded" without being read.
+  let attachments: Awaited<ReturnType<typeof decodeAttachments>> = [];
+  if (input.attachments?.length) {
+    try {
+      attachments = await decodeAttachments(input.attachments);
+    } catch (err) {
+      const message =
+        err instanceof AttachmentError ? err.message : "The attached file could not be processed.";
+      return { ...empty, error: message };
+    }
   }
 
   // ── Grounding: read the live structures, never a static description ──
@@ -280,6 +306,9 @@ export async function runAssistant(input: {
         // whether a real student's name reached the prompt.
         containsStudentData: pageContext?.containsStudentData,
         execute: input.mode === "execute",
+        // Processed attachments: document text becomes quoted context (rule
+        // 14) and images become real vision parts in the model request.
+        attachments,
       },
     );
     const plan = turn.run;
@@ -434,7 +463,7 @@ export async function assistantCapabilities() {
   const org = activeOrg(ctx);
   if (!org) return { tools: [] as { name: string; title: string; risk: string }[] };
   const checks = new Map<string, boolean>();
-  for (const tool of TOOLS) {
+  for (const tool of TOOLS.filter((t) => (t.risk.context ?? "org") === "org")) {
     if (!checks.has(tool.risk.permission)) {
       checks.set(tool.risk.permission, await canOperate(ctx, org.id, tool.risk.permission));
     }
@@ -445,5 +474,151 @@ export async function assistantCapabilities() {
       title: tool.title,
       risk: tool.risk.risk,
     })),
+  };
+}
+
+/**
+ * Runs one instruction from the SaaS Super Admin assistant.
+ *
+ * This is a SEPARATE server action on purpose. The identity is re-verified
+ * server-side (requireSuperAdmin), the scope carries `context: "saas"`, and
+ * the engine's context partition refuses any organization tool — so neither a
+ * hand-edited parameter nor a replayed organization request can reach platform
+ * operations, and platform answers can never leak into an organization
+ * conversation (their states are separate too).
+ *
+ * Like the workspace assistant, everything here is read-only: platform writes
+ * stay behind human actions in the SaaS console.
+ */
+export async function runSaaSAssistant(input: {
+  instruction: string;
+  mode: "preview" | "execute";
+  requestId?: string;
+  conversation?: SerializedConversation;
+  attachments?: AttachmentInput[];
+}): Promise<AssistantTurn> {
+  const instruction = String(input?.instruction ?? "").trim().slice(0, 4000);
+  const state: ConversationState = deserialiseConversation(input.conversation);
+  const empty: AssistantTurn = {
+    instruction,
+    reply: "",
+    strategy: "rules",
+    executed: [],
+    grounding: { classes: 0, subjects: 0, questions: 0, examinations: 0, modules: ["saas"], notes: ["SaaS Super Admin console"] },
+    conversation: serializeConversation(state),
+  };
+  if (instruction.length < 3) {
+    return { ...empty, error: "Write an instruction first." };
+  }
+
+  // Server-side identity check FIRST — before anything platform-scoped runs.
+  // This is a real rejection with an honest error turn (not a redirect, not a
+  // UI-only guard): parameter tampering or a replayed request cannot pass it.
+  const ctx = await requireUser();
+  if (ctx.profile.platform_role !== "super_admin") {
+    return {
+      ...empty,
+      error:
+        "The SaaS operations assistant is available only to platform super admins. Your request was not executed.",
+    };
+  }
+
+  const admin = createAdminClient();
+  const supabase = await createClient();
+  const { data: platformOrg } = await admin
+    .from("organizations")
+    .select("id, name")
+    .eq("slug", "evalora-platform")
+    .maybeSingle();
+  if (!platformOrg) {
+    return { ...empty, error: "The platform organization was not found." };
+  }
+
+  let attachments: Awaited<ReturnType<typeof decodeAttachments>> = [];
+  if (input.attachments?.length) {
+    try {
+      attachments = await decodeAttachments(input.attachments);
+    } catch (err) {
+      const message =
+        err instanceof AttachmentError ? err.message : "The attached file could not be processed.";
+      return { ...empty, error: message };
+    }
+  }
+
+  const settings = await loadAiSettings(admin, platformOrg.id);
+  const requestId =
+    typeof input?.requestId === "string" && /^[0-9a-f-]{36}$/i.test(input.requestId)
+      ? input.requestId
+      : crypto.randomUUID();
+  const actor = {
+    kind: "human" as const,
+    userId: ctx.user.id,
+    userEmail: ctx.user.email,
+    isPlatformSuperAdmin: true as const,
+  };
+  const scope = {
+    surface: "native" as const,
+    organizationId: platformOrg.id,
+    context: "saas" as const,
+    requestId,
+  };
+  const hasPermission = (permission: string) => Promise.resolve(permission === "platform.view");
+
+  let executed: AssistantTurn["executed"] = [];
+  let reply = "";
+  let strategy: AssistantTurn["strategy"] = "rules";
+  let advanced: ConversationState | null = null;
+
+  try {
+    const turn = await runConversationTurn(
+      state,
+      instruction,
+      {
+        admin,
+        supabase,
+        actor,
+        scope,
+        settings,
+        hasPermission,
+        subjectScope: subjectScopeGate(admin, platformOrg.id, ctx.user.id),
+        context:
+          "You are in the SaaS Super Admin console of Evalora. You help with platform operations: registered institutions, subscriptions, plans, global usage, statistics and operational issues. Every fact must come from the platform tools\u2019 results, never from guesses. This console never touches organization content (classes, questions, examinations): those are the organization workspace\u2019s business.",
+        catalog: { classes: [], subjects: [] },
+        execute: input.mode === "execute",
+        attachments,
+      },
+    );
+    const plan = turn.run;
+    advanced = turn.state;
+    strategy = plan.plan.strategy;
+    if (!plan.plan.steps.length && plan.plan.refusal) {
+      reply = plan.plan.refusal;
+    } else {
+      executed = plan.outcomes.map((outcome) => ({
+        tool: outcome.tool,
+        title: TOOLS.find((t) => t.name === outcome.tool)?.title ?? outcome.tool,
+        ok: outcome.ok,
+        summary: outcome.summary,
+        detail: outcome.detail,
+        code: outcome.code,
+        approvalId: outcome.approvalId,
+        links: outcome.links,
+        preview: outcome.preview,
+        warnings: outcome.warnings,
+      }));
+      const lines = executed.map((e) => (e.ok ? e.summary ?? "" : e.detail ?? "")).filter(Boolean);
+      reply = lines.join("\n\n") || "Done.";
+    }
+  } catch (err) {
+    reply = err instanceof Error ? err.message : "Something went wrong.";
+  }
+
+  return {
+    instruction,
+    reply: reply || "Nothing to report.",
+    strategy,
+    executed,
+    grounding: { classes: 0, subjects: 0, questions: 0, examinations: 0, modules: ["saas"], notes: ["SaaS Super Admin console"] },
+    conversation: serializeConversation(advanced ?? state),
   };
 }

@@ -112,6 +112,12 @@ export interface ProviderResult {
 export interface ProviderRequest {
   system: string;
   user: string;
+  /**
+   * Images the user attached, as data URIs. Sent as OpenAI-style `image_url`
+   * content parts so the model receives the actual pixels — never just a
+   * filename. Requests without images keep the plain string body.
+   */
+  images?: string[];
   /** "planner" picks a small fast model, "generator" a larger one. */
   purpose?: "planner" | "generator";
   /** Per-call ceiling. Defaults to 30 s. */
@@ -469,8 +475,21 @@ const SAFE_REASON = (body: string): string => {
  * requested in the prompts (every EVALORA prompt ends in "Return JSON only")
  * and enforced by `extractJsonObject` on the way back in.
  */
-function bodyFor(spec: ProviderSpec, model: string, system: string, user: string, purpose: "planner" | "generator"): unknown {
+function bodyFor(
+  spec: ProviderSpec,
+  model: string,
+  system: string,
+  user: string,
+  purpose: "planner" | "generator",
+  images?: string[],
+): unknown {
   if (spec.wire === "openai") {
+    // With attachments the user turn is a content-parts array: the text first,
+    // then the actual image pixels. A filename is never sent instead of the
+    // image — the model must see what the teacher photographed.
+    const userContent: unknown = images?.length
+      ? [{ type: "text", text: user }, ...images.map((url) => ({ type: "image_url", image_url: { url } }))]
+      : user;
     return {
       model,
       temperature: 0,
@@ -480,7 +499,7 @@ function bodyFor(spec: ProviderSpec, model: string, system: string, user: string
       max_tokens: purpose === "generator" ? 16_384 : 4_096,
       messages: [
         { role: "system", content: system },
-        { role: "user", content: user },
+        { role: "user", content: userContent },
       ],
     };
   }
@@ -553,8 +572,9 @@ const CACHE_MAX = 100;
 
 function cacheKey(request: ProviderRequest): string {
   // A tiny, collision-resistant digest. Not cryptographic: this guards against
-  // repeated identical prompts, not against adversaries.
-  const raw = `${request.purpose ?? "planner"}\u0000${request.system}\u0000${request.user}`;
+  // repeated identical prompts, not against adversaries. Image bytes are part
+  // of the key: the same question over a different photo is a different ask.
+  const raw = `${request.purpose ?? "planner"}\u0000${request.system}\u0000${request.user}\u0000${(request.images ?? []).join("\u0001")}`;
   let h1 = 0x811c9dc5;
   let h2 = 0x01000193;
   for (let i = 0; i < raw.length; i++) {
@@ -710,7 +730,7 @@ export async function generateWithProviders(
         const response = await fetchImpl(urlFor(spec, model, apiKey, env), {
           method: "POST",
           headers: headersFor(spec, apiKey),
-          body: JSON.stringify(bodyFor(spec, model, request.system, request.user, purpose)),
+          body: JSON.stringify(bodyFor(spec, model, request.system, request.user, purpose, request.images)),
           signal: controller.signal,
         });
         const ms = now() - started;

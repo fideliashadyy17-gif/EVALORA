@@ -24,6 +24,7 @@ import {
   type ToolDefinition,
   type ToolRisk,
 } from "./types";
+import { SAAS_TOOLS } from "./saasTools";
 
 const ordinary = (permission: string, module?: string): ToolRisk => ({
   risk: "ordinary",
@@ -968,6 +969,9 @@ export const TOOLS: ToolDefinition[] = [
     modelHint:
       "Use when the user asks about proctoring, exam surveillance, incidents or academic integrity reviews. Read-only: decisions are made in the proctoring workspace, not here.",
   },
+  /* ─── SaaS Super Admin (platform context only) ─────────────────────── */
+  ...SAAS_TOOLS,
+
 ];
 
 export const TOOL_INDEX: Record<string, ToolDefinition> = Object.fromEntries(TOOLS.map((t) => [t.name, t]));

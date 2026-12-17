@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AssistantClient, type QuickRights } from "@/app/dashboard/ai/AssistantClient";
+import { AdminSaaSClient } from "@/app/admin/ai/AdminSaaSClient";
 import type { AssistantTurn } from "@/app/dashboard/ai/actions";
 import type { SerializedConversation } from "@/lib/ai/conversation";
 
@@ -110,32 +111,98 @@ const seededTurns = (): AssistantTurn[] => {
   ];
 };
 
-function seedStorage() {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    const existing = raw ? (JSON.parse(raw) as unknown[]) : [];
-    if (Array.isArray(existing) && existing.length > 0) return;
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify([
-        {
-          id: "harness-thread-1",
-          title: "Examen de mathématiques et compétition",
-          updatedAt: Date.now(),
-          turns: seededTurns(),
+const SAAS_STORAGE_KEY = "evalora.assistant.saas.v1";
+
+const seededSaasTurns = (): AssistantTurn[] => [
+  {
+    instruction: "Give me a platform health check.",
+    reply:
+      "Platform summary: 3 registered institutions (2 active, 1 suspended), 3 subscriptions (2 active, 1 past due) and 2 registered users. One subscription needs attention today.",
+    strategy: "model",
+    executed: [
+      {
+        tool: "platform_stats",
+        title: "Platform-wide statistics",
+        ok: true,
+        summary: "Platform: 3 organization(s), 3 subscription(s), 2 registered user(s).",
+        code: "ok",
+        preview: {
+          kind: "analysis",
+          title: "Platform-wide statistics",
+          sections: [
+            {
+              heading: "Organizations",
+              rows: [
+                { label: "Total", value: "3" },
+                { label: "Status: active", value: "2" },
+                { label: "Status: suspended", value: "1" },
+              ],
+            },
+            {
+              heading: "Subscriptions",
+              rows: [
+                { label: "Total", value: "3" },
+                { label: "Status: active", value: "2" },
+                { label: "Status: past_due", value: "1" },
+              ],
+            },
+          ],
         },
-      ]),
+      },
+    ],
+    grounding: { classes: 0, subjects: 0, questions: 0, examinations: 0, modules: ["saas"], notes: ["SaaS Super Admin console"] },
+    conversation: {
+      id: "harness-saas-1",
+      title: "Platform health check",
+      turns: [
+        { role: "user" as const, text: "Give me a platform health check." },
+        {
+          role: "assistant" as const,
+          text: "Platform summary: 3 registered institutions (2 active, 1 suspended), 3 subscriptions (2 active, 1 past due) and 2 registered users. One subscription needs attention today.",
+        },
+      ],
+      pending: null,
+      language: "en",
+    },
+  },
+];
+
+function seedStorage(key: string, threads: { id: string; title: string; turns: AssistantTurn[] }[]) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    const existing = raw ? (JSON.parse(raw) as { saved?: unknown[] }) : {};
+    if (Array.isArray(existing?.saved) && existing.saved.length > 0) return;
+    window.localStorage.setItem(
+      key,
+      JSON.stringify({
+        saved: threads.map((t) => ({ ...t, updatedAt: Date.now(), conversation: t.turns.at(-1)?.conversation })),
+        active: null,
+      }),
     );
   } catch {
     /* storage unavailable — the welcome screen alone is still verifiable */
   }
 }
 
-export function AssistantHarness({ limited }: { limited: boolean }) {
+export function AssistantHarness({ limited, surface }: { limited: boolean; surface: "org" | "saas" }) {
   useState(() => {
-    if (typeof window !== "undefined") seedStorage();
+    if (typeof window !== "undefined") {
+      if (surface === "saas") {
+        seedStorage(SAAS_STORAGE_KEY, [{ id: "harness-saas-1", title: "Platform health check", turns: seededSaasTurns() }]);
+      } else {
+        seedStorage(STORAGE_KEY, [{ id: "harness-thread-1", title: "Examen de mathématiques et compétition", turns: seededTurns() }]);
+      }
+    }
     return 0;
   });
+
+  if (surface === "saas") {
+    return (
+      <div className="min-h-screen bg-[#f7f5ef] px-4 py-6">
+        <AdminSaaSClient userName="Super Admin" providerLabel="Arena AI" modelConfigured />
+      </div>
+    );
+  }
 
   const quickRights: QuickRights = limited
     ? {

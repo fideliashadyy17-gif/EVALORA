@@ -56,6 +56,7 @@ import {
   Users,
   Video,
   X,
+  Bot,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -89,6 +90,7 @@ const GROUPS: NavGroup[] = [
     items: [
       { href: "/admin", label: "Global Dashboard", labelKey: "admin.globalDashboard", icon: LayoutDashboard, exact: true },
       { href: "/admin/statistics", label: "Platform Statistics", labelKey: "admin.platformStatistics", icon: TrendingUp },
+      { href: "/admin/ai", label: "AI Operations Assistant", icon: Bot },
       { href: "/admin/audit", label: "Activity Monitoring", labelKey: "admin.activityMonitoring", icon: Activity },
       { href: "/admin/activity", label: "Recent Operations", labelKey: "admin.recentOperations", icon: ScrollText },
     ],

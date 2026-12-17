@@ -54,6 +54,8 @@ export type MarkingTransport = (init: {
   apiKey: string;
   system: string;
   user: string;
+  /** Optional image attachments (data URIs) carried as vision content parts. */
+  images?: string[];
 }) => Promise<string>;
 
 export type AiMarkingAvailability =
@@ -243,7 +245,7 @@ export function parseSuggestions(raw: unknown, request: MarkingRequest): Marking
  * provider host is reachable from this function — Gemini and the other vendors
  * were removed when Arena AI became EVALORA's sole AI backend.
  */
-export async function modelJsonTransport({ provider, model, apiKey, system, user }: Parameters<MarkingTransport>[0]): Promise<string> {
+export async function modelJsonTransport({ provider, model, apiKey, system, user, images }: Parameters<MarkingTransport>[0]): Promise<string> {
   if (provider !== "arena") {
     throw new AiMarkingError("provider", `Unknown model provider "${provider}". EVALORA speaks to Arena AI only.`);
   }
@@ -256,7 +258,12 @@ export async function modelJsonTransport({ provider, model, apiKey, system, user
       max_tokens: 1200,
       messages: [
         { role: "system", content: system },
-        { role: "user", content: user },
+        {
+          role: "user",
+          content: images?.length
+            ? [{ type: "text", text: user }, ...images.map((url) => ({ type: "image_url", image_url: { url } }))]
+            : user,
+        },
       ],
     }),
   });
