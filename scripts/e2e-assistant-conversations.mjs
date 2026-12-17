@@ -543,7 +543,7 @@ await test("T5 multiple clarification turns: details given one at a time stay in
   const t2 = await runConversationTurn(state, "Five questions.", deps({ execute: true }));
   state = stateOf(t2);
   const q2 = questionOf(t2);
-  console.log("  T5 turn 2 executed:", JSON.stringify(t2.run.executed).slice(0, 400));
+  console.log("  T5 turn 2 outcomes:", JSON.stringify(t2.run.outcomes ?? []).slice(0, 400));
   // A restart means asking AGAIN for a detail already supplied (the name, the
   // class). A question about a genuinely new detail may reference them.
   const restarted =
@@ -553,10 +553,10 @@ await test("T5 multiple clarification turns: details given one at a time stay in
 
   // If one genuinely-required detail remains (e.g. visibility), answer it.
   let t3 = t2;
-  if (t2.run.executed.length === 0) {
+  if ((t3.run.outcomes ?? []).length === 0) {
     t3 = await runConversationTurn(state, "Private.", deps({ execute: true }));
     const q3 = questionOf(t3);
-    console.log("  T5 turn 3 executed:", JSON.stringify(t3.run.executed).slice(0, 400));
+    console.log("  T5 turn 3 outcomes:", JSON.stringify(t3.run.outcomes ?? []).slice(0, 400));
     ok(
       !(/\?/.test(q3) && /(what|comment|quel).{0,24}(call|nommer|name)|which class|quelle classe|how many|combien/i.test(q3)),
       "turn 3 does not re-ask supplied details",
@@ -564,10 +564,10 @@ await test("T5 multiple clarification turns: details given one at a time stay in
     );
   }
 
-  ok(t3.run.executed.length > 0, "the competition completes", JSON.stringify(t3.run.plan ?? {}));
-  const comp = t3.run.executed.find((e) => e.tool === "create_competition");
-  ok(Boolean(comp) && comp.ok, "create_competition ran successfully", JSON.stringify(t3.run.executed));
-  const argDump = JSON.stringify(comp.args ?? {}) + (comp.summary ?? "");
+  ok((t3.run.outcomes ?? []).length > 0, "the competition completes", JSON.stringify(t3.run.plan ?? {}));
+  const comp = (t3.run.outcomes ?? []).find((e) => e.tool === "create_competition");
+  ok(Boolean(comp) && comp.ok, "create_competition ran successfully", JSON.stringify(t3.run.outcomes ?? []));
+  const argDump = JSON.stringify(t3.run.plan?.steps?.map((s) => s.args) ?? []) + (comp.summary ?? "");
   ok(argDump.includes("Maths Olympiad"), "the name given in turn 1 is preserved", argDump);
   ok(/CE2/i.test(argDump), "the class given in turn 1 is preserved", argDump);
   ok(/\b5\b/i.test(argDump), "the count given in turn 2 is preserved", argDump);
