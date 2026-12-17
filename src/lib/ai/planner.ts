@@ -356,10 +356,13 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
     }
     const { steps, dropped, needsInfo } = validateModelPlan(parsed, allowedNames);
     // An instruction that names one operation family must never come back
-    // planned as another one. The model can drift toward a shape it saw
-    // elsewhere in the prompt; the teacher's words decide the operation.
+    // planned as a DIFFERENT creation. The model can drift toward a shape it
+    // saw elsewhere in the prompt; the teacher's words decide the operation.
+    // Read tools (list/get/analyse) are never drift.
+    const familyTools = new Set(["create_competition", "create_examination", "create_quiz"]);
+    const plannedCreates = steps.filter((s) => familyTools.has(s.tool));
     const family = intentFamily(instruction);
-    if (family && steps.length && !steps.some((s) => s.tool === family)) {
+    if (family && plannedCreates.length && !plannedCreates.some((s) => s.tool === family)) {
       const fallback = rulePlan(instruction, deps.facts, deps.pending, deps.catalog);
       const blocked = fallback.steps.filter((s) => !allowedNames.has(s.tool));
       if (blocked.length) {
