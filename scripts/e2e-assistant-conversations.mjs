@@ -543,7 +543,12 @@ await test("T5 multiple clarification turns: details given one at a time stay in
   const t2 = await runConversationTurn(state, "Five questions.", deps({ execute: true }));
   state = stateOf(t2);
   const q2 = questionOf(t2);
-  const restarted = /\?/.test(q2) && (/Maths Olympiad|which class|quelle classe|what.*call|comment/i.test(q2));
+  console.log("  T5 turn 2 executed:", JSON.stringify(t2.run.executed).slice(0, 400));
+  // A restart means asking AGAIN for a detail already supplied (the name, the
+  // class). A question about a genuinely new detail may reference them.
+  const restarted =
+    /\?/.test(q2) &&
+    /(what|comment|quel).{0,24}(call|nommer|name)|which class|quelle classe|which subject|quelle mati/i.test(q2);
   ok(!restarted, "turn 2 does not restart the sequence (never re-asks name or class)", q2);
 
   // If one genuinely-required detail remains (e.g. visibility), answer it.
@@ -551,7 +556,12 @@ await test("T5 multiple clarification turns: details given one at a time stay in
   if (t2.run.executed.length === 0) {
     t3 = await runConversationTurn(state, "Private.", deps({ execute: true }));
     const q3 = questionOf(t3);
-    ok(!(/\?/.test(q3) && /Maths Olympiad|CE2|Five|5/i.test(q3)), "turn 3 does not re-ask supplied details", q3);
+    console.log("  T5 turn 3 executed:", JSON.stringify(t3.run.executed).slice(0, 400));
+    ok(
+      !(/\?/.test(q3) && /(what|comment|quel).{0,24}(call|nommer|name)|which class|quelle classe|how many|combien/i.test(q3)),
+      "turn 3 does not re-ask supplied details",
+      q3,
+    );
   }
 
   ok(t3.run.executed.length > 0, "the competition completes", JSON.stringify(t3.run.plan ?? {}));
