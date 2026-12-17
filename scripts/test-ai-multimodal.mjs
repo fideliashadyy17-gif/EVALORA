@@ -618,3 +618,242 @@ console.log("\ntest-ai-multimodal (with F): done.");
   );
 }
 console.log("\ntest-ai-multimodal (with F+G): done.");
+
+/* ── Part H: SaaS conversation intelligence, routing and the approval gate ── */
+{
+  console.log("H. Super Admin conversation intelligence + routing + approvals");
+
+  // H0 — the detector is conservative in the safe direction.
+  ok("H0a greetings are conversational", conversation.isConversationalInstruction("Hi Evalora"));
+  ok("H0b 'what can you do' is conversational", conversation.isConversationalInstruction("What can you do?"));
+  ok("H0c product questions are conversational", conversation.isConversationalInstruction("Explain how the Evalora platform works."));
+  ok(
+    "H0d operational and data questions stay on the planner",
+    !conversation.isConversationalInstruction("Show me the total number of registered organizations.") &&
+      !conversation.isConversationalInstruction("How many organizations are registered on the platform?"),
+  );
+
+  const saasDeps = (overrides = {}) => ({
+    admin: fakeAdmin({}),
+    supabase: fakeAdmin({}),
+    actor: { kind: "human", userId: USER, userEmail: "boss@evalora.app", isPlatformSuperAdmin: true },
+    scope: { surface: "native", organizationId: ORG, context: "saas", requestId: crypto.randomUUID() },
+    settings: engine.DEFAULT_AI_SETTINGS,
+    hasPermission: async (p) => p === "platform.view" || p === "platform.manage",
+    env: { ARENA_API_KEY: "test-key", CORE_PROVIDER: "arena", CORE_MODEL: "test-model" },
+    catalog: { classes: [], subjects: [] },
+    ...overrides,
+  });
+
+  // H1 — "Hi Evalora" is answered naturally by the model, never planned.
+  {
+    let calls = 0;
+    const chatTransport = async () => {
+      calls += 1;
+      return "Hello! I am EVALORA's operations assistant — I help run the platform: institutions, subscriptions, usage and more.";
+    };
+    const plan = await planner.planInstruction("Hi Evalora", saasDeps({ modelTransport: chatTransport }));
+    ok("H1a a greeting gets a natural answer", /hello/i.test(plan.refusal ?? "") && (plan.steps ?? []).length === 0, JSON.stringify(plan).slice(0, 200));
+    ok("H1b exactly one conversational model call, no planning", calls === 1, `calls=${calls}`);
+  }
+
+  // H2 — no credential at all: the honest canned reply, never a permission error.
+  {
+    const plan = await planner.planInstruction("What can you do?", saasDeps({ env: {}, modelTransport: undefined }));
+    ok(
+      "H2a capability questions answer without a model or a tool",
+      (plan.steps ?? []).length === 0 && /SaaS Super Admin console/.test(plan.refusal ?? ""),
+      JSON.stringify(plan).slice(0, 240),
+    );
+    ok("H2b never a get_org_context permission error", !/permissions do not allow|get_org_context/i.test(plan.refusal ?? ""), plan.refusal ?? "");
+  }
+
+  // H3 — a DECLINING model must not turn a platform read into a permission error.
+  {
+    const decline = async () => '{"steps": [], "refusal": "I am not able to do that."}';
+    const plan = await planner.planInstruction(
+      "How many organizations are registered on the platform?",
+      saasDeps({ modelTransport: decline }),
+    );
+    ok(
+      "H3a a declined platform read routes to a platform tool",
+      (plan.steps ?? []).length === 1 && ["platform_stats", "list_institutions"].includes(plan.steps[0].tool),
+      JSON.stringify(plan).slice(0, 240),
+    );
+    ok("H3b never a get_org_context permission error", !/permissions do not allow/i.test(plan.refusal ?? plan.note ?? ""), plan.refusal ?? plan.note ?? "");
+  }
+
+  // H4 — an EMPTY model plan falls back to the platform tool as well.
+  {
+    const garbage = async () => "not json at all";
+    const plan = await planner.planInstruction(
+      "Give me a summary of platform activity.",
+      saasDeps({ modelTransport: garbage }),
+    );
+    ok(
+      "H4a usage questions route to platform_usage",
+      (plan.steps ?? []).length === 1 && plan.steps[0].tool === "platform_usage",
+      JSON.stringify(plan).slice(0, 240),
+    );
+    ok("H4b still no permission error", !/permissions do not allow/i.test(plan.refusal ?? plan.note ?? ""), plan.refusal ?? plan.note ?? "");
+  }
+
+  // H5 — org greetings are natural too (no org regression).
+  {
+    const chatTransport = async () => "Bonjour! Je suis l'assistant d'EVALORA.";
+    const plan = await planner.planInstruction("Hi Evalora", {
+      ...saasDeps({ modelTransport: chatTransport }),
+      actor: { kind: "human", userId: USER, userEmail: "teacher@example.org" },
+      scope: { surface: "native", organizationId: ORG, requestId: crypto.randomUUID() },
+      hasPermission: async () => true,
+    });
+    ok("H5 the organization greeting is equally natural", /bonjour/i.test(plan.refusal ?? "") && (plan.steps ?? []).length === 0, JSON.stringify(plan).slice(0, 160));
+  }
+
+  // H6 — the risk contract: set_institution_status needs a human approval.
+  {
+    const risk = requireCompiled(path.join(outDir, "out/lib/ai/risk.js"));
+    ok("H6a the platform status tool is SENSITIVE", risk.riskOf("set_institution_status") === "sensitive");
+    ok(
+      "H6b execution demands approval (preview does not)",
+      risk.approvalRequired({ tool: "set_institution_status", requireApprovalForSensitive: true, actorKind: "human", execute: true }) === true &&
+        risk.approvalRequired({ tool: "set_institution_status", requireApprovalForSensitive: true, actorKind: "human", execute: false }) === false,
+    );
+  }
+
+  // H7 — the full approval loop: nothing runs before a human approves, and the
+  // approved claim executes exactly once.
+  {
+    const approvals = [];
+    const executedWrites = [];
+    let execSeq = 0;
+
+    function approvalFake() {
+      const rowsFor = (table, filters) => {
+        const rows =
+          table === "ai_approvals"
+            ? approvals
+            : table === "organizations"
+              ? [{ id: ORG, name: "Oak School", slug: "oak", status: "active" }]
+              : [];
+        return rows.filter((r) => filters.every((f) => f(r)));
+      };
+      const makeBuilder = (table) => {
+        const filters = [];
+        let inserted = null;
+        let updated = null;
+        const builder = {
+          select() {
+            return builder;
+          },
+          eq(col, val) {
+            filters.push((r) => r[col] === val);
+            return builder;
+          },
+          is(col, val) {
+            filters.push((r) => (val === null ? r[col] == null : r[col] === val));
+            return builder;
+          },
+          or(expr) {
+            const wanted = expr
+              .split(",")
+              .map((p) => p.trim().split(".").slice(2).join("."))
+              .filter(Boolean);
+            filters.push((r) => [r.slug, r.name].some((v) => wanted.includes(String(v))));
+            return builder;
+          },
+          order() {
+            return builder;
+          },
+          limit() {
+            return builder;
+          },
+          insert(payload) {
+            inserted = payload ?? {};
+            return builder;
+          },
+          update(payload) {
+            updated = payload ?? {};
+            return builder;
+          },
+          maybeSingle: async () => ({ data: rowsFor(table, filters)[0] ?? null, error: null }),
+          single: async () => {
+            if (inserted) {
+              if (table === "ai_approvals") {
+                const row = { id: `appr-${approvals.length + 1}`, status: "pending", ...inserted };
+                approvals.push(row);
+                return { data: { id: row.id }, error: null };
+              }
+              execSeq += 1;
+              return { data: { id: `exec-${execSeq}` }, error: null };
+            }
+            return { data: rowsFor(table, filters)[0] ?? null, error: null };
+          },
+          then(resolve) {
+            if (inserted) {
+              if (table === "ai_approvals") approvals.push({ id: `appr-${approvals.length + 1}`, status: "pending", ...inserted });
+              resolve({ data: null, error: null });
+              return;
+            }
+            if (updated) {
+              if (table === "organizations" && "status" in updated) executedWrites.push(`organizations:${updated.status}`);
+              resolve({ data: null, error: null });
+              return;
+            }
+            const matched = rowsFor(table, filters);
+            resolve({ data: matched, error: null, count: matched.length });
+          },
+        };
+        return builder;
+      };
+      return {
+        from: makeBuilder,
+        rpc: async (name) => ({ data: name === "ai_claim_approval" ? [{ approved: true }] : [], error: null }),
+        auth: { getUser: async () => ({ data: { user: { id: USER } } }) },
+      };
+    }
+
+    const planTransport = async () =>
+      '{"steps": [{"tool": "set_institution_status", "args": {"name": "Oak School", "status": "suspended"}, "why": "the user asked"}], "refusal": ""}';
+    const deps = () => ({
+      admin: approvalFake(),
+      supabase: approvalFake(),
+      actor: { kind: "human", userId: USER, userEmail: "boss@evalora.app", isPlatformSuperAdmin: true },
+      scope: { surface: "native", organizationId: ORG, context: "saas", requestId: crypto.randomUUID() },
+      settings: engine.DEFAULT_AI_SETTINGS,
+      hasPermission: async (p) => p === "platform.view" || p === "platform.manage",
+      env: { ARENA_API_KEY: "test-key", CORE_PROVIDER: "arena", CORE_MODEL: "test-model" },
+      modelTransport: planTransport,
+      catalog: { classes: [], subjects: [] },
+      execute: true,
+    });
+
+    // Run 1: no approval yet — the engine must queue, not execute.
+    const run1 = await planner.runInstruction("Suspend Oak School.", deps());
+    const out1 = run1.outcomes[0];
+    ok(
+      "H7a a sensitive platform operation waits for approval",
+      out1 && out1.ok === false && out1.code === "approval_required" && Boolean(out1.approvalId),
+      JSON.stringify(out1 ?? {}).slice(0, 200),
+    );
+    ok("H7b nothing was changed before the approval", executedWrites.length === 0, JSON.stringify(executedWrites));
+
+    // The approver approves (the queue decision), then the run completes.
+    const approvalRow = approvals[0];
+    ok(
+      "H7c the approval is recorded in the queue",
+      approvalRow && approvalRow.tool_name === "set_institution_status",
+      JSON.stringify(approvalRow ?? {}).slice(0, 160),
+    );
+    if (approvalRow) approvalRow.status = "approved";
+    const run2 = await planner.runInstruction("Suspend Oak School.", { ...deps(), approvalId: approvalRow?.id });
+    const out2 = run2.outcomes[0];
+    ok(
+      "H7d the approved claim executes exactly the approved operation",
+      out2 && out2.ok === true && executedWrites.includes("organizations:suspended"),
+      JSON.stringify({ out2: out2 && { ok: out2.ok, code: out2.code }, executedWrites }).slice(0, 200),
+    );
+  }
+}
+
+console.log("\ntest-ai-multimodal (with F+G+H): done.");

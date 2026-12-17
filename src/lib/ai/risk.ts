@@ -25,6 +25,7 @@ export const SENSITIVE_TOOLS = new Set<string>([
   "apply_grade_adjustment",
   "mark_responses",
   "revoke_ai_agent",
+  "set_institution_status",
 ]);
 
 /** Read-only tools; they never appear in the approval queue. */

@@ -28,6 +28,7 @@ import { firstTopicIn } from "./generator";
 import {
   extractSlotUpdates,
   isAnswerLike,
+  isConversationalInstruction,
   isQuestion,
   collectAttachmentImages,
   renderAttachmentBlock,
@@ -125,6 +126,13 @@ export interface PlannerDeps {
    * to true (execute) exactly as ExecutionRequest.execute documents.
    */
   execute?: boolean;
+  /**
+   * A human approval the caller is completing. An approval authorises exactly
+   * ONE execution, so it is forwarded only to the step whose tool matches the
+   * approval the queue recorded - the engine claims it atomically and rejects a
+   * mismatched or replayed claim.
+   */
+  approvalId?: string;
 }
 
 /**
@@ -200,9 +208,16 @@ export async function permittedTools(deps: PlannerDeps) {
 
 /* ── Model planning ─────────────────────────────────────────────────── */
 
-function planSystemPrompt(allowed: { name: string; description: string; risk: { risk: string }; input: unknown }[]): string {
+function planSystemPrompt(
+  allowed: { name: string; description: string; risk: { risk: string }; input: unknown }[],
+  surface: "org" | "saas" = "org",
+): string {
+  const identity =
+    surface === "saas"
+      ? "You are the assistant of EVALORA's SaaS Super Admin console. You help run the whole EVALORA platform: institutions, subscriptions, plans, global usage, statistics and operational issues. You plan platform operations and answer the user."
+      : "You are the assistant of EVALORA, a school assessment SaaS. You plan actions and answer the user.";
   return [
-    "You are the assistant of EVALORA, a school assessment SaaS. You plan actions and answer the user.",
+    identity,
     "EVALORA's real modules: examinations and quizzes (draft \u2192 validation \u2192 publication), question banks, competitions with phases and generated questions, Live Classes (tutoring or group, draft or scheduled), proctoring reviews, students / classes / teachers / subjects, assessments and scores, results and grading, attendance registers, AI agents, and school administration.",
     "Answer in the user's language (French or English); mirror their wording. Short, misspelled or imprecise requests are normal \u2014 interpret them from context.",
     "Return JSON only: {\"steps\":[{\"tool\":\"<name>\",\"args\":{...},\"why\":\"<short reason>\"}]} with at most 3 steps.",
@@ -213,6 +228,7 @@ function planSystemPrompt(allowed: { name: string; description: string; risk: { 
       return `- ${tool.name}: ${tool.description}\n  args${schemaText}`;
     }),
     "Rules:",
+    "0. Greetings, small talk and general knowledge questions that request NO operation get {\"steps\":[],\"refusal\":\"<your natural, warm, concise answer in the user's language>\"} — no tools, no permission talk. Same for questions about what you can do: describe your real capabilities.",
     "1. Never invent an id, class, student, teacher, subject or feature. If a step needs a record id the user did not give, use a read tool first (e.g. list_examinations) instead of guessing.",
     "2. Prefer the smallest number of steps. A single read tool is a valid plan.",
     "3. Never plan publication, deletion, permission or grade changes unless the user explicitly asked for exactly that.",
@@ -253,6 +269,62 @@ function pendingFromModel(
 }
 
 /**
+ * The SaaS rules fallback: when the deterministic router (which speaks the
+ * organization workspace's vocabulary) reaches for an organization-only read,
+ * the SaaS console routes the same words to the platform tool that answers
+ * them. Read requests only — a blocked WRITE keeps its honest refusal.
+ */
+function saasReadFallback(instruction: string): PlanStep | null {
+  const t = instruction.toLowerCase();
+  const has = (re: RegExp) => re.test(t);
+  if (/\b(user|utilisateur|account|compte|member|membre|profile|profil|signups?|inscriptions?)\b/.test(t)) {
+    return { tool: "list_platform_users", args: {}, why: "The request asks about platform users." };
+  }
+  if (/\b(subscri|abonn|plan\b|billing|factur)/.test(t)) {
+    return { tool: "list_subscriptions", args: {}, why: "The request asks about subscriptions or plans." };
+  }
+  if (/\b(usage|activity|activit|traffic|volume|utilisation)\b/.test(t)) {
+    return { tool: "platform_usage", args: {}, why: "The request asks about platform usage." };
+  }
+  if (/\b(issue|probl|incident|health|sant|outage|operational)\b/.test(t)) {
+    return { tool: "platform_issues", args: {}, why: "The request asks about operational issues." };
+  }
+  if (/\b(agent|approval|journal|execution|monitoring|surveillance|ai operation|op[ée]ration)\b/.test(t)) {
+    return { tool: "platform_ai_operations", args: {}, why: "The request asks about AI operations." };
+  }
+  if (/\b(exam|quiz|assessment|[ée]valuation|question|competition|content|contenu)\b/.test(t)) {
+    return { tool: "platform_content_stats", args: {}, why: "The request asks about platform content." };
+  }
+  if (/\b(institution|organization|organisation|school|[ée]cole|academy|académie|tenant)\b/.test(t)) {
+    return has(/\b(list|show|which|which|display|liste|affiche)\b/)
+      ? { tool: "list_institutions", args: {}, why: "The request asks about institutions." }
+      : { tool: "platform_stats", args: {}, why: "The request asks for institution figures." };
+  }
+  // A read-only overview is the safest useful answer (the SaaS equivalent of
+  // the organization workspace's get_org_context catch-all).
+  return { tool: "platform_stats", args: {}, why: "A read-only platform overview is the safest useful answer." };
+}
+
+/** True when every step of a rules plan is a read (substitutable by an overview). */
+function onlyReadSteps(steps: PlanStep[]): boolean {
+  return steps.length > 0 && steps.every((s) => {
+    const def = TOOLS.find((t) => t.name === s.tool);
+    return def ? !def.risk.writes : false;
+  });
+}
+
+/** The no-credential conversational reply: honest about capabilities, no tools. */
+function cannedConversationalReply(allowed: { title: string }[], surface: "org" | "saas"): string {
+  const where = surface === "saas" ? "the SaaS Super Admin console" : "your workspace";
+  const capabilities = allowed.slice(0, 6).map((t) => t.title.toLowerCase()).join(", ");
+  return (
+    `Hello! I am EVALORA's assistant here in ${where}. We can talk — ask me anything about EVALORA — ` +
+    `and I can also analyse images and documents you send, then run operations such as: ${capabilities}. ` +
+    `What would you like to do?`
+  );
+}
+
+/**
  * Plans an instruction: model first when configured, deterministic rules as the
  * documented fallback. `strategy` and `note` tell the user which engine planned.
  */
@@ -280,11 +352,39 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
     provider: deps.settings.preferredProvider,
     model: deps.settings.preferredModel,
   });
+  const surface: "org" | "saas" = deps.scope.context === "saas" ? "saas" : "org";
+
+  // ── Conversational intelligence ──────────────────────────────────────
+  // Greetings, small talk, "what can you do?" and product-knowledge questions
+  // are CONVERSATION, not operational commands. They are answered directly —
+  // never forced through the action planner, never routed to a tool, and never
+  // answered with a permission error. A short answer to an open clarification
+  // stays on the planner path (it completes the operation in flight).
+  const conversational =
+    isConversationalInstruction(instruction) &&
+    !(deps.pending && isAnswerLike(instruction)) &&
+    // With attachments, the answer comes from the FILE data (the attachment
+    // paths below) — never from a generic conversational reply.
+    !(deps.attachments ?? []).length;
+  if (conversational) {
+    if (provider) {
+      const answer = await conversationalAnswer(instruction, deps, provider, allowed, surface);
+      if (answer) return { steps: [], strategy: "model", refusal: answer };
+    } else {
+      return { steps: [], strategy: "rules", refusal: cannedConversationalReply(allowed, surface) };
+    }
+    // The model could not answer (transient failure): the honest canned reply
+    // still beats a tool deflection or a permission error.
+    return { steps: [], strategy: "rules", refusal: cannedConversationalReply(allowed, surface) };
+  }
+
   if (!provider) {
     const plan = rulePlan(instruction, deps.facts, deps.pending, deps.catalog);
     // A rule plan may still pick a tool the caller cannot use: refuse instead.
     const blocked = plan.steps.filter((s) => !allowedNames.has(s.tool));
     if (blocked.length) {
+      const substituted = substituteBlockedRead(instruction, blocked[0].tool, plan.steps, allowedNames, surface);
+      if (substituted) return { ...substituted, strategy: "rules" };
       return {
         steps: [],
         strategy: "rules",
@@ -301,7 +401,7 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
   }
 
   const modelTools = allowed.filter((t) => t.modelHint).map((t) => t);
-  const prompt = planSystemPrompt(modelTools.length ? modelTools : allowed);
+  const prompt = planSystemPrompt(modelTools.length ? modelTools : allowed, surface);
   try {
     const reply = await callModel(
       {
@@ -380,6 +480,16 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
             "so EVALORA's deterministic router planned it.",
         };
       }
+      // A declined PLATFORM read is answered by the platform tool that covers
+      // it — never left as a decline and never as a permission error.
+      const substitutedDecline = substituteBlockedRead(
+        instruction,
+        fallback.steps[0]?.tool ?? "",
+        fallback.steps,
+        allowedNames,
+        surface,
+      );
+      if (substitutedDecline) return substitutedDecline;
       return { steps: [], strategy: "model", refusal: refusalText.slice(0, 500) };
     }
     const { steps, dropped, needsInfo } = validateModelPlan(parsed, allowedNames);
@@ -514,6 +624,8 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
       // of letting the engine throw mid-run (the same guard as the catch path).
       const blocked = fallback.steps.filter((s) => !allowedNames.has(s.tool));
       if (blocked.length) {
+        const substituted = substituteBlockedRead(instruction, blocked[0].tool, fallback.steps, allowedNames, surface);
+        if (substituted) return substituted;
         return {
           steps: [],
           strategy: "rules",
@@ -535,7 +647,11 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
   } catch (error) {
     const fallback = rulePlan(instruction, deps.facts, deps.pending, deps.catalog);
     const blocked = fallback.steps.filter((s) => !allowedNames.has(s.tool));
-    if (blocked.length) return { steps: [], strategy: "rules", refusal: `That would require "${blocked[0].tool}", which your permissions do not allow.` };
+    if (blocked.length) {
+      const substituted = substituteBlockedRead(instruction, blocked[0].tool, fallback.steps, allowedNames, surface);
+      if (substituted) return substituted;
+      return { steps: [], strategy: "rules", refusal: `That would require "${blocked[0].tool}", which your permissions do not allow.` };
+    }
     return {
       ...fallback,
       strategy: "rules",
@@ -557,6 +673,16 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
   const context = deps.context ?? "";
   const plan = await planInstruction(instruction, { ...deps, context });
   if (plan.refusal || !plan.steps.length) return { plan, outcomes: [] };
+  // Which step the approval completes (one approval, one execution).
+  let approvalTool: string | null = null;
+  if (deps.approvalId) {
+    const { data } = await deps.admin
+      .from("ai_approvals")
+      .select("tool_name")
+      .eq("id", deps.approvalId)
+      .maybeSingle();
+    approvalTool = (data as { tool_name?: string } | null)?.tool_name ?? null;
+  }
   const outcomes: ExecutionOutcome[] = [];
   for (const step of plan.steps) {
     const outcome = await executeTool(
@@ -569,6 +695,7 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
         // ExecutionRequest.execute documents exactly this; the wiring through
         // the planner is what makes the composer's promise true.
         execute: deps.execute !== false,
+        approvalId: approvalTool === step.tool ? deps.approvalId : undefined,
       },
       {
         hasPermission: deps.hasPermission,
@@ -651,4 +778,65 @@ async function answerFromAttachments(
   );
   const answer = String(answered.text ?? "").trim();
   return answer ? answer.slice(0, 500) : null;
+}
+
+
+/**
+ * When the deterministic router reaches for an organization-only READ in the
+ * SaaS console, route the same request to the platform tool that answers it.
+ * A blocked WRITE keeps its honest refusal (never silently reinterpreted).
+ * Returns null when nothing safe applies.
+ */
+function substituteBlockedRead(
+  instruction: string,
+  blockedTool: string,
+  steps: PlanStep[],
+  allowedNames: Set<string>,
+  surface: "org" | "saas",
+): PlanResult | null {
+  if (surface !== "saas") return null;
+  const def = TOOLS.find((t) => t.name === blockedTool);
+  if (def && def.risk.writes) return null;
+  if (!onlyReadSteps(steps)) return null;
+  const mapped = saasReadFallback(instruction);
+  if (!mapped || !allowedNames.has(mapped.tool)) return null;
+  return {
+    steps: [mapped],
+    strategy: "rules",
+    note: "Routed to the platform tool that answers this request (the organization workspace tool is not available in the SaaS console).",
+  };
+}
+
+/**
+ * Answers a conversational or product-knowledge message directly — one honest
+ * model call, no tools, in the user's language.
+ */
+async function conversationalAnswer(
+  instruction: string,
+  deps: PlannerDeps,
+  provider: { provider: string; model: string },
+  allowed: { name: string; title: string }[],
+  surface: "org" | "saas",
+): Promise<string | null> {
+  const capabilityLine = allowed.map((t) => `- ${t.title}`).join("\n");
+  const answered = await callModel(
+    {
+      system:
+        (surface === "saas"
+          ? "You are EVALORA's SaaS Super Admin operations assistant, talking with a platform super admin in the operations console. "
+          : "You are EVALORA's workspace assistant, talking with a member of a school workspace. ") +
+        "This message is CONVERSATION or a product-knowledge question — answer it naturally, warmly and concisely (2-4 sentences), in the user's language. " +
+        "Never mention tools, permissions, JSON or planning. For 'what can you do', describe your real capabilities from this list, including analysing images and documents the user sends:\n" +
+        capabilityLine,
+      user: `${renderConversationBlock(deps.history ?? [])}\n\n${instruction.slice(0, 4000)}`,
+    },
+    {
+      env: deps.env,
+      preferred: { provider: provider.provider, model: provider.model },
+      transport: deps.modelTransport,
+      containsStudentData: false,
+    },
+  );
+  const answer = String(answered.text ?? "").trim();
+  return answer ? answer.slice(0, 700) : null;
 }

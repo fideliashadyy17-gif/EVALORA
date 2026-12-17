@@ -379,9 +379,11 @@ const MANDATED_CE2 = MANDATED.replace("level EP1", "level CE2");
 
 await test("the model is given create_competition's real JSON Schema, not just its name", async () => {
   captured.length = 0;
+  // A PLANNING instruction (greetings are answered conversationally by design,
+  // without the tool-planning prompt — see test-ai-multimodal H1).
   await runModel(
-    "hello there",
-    JSON.stringify({ steps: [], refusal: "Hello! What would you like to do?" }),
+    "create a competition for CE2",
+    JSON.stringify({ steps: [], refusal: "What should the competition be called?" }),
   );
   eq(captured.length, 1, "the transport must receive the call");
   const system = String(captured[0].system ?? "");

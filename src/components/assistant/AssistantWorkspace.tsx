@@ -502,7 +502,7 @@ export function AssistantWorkspace({
                   index={index}
                   speaking={speakingIndex === index}
                   onSpeak={() => speak(turn.reply, index)}
-                  onApprove={showModeToggle ? (approvalId) => run(turn.instruction, "execute", approvalId) : undefined}
+                  onApprove={(approvalId) => run(turn.instruction, "execute", approvalId)}
                 />
               ))}
               {pending && (

@@ -94,6 +94,7 @@ export function AdminSaaSClient({
     runSaaSAssistant({
       instruction: input.instruction,
       mode: input.mode,
+      approvalId: input.approvalId,
       requestId: input.requestId,
       conversation: input.conversation as AssistantTurn["conversation"],
       attachments: input.attachments,
@@ -125,7 +126,7 @@ export function AdminSaaSClient({
         eyebrow: "EVALORA AI · SaaS Super Admin console",
         title: "How can I help run the platform today?",
         subtitle:
-          "Institutions, subscriptions, plans, global usage and operational issues — answered from real platform data through read-only tools. This assistant never writes, and it never sees any organization’s classes or examinations.",
+          "Institutions, subscriptions, plans, global usage and operational issues — answered from real platform data. Sensitive platform operations run only through the human approval queue, and organization content stays out of reach.",
       }}
     />
   );

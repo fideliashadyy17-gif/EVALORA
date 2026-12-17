@@ -306,6 +306,7 @@ export async function runAssistant(input: {
         // whether a real student's name reached the prompt.
         containsStudentData: pageContext?.containsStudentData,
         execute: input.mode === "execute",
+        approvalId: input.approvalId,
         // Processed attachments: document text becomes quoted context (rule
         // 14) and images become real vision parts in the model request.
         attachments,
@@ -487,12 +488,15 @@ export async function assistantCapabilities() {
  * operations, and platform answers can never leak into an organization
  * conversation (their states are separate too).
  *
- * Like the workspace assistant, everything here is read-only: platform writes
- * stay behind human actions in the SaaS console.
+ * Reads run directly; the platform WRITE tool (suspend/reinstate an institution)
+ * is sensitive and always lands in the human approval queue before anything
+ * changes. Like the workspace assistant, an approval completes exactly one
+ * execution (`approvalId`).
  */
 export async function runSaaSAssistant(input: {
   instruction: string;
   mode: "preview" | "execute";
+  approvalId?: string;
   requestId?: string;
   conversation?: SerializedConversation;
   attachments?: AttachmentInput[];
@@ -562,7 +566,8 @@ export async function runSaaSAssistant(input: {
     context: "saas" as const,
     requestId,
   };
-  const hasPermission = (permission: string) => Promise.resolve(permission === "platform.view");
+  const hasPermission = (permission: string) =>
+    Promise.resolve(permission === "platform.view" || permission === "platform.manage");
 
   let executed: AssistantTurn["executed"] = [];
   let reply = "";
@@ -585,6 +590,7 @@ export async function runSaaSAssistant(input: {
           "You are in the SaaS Super Admin console of Evalora. You help with platform operations: registered institutions, subscriptions, plans, global usage, statistics and operational issues. Every fact must come from the platform tools\u2019 results, never from guesses. This console never touches organization content (classes, questions, examinations): those are the organization workspace\u2019s business.",
         catalog: { classes: [], subjects: [] },
         execute: input.mode === "execute",
+        approvalId: input.approvalId,
         attachments,
       },
     );

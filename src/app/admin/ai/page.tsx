@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { describeAiProviders } from "@/lib/ai/provider";
 import type { Metadata } from "next";
 import { AdminSaaSClient } from "./AdminSaaSClient";
+import { AdminAiSubNav } from "./AdminAiSubNav";
 
 export const metadata: Metadata = { title: "AI operations assistant" };
 export const dynamic = "force-dynamic";
@@ -33,6 +34,7 @@ export default async function AdminAiPage() {
 
   return (
     <div className="space-y-5">
+      <AdminAiSubNav active="assistant" />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-800/70">SaaS console · platform operations</p>
