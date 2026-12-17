@@ -20,7 +20,13 @@ import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { audit } from "@/lib/admin";
 import { loadOrganizationContext, renderContextForModel } from "@/lib/ai/context";
 import { executeTool, loadAiSettings } from "@/lib/ai/engine";
-import { runInstruction } from "@/lib/ai/planner";
+import { runConversationTurn } from "@/lib/ai/conversationRunner";
+import {
+  deserialiseConversation,
+  serializeConversation,
+  type ConversationState,
+  type SerializedConversation,
+} from "@/lib/ai/conversation";
 import type { PageFacts } from "@/lib/ai/intent";
 import { loadAssistantPageContext, renderPageContextForModel, type AssistantPageContext } from "./pageContext";
 import { TOOLS, toolsForPermissions } from "@/lib/ai/tools";
@@ -89,6 +95,13 @@ export interface AssistantTurn {
     academicYear: { id: string; name: string } | null;
     notes: string[];
   } | null;
+  /**
+   * The conversation after this turn: transcript, open clarification and
+   * conversation language. The client persists it and sends it back with the
+   * next instruction, so the assistant remembers what was already said without
+   * a schema change.
+   */
+  conversation: SerializedConversation;
 }
 
 /**
@@ -137,14 +150,25 @@ export async function runAssistant(input: {
    * grants nothing, and every tool call is still authorized on its own.
    */
   pagePath?: string;
+  /**
+   * The conversation so far, as the client persisted it: transcript, the open
+   * clarification (with the arguments already gathered) and the conversation
+   * language. Continuity lives in this state — the server keeps none — so
+   * nothing here needs a schema change, and a NEW conversation simply sends no
+   * state and therefore can never inherit another conversation's details.
+   */
+  conversation?: SerializedConversation;
 }): Promise<AssistantTurn> {
   const instruction = String(input?.instruction ?? "").trim().slice(0, 4000);
+  // The one conversation state this turn reads and advances.
+  const state: ConversationState = deserialiseConversation(input.conversation);
   const empty: AssistantTurn = {
     instruction,
     reply: "",
     strategy: "rules",
     executed: [],
     grounding: { classes: 0, subjects: 0, questions: 0, examinations: 0, modules: [], notes: [] },
+    conversation: serializeConversation(state),
   };
 
   if (instruction.length < 3) {
@@ -222,16 +246,24 @@ export async function runAssistant(input: {
 
   // ── Execute the instruction ─────────────────────────────────────────
   let executed: AssistantTurn["executed"] = [];
+  // The conversation after this turn. Set by the conversation run below (or by
+  // the signing flow), returned to the client, which persists it.
+  let advanced: ConversationState | null = null;
   let reply = "";
   let strategy: AssistantTurn["strategy"] = "rules";
   let note: string | undefined;
   let refusal: string | undefined;
 
   try {
-    if (input.mode === "preview") {
-      // A preview plans and, when every step is read-only, runs it so the user
-      // sees real data. A writing step is described but not executed.
-      const plan = await runInstruction(instruction, {
+    // One conversation turn. The transcript and the open clarification reach
+    // the planner (its <conversation> / <pending> blocks), the conversation
+    // language directs the reply, and `execute` is true only for "Run for
+    // real": a preview runs read-only steps on real data and DESCRIBES writing
+    // steps instead of running them (enforced by the engine, not by this text).
+    const turn = await runConversationTurn(
+      state,
+      instruction,
+      {
         admin,
         supabase,
         actor,
@@ -241,60 +273,24 @@ export async function runAssistant(input: {
         subjectScope: subjectScopeGate(admin, org.id, ctx.user.id),
         context: [renderContextForModel(context, 3000), pageContextText].join("\n\n"),
         facts: factsFromPage(pageContext),
+        // The school's real catalogue, so a short answer like "CE2" resolves to
+        // the class the organization actually has — never an invented one.
+        catalog: { classes: context.classes, subjects: context.subjects },
         // Declared by the page context, which is the only place that knows
         // whether a real student's name reached the prompt.
         containsStudentData: pageContext?.containsStudentData,
-      });
-      strategy = plan.plan.strategy;
-      note = plan.plan.note;
-      refusal = plan.plan.refusal;
-      const planned = plan.plan.steps;
-      if (!planned.length && refusal) {
-        reply = refusal;
-      } else {
-        executed = plan.outcomes.map((outcome) => ({
-          tool: outcome.tool,
-          title: TOOLS.find((t) => t.name === outcome.tool)?.title ?? outcome.tool,
-          ok: outcome.ok,
-          summary: outcome.summary,
-          detail: outcome.detail,
-          code: outcome.code,
-          approvalId: outcome.approvalId,
-          links: outcome.links,
-          preview: outcome.preview,
-          warnings: outcome.warnings,
-          issuedToken: readIssuedToken(outcome),
-        }));
-        const readOnly = planned.every((step) => !TOOLS.find((t) => t.name === step.tool)?.risk.writes);
-        const lines: string[] = [];
-        if (!readOnly) {
-          lines.push(
-            "This instruction would change data, so it was not run in preview. Press “Run for real” to execute it.",
-          );
-        }
-        lines.push(...executed.map((e) => (e.ok ? e.summary ?? "" : e.detail ?? "")).filter(Boolean));
-        reply = lines.filter(Boolean).join("\n\n");
-      }
+        execute: input.mode === "execute",
+      },
+    );
+    const plan = turn.run;
+    advanced = turn.state;
+    strategy = plan.plan.strategy;
+    note = plan.plan.note;
+    refusal = plan.plan.refusal;
+    const planned = plan.plan.steps;
+    if (!planned.length && refusal) {
+      reply = refusal;
     } else {
-      // Execute: one step at a time through the engine, stopping at a refusal or
-      // an approval requirement.
-      const plan = await runInstruction(instruction, {
-        admin,
-        supabase,
-        actor,
-        scope,
-        settings,
-        hasPermission,
-        subjectScope: subjectScopeGate(admin, org.id, ctx.user.id),
-        context: [renderContextForModel(context, 3000), pageContextText].join("\n\n"),
-        facts: factsFromPage(pageContext),
-        // Declared by the page context, which is the only place that knows
-        // whether a real student's name reached the prompt.
-        containsStudentData: pageContext?.containsStudentData,
-      });
-      strategy = plan.plan.strategy;
-      note = plan.plan.note;
-      refusal = plan.plan.refusal;
       executed = plan.outcomes.map((outcome) => ({
         tool: outcome.tool,
         title: TOOLS.find((t) => t.name === outcome.tool)?.title ?? outcome.tool,
@@ -308,14 +304,31 @@ export async function runAssistant(input: {
         warnings: outcome.warnings,
         issuedToken: readIssuedToken(outcome),
       }));
-      reply = refusal
-        ? refusal
-        : executed.map((e) => (e.ok ? e.summary ?? "" : summariseOutcome(plan.outcomes[executed.indexOf(e)]))).filter(Boolean).join("\n\n");
-      if (input.approvalId && executed.length === 0) {
-        // Executing directly with an approval: one tool, already identified.
-        reply = "That approval could not be matched to an operation.";
+      const lines: string[] = [];
+      if (input.mode === "preview") {
+        const readOnly = planned.every((step) => !TOOLS.find((t) => t.name === step.tool)?.risk.writes);
+        if (!readOnly) {
+          lines.push(
+            "This instruction would change data, so it was not run in preview. Press “Run for real” to execute it.",
+          );
+        }
+        // Steps the preview did not run are covered by the line above; their
+        // per-step cards carry the detail.
+        lines.push(
+          ...executed
+            .filter((e) => e.code !== "not_executed")
+            .map((e) => (e.ok ? e.summary ?? "" : e.detail ?? ""))
+            .filter(Boolean),
+        );
+      } else {
+        lines.push(...executed.map((e) => (e.ok ? e.summary ?? "" : e.detail ?? "")).filter(Boolean));
+        if (executed.some((e) => e.code === "approval_required")) {
+          lines.push("Nothing was changed: the operation is waiting for a human approval.");
+        }
       }
+      reply = lines.filter(Boolean).join("\n\n") || "Done.";
     }
+
   } catch (error) {
     const message =
       error instanceof ToolError
@@ -324,6 +337,16 @@ export async function runAssistant(input: {
           ? error.message
           : "The assistant could not complete that request.";
     return { ...empty, grounding, error: message };
+  }
+
+  // The transcript remembers exactly what the user was shown, and the state
+  // travels back to the client, which persists it for the next instruction.
+  const finalState = advanced ?? state;
+  if (advanced && advanced.turns.length) {
+    advanced.turns[advanced.turns.length - 1] = {
+      role: "assistant",
+      text: reply || "The assistant had nothing to add.",
+    };
   }
 
   // The workspace audit log records that the assistant acted, separately from
@@ -347,6 +370,7 @@ export async function runAssistant(input: {
     refusal,
     executed,
     grounding,
+    conversation: serializeConversation(finalState),
     pageContext: pageContext
       ? {
           surface: pageContext.surface,

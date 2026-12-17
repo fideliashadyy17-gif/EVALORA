@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { blockWritesIfPreviewActive } from "./previewScope";
 
 const SUPABASE_SERVER_TIMEOUT_MS = 10_000;
 
@@ -47,7 +48,7 @@ function createTimeoutFetch(timeoutMs = SUPABASE_SERVER_TIMEOUT_MS): typeof fetc
 export async function createClient() {
   const cookieStore = await cookies();
   const root = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "evalora-edu.online";
-  return createServerClient(
+  const client = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
@@ -72,11 +73,14 @@ export async function createClient() {
       },
     },
   );
+  // Inside a preview run every write is recorded, never executed — see
+  // previewScope.ts. Outside preview the client is returned unchanged.
+  return blockWritesIfPreviewActive(client);
 }
 
 /** Service-role client for server-only operations (live scoring, exam grading, webhooks). Never import in client code. */
 export function createAdminClient() {
-  return createServiceClient(
+  const client = createServiceClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     {
@@ -85,6 +89,9 @@ export function createAdminClient() {
       global: { fetch: createTimeoutFetch() },
     },
   );
+  // Same preview promise as createClient: a write inside a preview run is
+  // recorded, never executed.
+  return blockWritesIfPreviewActive(client);
 }
 
 /**

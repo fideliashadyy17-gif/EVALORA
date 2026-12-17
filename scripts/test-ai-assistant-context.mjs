@@ -193,8 +193,14 @@ await test("a context that cannot be read is stated, not silently dropped", () =
 });
 
 await test("the page context is given to both the preview and the execute planner", () => {
+  // Preview and execute share ONE conversation-turn call, so the page context
+  // reaches both by construction. What must never happen is a mode planning
+  // WITHOUT the page — the shared call carries it, and the mode only decides
+  // `execute`, never the context.
   const occurrences = [...ACTIONS.matchAll(/renderContextForModel\(context, 3000\), pageContextText/g)];
-  assert.equal(occurrences.length, 2, "preview and execute must both see the page");
+  assert.ok(occurrences.length >= 1, "the planner call must include the page context");
+  assert.match(ACTIONS, /runConversationTurn\(/);
+  assert.match(ACTIONS, /execute: input\.mode === "execute"/);
 });
 
 await test("the planner passes the subject gate into every step it executes", () => {

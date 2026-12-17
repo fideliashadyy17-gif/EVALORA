@@ -86,6 +86,13 @@ function load(file) {
   const originalLoad = Module._load;
   Module._load = function (request, parent, isMain) {
     if (fakes.has(request)) return fakes.get(request);
+    // Relative requires inside a transpiled .ts module resolve to sibling .ts
+    // sources through this same loader — Node's own resolver only probes
+    // .js/.json/.node, so a first relative import would otherwise fail.
+    if (request.startsWith(".") && parent?.filename) {
+      const resolved = resolveFile(path.resolve(path.dirname(parent.filename), request));
+      if (resolved && /\.tsx?$/.test(resolved)) return load(resolved);
+    }
     return originalLoad.call(this, request, parent, isMain);
   };
   try {

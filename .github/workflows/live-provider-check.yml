@@ -27,6 +27,7 @@ on:
       - "src/lib/ai/agents/roles.ts"
       - "scripts/live-provider-check.mjs"
       - "scripts/e2e-competition-real-planner.mjs"
+      - "scripts/e2e-assistant-conversations.mjs"
       - ".github/workflows/live-provider-check.yml"
 
 permissions:
@@ -86,6 +87,30 @@ jobs:
           echo "E2E_EXIT_CODE=$code" >> "$GITHUB_ENV"
           exit 0
 
+      - name: Run the assistant conversation acceptance (real planner)
+        # The mandate's dialogue tests T1–T6 through the ACTUAL conversation
+        # path: runConversationTurn with transcript, pending clarification and
+        # reply-language directive → the real Arena model → handlers → database.
+        # Refuses to run without the key (exit 2); PGlite only, no production data.
+        if: always()
+        env:
+          ARENA_API_KEY: ${{ secrets.ARENA_API_KEY }}
+        run: |
+          set +e
+          node scripts/e2e-assistant-conversations.mjs > /tmp/conv-e2e-out.txt 2>&1
+          code=$?
+          {
+            echo ""
+            echo "### Assistant conversation acceptance (real Arena planner)"
+            echo ""
+            echo '```'
+            tail -n 120 /tmp/conv-e2e-out.txt
+            echo "conversation e2e exit code: $code"
+            echo '```'
+          } | tee conversation-e2e.md
+          echo "CONV_E2E_EXIT_CODE=$code" >> "$GITHUB_ENV"
+          exit 0
+
       - name: Publish the result
         if: always()
         env:
@@ -126,6 +151,7 @@ jobs:
           console.log(lines.join("\n"));
           NODE
           if [ -f competition-e2e.md ]; then cat competition-e2e.md >> provider-comment.md; fi
+          if [ -f conversation-e2e.md ]; then cat conversation-e2e.md >> provider-comment.md; fi
           {
             echo ""
             echo "_Run: ${RUN_URL}_"
@@ -157,5 +183,9 @@ jobs:
           fi
           if [ "${E2E_EXIT_CODE:-1}" != "0" ]; then
             echo "::error::competition creation E2E (real planner) did not verify (exit ${E2E_EXIT_CODE:-unknown}); see the report above"
+            exit 1
+          fi
+          if [ "${CONV_E2E_EXIT_CODE:-1}" != "0" ]; then
+            echo "::error::assistant conversation acceptance (real planner) did not verify (exit ${CONV_E2E_EXIT_CODE:-unknown}); see the report above"
             exit 1
           fi

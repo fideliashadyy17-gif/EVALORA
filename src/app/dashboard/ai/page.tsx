@@ -26,10 +26,31 @@ export default async function AiAssistantPage() {
   const org = activeOrg(ctx)!;
   const { entitlement } = await getCapabilities(await createClient(), ctx, org.id);
   requireModule(entitlement, "ai_assistant", "/dashboard?e=module");
-  const [canUse, canManageAgents, grounding] = await Promise.all([
+  const [canUse, canManageAgents, grounding, quickRights] = await Promise.all([
     canOperate(ctx, org.id, "ai.use"),
     canOperate(ctx, org.id, "ai.manage_agents"),
     loadOrgGrounding(org.id),
+    // The welcome screen's quick actions only offer what this user can actually
+    // run — a card the assistant would refuse must never be shown.
+    Promise.all([
+      canOperate(ctx, org.id, "exams.create"),
+      canOperate(ctx, org.id, "quizzes.create"),
+      canOperate(ctx, org.id, "competitions.create"),
+      canOperate(ctx, org.id, "questions.create"),
+      canOperate(ctx, org.id, "assessments.edit"),
+      canOperate(ctx, org.id, "reports.view"),
+      canOperate(ctx, org.id, "students.view"),
+      canOperate(ctx, org.id, "dashboard.view"),
+    ]).then(([exams, quizzes, competitions, questions, assessments, reports, students, dashboard]) => ({
+      exams,
+      quizzes,
+      competitions,
+      questions,
+      assessments,
+      reports,
+      students,
+      dashboard,
+    })),
   ]);
   const aiProviders = describeAiProviders();
 
@@ -99,6 +120,8 @@ export default async function AiAssistantPage() {
         canApproveSensitive={canManageAgents}
         modelConfigured={aiProviders.configured}
         providerLabel={aiProviders.configured ? aiProviders.order.join(" → ") : "not configured"}
+        userName={ctx.profile.full_name ?? ctx.user.email}
+        quickRights={quickRights}
       />
     </div>
   );
