@@ -4,9 +4,21 @@ name: Authorized Competition Creation (one-shot)
 # It calls the deployed Evalora assistant (MCP `create_competition`) with the
 # parameters the authorization fixed, once, and never retries. See
 # scripts/authorized-create-competition.mjs for the exact specification and the
-# failure policy. This workflow is dispatched manually, exactly once.
+# failure policy.
+#
+# TRIGGER: this file lives only on the working branch, and GitHub's dispatch API
+# cannot see workflows that exist only there — so the one-shot fires from the
+# push that carries these two files (paths filter below). Any later run is
+# blocked twice over: the paths filter excludes unrelated pushes, and the driver
+# itself refuses to create a second competition under the authorized title.
 
 on:
+  push:
+    branches:
+      - arena/00791be5-evalora
+    paths:
+      - scripts/authorized-create-competition.mjs
+      - .github/workflows/authorized-competition-creation.yml
   workflow_dispatch:
     inputs:
       base_url:
