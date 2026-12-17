@@ -8,10 +8,11 @@
  * the SaaS context — the request parameters can never smuggle these tools
  * into an organization conversation.
  *
- * Deliberately read-only: this mission never writes production data. Platform
- * WRITE operations (grant subscription, suspend organization) already live in
- * the SaaS console behind human actions and approvals; wiring them to the
- * assistant is future work, not a quiet side effect here.
+ * Reads are the everyday case. The one WRITE (`set_institution_status`) is the
+ * same suspend/reinstate operation the SaaS console pages perform, and it is
+ * classified SENSITIVE: every execution goes through the human approval queue
+ * (`ai_approvals`) before anything changes — a second pair of eyes, exactly
+ * like the organization workspace's sensitive operations.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -106,6 +107,48 @@ export const SAAS_TOOLS: ToolDefinition[] = [
     risk: { risk: "ordinary", permission: "platform.view", writes: false, context: "saas" },
     input: emptySchema({}),
     modelHint: "Call for platform-wide usage or activity questions.",
+  },
+  {
+    name: "list_platform_users",
+    title: "Platform users and accounts",
+    description:
+      "List registered platform user accounts: name, email, platform role, status and signup date, with totals by role and status. Accounts across ALL institutions.",
+    risk: { risk: "ordinary", permission: "platform.view", writes: false, context: "saas" },
+    input: emptySchema({ limit: int("How many recent accounts to return (1-50, default 20).") }),
+    modelHint: "Call this when the user asks about users, accounts, members or signups.",
+  },
+  {
+    name: "platform_content_stats",
+    title: "Platform examination and assessment statistics",
+    description:
+      "Platform-wide content statistics: examinations, quizzes, competitions and questions by status, plus recent activity (attempts in the last 30 days).",
+    risk: { risk: "ordinary", permission: "platform.view", writes: false, context: "saas" },
+    input: emptySchema({}),
+    modelHint: "Call this for platform-level examination, quiz, question or competition statistics.",
+  },
+  {
+    name: "platform_ai_operations",
+    title: "AI operations and monitoring",
+    description:
+      "AI operations across the platform: registered agents by status, journaled executions by status and risk, and approvals awaiting or recently decided.",
+    risk: { risk: "ordinary", permission: "platform.view", writes: false, context: "saas" },
+    input: emptySchema({}),
+    modelHint: "Call this when the user asks about AI agents, AI operations, approvals or system monitoring.",
+  },
+  {
+    name: "set_institution_status",
+    title: "Suspend or reinstate an institution",
+    description:
+      "Set an institution's status to \"active\" or \"suspended\". SUSPENDING blocks the whole institution's access; reinstating restores it. This is a sensitive, high-impact operation: it always goes through the human approval queue and nothing changes before a super admin approves it.",
+    risk: { risk: "sensitive", permission: "platform.manage", writes: true, mayRequireApproval: true, context: "saas" },
+    input: emptySchema(
+      {
+        name: str("The institution's exact name or slug (e.g. \"Oak School\")."),
+        status: str('The new status: "active" or "suspended".'),
+      },
+      ["name", "status"],
+    ),
+    modelHint: "Call this ONLY when the user explicitly asks to suspend or reinstate an institution.",
   },
   {
     name: "platform_issues",
@@ -344,8 +387,9 @@ async function platformUsage(r: SaasToolRuntime): Promise<ToolResult> {
     const { count } = await r.admin.from(table).select("id", { count: "exact", head: true });
     return count ?? 0;
   };
-  const [examinations, competitions, questions, classes, students, aiOperations] = await Promise.all([
-    countOf("examinations"),
+  const [examinations, quizzes, competitions, questions, classes, students, aiOperations] = await Promise.all([
+    countOf("exams"),
+    countOf("quizzes"),
     countOf("competitions"),
     countOf("questions"),
     countOf("classes"),
@@ -354,8 +398,8 @@ async function platformUsage(r: SaasToolRuntime): Promise<ToolResult> {
   ]);
   return {
     ok: true,
-    data: { examinations, competitions, questions, classes, students, ai_operations: aiOperations },
-    summary: `Platform usage: ${examinations} examination(s), ${competitions} competition(s), ${questions} question(s), ${classes} class(es), ${students} student(s), ${aiOperations} journaled AI operation(s).`,
+    data: { examinations, quizzes, competitions, questions, classes, students, ai_operations: aiOperations },
+    summary: `Platform usage: ${examinations} examination(s), ${quizzes} quiz(zes), ${competitions} competition(s), ${questions} question(s), ${classes} class(es), ${students} student(s), ${aiOperations} journaled AI operation(s).`,
     preview: {
       kind: "analysis",
       title: "Platform usage",
@@ -364,6 +408,7 @@ async function platformUsage(r: SaasToolRuntime): Promise<ToolResult> {
           heading: "Content and activity",
           rows: [
             { label: "Examinations", value: String(examinations) },
+            { label: "Quizzes", value: String(quizzes) },
             { label: "Competitions", value: String(competitions) },
             { label: "Questions", value: String(questions) },
             { label: "Classes", value: String(classes) },
@@ -431,4 +476,231 @@ export const SAAS_HANDLERS: Record<string, (r: SaasToolRuntime, args: Record<str
   list_subscriptions: (r, a) => listSubscriptions(r, a),
   platform_usage: (r) => platformUsage(r),
   platform_issues: (r) => platformIssues(r),
+  list_platform_users: (r, a) => listPlatformUsers(r, a),
+  platform_content_stats: (r) => platformContentStats(r),
+  platform_ai_operations: (r) => platformAiOperations(r),
+  set_institution_status: (r, a) => setInstitutionStatus(r, a),
 };
+
+
+/* ── Platform users, content statistics and AI operations monitoring ──── */
+
+async function listPlatformUsers(r: SaasToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const denied = superAdminOnly(r);
+  if (denied) return denied;
+  const limit = pickLimit(args.limit);
+  const monthAgo = new Date(Date.now() - 30 * DAY).toISOString();
+  const [usersRes, recentRes] = await Promise.all([
+    r.admin
+      .from("profiles")
+      .select("id, full_name, email, platform_role, status, created_at")
+      .order("created_at", { ascending: false })
+      .limit(limit),
+    r.admin.from("profiles").select("created_at").gte("created_at", monthAgo).limit(10_000),
+  ]);
+  const users = (usersRes.data ?? []) as {
+    full_name?: string | null;
+    email?: string | null;
+    platform_role?: string | null;
+    status?: string | null;
+    created_at?: string | null;
+  }[];
+  const { count: total } = await r.admin.from("profiles").select("id", { count: "exact", head: true });
+  const byRole: Record<string, number> = {};
+  const byStatus: Record<string, number> = {};
+  for (const u of users) {
+    byRole[u.platform_role ?? "member"] = (byRole[u.platform_role ?? "member"] ?? 0) + 1;
+    byStatus[u.status ?? "unknown"] = (byStatus[u.status ?? "unknown"] ?? 0) + 1;
+  }
+  return {
+    ok: true,
+    data: {
+      total: total ?? users.length,
+      new_last_30_days: (recentRes.data ?? []).length,
+      recent: users.map((u) => ({
+        name: u.full_name ?? "—",
+        email: u.email ?? "—",
+        role: u.platform_role ?? "member",
+        status: u.status ?? "unknown",
+        joined: (u.created_at ?? "").slice(0, 10),
+      })),
+    },
+    summary: `Platform users: ${total ?? users.length} account(s) registered (${(recentRes.data ?? []).length} new in the last 30 days).`,
+    preview: {
+      kind: "analysis",
+      title: "Platform users",
+      sections: [
+        {
+          heading: "Accounts",
+          rows: [
+            { label: "Registered users", value: String(total ?? users.length) },
+            { label: "New (30 days)", value: String((recentRes.data ?? []).length) },
+            ...Object.entries(byRole).map(([k, v]) => ({ label: `Role: ${k}`, value: String(v) })),
+          ],
+        },
+        {
+          heading: "Most recent accounts",
+          rows: users.slice(0, 10).map((u) => ({ label: `${u.full_name ?? "—"} (${u.platform_role ?? "member"})`, value: String(u.email ?? "—") })),
+        },
+      ],
+    },
+  };
+}
+
+async function platformContentStats(r: SaasToolRuntime): Promise<ToolResult> {
+  const denied = superAdminOnly(r);
+  if (denied) return denied;
+  const byStatus = async (table: string) => {
+    const { data } = await r.admin.from(table).select("status").limit(10_000);
+    const out: Record<string, number> = {};
+    for (const row of (data ?? []) as { status?: string | null }[]) {
+      const k = row.status ?? "unknown";
+      out[k] = (out[k] ?? 0) + 1;
+    }
+    return out;
+  };
+  const countOf = async (table: string) => {
+    const { count } = await r.admin.from(table).select("id", { count: "exact", head: true });
+    return count ?? 0;
+  };
+  const monthAgo = new Date(Date.now() - 30 * DAY).toISOString();
+  const [exams, quizzes, competitions, questions, attempts, recentAttempts] = await Promise.all([
+    byStatus("exams"),
+    byStatus("quizzes"),
+    byStatus("competitions"),
+    countOf("questions"),
+    countOf("exam_attempts"),
+    r.admin.from("exam_attempts").select("id", { count: "exact", head: true }).gte("created_at", monthAgo),
+  ]);
+  return {
+    ok: true,
+    data: {
+      exams,
+      quizzes,
+      competitions,
+      questions,
+      exam_attempts: attempts,
+      exam_attempts_last_30_days: recentAttempts.count ?? 0,
+    },
+    summary: `Platform content: ${Object.values(exams).reduce((a, b) => a + b, 0)} examination(s), ${Object.values(quizzes).reduce((a, b) => a + b, 0)} quiz(zes), ${Object.values(competitions).reduce((a, b) => a + b, 0)} competition(s), ${questions} question(s).`,
+    preview: {
+      kind: "analysis",
+      title: "Platform examination and assessment statistics",
+      sections: [
+        {
+          heading: "Examinations",
+          rows: Object.entries(exams).map(([k, v]) => ({ label: k, value: String(v) })),
+        },
+        {
+          heading: "Quizzes and competitions",
+          rows: [
+            ...Object.entries(quizzes).map(([k, v]) => ({ label: `quiz: ${k}`, value: String(v) })),
+            ...Object.entries(competitions).map(([k, v]) => ({ label: `competition: ${k}`, value: String(v) })),
+          ],
+        },
+        {
+          heading: "Questions and attempts",
+          rows: [
+            { label: "Questions", value: String(questions) },
+            { label: "Exam attempts (total)", value: String(attempts) },
+            { label: "Exam attempts (30 days)", value: String(recentAttempts.count ?? 0) },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+async function platformAiOperations(r: SaasToolRuntime): Promise<ToolResult> {
+  const denied = superAdminOnly(r);
+  if (denied) return denied;
+  const summarize = async (table: string, field: string) => {
+    const { data } = await r.admin.from(table).select(field).limit(10_000);
+    const out: Record<string, number> = {};
+    for (const row of (data ?? []) as unknown as Record<string, unknown>[]) {
+      const k = String(row[field] ?? "unknown");
+      out[k] = (out[k] ?? 0) + 1;
+    }
+    return out;
+  };
+  const monthAgo = new Date(Date.now() - 30 * DAY).toISOString();
+  const [agents, executions, executionsRisk, approvals, recentExecutions] = await Promise.all([
+    summarize("ai_agents", "status"),
+    summarize("ai_executions", "status"),
+    summarize("ai_executions", "risk"),
+    summarize("ai_approvals", "status"),
+    r.admin.from("ai_executions").select("id", { count: "exact", head: true }).gte("created_at", monthAgo),
+  ]);
+  const pendingApprovals = approvals.pending ?? 0;
+  return {
+    ok: true,
+    data: { agents, executions, executions_by_risk: executionsRisk, approvals, executions_last_30_days: recentExecutions.count ?? 0 },
+    summary: `AI operations: ${Object.values(agents).reduce((a, b) => a + b, 0)} agent credential(s), ${Object.values(executions).reduce((a, b) => a + b, 0)} journaled execution(s), ${pendingApprovals} approval(s) awaiting a decision.`,
+    preview: {
+      kind: "analysis",
+      title: "AI operations and monitoring",
+      sections: [
+        { heading: "Agent credentials", rows: Object.entries(agents).map(([k, v]) => ({ label: k, value: String(v) })) },
+        {
+          heading: "Executions (journal)",
+          rows: [
+            ...Object.entries(executions).map(([k, v]) => ({ label: k, value: String(v) })),
+            { label: "Last 30 days", value: String(recentExecutions.count ?? 0) },
+          ],
+        },
+        { heading: "Approvals", rows: Object.entries(approvals).map(([k, v]) => ({ label: k, value: String(v) })) },
+      ],
+    },
+  };
+}
+
+async function setInstitutionStatus(r: SaasToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const denied = superAdminOnly(r);
+  if (denied) return denied;
+  const name = String(args.name ?? "").trim();
+  const status = String(args.status ?? "").trim();
+  if (!name) {
+    return { ok: false, data: {}, summary: "The institution name is required.", error: { code: "invalid_arguments", message: "Give the institution's name or slug." } };
+  }
+  if (status !== "active" && status !== "suspended") {
+    return { ok: false, data: {}, summary: "Unsupported status.", error: { code: "invalid_arguments", message: 'The status must be "active" or "suspended".' } };
+  }
+  const { data: org } = await r.admin
+    .from("organizations")
+    .select("id, name, slug, status")
+    .or(`slug.eq.${name},name.eq.${name}`)
+    .maybeSingle();
+  if (!org) {
+    return {
+      ok: false,
+      data: {},
+      summary: "No institution matches that name.",
+      error: { code: "not_found", message: `No institution is named "${name}". Check the exact name or slug (list_institutions shows them).` },
+    };
+  }
+  const current = String((org as { status?: string }).status ?? "unknown");
+  if (current === status) {
+    return {
+      ok: true,
+      data: { name: (org as { name?: string }).name, status },
+      summary: `${(org as { name?: string }).name} is already ${status}. Nothing was changed.`,
+    };
+  }
+  const { error } = await r.admin.from("organizations").update({ status }).eq("id", (org as { id: string }).id);
+  if (error) {
+    return { ok: false, data: {}, summary: "The status could not be changed.", error: { code: "internal", message: error.message } };
+  }
+  return {
+    ok: true,
+    data: { name: (org as { name?: string }).name, previous_status: current, status },
+    summary:
+      status === "suspended"
+        ? `${(org as { name?: string }).name} is now suspended — its members cannot use the platform until it is reinstated.`
+        : `${(org as { name?: string }).name} is active again.`,
+    preview: {
+      kind: "analysis",
+      title: `${(org as { name?: string }).name}: ${current} → ${status}`,
+      sections: [{ heading: "Institution status", rows: [{ label: "Status", value: status }] }],
+    },
+  };
+}

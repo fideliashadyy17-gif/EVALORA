@@ -90,6 +90,7 @@ await test('sensitive tools are exactly the described set, and all write', async
       'publish_examination',
       'publish_results',
       'revoke_ai_agent',
+      'set_institution_status',
     ].sort(),
   );
   for (const name of SENSITIVE_TOOLS) {
@@ -121,7 +122,7 @@ await test('no tool silently writes without a permission covering a write verb',
     // rule this enforces is "never .view", not a fixed list of suffixes.
     assert.match(
       tool.risk.permission,
-      /\.(create|edit|delete|publish|validate|manage_agents|manage_members)$/,
+      /\.(create|edit|delete|publish|validate|manage|manage_agents|manage_members)$/,
       `${tool.name} writes but its permission is "${tool.risk.permission}"`,
     );
   }

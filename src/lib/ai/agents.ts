@@ -104,6 +104,13 @@ export interface CreateAgentInput {
   /** Approval is immediate only when a manager creates it for themselves. */
   autoApprove?: boolean;
   createdBy: string;
+  /**
+   * Set ONLY by the SaaS console's super-admin-gated actions, for the platform
+   * operations organization: platform credentials are owned by verified
+   * platform super admins, whose authority comes from `platform_role` rather
+   * than an organization membership row. Never set for a school workspace.
+   */
+  ownerIsPlatformOperator?: boolean;
 }
 
 export interface CreateAgentResult {
@@ -130,7 +137,7 @@ export async function createAgent(admin: SupabaseClient, input: CreateAgentInput
     .eq("user_id", input.ownerId)
     .eq("status", "active")
     .maybeSingle();
-  if (!membership) {
+  if (!membership && !input.ownerIsPlatformOperator) {
     throw new ToolError("invalid_arguments", "The chosen owner is not an active member of this organization.");
   }
 

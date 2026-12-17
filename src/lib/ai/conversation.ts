@@ -480,3 +480,75 @@ export function resumeInstruction(pending: PendingClarification, answer: string)
   }
   return `${base}. ${t}`;
 }
+
+
+/* ── Conversational intelligence ─────────────────────────────────────────
+ * Not every message is an operational command. "Hi Evalora", "How are you?",
+ * "What can you do?" and "Explain how the platform works" are conversation or
+ * product knowledge — they deserve a natural answer, never a tool call and
+ * never a permission error. The detector is deliberately conservative: any
+ * operational verb, data-domain word or record id sends the message back to
+ * the planner, which is the safe direction to err.
+ */
+
+const PHATIC_PATTERNS = [
+  /^(?:hi|hello|hey|yo|hiya|howdy|good\s+(?:morning|afternoon|evening)|bonjour|bonsoir|salut|coucou)(?:\s+(?:there|evalora|everyone|tout le monde|à tous|a tous))?\b/i,
+  /^(?:how are you|how's it going|how do you do|comment (?:ça|ca) va|comment vas[- ]tu|ça va|ca va|tu vas bien)\b/i,
+  /^(?:thanks|thank you|thx|merci|merci beaucoup|merci bien|perfect|perfectly fine|great|awesome|parfait|super|génial|genial|bien joué|well done)\b/i,
+];
+
+const IDENTITY_PATTERNS = [
+  /\bwhat can you do\b/i,
+  /\bque (?:peux|sais)-?tu faire\b/i,
+  /\bque peux[- ]tu faire\b/i,
+  /\bwhat do you do\b/i,
+  /\bwhat are (?:your|you) (?:capab|features|skills|powers)\b/i,
+  /\bvos? capacit[ée]s?\b/i,
+  /\byour (?:capabilities|features|skills)\b/i,
+  /\bhow can you help\b/i,
+  /\bcomment (?:tu|vous) (?:peux|pouvez) (?:m'aider|aider|m'assister)\b/i,
+  /\bwho are you\b/i,
+  /\bqui (?:es-tu|êtes-vous|etes-vous)\b/i,
+  /\bwhat are you\b/i,
+];
+
+// Product-knowledge questions: "Explain how the Evalora platform works".
+const PRODUCT_PATTERNS = [
+  /\b(?:explain|describe|tell me about|talk about|raconte[zr]?|décris|decris)\b[^?]{0,80}\b(?:evalora|the platform|this platform|la plateforme|cette plateforme|the (?:app|application|product|system)|cette application|ce système|ce systeme)\b/i,
+  /\bhow (?:does|do)\b[^?]{0,60}\b(?:evalora|the platform|this platform|la plateforme|this (?:app|application|product|system))\b[^?]{0,40}work/i,
+  /\bcomment (?:fonctionne|marche|fonctionnent)\b[^?]{0,60}\b(?:evalora|la plateforme|cette plateforme|cette application)\b/i,
+  /\b(?:what is|qu'est-ce que)\s+(?:evalora|la plateforme)\b/i,
+  /\btell me (?:about|more about) (?:evalora|the platform)\b/i,
+];
+
+// Anything operational in the message keeps it on the planner path.
+const OPERATIONAL_MARKERS =
+  /\b(create|make|cr[ée]e[rz]?|build|generate|add|ajoute|delete|supprime?|remove|publish|publie|unpublish|annul|cancel|start|launch|schedule|planifie|update|modify|change|set|move|import|export|assign|mark|grade|validate|duplicate|clone|open|close|register|enroll|inscrire|send|notify|approve|reject|revoke|rotate|list(?: all)?|show me|display|find|search|recherche|how many|combien|count|total|nombre|summar|résum|resume|status|stats?|statistiques)\b/i;
+const DATA_MARKERS =
+  /\b(organizations?|institutions?|schools?|academies|users?|utilisateurs?|accounts?|comptes?|subscriptions?|abonnements?|plans?|usage|activit|issues?|probl[èe]mes?|health|sant[ée]|exams?|examens?|quizzes|quiz|competitions?|comp[ée]titions?|questions?|classes?|students?|[ée]l[èe]ves?|teachers?|enseignants?|subjects?|mati[èe]res?|attendance|pr[ée]sence|registers?|results?|r[ée]sultats?|grades?|notes?|scores?|attempts?|agents?|approvals?|journal|logs?|executions?)\b/i;
+const RECORD_IDS = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b[A-Z]{2,6}-\d{2,6}\b/;
+
+/**
+ * True when the message is ordinary conversation or product knowledge that
+ * deserves a natural answer rather than a tool plan. Conservative: anything
+ * with operational intent, data-domain content or a record id returns false.
+ */
+export function isConversationalInstruction(text: string): boolean {
+  const t = text.trim();
+  if (!t || t.length > 600) return false;
+  const words = t.split(/\s+/).length;
+  if (PHATIC_PATTERNS.some((re) => re.test(t)) && words <= 12) return true;
+  if (IDENTITY_PATTERNS.some((re) => re.test(t)) && words <= 20) return true;
+  if (PRODUCT_PATTERNS.some((re) => re.test(t))) return true;
+  // General explanations without any operational or data anchor.
+  if (
+    words <= 40 &&
+    /\b(?:explain|describe|what is|what are|how does|how do|why|who is|tell me|qu'est-ce que|comment fonctionne|pourquoi)\b/i.test(t) &&
+    !OPERATIONAL_MARKERS.test(t) &&
+    !DATA_MARKERS.test(t) &&
+    !RECORD_IDS.test(t)
+  ) {
+    return true;
+  }
+  return false;
+}
