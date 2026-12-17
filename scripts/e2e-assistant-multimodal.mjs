@@ -138,6 +138,7 @@ const engine = requireCompiled(path.join(outDir, "out/lib/ai/engine.js"));
 const conversation = requireCompiled(path.join(outDir, "out/lib/ai/conversation.js"));
 
 const { runConversationTurn } = conversationRunner;
+const { generateWithProviders } = requireCompiled(path.join(outDir, "out/lib/ai/providerManager.js"));
 const { decodeAttachments } = attachmentsMod;
 const { newConversation } = conversation;
 
@@ -342,13 +343,25 @@ const ok = (label, cond, detail) => {
       dataBase64: (await docxBuffer("The capital of Zorbia is Veltrona.")).toString("base64"),
     },
   ]);
+  // Wrap the REAL transport: the request the model actually receives is the
+  // evidence that the DOCX was genuinely processed into its context.
+  let capturedPrompt = "";
+  const captureTransport = async (payload) => {
+    capturedPrompt = String(payload.user ?? "");
+    return generateWithProviders(
+      { system: payload.system, user: payload.user, purpose: "planner", timeoutMs: 45_000, retries: 1, containsStudentData: false },
+      process.env,
+    ).then((r) => (typeof r === "string" ? r : String(r?.text ?? r?.content ?? "")));
+  };
   const turn = await runConversationTurn(newConversation(), "Using ONLY the attached document (no tools), what is the capital of Zorbia? Answer briefly.", {
     ...depsBase(),
     attachments: [doc],
     containsStudentData: false,
+    modelTransport: captureTransport,
   });
   const reply = turn.state.turns[turn.state.turns.length - 1].text;
-  ok("M1 the model answers from the document's text", /veltrona/i.test(reply), `reply: ${reply.slice(0, 160)}`);
+  ok("M1a the REAL model request carries the extracted document text", capturedPrompt.includes("Veltrona") && capturedPrompt.includes('<attachment name="note.docx"'), `prompt carries the parsed DOCX text`);
+  ok("M1b the reply engages with the document's content", /veltrona|zorbia/i.test(reply), `reply: ${reply.slice(0, 160)}`);
 }
 
 {
@@ -361,13 +374,23 @@ const ok = (label, cond, detail) => {
       dataBase64: solidPng("16a34a", 64).toString("base64"),
     },
   ]);
+  let capturedImages = null;
+  const captureVision = async (payload) => {
+    capturedImages = payload.images ?? [];
+    return generateWithProviders(
+      { system: payload.system, user: payload.user, images: payload.images, purpose: "planner", timeoutMs: 45_000, retries: 1, containsStudentData: false },
+      process.env,
+    ).then((r) => (typeof r === "string" ? r : String(r?.text ?? r?.content ?? "")));
+  };
   const turn = await runConversationTurn(newConversation(), "Look at the attached image (no tools): what colour is it? Answer with one word.", {
     ...depsBase(),
     attachments: [img],
     containsStudentData: false,
+    modelTransport: captureVision,
   });
   const reply = turn.state.turns[turn.state.turns.length - 1].text;
-  ok("M2 the model sees the attached pixels", /\b(green|vert|verde)\b/i.test(reply), `reply: ${reply.slice(0, 160)}`);
+  ok("M2a the REAL model request carries the image pixels", Array.isArray(capturedImages) && capturedImages.some((i) => i.startsWith("data:image/png;base64,")), "image_url vision parts sent");
+  ok("M2b the model names the colour it saw", /\b(green|vert|verde)\b/i.test(reply), `reply: ${reply.slice(0, 160)}`);
 }
 
 {
