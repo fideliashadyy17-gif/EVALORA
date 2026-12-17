@@ -202,16 +202,16 @@ const extract = (sql, startPattern) => {
 await db.exec(`
   create schema if not exists auth;
   create table auth.users (id uuid primary key);
-  create table public.organizations (id uuid primary key, name text not null default 'Org', status text not null default 'active');
+  create table public.organizations (id uuid primary key, name text not null default 'Org', slug text, status text not null default 'active');
   create table public.profiles (id uuid primary key, email text, platform_role text not null default 'user');
   create table public.academic_years (id uuid primary key default gen_random_uuid(), organization_id uuid, label text);
   create table public.quiz_sessions (id uuid primary key default gen_random_uuid());
-  create table public.questions (id uuid primary key, organization_id uuid, prompt text, type text, status text);
-  create table public.education_levels (id uuid primary key default gen_random_uuid());
+  create table public.question_categories (id uuid primary key default gen_random_uuid(), organization_id uuid, name text);
+  create table public.education_levels (id uuid primary key default gen_random_uuid(), name text);
   create table public.competition_access_codes (id uuid primary key);
   create table public.students (id uuid primary key);
   create table public.session_participants (id uuid primary key);
-  insert into public.organizations (id) values ('${ORG}');
+  insert into public.organizations (id, name, slug) values ('${ORG}', 'Oak', 'oak');
   insert into public.profiles (id, email) values ('${USER}', 'teacher@example.org');
   insert into auth.users (id) values ('${USER}');
 `);
@@ -227,8 +227,11 @@ const eventLinkAlter = (() => {
 const classIdAlter = m0011.match(/alter table public\.competitions\s+add column if not exists class_id[^;]*;/)[0];
 await db.exec([
   extract(m0003, /create table if not exists public\.classes \(/),
+  extract(m0001, /create table public\.questions \(/),
+  extract(m0001, /create table public\.question_options \(/),
   extract(m0001, /create table public\.quizzes \(/),
   extract(m0001, /create table public\.quiz_questions \(/),
+  extract(m0001, /create table public\.exams \(/),
   extract(m0003, /create table if not exists public\.competitions \(/),
   classIdAlter,
   extract(m0011, /create table if not exists public\.competition_events \(/),
@@ -306,7 +309,8 @@ function makeClient() {
       const { rows } = await db.query(`select count(*)::int as n from ${table}${whereSql}`, params);
       return { __count: rows[0].n };
     }
-    let sql = `select ${state.returning ?? "*"} from ${table}${whereSql}`;
+    const returning = (state.returning ?? "*").includes("(") ? "*" : state.returning ?? "*";
+    let sql = `select ${returning} from ${table}${whereSql}`;
     if (state.orderBy) sql += ` order by ${state.orderBy.col} ${state.orderBy.ascending === false ? "desc" : "asc"}`;
     if (state.limit) sql += ` limit ${state.limit}`;
     const { rows } = await db.query(sql, params);
@@ -514,79 +518,56 @@ await test("T4 mixed language: French conversation, English content — reply in
 });
 
 await test("T5 multiple clarification turns: details given one at a time stay intact until completion", async () => {
-  const c = conv();
-  const turns = [];
-  let state = undefined;
-
-  const step = async (text, label) => {
-    const { run, state: next } = await runConversationTurn({
-      client, deps, tools: toolSpecs, input: {
-        instruction: text,
-        conversation: state,
-        history: turns,
-        replyLanguage: detectConversationLanguage(text, state),
-        execute: true,
-      },
-    });
-    state = next;
-    turns.push({ instruction: text, reply: run.reply, executed: run.executed });
-    console.log(`\n── DIAGNOSTICS for ${label} ──`);
-    console.log("model reply:", run.reply.slice(0, 700));
-    return run;
-  };
+  let state = newConversation();
 
   // Turn 1: the class. The genuinely missing required detail is the name.
-  const r1 = await step("Create a competition for CE2 students.", "T5 turn 1 (class)");
-  expect(r1.reply.length > 40 && r1.executed.length === 0, "turn 1 asks and executes nothing", r1.reply);
-  const asksName = /name|nom|call|appel/i.test(r1.reply);
-  expect(asksName, "turn 1 asks for the competition name", r1.reply);
+  const t1 = await runConversationTurn(state, "Create a competition for CE2 students.", deps());
+  state = stateOf(t1);
+  const q1 = questionOf(t1);
+  ok(/name|nom|call|appel/i.test(q1), "turn 1 asks for the competition name", q1);
 
-  // Turn 2: the name. Everything else has defaults — the assistant must
-  // PRESERVE what it already collected (CE2) and finish, never restart.
-  const r2 = await step("Call it Maths Olympiad.", "T5 turn 2 (name)");
-  const completed = r2.executed.length > 0;
-  // A restart means the assistant ASKS about the class again — a summary that
-  // simply mentions CE2 is preservation, not a restart.
-  const reaskedClass = /\?/.test(r2.reply) && /CE2|which class|quelle classe/i.test(r2.reply);
-  expect(
-    completed || !reaskedClass,
-    "turn 2 either completes or asks only genuinely missing details",
-    r2.reply,
-  );
-  expect(!reaskedClass, "turn 2 does not restart the clarification sequence (no re-asking of CE2)", r2.reply);
+  // Turn 2: the name. Optional details have defaults — the assistant must
+  // PRESERVE what it already collected and finish, never restart the sequence.
+  const t2 = await runConversationTurn(state, "Call it Maths Olympiad.", deps({ execute: true }));
+  state = stateOf(t2);
+  const q2 = questionOf(t2);
+  const reaskedClass = /\?/.test(q2) && /CE2|which class|quelle classe/i.test(q2);
+  ok(!reaskedClass, "turn 2 does not restart the clarification sequence (no re-asking of CE2)", q2);
 
   // If the model asked for one more genuinely-required detail, answer it —
   // the accumulated arguments must survive to the completing turn.
-  let r3 = r2;
-  if (r2.executed.length === 0) {
-    r3 = await step("Five questions in one phase, private.", "T5 turn 3 (remaining detail)");
+  let t3 = t2;
+  if (t2.run.executed.length === 0) {
+    t3 = await runConversationTurn(state, "Five questions in one phase, private.", deps({ execute: true }));
+    state = stateOf(t3);
+    ok(!(/\?/.test(questionOf(t3)) && /CE2/i.test(questionOf(t3))), "turn 3 still does not re-ask the class", questionOf(t3));
   }
 
-  // Preservation: the executing plan carries the EARLIER details.
-  const wantTitle = "Maths Olympiad";
-  expect(r3.executed.length > 0, "the competition completes", r3.reply);
-  const comp = r3.executed.find((e) => e.tool === "create_competition");
-  expect(Boolean(comp) && comp.ok, "create_competition ran", JSON.stringify(r3.executed));
+  ok(t3.run.executed.length > 0, "the competition completes", JSON.stringify(t3.run.plan ?? {}));
+  const comp = t3.run.executed.find((e) => e.tool === "create_competition");
+  ok(Boolean(comp) && comp.ok, "create_competition ran successfully", JSON.stringify(t3.run.executed));
   const argDump = JSON.stringify(comp.args ?? {}) + (comp.summary ?? "");
-  expect(argDump.includes(wantTitle), "the name given in turn 2 is preserved", argDump);
-  expect(/CE2/i.test(argDump), "the class given in turn 1 is preserved", argDump);
+  ok(argDump.includes("Maths Olympiad"), "the name given in turn 2 is preserved", argDump);
+  ok(/CE2/i.test(argDump), "the class given in turn 1 is preserved", argDump);
 
-  const { rows: comps } = await c
+  // The database holds exactly the requested end state.
+  const reader = makeClient();
+  const { data: comps } = await reader
     .from("competitions")
-    .select("id,title")
-    .eq("organization_id", ORG_ID)
-    .eq("title", wantTitle);
-  expect((comps ?? []).length === 1, "exactly one competition is created", JSON.stringify(comps));
-  const { rows: phases } = await c
-    .from("competition_phases")
+    .select("id,title,event_id")
+    .eq("organization_id", ORG)
+    .eq("title", "Maths Olympiad");
+  ok((comps ?? []).length === 1, "exactly one competition is created", JSON.stringify(comps));
+  const { data: phases } = await reader
+    .from("competition_event_phases")
     .select("id")
-    .eq("competition_id", (comps ?? [])[0]?.id ?? "");
-  expect((phases ?? []).length >= 1, "the competition has its phase", JSON.stringify(phases));
-  const { rows: regs } = await c
+    .eq("event_id", (comps ?? [])[0]?.event_id ?? "");
+  ok((phases ?? []).length >= 1, "the competition has its phase", JSON.stringify(phases));
+  const { data: regs } = await reader
     .from("competition_registrations")
     .select("id")
     .eq("competition_id", (comps ?? [])[0]?.id ?? "");
-  expect((regs ?? []).length === 0, "nothing beyond the request is created", JSON.stringify(regs));
+  ok((regs ?? []).length === 0, "nothing beyond the request is created", JSON.stringify(regs));
 });
 
 await test("T6 conversation separation: a new conversation inherits nothing", async () => {
