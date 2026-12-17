@@ -146,11 +146,26 @@ function fakeClient(log) {
       maybeSingle() { state.mode = "maybeSingle"; return b; },
       then(resolve, reject) {
         log.push({ table: state.table, op: state.op, payload: state.payload });
+        const entry = log[log.length - 1];
         const key = `${state.table}:${state.op}`;
         let data = state.mode === "rows" ? [] : null;
         if (key === "ai_executions:insert" && state.mode === "single") data = { id: `exec-${log.length}` };
         if (key === "competitions:insert" && state.mode === "single") {
           data = { id: `comp-${log.length}`, title: state.payload?.title, status: state.payload?.status };
+          entry.result = data;
+        }
+        // Persistence is modelled from the log: a read echoes what an insert
+        // wrote, exactly as the real handler's read-back expects after writing.
+        if (key === "competitions:select" && state.mode === "maybeSingle") {
+          const row = [...log].reverse().find((c) => c.table === "competitions" && c.op === "insert");
+          data = row
+            ? {
+                id: row.result?.id ?? "comp-unknown",
+                title: row.payload?.title,
+                status: row.payload?.status,
+                visibility: row.payload?.visibility,
+              }
+            : null;
         }
         return Promise.resolve({ data, error: null, count: null }).then(resolve, reject);
       },
