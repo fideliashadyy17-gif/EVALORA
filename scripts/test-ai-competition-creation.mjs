@@ -670,6 +670,28 @@ await test("a model-invented name is never used: the teacher is asked instead", 
   ok(/\?/.test(String(run.plan.refusal ?? "")), "it must be a question");
 });
 
+await test("a model plan for the wrong operation is replaced by the deterministic router", async () => {
+  // Observed live: the model can drift to a different operation than the one
+  // the teacher named. The teacher's words decide the operation — the drifted
+  // plan must never survive, whatever the deterministic router then plans.
+  const run = await runModel(
+    "Create a competition for CE2 students.",
+    modelPlanFor([
+      "create_examination",
+      {
+        instruction: "Create a draft Mathematics examination for CE2, written in English.",
+        subject: "Mathematics",
+        grade_label: "CE2",
+      },
+    ]),
+  );
+  eq(run.plan.strategy, "rules", "the deterministic router planned it");
+  ok(run.plan.steps.every((s) => s.tool === "create_competition"), "only the requested operation is planned");
+  ok(!run.plan.steps.some((s) => s.tool === "create_examination"), "the drifted examination plan must not survive");
+  ok(run.outcomes.every((o) => o.tool === "create_competition"), "only the requested operation runs");
+  eq(await count("select count(*)::int as n from competitions"), 1);
+});
+
 /* ════════════════════════════════════════════════════════════════════ */
 
 Module._load = originalLoad;

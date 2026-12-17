@@ -527,54 +527,58 @@ await test("T4 mixed language: French conversation, English content — reply in
 await test("T5 multiple clarification turns: details given one at a time stay intact until completion", async () => {
   let state = newConversation();
 
-  // Turn 1: the class. The genuinely missing required detail is the name.
-  const t1 = await runConversationTurn(state, "Create a competition for CE2 students.", deps());
+  // Turn 1: name and class given, one phase named but its exact question count
+  // not. That count is schema-required, so both the model and the deterministic
+  // router must ask for it instead of guessing.
+  const t1 = await runConversationTurn(
+    state,
+    "Create a competition called Maths Olympiad for CE2 students with one phase.",
+    deps(),
+  );
   state = stateOf(t1);
   const q1 = questionOf(t1);
-  ok(/name|nom|call|appel/i.test(q1), "turn 1 asks for the competition name", q1);
+  ok(/count|how many|combien|question/i.test(q1), "turn 1 asks for the question count", q1);
 
-  // Turn 2: the name. Optional details have defaults — the assistant must
-  // PRESERVE what it already collected and finish, never restart the sequence.
-  const t2 = await runConversationTurn(state, "Call it Maths Olympiad.", deps({ execute: true }));
+  // Turn 2: one detail at a time — the count only.
+  const t2 = await runConversationTurn(state, "Five questions.", deps({ execute: true }));
   state = stateOf(t2);
   const q2 = questionOf(t2);
-  const reaskedClass = /\?/.test(q2) && /CE2|which class|quelle classe/i.test(q2);
-  ok(!reaskedClass, "turn 2 does not restart the clarification sequence (no re-asking of CE2)", q2);
+  const restarted = /\?/.test(q2) && (/Maths Olympiad|which class|quelle classe|what.*call|comment/i.test(q2));
+  ok(!restarted, "turn 2 does not restart the sequence (never re-asks name or class)", q2);
 
-  // If the model asked for one more genuinely-required detail, answer it —
-  // the accumulated arguments must survive to the completing turn.
+  // If one genuinely-required detail remains (e.g. visibility), answer it.
   let t3 = t2;
   if (t2.run.executed.length === 0) {
-    t3 = await runConversationTurn(state, "Five questions in one phase, private.", deps({ execute: true }));
-    state = stateOf(t3);
-    ok(!(/\?/.test(questionOf(t3)) && /CE2/i.test(questionOf(t3))), "turn 3 still does not re-ask the class", questionOf(t3));
+    t3 = await runConversationTurn(state, "Private.", deps({ execute: true }));
+    const q3 = questionOf(t3);
+    ok(!(/\?/.test(q3) && /Maths Olympiad|CE2|Five|5/i.test(q3)), "turn 3 does not re-ask supplied details", q3);
   }
 
   ok(t3.run.executed.length > 0, "the competition completes", JSON.stringify(t3.run.plan ?? {}));
   const comp = t3.run.executed.find((e) => e.tool === "create_competition");
   ok(Boolean(comp) && comp.ok, "create_competition ran successfully", JSON.stringify(t3.run.executed));
   const argDump = JSON.stringify(comp.args ?? {}) + (comp.summary ?? "");
-  ok(argDump.includes("Maths Olympiad"), "the name given in turn 2 is preserved", argDump);
+  ok(argDump.includes("Maths Olympiad"), "the name given in turn 1 is preserved", argDump);
   ok(/CE2/i.test(argDump), "the class given in turn 1 is preserved", argDump);
+  ok(/\b5\b/i.test(argDump), "the count given in turn 2 is preserved", argDump);
 
   // The database holds exactly the requested end state.
-  const reader = makeClient();
-  const { data: comps } = await reader
-    .from("competitions")
-    .select("id,title,event_id")
-    .eq("organization_id", ORG)
-    .eq("title", "Maths Olympiad");
-  ok((comps ?? []).length === 1, "exactly one competition is created", JSON.stringify(comps));
-  const { data: phases } = await reader
-    .from("competition_event_phases")
-    .select("id")
-    .eq("event_id", (comps ?? [])[0]?.event_id ?? "");
-  ok((phases ?? []).length >= 1, "the competition has its phase", JSON.stringify(phases));
-  const { data: regs } = await reader
-    .from("competition_registrations")
-    .select("id")
-    .eq("competition_id", (comps ?? [])[0]?.id ?? "");
-  ok((regs ?? []).length === 0, "nothing beyond the request is created", JSON.stringify(regs));
+  const compRow = (
+    await db.query("select * from competitions where organization_id = $1 and title = $2", [ORG, "Maths Olympiad"])
+  ).rows;
+  eq(compRow.length, 1, "exactly one competition is created");
+  const phases = (
+    await db.query("select * from competition_event_phases where event_id = $1", [compRow[0].event_id])
+  ).rows;
+  ok(phases.length >= 1, "the competition has its phase", JSON.stringify(phases.map((p) => p.title)));
+  const links = (
+    await db.query("select count(*)::int as n from quiz_questions where quiz_id = $1", [compRow[0].quiz_id])
+  ).rows[0].n;
+  eq(Number(links), 5, "the five requested questions are linked");
+  const regs = (
+    await db.query("select count(*)::int as n from competition_registrations where competition_id = $1", [compRow[0].id])
+  ).rows[0].n;
+  eq(Number(regs), 0, "nothing beyond the request is created");
 });
 
 await test("T6 conversation separation: a new conversation inherits nothing", async () => {

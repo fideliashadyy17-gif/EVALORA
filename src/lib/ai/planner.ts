@@ -207,10 +207,11 @@ function planSystemPrompt(allowed: { name: string; description: string; risk: { 
     "6. Use the <conversation> context: answer follow-ups and references like \u00ab cette classe \u00bb, \u00ab l'examen pr\u00e9c\u00e9dent \u00bb or \u00ab la comp\u00e9tition pr\u00e9c\u00e9dente \u00bb from what was already said; never ask twice for a detail already given.",
     "7. If no tool fits, return {\"steps\":[]} and put a short user-facing reason in \"refusal\".",
     "8. Never tell the user that something a tool's args schema supports cannot be done or set \"from here\". If the schema covers the request (visibility, phases, counts, classes), plan the tool with those arguments. A refusal is only for genuinely missing information — and then it must be a question.",
-    "9. When a <pending> block is present, the next message most likely ANSWERS the open question in it. Interpret short replies (\"Mathematics in English.\", \"CE2\", \"Twenty questions\", \"New examination\", \"Private\") as answers: merge them into the gathered arguments, keep everything already provided, and either plan the completed action or ask ONLY for what is still missing. Never restart the questioning and never ask twice for a detail already provided.",
+    "9. When a <pending> block is present, the next message most likely ANSWERS the open question in it. Interpret short replies (\"Twenty questions.\", \"Grade 5.\", \"In English.\", \"Private.\", \"New examination.\") as answers: merge them into the gathered arguments, keep everything already provided, and either plan the completed action or ask ONLY for what is still missing. Never restart the questioning and never ask twice for a detail already provided.",
     "10. When your \"refusal\" is a question, ALWAYS also return \"pending\": {\"tool\": \"<the tool being assembled>\", \"args\": {<arguments gathered so far>}, \"missing\": [<schema property names still needed>]}. Those arguments are the memory the next turn merges the answer into.",
-    "11. Two languages can be in play and they are independent: the CONVERSATION language (how you write your reply - mirror the user's own language) and the CONTENT language of an operation (the \"language\" argument of examinations and questions). \"Cree un examen de mathematiques en anglais\" means: reply in French, plan subject Mathematics, language English. Never change the reply language unexpectedly and never let one language overwrite the other.",
-    "12. A reply that names details (\"Mathematics in English.\") is a slot fill, not a new request. Fold every detail it carries into the operation under construction, keep all previously gathered arguments, and continue the SAME operation.",
+    "11. Two languages can be in play and they are independent: the CONVERSATION language (how you write your reply - mirror the user's own language) and the CONTENT language of an operation (the \"language\" argument of examinations and questions). An instruction written in French can ask for German questions: reply in French, plan language German. Never change the reply language unexpectedly and never let one language overwrite the other.",
+    "12. A reply that names details (\"Twelve questions, in Spanish.\") is a slot fill, not a new request. Fold every detail it carries into the operation under construction, keep all previously gathered arguments, and continue the SAME operation.",
+    "13. The user's actual request is authoritative. Every subject, class, language, name or tool appearing in these rules is an ILLUSTRATION only — never copy one into a plan. Plan exactly what THIS user asked for, with THIS user's details.",
     "Do not include commentary outside the JSON object.",
   ].join("\n");
 }
@@ -240,6 +241,23 @@ function pendingFromModel(
  * Plans an instruction: model first when configured, deterministic rules as the
  * documented fallback. `strategy` and `note` tell the user which engine planned.
  */
+/**
+ * The operation family an instruction names in plain words, when it names
+ * exactly one ("a competition", "un quiz", "an examination"). This is the
+ * deterministic backstop for model drift: when the model plans a different
+ * operation than the one the teacher asked for, the rules router — which reads
+ * the user's words — plans instead.
+ */
+export function intentFamily(instruction: string): string | null {
+  const families: [string, RegExp][] = [
+    ["create_competition", /competiti|compétiti|olympiad|tournament/i],
+    ["create_examination", /\bexams?\b|examens?|épreuve/i],
+    ["create_quiz", /\bquiz(zes|s)?\b/i],
+  ];
+  const hits = new Set(families.filter(([, re]) => re.test(instruction)).map(([tool]) => tool));
+  return hits.size === 1 ? [...hits][0] : null;
+}
+
 export async function planInstruction(instruction: string, deps: PlannerDeps): Promise<PlanResult> {
   const allowed = await permittedTools(deps);
   const allowedNames = new Set(allowed.map((t) => t.name));
@@ -337,6 +355,33 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
       return { steps: [], strategy: "model", refusal: refusalText.slice(0, 500) };
     }
     const { steps, dropped, needsInfo } = validateModelPlan(parsed, allowedNames);
+    // An instruction that names one operation family must never come back
+    // planned as another one. The model can drift toward a shape it saw
+    // elsewhere in the prompt; the teacher's words decide the operation.
+    const family = intentFamily(instruction);
+    if (family && steps.length && !steps.some((s) => s.tool === family)) {
+      const fallback = rulePlan(instruction, deps.facts, deps.pending, deps.catalog);
+      const blocked = fallback.steps.filter((s) => !allowedNames.has(s.tool));
+      if (blocked.length) {
+        return {
+          steps: [],
+          strategy: "rules",
+          refusal:
+            `That would require "${blocked[0].tool}", which your permissions do not allow. ` +
+            "An administrator can grant it in Role & Access Management.",
+        };
+      }
+      return {
+        ...fallback,
+        strategy: "rules",
+        note: [
+          fallback.note,
+          "The model's plan drifted from the operation you asked for, so EVALORA's deterministic router planned it from your words.",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      };
+    }
     // A name the request never states is an invention. Rule 1 says never invent
     // one — enforced, not trusted: a create_competition title that does not
     // appear in what the teacher wrote becomes a question, not a draft under a
