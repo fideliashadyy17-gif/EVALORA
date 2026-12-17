@@ -856,4 +856,179 @@ console.log("\ntest-ai-multimodal (with F+G): done.");
   }
 }
 
-console.log("\ntest-ai-multimodal (with F+G+H): done.");
+/* ── Part I: the attachment pipeline (real files, honest outcomes) ─────── */
+{
+  console.log("I. Attachment pipeline: PDF text, scans, corruption, file-only turns");
+  const { PDFDocument, StandardFonts } = repoRequire("pdf-lib");
+  const zlibMod = repoRequire("zlib");
+
+  const makeTextPdf = async () => {
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage([595, 842]);
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    page.drawText("Fractions and equations. Exercise 1: 1/2 + 1/4 = ?", { x: 60, y: 700, size: 18, font });
+    page.drawText("Exercise 2: Solve 2x + 5 = 13.", { x: 60, y: 650, size: 18, font });
+    return Buffer.from(await pdf.save());
+  };
+
+  // A scanner's output: a page whose only content is a raster image.
+  const makeScanPdf = async () => {
+    const crcTable = (() => {
+      const t = new Uint32Array(256);
+      for (let n = 0; n < 256; n += 1) {
+        let c = n;
+        for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+        t[n] = c >>> 0;
+      }
+      return t;
+    })();
+    const crc32 = (buf) => {
+      let c = 0xffffffff;
+      for (let i = 0; i < buf.length; i += 1) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+      return (c ^ 0xffffffff) >>> 0;
+    };
+    const chunk = (type, data) => {
+      const out = Buffer.alloc(12 + data.length);
+      out.writeUInt32BE(data.length, 0);
+      out.write(type, 4, "latin1");
+      data.copy(out, 8);
+      out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
+      return out;
+    };
+    const W = 200;
+    const H = 120;
+    const raw = Buffer.alloc(H * (1 + W * 3));
+    for (let y = 0; y < H; y += 1) {
+      const row = y * (1 + W * 3);
+      raw[row] = 0;
+      for (let x = 0; x < W; x += 1) {
+        raw[row + 1 + x * 3] = 220;
+        raw[row + 1 + x * 3 + 1] = 40;
+        raw[row + 1 + x * 3 + 2] = 40;
+      }
+    }
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(W, 0);
+    ihdr.writeUInt32BE(H, 4);
+    ihdr[8] = 8;
+    ihdr[9] = 2;
+    const png = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      chunk("IHDR", ihdr),
+      chunk("IDAT", zlibMod.deflateSync(raw)),
+      chunk("IEND", Buffer.alloc(0)),
+    ]);
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage([595, 842]);
+    page.drawImage(await pdf.embedPng(png), { x: 100, y: 300, width: 400, height: 240 });
+    return Buffer.from(await pdf.save());
+  };
+
+  // I1 — a text PDF's real words reach the model.
+  {
+    const result = await decodeAttachment({
+      name: "exercises.pdf",
+      mime: "application/pdf",
+      dataBase64: (await makeTextPdf()).toString("base64"),
+    });
+    ok("I1a a text PDF is really extracted", /Fractions and equations/.test(result.text ?? "") && /2x \+ 5/.test(result.text ?? ""), result.note);
+    ok("I1b the note states what was extracted", /characters extracted/.test(result.note), result.note);
+  }
+
+  // I2 — a scanned PDF becomes page images for vision, never a dead end.
+  {
+    const result = await decodeAttachment({
+      name: "scan.pdf",
+      mime: "application/pdf",
+      dataBase64: (await makeScanPdf()).toString("base64"),
+    });
+    ok("I2a a scan yields its page image", (result.pageImages ?? []).length === 1, result.note);
+    ok(
+      "I2b the page image is a real PNG data URI",
+      result.pageImages?.[0]?.dataUri?.startsWith("data:image/png;base64,") &&
+        Buffer.from(result.pageImages[0].dataUri.split(",")[1], "base64").subarray(1, 4).toString("latin1") === "PNG",
+    );
+    ok("I2c the note is truthful about the scan", /no text layer/.test(result.note), result.note);
+  }
+
+  // I3 — a corrupt file is refused honestly, never silently "read".
+  {
+    const bogus = Buffer.from("%PDF-1.7\nthis is not really a pdf structure at all");
+    let error = null;
+    try {
+      await decodeAttachment({ name: "broken.pdf", mime: "application/pdf", dataBase64: bogus.toString("base64") });
+    } catch (e) {
+      error = e;
+    }
+    ok("I3a a corrupt PDF raises an AttachmentError", error instanceof AttachmentError, String(error));
+    ok("I3b the message is honest and actionable", /could not be read/.test(error?.message ?? ""), error?.message ?? "");
+    ok("I3c never claims the file was attached to the model when it was not", /Nothing was attached/.test(error?.message ?? ""), error?.message ?? "");
+  }
+
+  // I4 — scanned pages become ordinary image attachments downstream.
+  {
+    const result = await decodeAttachment({
+      name: "scan.pdf",
+      mime: "application/pdf",
+      dataBase64: (await makeScanPdf()).toString("base64"),
+    });
+    const expanded = attachments.expandScannedPages([result]);
+    ok("I4a the page image becomes an image attachment", expanded.length === 2 && expanded[0].kind === "image" && expanded[0].dataUri?.startsWith("data:image/png;base64,"), JSON.stringify(expanded.map((e) => ({ name: e.name, kind: e.kind }))));
+    ok("I4b the document entry survives with its note", expanded[1].kind === "document" && /no text layer/.test(expanded[1].note), expanded[1].note);
+    const images = conversation.collectAttachmentImages([], [{ role: "user", text: "scan", attachments: expanded.map((e) => ({ name: e.name, kind: e.kind, note: e.note, text: e.text, dataUri: e.dataUri })) }]);
+    ok("I4c the page image reaches the vision request", images.length === 1 && images[0].startsWith("data:image/png;base64,"), `images=${images.length}`);
+  }
+
+  // I5 — a file with no message is analysed and one question is asked.
+  {
+    const doc = { name: "devoirs.pdf", kind: "document", note: "document, 4,200 characters extracted", text: "Exercice 1 : Calculer 3/4 + 2/5. Exercice 2 : Résoudre 2x + 5 = 13." };
+    let captured = "";
+    const analyseTransport = async ({ user }) => {
+      captured = String(user);
+      return '{"steps": [], "refusal": "Your document contains 20 mathematics exercises on fractions and equations, at a Grade 4 level. What would you like me to do with them?"}';
+    };
+    const plan = await planner.planInstruction("", {
+      admin: fakeAdmin({}),
+      supabase: fakeAdmin({}),
+      actor: { kind: "human", userId: USER, userEmail: "teacher@evalora.app" },
+      scope: { surface: "native", organizationId: ORG, requestId: crypto.randomUUID() },
+      settings: engine.DEFAULT_AI_SETTINGS,
+      hasPermission: async () => true,
+      env: { ARENA_API_KEY: "test-key", CORE_PROVIDER: "arena", CORE_MODEL: "test-model" },
+      catalog: { classes: [], subjects: [] },
+      attachments: [doc],
+      modelTransport: analyseTransport,
+    });
+    ok("I5a a file-only turn gets a faithful answer and a question", (plan.steps ?? []).length === 0 && /\?/.test(plan.refusal ?? ""), JSON.stringify(plan).slice(0, 220));
+    ok("I5b the model saw the real file content", captured.includes("Exercice 1") && captured.includes("<attachments>"), captured.slice(0, 120));
+    ok("I5c no permission talk for a file-only turn", !/permissions do not allow|get_org_context/i.test(plan.refusal ?? ""), plan.refusal ?? "");
+    // No provider at all: still an honest, useful reply — never a deflection.
+    const canned = await planner.planInstruction("", {
+      admin: fakeAdmin({}),
+      supabase: fakeAdmin({}),
+      actor: { kind: "human", userId: USER, userEmail: "teacher@evalora.app" },
+      scope: { surface: "native", organizationId: ORG, requestId: crypto.randomUUID() },
+      settings: engine.DEFAULT_AI_SETTINGS,
+      hasPermission: async () => true,
+      env: {},
+      catalog: { classes: [], subjects: [] },
+      attachments: [doc],
+    });
+    ok("I5d without a model the reply still offers the next step", (canned.steps ?? []).length === 0 && /received your file/i.test(canned.refusal ?? ""), canned.refusal ?? "");
+  }
+
+  // I6 — follow-up turns keep the newest document readable in context.
+  {
+    const longDoc = "START-OF-DOC " + "fractions, equations, proportions ".repeat(300) + " END-OF-DOC";
+    const block = conversation.renderConversationBlock([
+      { role: "user", text: "here is the file", attachments: [{ name: "old.pdf", kind: "document", note: "old", text: "OLD-DOC-MARKER ".repeat(200) }] },
+      { role: "assistant", text: "I have read it." },
+      { role: "user", text: "and this one", attachments: [{ name: "new.pdf", kind: "document", note: "new", text: longDoc }] },
+      { role: "assistant", text: "What should I do with it?" },
+    ]);
+    ok("I6a the newest document stays substantially readable", block.includes("START-OF-DOC") && block.includes("END-OF-DOC"), `len=${block.length}`);
+    ok("I6b an older document keeps only a short excerpt", (block.match(/OLD-DOC-MARKER/g) ?? []).length > 0 && block.indexOf("END-OF-DOC") > block.indexOf("OLD-DOC-MARKER"));
+  }
+}
+
+console.log("\ntest-ai-multimodal (with F+G+H+I): done.");

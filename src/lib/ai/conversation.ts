@@ -161,13 +161,24 @@ export function replyLanguageLabel(language: ConversationLanguage): string {
 export function renderConversationBlock(turns: ConversationTurn[], limit = 12): string {
   const window = turns.slice(-limit);
   if (!window.length) return "";
-  const lines = window.flatMap((turn) => {
+  // The most recent document stays substantially readable across follow-up
+  // turns ("create an exam from it" comes AFTER the upload), while older
+  // attachments keep only a short excerpt to protect the prompt budget.
+  let latestDocTurn = -1;
+  for (let i = window.length - 1; i >= 0; i -= 1) {
+    if (window[i].attachments?.some((a) => a.kind === "document" && a.text)) {
+      latestDocTurn = i;
+      break;
+    }
+  }
+  const lines = window.flatMap((turn, index) => {
     const text = turn.text.length > 600 ? `${turn.text.slice(0, 597)}…` : turn.text;
     const out = [`[${turn.role === "user" ? "user" : "assistant"}] ${text}`];
     for (const att of turn.attachments ?? []) {
       out.push(`[${turn.role} attachment: ${att.name} — ${att.note}]`);
       if (att.kind === "document" && att.text) {
-        const excerpt = att.text.length > 400 ? `${att.text.slice(0, 397)}…` : att.text;
+        const cap = index === latestDocTurn ? 12_000 : 400;
+        const excerpt = att.text.length > cap ? `${att.text.slice(0, cap - 3)}…` : att.text;
         out.push(`[${turn.role} attachment excerpt: ${excerpt}]`);
       }
     }

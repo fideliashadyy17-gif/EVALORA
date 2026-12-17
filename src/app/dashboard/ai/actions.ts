@@ -18,6 +18,7 @@ import { activeOrg, requireSuperAdmin, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import {
   decodeAttachments,
+  expandScannedPages,
   AttachmentError,
   type AttachmentInput,
 } from "@/lib/ai/attachments";
@@ -183,7 +184,9 @@ export async function runAssistant(input: {
     conversation: serializeConversation(state),
   };
 
-  if (instruction.length < 3) {
+  // Any non-empty message counts ("Hi", "OK", "?"); a file alone counts too —
+  // the three-character minimum never meant anything.
+  if (!instruction && !input.attachments?.length) {
     return { ...empty, error: "Write an instruction first." };
   }
 
@@ -213,7 +216,7 @@ export async function runAssistant(input: {
   let attachments: Awaited<ReturnType<typeof decodeAttachments>> = [];
   if (input.attachments?.length) {
     try {
-      attachments = await decodeAttachments(input.attachments);
+      attachments = expandScannedPages(await decodeAttachments(input.attachments));
     } catch (err) {
       const message =
         err instanceof AttachmentError ? err.message : "The attached file could not be processed.";
@@ -511,7 +514,9 @@ export async function runSaaSAssistant(input: {
     grounding: { classes: 0, subjects: 0, questions: 0, examinations: 0, modules: ["saas"], notes: ["SaaS Super Admin console"] },
     conversation: serializeConversation(state),
   };
-  if (instruction.length < 3) {
+  // Any non-empty message counts ("Hi", "OK", "?"); a file alone counts too —
+  // the three-character minimum never meant anything.
+  if (!instruction && !input.attachments?.length) {
     return { ...empty, error: "Write an instruction first." };
   }
 
@@ -541,7 +546,7 @@ export async function runSaaSAssistant(input: {
   let attachments: Awaited<ReturnType<typeof decodeAttachments>> = [];
   if (input.attachments?.length) {
     try {
-      attachments = await decodeAttachments(input.attachments);
+      attachments = expandScannedPages(await decodeAttachments(input.attachments));
     } catch (err) {
       const message =
         err instanceof AttachmentError ? err.message : "The attached file could not be processed.";

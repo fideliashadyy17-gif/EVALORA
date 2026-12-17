@@ -69,6 +69,11 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // pdfjs-dist v6 is ESM with worker/dynamic-import internals that break when
+  // webpack inlines them into a server action or route (getDocument rejects on
+  // perfectly valid PDFs — reproduced on a production build). Keeping it
+  // external loads the real package at runtime, the path plain Node uses.
+  serverExternalPackages: ["pdfjs-dist"],
   async headers() {
     return [
       {

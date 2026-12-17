@@ -115,9 +115,10 @@ type SpeechRecognitionLike = {
   interimResults: boolean;
   onresult: ((event: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
   onend: (() => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
   start: () => void;
   stop: () => void;
+  abort?: () => void;
 };
 
 function speechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
@@ -179,6 +180,9 @@ export function AssistantWorkspace({
   const lastText = useRef("");
   const recognition = useRef<SpeechRecognitionLike | null>(null);
   const baseTranscript = useRef("");
+  const preSpeechText = useRef("");
+  const heardSpeech = useRef(false);
+  const stopSafety = useRef<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const recentRef = useRef<HTMLDetailsElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -232,7 +236,9 @@ export function AssistantWorkspace({
   const run = useCallback(
     (textOverride?: string, overrideMode?: "preview" | "execute", approvalId?: string) => {
       const text = (textOverride ?? instruction).trim();
-      if (text.length < 3 && !attachments.length) return;
+      // Any non-empty message ("Hi", "OK", "?") and any attachment-only
+      // message can be sent — length three was never a meaningful threshold.
+      if (!text && !attachments.length) return;
       if (lastText.current !== text || !requestId.current) {
         requestId.current = crypto.randomUUID();
         lastText.current = text;
@@ -286,15 +292,19 @@ export function AssistantWorkspace({
     const Ctor = speechRecognitionCtor();
     if (!Ctor) {
       setVoiceNote(
-        "This browser does not support speech input. Chrome and Edge do — your text is safe: type or paste instead.",
+        "Speech input is not available in this browser (Safari on iPhone and iPad does not provide it). Chrome and Edge do — your text is safe: type or paste instead.",
       );
       return;
     }
     if (listening) {
+      // Second click stops immediately. The safety net below guarantees the
+      // "Listening…" state ends even if the browser never fires onend.
       recognition.current?.stop();
       return;
     }
     setVoiceNote(null);
+    heardSpeech.current = false;
+    preSpeechText.current = textareaRef.current?.value ?? "";
     baseTranscript.current = textareaRef.current?.value ? `${textareaRef.current.value.trim()} ` : "";
     const rec = new Ctor();
     rec.lang = pickSpeechLanguage();
@@ -310,19 +320,89 @@ export function AssistantWorkspace({
         else interim += piece;
       }
       if (final) baseTranscript.current += `${final.trim()} `;
+      if (final || interim.trim()) heardSpeech.current = true;
       setInstruction(`${baseTranscript.current}${interim}`);
     };
-    rec.onend = () => setListening(false);
-    rec.onerror = () => {
+    rec.onend = () => {
       setListening(false);
-      setVoiceNote("Listening stopped (the browser microphone did not respond). Edit the transcript or try again.");
+      if (!heardSpeech.current) {
+        setVoiceNote("No speech was detected. Check that your microphone is connected, then press the microphone to try again.");
+      }
+    };
+    rec.onerror = (event) => {
+      setListening(false);
+      const cause = event?.error ?? "";
+      if (cause === "not-allowed" || cause === "service-not-allowed") {
+        setVoiceNote(
+          "Microphone access was blocked. Allow the microphone for this site (the icon in the address bar, or Settings → Privacy → Microphone), then press the microphone again.",
+        );
+      } else if (cause === "no-speech") {
+        setVoiceNote("No speech was detected. Check your microphone and press the microphone to try again.");
+      } else if (cause === "audio-capture") {
+        setVoiceNote("No microphone was found. Connect one (or select it in your browser's input settings) and try again.");
+      } else if (cause === "network") {
+        setVoiceNote("The browser's speech service reported a network problem — nothing was transcribed. Try again when the connection is back.");
+      } else if (cause === "aborted") {
+        // Cancelled on purpose: no alarming message.
+        setVoiceNote("Listening cancelled — nothing new was added.");
+      } else {
+        setVoiceNote(`Listening stopped (${cause || "the browser microphone did not respond"}). Edit the transcript or try again.`);
+      }
     };
     recognition.current = rec;
     setListening(true);
-    rec.start();
+    try {
+      rec.start();
+    } catch (error) {
+      // start() can throw synchronously (permission state, double-start):
+      // never leave the interface stuck on "Listening…".
+      setListening(false);
+      setVoiceNote(
+        `Listening could not start (${error instanceof Error ? error.message : "the browser refused"}). Press the microphone to try again.`,
+      );
+    }
   }, [listening]);
 
-  useEffect(() => () => recognition.current?.stop(), []);
+  const cancelListening = useCallback(() => {
+    heardSpeech.current = true; // no "no speech" note — this is deliberate
+    try {
+      recognition.current?.abort?.() ?? recognition.current?.stop();
+    } catch {
+      // A dead instance must not block the UI reset below.
+    }
+    setListening(false);
+    // Restore exactly what was typed before this listening session began.
+    setInstruction(preSpeechText.current);
+    setVoiceNote("Listening cancelled — the dictation was discarded.");
+  }, []);
+
+  // Everything below ends the "Listening…" state. onend normally does it; the
+  // timer covers browsers that swallow the end event; unmount cleans up.
+  useEffect(() => {
+    if (!listening) return;
+    const t = window.setTimeout(() => {
+      try {
+        recognition.current?.abort?.() ?? recognition.current?.stop();
+      } catch {
+        // ignore — force the UI back regardless
+      }
+      setListening(false);
+      setVoiceNote("Listening stopped (the browser kept the session open with no result). Press the microphone to try again.");
+    }, 90_000);
+    stopSafety.current = t;
+    return () => window.clearTimeout(t);
+  }, [listening]);
+
+  useEffect(
+    () => () => {
+      try {
+        recognition.current?.abort?.() ?? recognition.current?.stop();
+      } catch {
+        // unmount must never throw
+      }
+    },
+    [],
+  );
 
   /* ── Voice output (browser speech synthesis) ─────────────────────── */
   const speak = useCallback((text: string, index: number) => {
@@ -431,7 +511,7 @@ export function AssistantWorkspace({
     const hour = new Date().getHours();
     setGreeting(hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening");
   }, []);
-  const canSend = (instruction.trim().length >= 3 || attachments.length > 0) && !pending;
+  const canSend = (instruction.trim().length > 0 || attachments.length > 0) && !pending;
 
   return (
     <div className="relative min-h-[calc(100vh-4.5rem)]">
@@ -596,11 +676,33 @@ export function AssistantWorkspace({
                 title={
                   speechSupported === false
                     ? "Speech input is not available in this browser"
-                    : "Speak (browser speech recognition)"
+                    : listening
+                      ? "Stop listening (keeps the transcript)"
+                      : "Speak (browser speech recognition)"
                 }
               >
                 <MicGlyph pulsing={listening} />
               </ComposerButton>
+              {listening && (
+                <>
+                  <button
+                    type="button"
+                    onClick={toggleListening}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-700/40 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100"
+                    title="Stop listening and keep what was said"
+                  >
+                    Stop &amp; keep
+                  </button>
+                  <button
+                    type="button"
+                    onClick={cancelListening}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100"
+                    title="Cancel listening and discard the dictation"
+                  >
+                    Cancel
+                  </button>
+                </>
+              )}
               <ComposerButton onClick={() => fileInputRef.current?.click()} title="Attach an image (sent to the model as vision input)">
                 <ImageGlyph />
               </ComposerButton>
