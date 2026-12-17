@@ -350,6 +350,15 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
           pending: pendingFromModel(parsed, instruction, deps.pending),
         };
       }
+      // A QUESTION about attached files is answered from the file data — the
+      // deterministic router below maps words to ACTIONS, and a knowledge
+      // question is not an action (it once rescued one into a generic
+      // workspace read; the user was told to "read the context" instead of
+      // being given the answer).
+      if (isQuestionInstruction(instruction) && (deps.attachments ?? []).length) {
+        const answered = await answerFromAttachments(instruction, deps, provider);
+        if (answered) return { steps: [], strategy: "model", refusal: answered };
+      }
       // A plain decline is not the last word when the deterministic router can
       // map the request completely: the model's "I can't set visibility or add
       // phases" style hedges (observed in production) must not block an
@@ -389,24 +398,9 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
       return def ? !def.risk.writes : true;
     });
     if (anyAttachments && onlyReads && isQuestionInstruction(instruction)) {
-      const answered = await callModel(
-        {
-          system:
-            "You answer questions about files the user attached. Use ONLY the quoted file data and the attached images. " +
-            "Answer briefly and directly in the user's language. If the data does not contain the answer, say so plainly.",
-          user: `${renderAttachmentBlock(deps.attachments)}\n\nQuestion: ${instruction.slice(0, 4000)}`,
-          images: collectAttachmentImages(deps.attachments, deps.history ?? []),
-        },
-        {
-          env: deps.env,
-          preferred: { provider: provider.provider, model: provider.model },
-          transport: deps.modelTransport,
-          containsStudentData: deps.containsStudentData,
-        },
-      );
-      const answer = String(answered.text ?? "").trim();
+      const answer = await answerFromAttachments(instruction, deps, provider);
       if (answer) {
-        return { steps: [], strategy: "model", refusal: answer.slice(0, 500) };
+        return { steps: [], strategy: "model", refusal: answer };
       }
     }
 
@@ -627,4 +621,35 @@ function isQuestionInstruction(instruction: string): boolean {
       text,
     )
   );
+}
+
+
+/**
+ * Answers a question about the turn's attachments from the attached data
+ * itself — one honest model call, no tool side effects. Returns null when
+ * there is nothing to answer from.
+ */
+async function answerFromAttachments(
+  instruction: string,
+  deps: PlannerDeps,
+  provider: { provider: string; model: string },
+): Promise<string | null> {
+  if (!(deps.attachments ?? []).length) return null;
+  const answered = await callModel(
+    {
+      system:
+        "You answer questions about files the user attached. Use ONLY the quoted file data and the attached images. " +
+        "Answer briefly and directly in the user's language. If the data does not contain the answer, say so plainly.",
+      user: `${renderAttachmentBlock(deps.attachments)}\n\nQuestion: ${instruction.slice(0, 4000)}`,
+      images: collectAttachmentImages(deps.attachments, deps.history ?? []),
+    },
+    {
+      env: deps.env,
+      preferred: { provider: provider.provider, model: provider.model },
+      transport: deps.modelTransport,
+      containsStudentData: deps.containsStudentData,
+    },
+  );
+  const answer = String(answered.text ?? "").trim();
+  return answer ? answer.slice(0, 500) : null;
 }

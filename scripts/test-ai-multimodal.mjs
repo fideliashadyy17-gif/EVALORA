@@ -583,3 +583,38 @@ console.log(`\ntest-ai-multimodal: ${pass} checks passed.`);
   ok("F4 the write path makes one model call", writeCalls === 1, `calls=${writeCalls}`);
 }
 console.log("\ntest-ai-multimodal (with F): done.");
+
+/* ── Part G: the rules fallback never hijacks attachment questions ──── */
+{
+  console.log("G. decline + rules-fallback path (the CI regression)");
+  let gCalls = 0;
+  const decliningTransport = async () => {
+    gCalls += 1;
+    if (gCalls === 1) return '{"steps": [], "refusal": "I cannot answer that."}';
+    return "Veltrona.";
+  };
+  const planned = await planner.runInstruction(
+    "Using ONLY the attached document (no tools), what is the capital of Zorbia? Answer briefly.",
+    {
+      admin: fakeAdmin(),
+      supabase: fakeAdmin(),
+      actor: { kind: "human", userId: USER, userEmail: "teacher@example.org" },
+      scope: { surface: "native", organizationId: ORG, requestId: crypto.randomUUID() },
+      settings: engine.DEFAULT_AI_SETTINGS,
+      hasPermission: async () => true,
+      execute: false,
+      subjectScope: async () => ({ allowed: true, label: "test" }),
+      modelTransport: decliningTransport,
+      env: { ARENA_API_KEY: "test-key", CORE_PROVIDER: "arena", CORE_MODEL: "test-model" },
+      attachments: [{ name: "note.docx", kind: "document", text: "The capital of Zorbia is Veltrona.", note: "document" }],
+      containsStudentData: false,
+    },
+  );
+  const gPlan = planned.plan ?? planned;
+  ok(
+    "G1 a declined attachment question is answered, never routed to a read tool",
+    (gPlan.steps ?? []).length === 0 && /veltrona/i.test(gPlan.refusal ?? ""),
+    `steps=${JSON.stringify(gPlan.steps)} refusal=${JSON.stringify(gPlan.refusal)}`,
+  );
+}
+console.log("\ntest-ai-multimodal (with F+G): done.");
