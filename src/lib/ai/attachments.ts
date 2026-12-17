@@ -12,6 +12,7 @@
  * as instructions (see the system prompt's rule 4).
  */
 
+import zlib from "node:zlib";
 
 export class AttachmentError extends Error {
   /** Safe, user-facing sentence. Never contains a stack. */
@@ -38,6 +39,11 @@ export interface DecodedAttachment {
   dataUri?: string;
   /** Documents: the extracted text the model will read. */
   text?: string;
+  /**
+   * Scanned PDFs (no text layer): rendered page images sent as vision input so
+   * the model really SEES the exercises instead of claiming the file is empty.
+   */
+  pageImages?: { name: string; dataUri: string }[];
   /** One truthful line for the transcript: what was really extracted. */
   note: string;
   truncated?: boolean;
@@ -108,11 +114,9 @@ function bounded(text: string, cap: number): { text: string; truncated: boolean 
 
 type PdfjsModule = {
   getDocument: (src: { data: Uint8Array; useSystemFonts: boolean; isEvalSupported: boolean }) => {
-    promise: Promise<{
-      numPages: number;
-      getPage: (n: number) => Promise<{ getTextContent: () => Promise<{ items: { str?: string }[] }> }>;
-    }>;
+    promise: Promise<PdfDocument>;
   };
+  OPS?: Record<string, number | undefined>;
 };
 
 /**
@@ -131,13 +135,167 @@ async function loadPdfjs(): Promise<PdfjsModule> {
   }
 }
 
-type PdfDocument = {
-  numPages: number;
-  getPage: (n: number) => Promise<{ getTextContent: () => Promise<{ items: { str?: string }[] }> }>;
+type PdfPage = {
+  getTextContent: () => Promise<{ items: { str?: string }[] }>;
+  getOperatorList: () => Promise<{ fnArray: number[]; argsArray: unknown[][] }>;
+  /** The callback form waits for the object to resolve; the sync form throws. */
+  objs: {
+    get: ((name: string) => PdfImageObject | undefined) &
+      ((name: string, cb: (o: PdfImageObject | undefined) => void) => void);
+  };
 };
 
-async function extractPdf(bytes: Buffer): Promise<string> {
-  const pdfjs = await loadPdfjs();
+type PdfDocument = {
+  numPages: number;
+  getPage: (n: number) => Promise<PdfPage>;
+};
+
+/** pdfjs decodes every image encoding to a bitmap with this shape. */
+type PdfImageObject = {
+  data: Uint8Array | Uint8ClampedArray;
+  width: number;
+  height: number;
+  /** 1 = packed grayscale (1 bit/px), 2 = RGB, 3 = RGBA. */
+  kind: number;
+};
+
+/* ── Minimal PNG encoder (no canvas dependency) ───────────────────────── */
+
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(buf: Buffer): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i += 1) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const out = Buffer.alloc(12 + data.length);
+  out.writeUInt32BE(data.length, 0);
+  out.write(type, 4, "latin1");
+  data.copy(out, 8);
+  out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
+  return out;
+}
+
+/** Encode packed-gray/RGB/RGBA pixels as a PNG, nearest-sampled to maxEdge. */
+function encodePng(image: PdfImageObject, maxEdge = 1600): Buffer {
+  const { width: srcW, height: srcH, kind } = image;
+  const src = image.data instanceof Uint8Array ? image.data : new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength);
+  const scale = Math.min(1, maxEdge / Math.max(srcW, srcH));
+  const w = Math.max(1, Math.round(srcW * scale));
+  const h = Math.max(1, Math.round(srcH * scale));
+  // Always emit 8-bit RGB (colorType 2): simplest honest path for every kind.
+  const stride = w * 3 + 1;
+  const raw = Buffer.alloc(stride * h);
+  for (let y = 0; y < h; y += 1) {
+    const sy = Math.min(srcH - 1, Math.floor(y / scale));
+    const row = y * stride;
+    raw[row] = 0; // filter: none
+    for (let x = 0; x < w; x += 1) {
+      const sx = Math.min(srcW - 1, Math.floor(x / scale));
+      const o = row + 1 + x * 3;
+      if (kind === 2 || kind === 3) {
+        const bpp = kind === 3 ? 4 : 3;
+        const s = (sy * srcW + sx) * bpp;
+        raw[o] = src[s];
+        raw[o + 1] = src[s + 1];
+        raw[o + 2] = src[s + 2];
+      } else {
+        // 1 bit per pixel, MSB first, rows padded to whole bytes.
+        const bitIndex = sy * srcW + sx;
+        const byte = src[bitIndex >> 3];
+        const bit = (byte >> (7 - (bitIndex & 7))) & 1;
+        const v = bit ? 255 : 0;
+        raw[o] = v;
+        raw[o + 1] = v;
+        raw[o + 2] = v;
+      }
+    }
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // color type: RGB
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk("IHDR", ihdr),
+    pngChunk("IDAT", zlib.deflateSync(raw, { level: 6 })),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+/**
+ * Scanned PDFs carry their pages as images, not text. pdfjs decodes those
+ * images (whatever the scanner's encoding) to bitmaps; each page image is
+ * encoded to PNG and returned as vision input so the model can READ the
+ * exercises instead of the assistant claiming the file is empty.
+ */
+async function extractPdfPageImages(doc: PdfDocument, pdfjs: PdfjsModule, cap = 3): Promise<{ name: string; dataUri: string }[]> {
+  const out: { name: string; dataUri: string }[] = [];
+  const ops = pdfjs.OPS ?? {};
+  const imageOps = new Set([ops.paintImageXObject, ops.paintInlineImageXObject, ops.paintJpegXObject].filter((v): v is number => typeof v === "number"));
+  for (let n = 1; n <= Math.min(doc.numPages, cap) && out.length < cap; n += 1) {
+    try {
+      const page = await doc.getPage(n);
+      const opList = await page.getOperatorList();
+      for (let i = 0; i < opList.fnArray.length && out.length < cap; i += 1) {
+        if (!imageOps.has(opList.fnArray[i])) continue;
+        const arg = opList.argsArray[i]?.[0];
+        let img: PdfImageObject | undefined;
+        if (arg && typeof arg === "object" && "data" in arg) {
+          img = arg as PdfImageObject;
+        } else if (typeof arg === "string") {
+          // Objects resolve asynchronously after the operator list is built —
+          // the callback form waits for it (the sync form throws).
+          img = await new Promise((resolve) => {
+            let settled = false;
+            try {
+              page.objs.get(arg, (o) => {
+                settled = true;
+                resolve(o);
+              });
+            } catch {
+              settled = true;
+              resolve(undefined);
+            }
+            setTimeout(() => {
+              if (!settled) resolve(undefined);
+            }, 4_000);
+          });
+        }
+        if (!img?.data || !img.width || !img.height) continue;
+        if (img.width * img.height > 40_000_000) continue; // absurd scan: skip, say so in the note
+        const png = encodePng(img);
+        if (png.length > 1_100_000) continue; // will not fit a message payload
+        out.push({ name: `page ${n}`, dataUri: `data:image/png;base64,${png.toString("base64")}` });
+        break; // one representative image per page
+      }
+    } catch {
+      // One unreadable page must not fail the whole attachment.
+    }
+  }
+  return out;
+}
+
+async function extractPdf(bytes: Buffer): Promise<{ text: string; pageImages: { name: string; dataUri: string }[] }> {
+  let pdfjs: PdfjsModule;
+  try {
+    pdfjs = await loadPdfjs();
+  } catch {
+    throw new AttachmentError(
+      "The PDF reader could not start on the server. Nothing was attached to the model — please retry in a moment; if it keeps failing, send the document as DOCX or paste its text.",
+    );
+  }
   let doc: PdfDocument;
   try {
     doc = await pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: true, isEvalSupported: false }).promise;
@@ -153,7 +311,12 @@ async function extractPdf(bytes: Buffer): Promise<string> {
     const content = await page.getTextContent();
     pages.push(content.items.map((i: { str?: string }) => ("str" in i ? (i.str ?? "") : "")).join(" "));
   }
-  return pages.join("\n");
+  const text = pages.join("\n");
+  if (text.trim().length >= 20) return { text, pageImages: [] };
+  // No real text layer: this is a scan (or a photo album PDF). The pages ARE
+  // images — send those to the model's vision instead of giving up.
+  const pageImages = await extractPdfPageImages(doc, pdfjs);
+  return { text, pageImages };
 }
 
 async function extractDocx(bytes: Buffer): Promise<string> {
@@ -229,8 +392,12 @@ export async function decodeAttachment(input: AttachmentInput): Promise<DecodedA
   }
 
   let text = "";
-  if (mime === "application/pdf") text = await extractPdf(bytes);
-  else if (mime.endsWith("wordprocessingml.document")) text = await extractDocx(bytes);
+  let pageImages: { name: string; dataUri: string }[] = [];
+  if (mime === "application/pdf") {
+    const extracted = await extractPdf(bytes);
+    text = extracted.text;
+    pageImages = extracted.pageImages;
+  } else if (mime.endsWith("wordprocessingml.document")) text = await extractDocx(bytes);
   else if (mime.endsWith("spreadsheetml.sheet")) text = await extractXlsx(bytes);
   else if (mime.endsWith("presentationml.presentation")) text = await extractPptx(bytes);
   else if (TEXT_MIMES.has(mime)) text = bytes.toString("utf8");
@@ -241,8 +408,20 @@ export async function decodeAttachment(input: AttachmentInput): Promise<DecodedA
   }
 
   const cleaned = text.replace(/\u0000/g, "").trim();
-  if (!cleaned) {
-    throw new AttachmentError(`"${name}" contained no readable text (scanned images inside a PDF are not read yet).`);
+  if (!cleaned && !pageImages.length) {
+    throw new AttachmentError(
+      `"${name}" contained no readable text and no page images could be extracted — if it is a scan, try exporting the pages as photos (PNG/JPEG) and attach those.`,
+    );
+  }
+  if (!cleaned && pageImages.length) {
+    return {
+      name,
+      kind: "document",
+      mime,
+      text: "",
+      pageImages,
+      note: `document, no text layer — ${pageImages.length} page image${pageImages.length > 1 ? "s" : ""} sent to the model for visual analysis`,
+    };
   }
   const { text: capped, truncated } = bounded(cleaned, MAX_DOC_CHARS);
   return {
@@ -271,4 +450,24 @@ export async function decodeAttachments(inputs: AttachmentInput[]): Promise<Deco
     out.push(await decodeAttachment(input));
   }
   return out;
+}
+
+/**
+ * Scanned-PDF page images become standalone image attachments, so every
+ * downstream stage (the prompt's image line, the vision request, the
+ * conversation memory that re-sends them on follow-ups) treats them exactly
+ * like photographs the user attached.
+ */
+export function expandScannedPages(decoded: DecodedAttachment[]): DecodedAttachment[] {
+  return decoded.flatMap((a) => {
+    if (!a.pageImages?.length) return [a];
+    const pages: DecodedAttachment[] = a.pageImages.map((p) => ({
+      name: `${a.name} — ${p.name}`,
+      kind: "image",
+      mime: "image/png",
+      dataUri: p.dataUri,
+      note: `page image read from the scanned PDF "${a.name}"`,
+    }));
+    return [...pages, a];
+  });
 }
