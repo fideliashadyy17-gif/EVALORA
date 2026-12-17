@@ -383,18 +383,19 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
     // the question can be answered from the quoted file data alone, the answer
     // is produced directly by the model from that data — one honest second
     // call, no invented facts, no tool side effects.
-    const docData = (deps.attachments ?? []).filter((a) => a.kind === "document" && a.text);
+    const anyAttachments = (deps.attachments ?? []).length > 0;
     const onlyReads = steps.length > 0 && steps.every((s) => {
       const def = TOOLS.find((t) => t.name === s.tool);
       return def ? !def.risk.writes : true;
     });
-    if (docData.length && onlyReads && isQuestionInstruction(instruction)) {
+    if (anyAttachments && onlyReads && isQuestionInstruction(instruction)) {
       const answered = await callModel(
         {
           system:
-            "You answer questions about files the user attached. Use ONLY the quoted file data below. " +
+            "You answer questions about files the user attached. Use ONLY the quoted file data and the attached images. " +
             "Answer briefly and directly in the user's language. If the data does not contain the answer, say so plainly.",
           user: `${renderAttachmentBlock(deps.attachments)}\n\nQuestion: ${instruction.slice(0, 4000)}`,
+          images: collectAttachmentImages(deps.attachments, deps.history ?? []),
         },
         {
           env: deps.env,
@@ -618,7 +619,10 @@ export type { ToolResult };
 function isQuestionInstruction(instruction: string): boolean {
   const text = instruction.trim();
   return (
-    /\?\s*$/.test(text) ||
+    // Any question mark counts ("…Zorbia? Answer briefly."); a write plan is
+    // never rewritten (the caller requires read-only steps), so an action whose
+    // TITLE contains a question mark still executes normally.
+    text.includes("?") ||
     /^(what|who|where|when|why|how|which|is|are|does|do|can|quel|quelle|quels|quelles|que|qui|où|combien|comment|pourquoi|est|sont|cuál|cuáles|qué|quién|dónde|cuándo|por qué|cómo)\b/i.test(
       text,
     )
