@@ -117,7 +117,11 @@ const questionAuthoringStub = {
   saveQuestionForActor: async (q) => {
     previewScope.recordBlockedWrite("questions");
     const id = crypto.randomUUID();
-    store.push({ table: "questions", row: { id, organization_id: ORG, prompt: String(q.prompt ?? ""), type: String(q.type ?? "mcq"), status: "draft" } });
+    await db.query(
+      "insert into questions (id, organization_id, prompt, type, status) values ($1, $2, $3, $4, $5)",
+      [id, ORG, String(q.prompt ?? ""), String(q.type ?? "mcq"), "draft"],
+    );
+    store.push({ table: "questions", row: { id } });
     return { ok: true, id };
   },
 };
@@ -125,10 +129,19 @@ const paperAuthoringStub = {
   savePaperForActor: async (raw) => {
     previewScope.recordBlockedWrite("quizzes");
     const id = crypto.randomUUID();
-    store.push({ table: "quizzes", row: { id, organization_id: ORG, title: String(raw.title ?? "paper"), status: "draft" } });
-    for (const qid of (raw.question_ids ?? [])) {
-      store.push({ table: "quiz_questions", row: { id: crypto.randomUUID(), quiz_id: id, question_id: qid } });
+    await db.query("insert into quizzes (id, organization_id, title) values ($1, $2, $3)", [
+      id,
+      ORG,
+      String(raw.title ?? "paper"),
+    ]);
+    for (const qid of raw.question_ids ?? []) {
+      await db.query("insert into quiz_questions (id, quiz_id, question_id) values ($1, $2, $3)", [
+        crypto.randomUUID(),
+        id,
+        qid,
+      ]);
     }
+    store.push({ table: "quizzes", row: { id } });
     return { ok: true, id };
   },
 };
@@ -136,7 +149,11 @@ const questionActionStub = {
   saveQuestion: async (q) => {
     previewScope.recordBlockedWrite("questions");
     const id = crypto.randomUUID();
-    store.push({ table: "questions", row: { id, organization_id: ORG, prompt: String(q.prompt ?? ""), type: String(q.type ?? "mcq"), status: "draft" } });
+    await db.query(
+      "insert into questions (id, organization_id, prompt, type, status) values ($1, $2, $3, $4, $5)",
+      [id, ORG, String(q.prompt ?? ""), String(q.type ?? "mcq"), "draft"],
+    );
+    store.push({ table: "questions", row: { id } });
     return { ok: true, id };
   },
 };
@@ -144,10 +161,19 @@ const quizActionStub = {
   saveQuiz: async (raw) => {
     previewScope.recordBlockedWrite("quizzes");
     const id = crypto.randomUUID();
-    store.push({ table: "quizzes", row: { id, organization_id: ORG, title: String(raw.title ?? "paper"), status: "draft" } });
-    for (const qid of (raw.question_ids ?? [])) {
-      store.push({ table: "quiz_questions", row: { id: crypto.randomUUID(), quiz_id: id, question_id: qid } });
+    await db.query("insert into quizzes (id, organization_id, title) values ($1, $2, $3)", [
+      id,
+      ORG,
+      String(raw.title ?? "paper"),
+    ]);
+    for (const qid of raw.question_ids ?? []) {
+      await db.query("insert into quiz_questions (id, quiz_id, question_id) values ($1, $2, $3)", [
+        crypto.randomUUID(),
+        id,
+        qid,
+      ]);
     }
+    store.push({ table: "quizzes", row: { id } });
     return { ok: true, id };
   },
 };
@@ -428,8 +454,8 @@ const test = async (name, fn) => {
   n += 1;
   console.log(`  ✓ ${name}`);
 };
-const ok = (cond, message) => {
-  if (!cond) throw new Error(message);
+const ok = (cond, message, detail) => {
+  if (!cond) throw new Error(detail ? `${message} — ${String(detail).slice(0, 600)}` : message);
 };
 const eq = (actual, expected, message) => {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
