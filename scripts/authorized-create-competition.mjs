@@ -228,22 +228,66 @@ async function main() {
   report.preflight.create_competition_offered = toolNames.includes("create_competition");
   say(`tools/list: ${toolNames.length} tools; create_competition offered = ${report.preflight.create_competition_offered}`);
 
+  // Permission-surface probe. tools/list is filtered by exactly the two checks
+  // the creation will meet — the agent allowlist and the owner's RBAC — so the
+  // offered tools prove the credential can complete the WHOLE operation,
+  // including the handler's inner authoring (paper + 20 questions):
+  //   get_org_context  -> dashboard.view
+  //   list/get_competition -> competitions.view   (the read-backs)
+  //   create_competition   -> competitions.create (the tool gate)
+  //   create_quiz          -> quizzes.create       (paper authoring inside)
+  //   create_question/generate_question -> questions.create (the 20 questions)
+  // Anything missing means the handler would fail mid-creation, so the run
+  // stops BEFORE the one authorized write rather than burning it.
+  const requiredTools = ["get_org_context", "list_competitions", "get_competition", "create_competition", "create_quiz"];
+  const missingTools = requiredTools.filter((name) => !toolNames.includes(name));
+  const questionsTool = toolNames.includes("create_question")
+    ? "create_question"
+    : toolNames.includes("generate_question")
+      ? "generate_question"
+      : null;
+  if (!questionsTool) missingTools.push("create_question|generate_question (questions.create)");
+  report.preflight.permission_tools_missing = missingTools;
+  say(`permission surface via tools/list: ${missingTools.length ? `MISSING ${missingTools.join(", ")}` : "complete"}`);
+  if (missingTools.length) {
+    say("ABORT: this credential's granted permissions cannot complete the creation end to end (it must also author the paper and the 20 questions); no write is attempted.");
+    return finish("aborted-precondition-permissions", 2);
+  }
+
   // BEFORE WRITING: which organization does this credential act for, and does
   // its class catalogue contain a class literally named "CE2"?
   const context = await callTool("get_org_context", {});
   const contextJson = parseJson(context.text);
   const actingOrgId = contextJson?.organization?.id ?? null;
-  const actingClassLabels = (contextJson?.classes ?? []).map((c) => c.name ?? c.label ?? String(c));
+  const classEntries = (contextJson?.classes ?? []).map((c) => ({
+    id: c.id ?? null,
+    name: c.name ?? c.label ?? String(c),
+  }));
+  const ce2Entry = classEntries.find((c) => c.name === "CE2") ?? null;
   report.preflight.acting_organization_id = actingOrgId;
   report.preflight.acting_organization_name = contextJson?.organization?.name ?? null;
-  report.preflight.acting_class_labels = actingClassLabels;
-  report.preflight.ce2_in_acting_catalogue = actingClassLabels.includes("CE2");
+  report.preflight.acting_class_labels = classEntries.map((c) => c.name);
+  report.preflight.ce2_entry = ce2Entry;
+  report.preflight.ce2_in_acting_catalogue = Boolean(ce2Entry);
   report.preflight.acting_org_is_oak = actingOrgId === OAK_ORGANIZATION_ID;
   report.preflight.oak_expected_class_id = OAK_CE2_CLASS_ID;
+  // The authorization's precondition, enforced rather than merely recorded:
+  // "Before writing, verify that CE2 resolves to the actual Oak class record."
+  // If it does not, there is nothing legitimate to write against, and the run
+  // stops here WITHOUT attempting the creation — a wrong-org or wrong-class
+  // attempt must never be the one authorized write.
+  report.preflight.ce2_resolves_to_oak_record =
+    Boolean(ce2Entry) &&
+    actingOrgId === OAK_ORGANIZATION_ID &&
+    (ce2Entry.id === null || ce2Entry.id === OAK_CE2_CLASS_ID);
   say(
     `acting organization ${report.preflight.acting_organization_name} (${actingOrgId}); ` +
-      `"CE2" in its catalogue = ${report.preflight.ce2_in_acting_catalogue}`,
+      `CE2 entry = ${JSON.stringify(ce2Entry)}; resolves to Oak record = ${report.preflight.ce2_resolves_to_oak_record}`,
   );
+  if (!report.preflight.ce2_resolves_to_oak_record) {
+    say("ABORT: the precondition 'CE2 resolves to the actual Oak class record' is not met on this credential; no write is attempted.");
+    return finish("aborted-precondition-ce2", 2);
+  }
 
   // Duplicate guard: the authorization is for EXACTLY ONE competition. If one
   // with the exact title already exists anywhere in the acting organization,
