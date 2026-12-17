@@ -594,6 +594,82 @@ await test("the deterministic router creates the valid-class request end to end 
   eq(await count("select count(*)::int as n from quiz_questions"), 5);
 });
 
+await test("a model that declines with a capability excuse never blocks the full request", async () => {
+  // The exact refusal real users received in production: a fabricated
+  // limitation ("can't set visibility or add phases from here") while the tool
+  // schema supports all of it. The deterministic router must complete the
+  // request instead of surrendering to the hedge.
+  await resetTables();
+  seamLog.questions.length = 0;
+  const QUOTED_REFUSAL =
+    "I can create an unpublished competition draft without opening registration, but I can't set its " +
+    "visibility to private or add a phase with 20 questions from here. I've left it uncreated so you can " +
+    "set it up as requested in Competitions.";
+  const run = await runModel(
+    "Create a mathematics competition named Mathematics Challenge \u2013 Grade 4 for CE2 students. " +
+      "Create exactly one phase named Mathematics Challenge containing exactly 20 mathematics questions " +
+      "appropriate for Grade 4 students. Save it as a private draft. Do not publish it or open registration.",
+    JSON.stringify({ steps: [], refusal: QUOTED_REFUSAL }),
+  );
+  const comp = await one("select * from competitions");
+  ok(comp, "the competition must exist — the hedge must not block it");
+  eq(comp.title, "Mathematics Challenge \u2013 Grade 4");
+  eq(comp.class_id, await classIdFor("CE2"), "linked to the real CE2 class row");
+  eq(comp.visibility, "private");
+  eq(comp.status, "draft");
+  const phase = await one("select * from competition_event_phases");
+  eq(phase.title, "Mathematics Challenge");
+  eq(Number(phase.max_questions), 20);
+  eq(await count("select count(*)::int as n from questions"), 20);
+  eq(await count("select count(*)::int as n from quiz_questions"), 20, "all 20 linked to the paper");
+  eq(run.outcomes[0]?.ok, true, JSON.stringify(run.outcomes[0]));
+});
+
+await test("a decline is still honoured when it asks a real question", async () => {
+  await resetTables();
+  const run = await runModel(
+    "Create a mathematics competition named Question Case for CE2 with one phase named Sprint containing 5 questions.",
+    JSON.stringify({ steps: [], refusal: "Which class should this competition be for?" }),
+  );
+  eq(run.outcomes.length, 0, "a question is the final answer, nothing runs");
+  ok(String(run.plan.refusal).includes("Which class"), run.plan.refusal ?? "");
+  eq(await count("select count(*)::int as n from competitions"), 0);
+});
+
+await test("a decline for a request with no stated name is honoured, not invented", async () => {
+  await resetTables();
+  const run = await runModel(
+    "Create a mathematics competition for CE2 students with one phase named Sprint containing 5 questions.",
+    JSON.stringify({ steps: [], refusal: "I can't create that from here." }),
+  );
+  eq(run.outcomes.length, 0, "no name in the request — nothing is invented");
+  eq(await count("select count(*)::int as n from competitions"), 0);
+});
+
+await test("a model-invented name is never used: the teacher is asked instead", async () => {
+  // Observed with the real model: asked to create a competition with NO name,
+  // it proposed "CE2 Mathematics Competition". Rule 1 (never invent a name) is
+  // enforced by the planner now — a title the request never states becomes a
+  // question, and nothing is written.
+  await resetTables();
+  const run = await runModel(
+    "Create a mathematics competition for CE2 students with exactly one phase named Sprint containing exactly 10 questions. Private draft.",
+    modelPlanFor([
+      "create_competition",
+      {
+        title: "CE2 Mathematics Competition",
+        grade_label: "CE2",
+        visibility: "private",
+        phases: [{ title: "Sprint", max_questions: 10 }],
+      },
+    ]),
+  );
+  eq(run.outcomes.length, 0, "an invented name must not be executed");
+  eq(await count("select count(*)::int as n from competitions"), 0);
+  ok(/called|title/i.test(String(run.plan.refusal ?? "")), `expected a naming question, got: ${run.plan.refusal ?? ""}`);
+  ok(/\?/.test(String(run.plan.refusal ?? "")), "it must be a question");
+});
+
 /* ════════════════════════════════════════════════════════════════════ */
 
 Module._load = originalLoad;

@@ -137,15 +137,37 @@ export interface IntentRule {
      * paper about the wrong subject.
      */
     defer?: (question: string, why: string) => void,
+    /**
+     * The WHOLE instruction. A clause builds its own step, but some facts live
+     * in the next sentence: "Create a competition named X. Create exactly one
+     * phase named Y containing 20 questions." states the phases outside the
+     * clause that creates the competition.
+     */
+    full?: string,
   ) => PlanStep | null;
 }
 
 export const text = (instruction: string): string => instruction.trim();
 
 /**
- * Deterministic intent rules. Order matters: the first match wins, which is why
- * the destructive intents (revoke, publish) come before the generic ones.
+ * The competition name the sentence STATES, or null when it names none.
+ *
+ * "named X", "appelée X", "nommée X", "called X", "titled X" or «X» — but never
+ * the name of a PHASE ("one phase named X" names the phase, not the
+ * competition). The planner's refusal guard uses the same rule: a request with
+ * no stated name must be asked about, not filled in from the instruction text.
  */
+export function competitionNameIn(instruction: string): string | null {
+  const verbs = /(?:appel[ée]e?|nomm[ée]e?|named|called|titled)\s+[«"'\u201c]?([^»"'\u201d.,;]{2,120})/gi;
+  let match: RegExpExecArray | null;
+  while ((match = verbs.exec(instruction))) {
+    const before = instruction.slice(Math.max(0, match.index - 24), match.index).toLowerCase();
+    if (/\b(phases?|\u00e9tapes?|rounds?)\s*$/.test(before)) continue; // a phase name, not the competition
+    return match[1].trim();
+  }
+  return /[«"'\u201c]([^»"'\u201d]{2,120})[»"'\u201d]/.exec(instruction)?.[1]?.trim() ?? null;
+}
+
 export const INTENT_RULES: IntentRule[] = [
   {
     name: "register_agent",
@@ -286,29 +308,37 @@ export const INTENT_RULES: IntentRule[] = [
     test: (t) =>
       /\b(create|build|make|start|launch|organize|organise|set\s*up|prepare|pr[ée]parer?|draft|cr[ée]er?|fais|faire|organiser?|lancer?)\b/i.test(t) &&
       /\b(?:comp[ée]titions?|concours|tournois?|tournaments?)\b/i.test(t),
-    build: (t) => {
+    build: (t, _resolveTopic, _facts, _defer, full = t) => {
       // A name the sentence states is the name the draft gets. Without one the
       // instruction itself becomes the title (the create_quiz precedent) — a
       // draft an administrator renames on the Competitions page, not a name the
       // router invented.
-      const named =
-        /(?:appel[ée]e?|nomm[ée]e?|named|called|titled)\s+[«"'“]?([^»"'”.,;]{2,120})/i.exec(t)?.[1]?.trim() ??
-        /[«"'“]([^»"'”]{2,120})[»"'”]/.exec(t)?.[1]?.trim();
+      const named = competitionNameIn(t);
       // "appelée Maths Sprint pour la Grade 9" names the competition "Maths
       // Sprint"; the tail states the level, which travels as grade_label.
       const title = named
         ? named.replace(/\s+(?:pour|for|dans|in|sur|on|à|au)\b.*$/i, "").trim() || named
         : text(t).slice(0, 160);
-      const level = /(myp\s*[1-5]|grade\s*\d{1,2}|classe\s*\d{1,2})/i.exec(t)?.[0] ??
+      // "for CE2 students" names the CLASS; "Grade 4" inside a competition
+      // name is a level word, not the class. Class-shaped labels after
+      // for/pour/dans/in win; the bare label scan is bounded by word edges so
+      // "mathematics" can never leak a "CI" out of its middle.
+      const level =
+        /(?:for|pour|dans|in)\s+(AP1\s*\((?:AB|BC)\)|CE[12]|CP|CM1|CI|KG|Grade\s*\d{1,2})\s+(?:students?|\u00e9l\u00e8ves?|pupils?|class)/i.exec(t)?.[1] ??
+        /\b(AP1\s*\((?:AB|BC)\)|CE[12]|CP|CM1|CI|KG|myp\s*[1-5]|grade\s*\d{1,2}|classe\s*\d{1,2})\b/i.exec(t)?.[0] ??
         /(?:level|niveau)\s+([A-Za-z]{1,5}\s?\d{0,2})/i.exec(t)?.[1];
       const category = /(?:category|cat[ée]gorie)\s+([A-Za-z]{3,40})/i.exec(t)?.[1];
       // "one phase named Calculus Competition ... 20 questions": the phases the
       // sentence names are planned with their exact counts. The model path
       // handles richer structures; this keeps the deterministic fallback honest
       // for the common single-phase request.
-      const phaseMatch = /(\d{1,2}|one|two|three|four|five)\s+phases?\s+(?:named|called|appel[ée]e?|nomm[ée]e?)\s+[«"'“]?([^»"'”.,;]{2,60}?)(?=\s+and\b|[,.;]|$)/i.exec(t);
+      // The phases may be stated in another sentence of the request, so they
+      // are read from the whole instruction, not just this clause.
+      const phaseMatch = /(\d{1,2}|one|two|three|four|five)\s+phases?\s+(?:named|called|appel[ée]e?|nomm[ée]e?)\s+[«"'“]?([^»"'”.,;]{2,60}?)(?=\s+and\b|\s+(?:containing|with|comprising)\b|[,.;]|$)/i.exec(full);
       const phaseCount = phaseMatch ? (/^\d{1,2}$/.test(phaseMatch[1]) ? Number(phaseMatch[1]) : { one: 1, two: 2, three: 3, four: 4, five: 5 }[phaseMatch[1].toLowerCase()] ?? 1) : 0;
-      const phaseQuestionCount = Number(/(\d{1,3})\s+questions?\b/i.exec(t)?.[1] ?? "");
+      // "containing exactly 20 mathematics questions" states the count just as
+      // plainly as "20 questions": the words in between name the subject.
+      const phaseQuestionCount = Number(/(\d{1,3})\s+(?:[a-zà-ÿ]+\s+)?questions?\b/i.exec(full)?.[1] ?? "");
       const phases = phaseCount === 1 && phaseMatch
         ? [{
             title: phaseMatch[2].trim(),
@@ -547,7 +577,7 @@ export function planFromRules(
       if (!rule.test(part)) continue;
       const step = rule.build(part, resolveTopic, facts, (question, why) => {
         deferrals?.push({ question, why });
-      });
+      }, t);
       if (!step) continue;
       const signature = `${step.tool}:${JSON.stringify(step.args)}`;
       if (seen.has(signature)) { matched = true; break; }
@@ -560,8 +590,16 @@ export function planFromRules(
   }
 
   if (steps.length) {
+    // A clause that only defined the phases of a competition another clause
+    // created WAS actioned: its phases are in the step. Do not report it as
+    // "not actioned".
+    const comp = steps.find((s) => s.tool === "create_competition");
+    const phaseTitles = (
+      ((comp?.args ?? {}) as { phases?: { title?: unknown }[] }).phases ?? []
+    ).map((p) => String(p?.title ?? "").toLowerCase());
+    const still = uncovered.filter((part) => !phaseTitles.some((title) => title && part.toLowerCase().includes(title)));
     const note = steps.map((s) => s.why).filter(Boolean).join(" ");
-    return { steps, note: uncovered.length ? `${note} Not actioned: ${uncovered.join(" / ")}.` : note };
+    return { steps, note: still.length ? `${note} Not actioned: ${still.join(" / ")}.` : note };
   }
   // A rule that understood the request but lacked a fact it must not invent
   // leaves a question here. Asking is the correct behaviour: guessing which

@@ -3032,6 +3032,14 @@ async function createCompetition(runtime: ToolRuntime, rawArgs: Record<string, u
   const declaredProps =
     ((getTool("create_competition")!.input ?? {}) as { properties?: Record<string, never> }).properties ?? {};
   const args = normalizeDeclaredArgs(rawArgs, declaredProps);
+  // A missing title is a question, never a raw "title is required" error and
+  // never a partial creation — on every surface, including direct tool calls.
+  if (args.title === undefined || args.title === null || String(args.title).trim() === "") {
+    throw new ToolError(
+      "invalid_arguments",
+      "What should the competition be called? Give me its title and I will create the draft.",
+    );
+  }
   const title = boundedString(args.title, "title", 160, 2);
   const description = optionalString(args.description, 1000) ?? null;
   const category = (optionalString(args.category, 40) ?? "general").toLowerCase();
@@ -3080,7 +3088,10 @@ async function createCompetition(runtime: ToolRuntime, rawArgs: Record<string, u
   // is private, and visibility never implies publication — status stays draft.
   const visibility = optionalString(args.visibility, 20) ?? "private";
   if (!["private", "unlisted", "public"].includes(visibility)) {
-    throw new ToolError("invalid_arguments", `Unknown visibility "${visibility}". Use private, unlisted or public.`);
+    throw new ToolError(
+      "invalid_arguments",
+      `\u00ab${visibility}\u00bb is not a visibility I can set. Should the draft be private, unlisted or public?`,
+    );
   }
   const startsAt = optionalString(args.starts_at, 40) ?? null;
   const endsAt = optionalString(args.ends_at, 40) ?? null;
@@ -3105,6 +3116,9 @@ async function createCompetition(runtime: ToolRuntime, rawArgs: Record<string, u
     throw new ToolError("invalid_arguments", `A competition can declare at most ${PHASE_KEYS.length} phases (the tie-breaker is created on demand, not declared).`);
   }
   const phases = rawPhases.map((phase, index) => {
+    if (phase.title === undefined || phase.title === null || String(phase.title).trim() === "") {
+      throw new ToolError("invalid_arguments", `What should phase ${index + 1} be called? Give me its name.`);
+    }
     const phaseTitle = boundedString(phase.title, `phases[${index}].title`, 160, 2);
     const phaseType = optionalString(phase.phase_type, 40) ?? "examination";
     if (!["examination", "live_competition"].includes(phaseType)) {

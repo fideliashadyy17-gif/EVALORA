@@ -26,6 +26,7 @@ on:
       - "src/lib/ai/providerManager.ts"
       - "src/lib/ai/agents/roles.ts"
       - "scripts/live-provider-check.mjs"
+      - "scripts/e2e-competition-real-planner.mjs"
       - ".github/workflows/live-provider-check.yml"
 
 permissions:
@@ -35,7 +36,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -60,6 +61,29 @@ jobs:
           node scripts/live-provider-check.mjs
           code=$?
           echo "EXIT_CODE=$code" >> "$GITHUB_ENV"
+          exit 0
+
+      - name: Run the competition end-to-end chain (real planner)
+        # The full assistant path for competition creation: real Arena planner,
+        # real tool execution, real handlers, isolated PGlite database. Refuses
+        # to run without the key (exit 2) and never touches production data.
+        if: always()
+        env:
+          ARENA_API_KEY: ${{ secrets.ARENA_API_KEY }}
+        run: |
+          set +e
+          node scripts/e2e-competition-real-planner.mjs > /tmp/e2e-out.txt 2>&1
+          code=$?
+          {
+            echo ""
+            echo "### Competition creation E2E (real Arena planner)"
+            echo ""
+            echo '```'
+            tail -n 120 /tmp/e2e-out.txt
+            echo "e2e exit code: $code"
+            echo '```'
+          } | tee competition-e2e.md
+          echo "E2E_EXIT_CODE=$code" >> "$GITHUB_ENV"
           exit 0
 
       - name: Publish the result
@@ -101,6 +125,7 @@ jobs:
           }
           console.log(lines.join("\n"));
           NODE
+          if [ -f competition-e2e.md ]; then cat competition-e2e.md >> provider-comment.md; fi
           {
             echo ""
             echo "_Run: ${RUN_URL}_"
@@ -128,5 +153,9 @@ jobs:
         run: |
           if [ "${EXIT_CODE:-1}" != "0" ]; then
             echo "::error::live provider check did not verify (exit ${EXIT_CODE:-unknown}); see the report above"
+            exit 1
+          fi
+          if [ "${E2E_EXIT_CODE:-1}" != "0" ]; then
+            echo "::error::competition creation E2E (real planner) did not verify (exit ${E2E_EXIT_CODE:-unknown}); see the report above"
             exit 1
           fi
