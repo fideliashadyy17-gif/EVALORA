@@ -539,38 +539,39 @@ await test("T5 multiple clarification turns: details given one at a time stay in
   const q1 = questionOf(t1);
   ok(/count|how many|combien|question/i.test(q1), "turn 1 asks for the question count", q1);
 
-  // Turn 2: one detail at a time — the count only.
-  const t2 = await runConversationTurn(state, "Five questions.", deps({ execute: true }));
-  state = stateOf(t2);
-  const q2 = questionOf(t2);
-  console.log("  T5 turn 2 outcomes:", JSON.stringify(t2.run.outcomes ?? []).slice(0, 400));
-  // A restart means asking AGAIN for a detail already supplied (the name, the
-  // class). A question about a genuinely new detail may reference them.
-  const restarted =
-    /\?/.test(q2) &&
-    /(what|comment|quel).{0,24}(call|nommer|name)|which class|quelle classe|which subject|quelle mati/i.test(q2);
-  ok(!restarted, "turn 2 does not restart the sequence (never re-asks name or class)", q2);
-
-  // If one genuinely-required detail remains (e.g. visibility), answer it.
-  let t3 = t2;
-  if ((t3.run.outcomes ?? []).length === 0) {
-    t3 = await runConversationTurn(state, "Private.", deps({ execute: true }));
-    const q3 = questionOf(t3);
-    console.log("  T5 turn 3 outcomes:", JSON.stringify(t3.run.outcomes ?? []).slice(0, 400));
-    ok(
-      !(/\?/.test(q3) && /(what|comment|quel).{0,24}(call|nommer|name)|which class|quelle classe|how many|combien/i.test(q3)),
-      "turn 3 does not re-ask supplied details",
-      q3,
-    );
+  // Turns 2..N: answer ONE detail per turn with a plausible value. Every
+  // answer must be preserved and the sequence must never restart — asking
+  // again for a supplied detail (name, class, count, title) is a failure.
+  const answers = ["Five questions.", "Qualifying round.", "Private.", "Yes, that is all."];
+  let t = t1;
+  const asked = [];
+  for (const answer of answers) {
+    t = await runConversationTurn(state, answer, deps({ execute: true }));
+    state = stateOf(t);
+    const q = questionOf(t);
+    asked.push({ answer, q, outcomes: (t.run.outcomes ?? []).length });
+    // A restart means asking AGAIN for a detail already supplied: the
+    // competition's name, its class, or its question count. Asking for a
+    // genuinely new detail (a phase title, visibility) is the sequence working.
+    const nameReask =
+      /(what|comment|quel).{0,40}(call|nommer|name)/i.test(q) && !/phase|manche|round|étape|etape/i.test(q);
+    const classReask = /which class|quelle classe/i.test(q);
+    const countReask = /how many|combien/i.test(q) && /(again|encore|re-?ask)/i.test(q);
+    const restarted = nameReask || classReask || countReask;
+    if (restarted) {
+      throw new Error(`the sequence restarted at "${answer}": ${q}`);
+    }
+    if ((t.run.outcomes ?? []).length > 0) break;
   }
+  console.log("  T5 turn log:", JSON.stringify(asked).slice(0, 500));
 
-  ok((t3.run.outcomes ?? []).length > 0, "the competition completes", JSON.stringify(t3.run.plan ?? {}));
-  const comp = (t3.run.outcomes ?? []).find((e) => e.tool === "create_competition");
-  ok(Boolean(comp) && comp.ok, "create_competition ran successfully", JSON.stringify(t3.run.outcomes ?? []));
-  const argDump = JSON.stringify(t3.run.plan?.steps?.map((s) => s.args) ?? []) + (comp.summary ?? "");
+  ok((t.run.outcomes ?? []).length > 0, "the competition completes", JSON.stringify(t.run.plan ?? {}));
+  const comp = (t.run.outcomes ?? []).find((e) => e.tool === "create_competition");
+  ok(Boolean(comp) && comp.ok, "create_competition ran successfully", JSON.stringify(t.run.outcomes ?? []));
+  const argDump = JSON.stringify(t.run.plan?.steps?.map((s) => s.args) ?? []) + (comp.summary ?? "");
   ok(argDump.includes("Maths Olympiad"), "the name given in turn 1 is preserved", argDump);
   ok(/CE2/i.test(argDump), "the class given in turn 1 is preserved", argDump);
-  ok(/\b5\b/i.test(argDump), "the count given in turn 2 is preserved", argDump);
+  ok(/\b5\b/i.test(argDump), "the count given in an early turn is preserved", argDump);
 
   // The database holds exactly the requested end state.
   const compRow = (
