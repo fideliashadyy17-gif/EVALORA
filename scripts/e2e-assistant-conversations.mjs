@@ -204,10 +204,11 @@ await db.exec(`
   create table auth.users (id uuid primary key);
   create table public.organizations (id uuid primary key, name text not null default 'Org', slug text, status text not null default 'active');
   create table public.profiles (id uuid primary key, email text, platform_role text not null default 'user');
-  create table public.academic_years (id uuid primary key default gen_random_uuid(), organization_id uuid, label text);
+  create table public.academic_years (id uuid primary key default gen_random_uuid(), organization_id uuid, name text, label text, starts_on date, ends_on date, status text);
   create table public.quiz_sessions (id uuid primary key default gen_random_uuid());
   create table public.question_categories (id uuid primary key default gen_random_uuid(), organization_id uuid, name text);
-  create table public.education_levels (id uuid primary key default gen_random_uuid(), name text);
+  create table public.education_levels (id uuid primary key default gen_random_uuid(), organization_id uuid, name text, band text, sort_order int);
+  create table public.subjects (id uuid primary key default gen_random_uuid(), organization_id uuid, name text, code text);
   create table public.competition_access_codes (id uuid primary key);
   create table public.students (id uuid primary key);
   create table public.session_participants (id uuid primary key);
@@ -248,10 +249,16 @@ const OAK_CLASSES = [
 for (const name of OAK_CLASSES) {
   await db.query("insert into public.classes (organization_id, name) values ($1, $2)", [ORG, name]);
 }
+for (const name of ["Mathematics", "French", "English", "Biology"]) {
+  await db.query("insert into public.subjects (organization_id, name) values ($1, $2)", [ORG, name]);
+}
 
 const PG_TABLES = new Set([
-  "competitions", "competition_events", "competition_event_phases",
-  "quizzes", "quiz_questions", "questions", "classes", "competition_registrations",
+  "organizations", "profiles", "academic_years", "quiz_sessions", "subjects",
+  "question_categories", "education_levels", "competition_access_codes",
+  "students", "session_participants", "questions", "question_options",
+  "quizzes", "quiz_questions", "exams", "classes",
+  "competitions", "competition_events", "competition_event_phases", "competition_registrations",
 ]);
 
 function makeClient() {
