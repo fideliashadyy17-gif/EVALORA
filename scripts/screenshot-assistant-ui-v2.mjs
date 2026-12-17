@@ -57,14 +57,14 @@ for (const vp of VIEWPORTS) {
   ok(`org welcome renders at ${vp.width}`, /get done today|EVALORA AI/i.test(body));
   ok(`org quick actions offered at ${vp.width}`, /Create an Examination/i.test(body));
   ok(`no horizontal overflow at ${vp.width}`, (await overflowX()) <= 1, `${await overflowX()}px`);
-  await page.screenshot({ path: `${SHOTS}/org-welcome-${vp.name}.png`, fullPage: true });
+  await page.screenshot({ timeout: 45000, path: `${SHOTS}/org-welcome-${vp.name}.png`, fullPage: true });
 }
 
 await page.setViewportSize({ width: 1440, height: 900 });
 await page.goto(`${BASE}/dev/ai-assistant?state=limited`, { waitUntil: "networkidle" });
 const limitedBody = await page.evaluate(() => document.body.textContent ?? "");
 ok("a restricted role sees only permitted actions", /Create an Examination/i.test(limitedBody) && !/Create a Competition/i.test(limitedBody));
-await page.screenshot({ path: `${SHOTS}/org-welcome-permission-filtered.png`, fullPage: true });
+await page.screenshot({ timeout: 45000, path: `${SHOTS}/org-welcome-permission-filtered.png`, fullPage: true });
 
 // Conversation thread (seeded, reopened through the Recent list).
 await page.goto(`${BASE}/dev/ai-assistant`, { waitUntil: "networkidle" });
@@ -77,9 +77,9 @@ ok("the reopened conversation shows the teacher's instruction", thread.includes(
 ok("the result summary is presented", thread.includes("created and ready to use"));
 ok("the clarification is presented as a question", thread.includes("What would you like to call the competition"));
 ok("the error state is presented honestly", thread.includes("could not be read from the database"));
-await page.screenshot({ path: `${SHOTS}/org-conversation-desktop.png`, fullPage: true });
+await page.screenshot({ timeout: 45000, path: `${SHOTS}/org-conversation-desktop.png`, fullPage: true });
 await page.setViewportSize({ width: 390, height: 844 });
-await page.screenshot({ path: `${SHOTS}/org-conversation-phone.png`, fullPage: true });
+await page.screenshot({ timeout: 45000, path: `${SHOTS}/org-conversation-phone.png`, fullPage: true });
 ok("no overflow in conversation view on phone", (await overflowX()) <= 1, `${await overflowX()}px`);
 
 // Composer: multimodal controls + mode toggle.
@@ -94,7 +94,7 @@ ok("the mic control is present", (await page.getByLabel(/speak|speech input/i).c
 ok("the image attach control is present", (await page.getByLabel(/Attach an image/).count()) > 0);
 ok("the document attach control is present", (await page.getByLabel(/Attach a document/).count()) > 0);
 ok("the preview / run-for-real toggle is present", (await page.getByRole("button", { name: "Run for real" }).count()) > 0);
-await page.screenshot({ path: `${SHOTS}/org-composer-typed.png` });
+await page.screenshot({ timeout: 45000, path: `${SHOTS}/org-composer-typed.png` });
 
 // Mic honesty: headless Chromium has no microphone — the UI must say so or
 // report the browser's own failure, never fake a transcript.
@@ -106,7 +106,7 @@ ok(
   /does not support speech input|Listening — speak now|microphone did not respond/i.test(afterMic),
   "honest note or live listening state shown",
 );
-await page.screenshot({ path: `${SHOTS}/org-voice-state.png` });
+await page.screenshot({ timeout: 45000, path: `${SHOTS}/org-voice-state.png` });
 
 // Attach a real document through the real file input — the chip must appear.
 const tmpDoc = path.join("/tmp", "evalora-harness-note.txt");
@@ -115,7 +115,32 @@ await page.locator('input[type="file"][accept*="pdf"]').setInputFiles(tmpDoc);
 await page.waitForTimeout(600);
 const chips = await page.evaluate(() => document.body.textContent ?? "");
 ok("a real attached document shows as a removable chip", chips.includes("evalora-harness-note.txt"));
-await page.screenshot({ path: `${SHOTS}/org-attachment-chip.png` });
+await page.screenshot({ timeout: 45000, path: `${SHOTS}/org-attachment-chip.png` });
+
+// Processing feedback runs LAST: the harness has no Supabase session in this
+// environment, so the server action's failure trips the dev error overlay and
+// unmounts the page. The busy state must be observed before that (and on a
+// real dashboard the action resolves instead).
+// Processing feedback: delay the server action POST so the busy state is
+// observed for real (not asserted from a class name).
+await page.route("**/dev/ai-assistant*", async (route) => {
+  if (route.request().method() === "POST") {
+    await new Promise((r) => setTimeout(r, 2500));
+  }
+  await route.continue();
+});
+await composer.click();
+await page.keyboard.press("Control+Enter");
+await page.waitForTimeout(700);
+const busy = await page.evaluate(() => document.body.textContent ?? "");
+ok("processing feedback appears while the instruction runs", /Working…/i.test(busy));
+// Best-effort evidence shot: taken while the action POST is still pending, so
+// the font-settle wait can hang in headless Chromium. The CHECK above is the
+// contract; the screenshot is supporting evidence.
+await page.screenshot({ timeout: 12000, path: `${SHOTS}/org-composer-processing.png` }).catch(() => {});
+await page.waitForTimeout(2600);
+await page.unroute("**/dev/ai-assistant*");
+
 
 /* ── SaaS surface ────────────────────────────────────────────────────── */
 console.log("\n▸ SaaS Super Admin console (saas surface)");
@@ -128,7 +153,7 @@ for (const vp of VIEWPORTS) {
   ok(`saas platform prompts offered at ${vp.width}`, /Platform health check/i.test(body));
   ok(`saas composer is read-only labelled at ${vp.width}`, /Read-only platform view/i.test(body));
   ok(`no horizontal overflow at ${vp.width}`, (await overflowX()) <= 1, `${await overflowX()}px`);
-  await page.screenshot({ path: `${SHOTS}/saas-welcome-${vp.name}.png`, fullPage: true });
+  await page.screenshot({ timeout: 45000, path: `${SHOTS}/saas-welcome-${vp.name}.png`, fullPage: true });
 }
 
 await page.setViewportSize({ width: 1440, height: 900 });
@@ -141,9 +166,9 @@ const saasThread = await page.evaluate(() => document.body.textContent ?? "");
 ok("the saas conversation shows the platform question", saasThread.includes("Give me a platform health check"));
 ok("the saas answer reflects platform data", /3 registered institutions/i.test(saasThread));
 ok("the saas preview card shows platform statistics", /Platform-wide statistics/i.test(saasThread));
-await page.screenshot({ path: `${SHOTS}/saas-conversation-desktop.png`, fullPage: true });
+await page.screenshot({ timeout: 45000, path: `${SHOTS}/saas-conversation-desktop.png`, fullPage: true });
 await page.setViewportSize({ width: 390, height: 844 });
-await page.screenshot({ path: `${SHOTS}/saas-conversation-phone.png`, fullPage: true });
+await page.screenshot({ timeout: 45000, path: `${SHOTS}/saas-conversation-phone.png`, fullPage: true });
 ok("no overflow in saas conversation on phone", (await overflowX()) <= 1, `${await overflowX()}px`);
 
 // SaaS composer has NO execute toggle — it is read-only by design.
@@ -151,7 +176,7 @@ await page.setViewportSize({ width: 1440, height: 900 });
 await page.goto(`${BASE}/dev/ai-assistant?surface=saas`, { waitUntil: "networkidle" });
 ok("the saas composer has no run-for-real toggle", (await page.getByRole("button", { name: "Run for real" }).count()) === 0);
 await page.locator("textarea").fill("Which subscriptions need attention?");
-await page.screenshot({ path: `${SHOTS}/saas-composer-typed.png` });
+await page.screenshot({ timeout: 45000, path: `${SHOTS}/saas-composer-typed.png` });
 
 await browser.close();
 console.log(`\nAssistant UI v2: ${checks} checks passed. Screenshots in ${SHOTS}/`);
