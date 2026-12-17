@@ -26,6 +26,7 @@ import { approvalRequired, riskOf } from "./risk";
 import { getTool } from "./tools";
 import { failureOf, journalStatusFor, ToolError, type ActorIdentity, type CallScope, type ToolResult } from "./types";
 import { runTool, type ToolRuntime } from "./handlers";
+import { blockWritesForPreview, runInPreviewScope } from "../supabase/previewScope";
 
 export interface AiOrgSettings {
   enabled: boolean;
@@ -102,6 +103,18 @@ export interface ExecutionOutcome {
 
 const sha = (value: unknown): string =>
   createHash("sha256").update(typeof value === "string" ? value : JSON.stringify(value ?? null)).digest("hex");
+
+/* ── Preview: describe writes, never execute them ───────────────────────── */
+// The recording interceptor itself lives in ../supabase/previewScope, shared
+// with the client factory so authoring server actions are covered too.
+
+/** What a previewed write would have used: the collected arguments, bounded. */
+function describeArgumentsPreview(args: Record<string, unknown>): ToolResult["preview"] | undefined {
+  const rows = Object.entries(summariseArguments(args)).map(([label, value]) => ({ label, value: String(value) }));
+  return rows.length
+    ? { kind: "analysis" as const, title: "Arguments ready to run", sections: [{ heading: "Arguments ready to run", rows }] }
+    : undefined;
+}
 
 /** Bounded summary of arguments: identifiers and counts, never free answers. */
 export function summariseArguments(args: Record<string, unknown>): Record<string, unknown> {
@@ -448,6 +461,18 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
     }
   }
 
+  // ── Preview ──────────────────────────────────────────────────────────
+  // `execute: false` is a preview (ExecutionRequest.execute documents it; the
+  // composer's "Preview" promises "nothing is created or changed"). A writing
+  // tool still RUNS its handler here — that is what surfaces its clarifying
+  // question ("Which class should this cover?") and its validation — but every
+  // database WRITE it reaches is intercepted and converted into a description.
+  // The gate sits AFTER every permission and scope check so a preview cannot
+  // show an action the caller cannot perform. Read-only tools run normally: a
+  // preview reads real data. Preview attempts are not journaled as executions:
+  // nothing executed.
+  const isPreviewWrite = request.execute === false && tool.risk.writes;
+
   const argumentsDigest = sha(request.args);
   // ── Replay guard ─────────────────────────────────────────────────────
   // A request id identifies one attempt at one tool. A retried submission (the
@@ -499,6 +524,9 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
   const startedAt = Date.now();
 
   const insertExecution = async (status: "started" | "awaiting_approval"): Promise<string | null> => {
+    // A preview writes nothing — not even a journal row. The journal records
+    // executions; a described-but-not-executed step is not one.
+    if (isPreviewWrite) return null;
     try {
       const { data, error } = await deps.admin
         .from("ai_executions")
@@ -612,8 +640,11 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
   const runtime: ToolRuntime = {
     actor: request.actor,
     scope: request.scope,
-    admin: deps.admin,
-    supabase: deps.supabase,
+    // In preview the handler runs on write-blocking clients: its parsing and
+    // clarifying questions work exactly as in a real run, and the first WRITE
+    // it reaches is converted into a description instead of a mutation.
+    admin: isPreviewWrite ? blockWritesForPreview(deps.admin) : deps.admin,
+    supabase: isPreviewWrite ? blockWritesForPreview(deps.supabase) : deps.supabase,
     settings,
     env: deps.env ?? process.env,
     now: () => (deps.now ?? (() => new Date()))(),
@@ -624,7 +655,27 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
   };
 
   try {
-    const result = await runTool(request.tool, request.args, runtime);
+    // In preview the handler runs inside the recording scope: its parsing,
+    // validation and clarifying questions behave exactly as in a real run, and
+    // every database write it reaches (through these clients or through a
+    // server-action's own client) is recorded instead of executed.
+    const { result, blockedTables } = isPreviewWrite
+      ? await runInPreviewScope(() => runTool(request.tool, request.args, runtime))
+      : { result: await runTool(request.tool, request.args, runtime), blockedTables: [] as string[] };
+
+    // A preview that attempted a write: whatever the handler believed it did,
+    // nothing was executed. Say so, and show what would have run.
+    if (isPreviewWrite && blockedTables.length) {
+      return {
+        ok: true,
+        tool: request.tool,
+        risk,
+        executionId: null,
+        code: "not_executed",
+        summary: `${tool.title} would run and change data — not executed in preview. Press "Run for real" to execute it.`,
+        preview: result?.preview ?? describeArgumentsPreview(request.args ?? {}),
+      };
+    }
 
     // A tool that reports `ok: false` did NOT do the thing. Recording that as
     // "succeeded" — and handing the caller `ok: true` — is how a rejected paper
@@ -671,6 +722,21 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
       approvalId: approvedId ?? undefined,
     };
   } catch (error) {
+    // A preview whose handler failed AFTER attempting a write still counts as
+    // "not executed": the failure is often the intercepted write surfacing
+    // through the handler's own error handling.
+    const blockedInError = (error as { previewBlockedTables?: string[] } | null)?.previewBlockedTables ?? [];
+    if (isPreviewWrite && blockedInError.length) {
+      return {
+        ok: true,
+        tool: request.tool,
+        risk,
+        executionId: null,
+        code: "not_executed",
+        summary: `${tool.title} would run and change data — not executed in preview. Press "Run for real" to execute it.`,
+        preview: describeArgumentsPreview(request.args ?? {}),
+      };
+    }
     if (error instanceof ToolError) {
       await finish({
         status: error.code === "permission_denied" ? "denied" : "failed",

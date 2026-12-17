@@ -25,6 +25,19 @@ import { renderContextForModel } from "./context";
 import { competitionNameIn, planFromRules, validateModelPlan, type PageFacts, type PlanStep } from "./intent";
 import { operationRules, type DeferralSink } from "./operations";
 import { firstTopicIn } from "./generator";
+import {
+  extractSlotUpdates,
+  isAnswerLike,
+  isQuestion,
+  renderConversationBlock,
+  renderPendingBlock,
+  replyLanguageLabel,
+  resumeInstruction,
+  type ConversationLanguage,
+  type ConversationTurn,
+  type FactsLike,
+  type PendingClarification,
+} from "./conversation";
 import { ToolError, type ActorIdentity, type CallScope, type ToolResult } from "./types";
 
 export { planFromRules, validateModelPlan };
@@ -37,6 +50,13 @@ export interface PlanResult {
   note?: string;
   /** Set when the instruction cannot be turned into a permitted action. */
   refusal?: string;
+  /**
+   * Set when the plan stopped on a clarification question: the operation being
+   * assembled and the arguments gathered so far. The conversation carries this
+   * forward so the next short answer can complete the action instead of the
+   * assistant asking again from scratch.
+   */
+  pending?: PendingClarification;
 }
 
 export interface PlannerDeps {
@@ -58,6 +78,12 @@ export interface PlannerDeps {
    */
   facts?: PageFacts;
   /**
+   * The organization's real class and subject catalogue. Deterministic slot
+   * matching ("CE2", "Mathematics") resolves against THESE names — never
+   * against invented ones.
+   */
+  catalog?: FactsLike;
+  /**
    * Whether the prompt carries identifiable student data.
    *
    * The planner does not guess this from the prompt's contents — a regex for
@@ -66,6 +92,30 @@ export interface PlannerDeps {
    * which it treats as student data and therefore fails closed.
    */
   containsStudentData?: boolean;
+  /**
+   * The conversation so far (user and assistant turns). Serialized into the
+   * `<conversation>` block the system prompt's rules already reference, so
+   * follow-ups ("Mathematics in English.") are read as answers and details
+   * already given are never re-asked.
+   */
+  history?: ConversationTurn[];
+  /**
+   * The clarification in flight: the operation being assembled and the
+   * arguments collected so far. A short next message is interpreted against
+   * this state first.
+   */
+  pending?: PendingClarification | null;
+  /**
+   * The language the conversation is held in (how to REPLY). Independent from
+   * the content language an operation carries: a French conversation about an
+   * English examination replies in French and keeps the examination English.
+   */
+  replyLanguage?: ConversationLanguage;
+  /**
+   * False for a preview: writing tools are described, not executed. Defaults
+   * to true (execute) exactly as ExecutionRequest.execute documents.
+   */
+  execute?: boolean;
 }
 
 /**
@@ -76,9 +126,46 @@ export interface PlannerDeps {
  * call failed. Before this, the deterministic router knew about examinations
  * only, so "show the students in JSS 2B" produced the five-exam-actions refusal.
  */
-function rulePlan(instruction: string, facts?: PageFacts) {
+function rulePlan(
+  instruction: string,
+  facts?: PageFacts,
+  pending?: PendingClarification | null,
+  catalog?: FactsLike,
+) {
+  // Deterministic resume: a short answer to the open question continues the
+  // instruction in progress. The original request plus the answer is re-parsed
+  // by the same rule pipeline, so defaults and validation stay identical to a
+  // one-shot instruction — the same machinery covers every operation.
+  const effective = pending && isAnswerLike(instruction) ? resumeInstruction(pending, instruction) : instruction;
   const deferrals: DeferralSink = [];
-  const plan = planFromRules(instruction, firstTopicIn, facts, operationRules(deferrals), deferrals);
+  const plan = planFromRules(effective, firstTopicIn, facts, operationRules(deferrals), deferrals);
+  if (plan.steps.length) {
+    if (!pending) return plan;
+    // Carry forward collected arguments the combined text cannot express (a
+    // visibility picked earlier, a resolved class id). Explicit step arguments
+    // always win over older ones.
+    const steps = plan.steps.map((step) => ({
+      ...step,
+      args: { ...pending.args, ...(step.args as Record<string, unknown>) },
+    }));
+    return { ...plan, steps };
+  }
+  if (deferrals.length && pending) {
+    // The answer moved the operation forward but something is still missing.
+    // Merge what it contributed and ask the NEXT question — and if the rules
+    // can only repeat themselves, keep the state and ask again with what is
+    // already known visible, never by restarting.
+    const { updates } = extractSlotUpdates(instruction, pending, catalog);
+    return {
+      ...plan,
+      pending: {
+        ...pending,
+        args: { ...pending.args, ...updates },
+        question: deferrals[0].question,
+        original: pending.original,
+      },
+    };
+  }
   return plan;
 }
 
@@ -120,14 +207,57 @@ function planSystemPrompt(allowed: { name: string; description: string; risk: { 
     "6. Use the <conversation> context: answer follow-ups and references like \u00ab cette classe \u00bb, \u00ab l'examen pr\u00e9c\u00e9dent \u00bb or \u00ab la comp\u00e9tition pr\u00e9c\u00e9dente \u00bb from what was already said; never ask twice for a detail already given.",
     "7. If no tool fits, return {\"steps\":[]} and put a short user-facing reason in \"refusal\".",
     "8. Never tell the user that something a tool's args schema supports cannot be done or set \"from here\". If the schema covers the request (visibility, phases, counts, classes), plan the tool with those arguments. A refusal is only for genuinely missing information — and then it must be a question.",
+    "9. When a <pending> block is present, the next message most likely ANSWERS the open question in it. Interpret short replies (\"Twenty questions.\", \"Grade 5.\", \"In English.\", \"Private.\", \"New examination.\") as answers: merge them into the gathered arguments, keep everything already provided, and either plan the completed action or ask ONLY for what is still missing. Never restart the questioning and never ask twice for a detail already provided.",
+    "10. When your \"refusal\" is a question, ALWAYS also return \"pending\": {\"tool\": \"<the tool being assembled>\", \"args\": {<arguments gathered so far>}, \"missing\": [<schema property names still needed>]}. Those arguments are the memory the next turn merges the answer into.",
+    "11. Two languages can be in play and they are independent: the CONVERSATION language (how you write your reply - mirror the user's own language) and the CONTENT language of an operation (the \"language\" argument of examinations and questions). An instruction written in French can ask for German questions: reply in French, plan language German. Never change the reply language unexpectedly and never let one language overwrite the other.",
+    "12. A reply that names details (\"Twelve questions, in Spanish.\") is a slot fill, not a new request. Fold every detail it carries into the operation under construction, keep all previously gathered arguments, and continue the SAME operation.",
+    "13. The user's actual request is authoritative. Every subject, class, language, name or tool appearing in these rules is an ILLUSTRATION only — never copy one into a plan. Plan exactly what THIS user asked for, with THIS user's details.",
     "Do not include commentary outside the JSON object.",
   ].join("\n");
+}
+
+/**
+ * Builds the pending state behind a clarification question. The model's own
+ * `pending` payload (rule 10) carries the arguments it collected; anything it
+ * omits keeps the values the previous turn already held — memory is cumulative.
+ */
+function pendingFromModel(
+  parsed: Record<string, unknown>,
+  instruction: string,
+  prior: PendingClarification | null | undefined,
+): PendingClarification {
+  const raw = (parsed?.pending ?? null) as { tool?: unknown; args?: unknown; missing?: unknown } | null;
+  const collected = raw?.args && typeof raw.args === "object" ? (raw.args as Record<string, unknown>) : {};
+  return {
+    tool: typeof raw?.tool === "string" ? raw.tool : prior?.tool,
+    args: { ...(prior?.args ?? {}), ...collected },
+    question: typeof parsed.refusal === "string" ? String(parsed.refusal).trim().slice(0, 500) : "",
+    missing: Array.isArray(raw?.missing) ? raw.missing.map(String) : (prior?.missing ?? []),
+    original: prior?.original || instruction,
+  };
 }
 
 /**
  * Plans an instruction: model first when configured, deterministic rules as the
  * documented fallback. `strategy` and `note` tell the user which engine planned.
  */
+/**
+ * The operation family an instruction names in plain words, when it names
+ * exactly one ("a competition", "un quiz", "an examination"). This is the
+ * deterministic backstop for model drift: when the model plans a different
+ * operation than the one the teacher asked for, the rules router — which reads
+ * the user's words — plans instead.
+ */
+export function intentFamily(instruction: string): string | null {
+  const families: [string, RegExp][] = [
+    ["create_competition", /competiti|compétiti|olympiad|tournament/i],
+    ["create_examination", /\bexams?\b|examens?|épreuve/i],
+    ["create_quiz", /\bquiz(zes|s)?\b/i],
+  ];
+  const hits = new Set(families.filter(([, re]) => re.test(instruction)).map(([tool]) => tool));
+  return hits.size === 1 ? [...hits][0] : null;
+}
+
 export async function planInstruction(instruction: string, deps: PlannerDeps): Promise<PlanResult> {
   const allowed = await permittedTools(deps);
   const allowedNames = new Set(allowed.map((t) => t.name));
@@ -136,7 +266,7 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
     model: deps.settings.preferredModel,
   });
   if (!provider) {
-    const plan = rulePlan(instruction, deps.facts);
+    const plan = rulePlan(instruction, deps.facts, deps.pending, deps.catalog);
     // A rule plan may still pick a tool the caller cannot use: refuse instead.
     const blocked = plan.steps.filter((s) => !allowedNames.has(s.tool));
     if (blocked.length) {
@@ -161,9 +291,19 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
     const reply = await callModel(
       {
         system: prompt,
-        user:
-          `Instruction: ${instruction.slice(0, 4000)}\n\n` +
-          (deps.context ? `<retrieved>\n${deps.context}\n</retrieved>` : ""),
+        user: [
+          // Continuity first: the transcript and the open question are what
+          // make "Mathematics in English." an answer instead of a fragment.
+          renderConversationBlock(deps.history ?? []),
+          renderPendingBlock(deps.pending),
+          `Instruction: ${instruction.slice(0, 4000)}`,
+          deps.replyLanguage
+            ? `Reply in ${replyLanguageLabel(deps.replyLanguage)}. This is the CONVERSATION language only - the content language of any examination or question stays whatever the arguments say (they are independent).`
+            : "",
+          deps.context ? `<retrieved>\n${deps.context}\n</retrieved>` : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
       },
       {
         env: deps.env,
@@ -179,9 +319,16 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
     // action" threw away the only sentence the user could act on.
     const refusalText = typeof parsed?.refusal === "string" ? String(parsed.refusal).trim() : "";
     if (refusalText && (!Array.isArray(parsed.steps) || parsed.steps.length === 0)) {
-      // A QUESTION is a clarification and the final answer: ask it.
+      // A QUESTION is a clarification and the final answer: ask it — and carry
+      // the arguments gathered so far as the pending state, so the answer can
+      // complete the operation instead of restarting it.
       if (refusalText.includes("?")) {
-        return { steps: [], strategy: "model", refusal: refusalText.slice(0, 500) };
+        return {
+          steps: [],
+          strategy: "model",
+          refusal: refusalText.slice(0, 500),
+          pending: pendingFromModel(parsed, instruction, deps.pending),
+        };
       }
       // A plain decline is not the last word when the deterministic router can
       // map the request completely: the model's "I can't set visibility or add
@@ -189,7 +336,7 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
       // operation the tool schema fully supports. The request must STATE its
       // name (never invented from the instruction text), and no sensitive step
       // is ever run this way.
-      const fallback = rulePlan(instruction, deps.facts);
+      const fallback = rulePlan(instruction, deps.facts, deps.pending, deps.catalog);
       const permitted = fallback.steps.length > 0 && fallback.steps.every((s) => allowedNames.has(s.tool));
       const safe = fallback.steps.every((s) => {
         const def = TOOLS.find((t) => t.name === s.tool);
@@ -208,10 +355,45 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
       return { steps: [], strategy: "model", refusal: refusalText.slice(0, 500) };
     }
     const { steps, dropped, needsInfo } = validateModelPlan(parsed, allowedNames);
-    // A name the request never states is an invention. Rule 1 says never invent
-    // one — enforced, not trusted: a create_competition title that does not
-    // appear in what the teacher wrote becomes a question, not a draft under a
-    // name the teacher never chose.
+    // An instruction that names one operation family must never come back
+    // planned as a DIFFERENT creation. The model can drift toward a shape it
+    // saw elsewhere in the prompt; the teacher's words decide the operation.
+    // Read tools (list/get/analyse) are never drift.
+    const familyTools = new Set(["create_competition", "create_examination", "create_quiz"]);
+    const plannedCreates = steps.filter((s) => familyTools.has(s.tool));
+    const family = intentFamily(instruction);
+    if (family && plannedCreates.length && !plannedCreates.some((s) => s.tool === family)) {
+      const fallback = rulePlan(instruction, deps.facts, deps.pending, deps.catalog);
+      const blocked = fallback.steps.filter((s) => !allowedNames.has(s.tool));
+      if (blocked.length) {
+        return {
+          steps: [],
+          strategy: "rules",
+          refusal:
+            `That would require "${blocked[0].tool}", which your permissions do not allow. ` +
+            "An administrator can grant it in Role & Access Management.",
+        };
+      }
+      return {
+        ...fallback,
+        strategy: "rules",
+        note: [
+          fallback.note,
+          "The model's plan drifted from the operation you asked for, so EVALORA's deterministic router planned it from your words.",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      };
+    }
+    // A name or a count the request never states is an invention. Rule 1 and
+    // rule 5 say never invent one — enforced, not trusted: a create_competition
+    // title or question count that does not appear in what the teacher wrote
+    // becomes a question, not a draft under details the teacher never chose.
+    const haystack = [
+      instruction,
+      ...(deps.history ?? []).map((t) => t.text),
+      ...Object.values(deps.pending?.args ?? {}).map((v) => (typeof v === "string" ? v : "")),
+    ].join(" ");
     const groundedIn = (value: string): boolean => {
       const norm = (s: string) =>
         s
@@ -220,7 +402,20 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
           .replace(/\s+/g, " ")
           .replace(/^[^a-z0-9]+|[^a-z0-9]+$/gi, "")
           .trim();
-      return norm(instruction).includes(norm(value));
+      // The name may have been given in ANY turn of the conversation — the
+      // teacher who named the competition last turn must not be asked again.
+      return norm(haystack).includes(norm(value));
+    };
+    const NUMBER_WORDS: Record<number, string> = {
+      1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven",
+      8: "eight", 9: "nine", 10: "ten", 11: "eleven", 12: "twelve", 13: "thirteen",
+      14: "fourteen", 15: "fifteen", 16: "sixteen", 17: "seventeen", 18: "eighteen",
+      19: "nineteen", 20: "twenty", 25: "twenty-five", 30: "thirty", 40: "forty",
+      50: "fifty", 60: "sixty",
+    };
+    const groundedCount = (n: number): boolean => {
+      const word = NUMBER_WORDS[n];
+      return new RegExp(`\\b${n}\\b`).test(haystack) || (word ? new RegExp(`\\b${word}\\b`, "i").test(haystack) : false);
     };
     for (const step of steps) {
       if (step.tool !== "create_competition") continue;
@@ -230,15 +425,43 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
           `Before I create it, what should the competition be called? «${proposed.slice(0, 80)}» is a name I would be inventing — give me the title.`,
         );
       }
+      const phases = (step.args as { phases?: unknown }).phases;
+      if (Array.isArray(phases)) {
+        for (const phase of phases) {
+          const maxQ = (phase as { max_questions?: unknown }).max_questions;
+          if (typeof maxQ === "number" && Number.isFinite(maxQ) && !groundedCount(maxQ)) {
+            needsInfo.push(
+              `How many questions should the phase have (1–60)? ${maxQ} is a count I would be inventing — tell me the number.`,
+            );
+            break;
+          }
+        }
+      }
     }
     if (needsInfo.length) {
       // The model named the action but not everything the schema requires. Ask
       // for the missing detail instead of executing a call that cannot satisfy
       // the request (and never with a raw "x is required" error).
-      return { steps: [], strategy: "model", refusal: needsInfo[0] };
+      return {
+        steps: [],
+        strategy: "model",
+        refusal: needsInfo[0],
+        // The action is known and partly filled. Keep the arguments gathered so
+        // far as the pending state: the answer to this question completes the
+        // operation instead of restarting it.
+        pending: steps.length
+          ? {
+              tool: steps[0].tool,
+              args: { ...(deps.pending?.args ?? {}), ...(steps[0].args as Record<string, unknown>) },
+              question: needsInfo[0],
+              missing: [],
+              original: deps.pending?.original || instruction,
+            }
+          : pendingFromModel(parsed, instruction, deps.pending),
+      };
     }
     if (!steps.length) {
-      const fallback = rulePlan(instruction, deps.facts);
+      const fallback = rulePlan(instruction, deps.facts, deps.pending, deps.catalog);
       // A rule plan may still pick a tool the caller cannot use: refuse instead
       // of letting the engine throw mid-run (the same guard as the catch path).
       const blocked = fallback.steps.filter((s) => !allowedNames.has(s.tool));
@@ -262,7 +485,7 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
     }
     return { steps, strategy: "model", note: `Planned by ${reply.provider}/${reply.model}.` };
   } catch (error) {
-    const fallback = rulePlan(instruction, deps.facts);
+    const fallback = rulePlan(instruction, deps.facts, deps.pending, deps.catalog);
     const blocked = fallback.steps.filter((s) => !allowedNames.has(s.tool));
     if (blocked.length) return { steps: [], strategy: "rules", refusal: `That would require "${blocked[0].tool}", which your permissions do not allow.` };
     return {
@@ -289,7 +512,16 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
   const outcomes: ExecutionOutcome[] = [];
   for (const step of plan.steps) {
     const outcome = await executeTool(
-      { tool: step.tool, args: step.args, actor: deps.actor, scope: deps.scope },
+      {
+        tool: step.tool,
+        args: step.args,
+        actor: deps.actor,
+        scope: deps.scope,
+        // A preview describes a writing step without running it. The engine's
+        // ExecutionRequest.execute documents exactly this; the wiring through
+        // the planner is what makes the composer's promise true.
+        execute: deps.execute !== false,
+      },
       {
         hasPermission: deps.hasPermission,
         // Without this, every step the planner proposed would skip the subject
@@ -304,7 +536,22 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
       },
     );
     outcomes.push(outcome);
-    if (!outcome.ok) break;
+    if (!outcome.ok) {
+      // A handler clarification ("Which class should this cover?") is an open
+      // question, not a dead end: remember what the step already carried so the
+      // answer completes it instead of the conversation starting over.
+      const detail = outcome.detail ?? "";
+      if (isQuestion(detail)) {
+        plan.pending = {
+          tool: step.tool,
+          args: { ...(deps.pending?.args ?? {}), ...(step.args as Record<string, unknown>) },
+          question: detail.slice(0, 500),
+          missing: [],
+          original: deps.pending?.original || instruction,
+        };
+      }
+      break;
+    }
   }
   return { plan, outcomes };
 }
