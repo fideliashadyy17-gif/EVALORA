@@ -246,6 +246,12 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
   const [flagged, setFlagged] = useState<string[]>([]);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [queueState, setQueueState] = useState<ExamQueueState>({ pending: 0, syncing: false, error: null, durable: true });
+  // Moving around a paper is deliberately blocked until the current answer
+  // queue has a server acknowledgement. A local queue protects work through an
+  // outage, but it must never be mistaken for confirmed persistence when the
+  // candidate presses Next, Previous, or a question navigator control.
+  const [navigationBusy, setNavigationBusy] = useState(false);
+  const [navigationError, setNavigationError] = useState<string | null>(null);
   // Phone/tablet only: the occasional controls (formula sheet, math keyboard,
   // language, attribution) live behind this disclosure so the paper keeps the
   // screen. Wide screens always show them.
@@ -893,12 +899,60 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
     return true;
   }
 
-  function navigateTo(nextIndex: number) {
-    if (nextIndex === index) return;
+  /**
+   * Flush the durable queue and require its HTTP acknowledgement before a
+   * candidate can leave the current question. `enqueue()` starts a background
+   * request for responsiveness, but a navigation click must await that request
+   * (and every earlier queued answer) rather than racing it.
+   */
+  async function confirmSavesBeforeNavigation(): Promise<boolean> {
+    if (manualPauseRef.current.paused) return false;
+    const queue = queueRef.current;
+    if (!queue) {
+      setNavigationError("Saving is not ready yet. Please wait a moment and try again.");
+      return false;
+    }
+    setNavigationBusy(true);
+    setNavigationError(null);
+    try {
+      const saved = await queue.flush();
+      if (!saved || queue.state().pending > 0) {
+        setNavigationError(
+          queue.state().error
+            ?? "Your answer could not be saved yet. Check your connection, then retry saving. You will remain on this question until it is confirmed.",
+        );
+        return false;
+      }
+      return true;
+    } finally {
+      setNavigationBusy(false);
+    }
+  }
+
+  async function retryPendingSaves() {
+    if (await confirmSavesBeforeNavigation()) setNavigationError(null);
+  }
+
+  async function navigateTo(nextIndex: number) {
+    if (nextIndex === index || navigationBusy) return;
+    setNavigationError(null);
     if (dirtyRef.current && flushDraftRef.current) {
       flushDraftRef.current();
     }
-    if (dirtyRef.current && !window.confirm("This answer has unsaved changes. Discard them and leave this question?")) return;
+    // A composition surface may still contain an invalid/incomplete draft that
+    // cannot be emitted. Preserve the long-standing explicit-discard choice for
+    // that case; a candidate must never be moved on silently. Once an answer
+    // has been emitted, however, the queue confirmation below is mandatory.
+    if (dirtyRef.current && !window.confirm("This answer has unsaved changes. Discard them and leave this question?")) {
+      setDraftWarning(true);
+      return;
+    }
+    if (dirtyRef.current) setAnswerDirty(false);
+    // Do not silently advance while a selection is only stored in the browser
+    // queue. This is intentionally true even for an already-started autosave:
+    // `flush()` joins the existing request and only resolves true on an HTTP
+    // acknowledgement from /api/exam/save.
+    if (!(await confirmSavesBeforeNavigation())) return;
     setAnswerDirty(false);
     setIndex(nextIndex);
   }
@@ -1197,6 +1251,7 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
       <button
         key={q.question_id}
         onClick={() => navigateTo(i)}
+        disabled={navigationBusy}
         aria-label={`Question ${displayNumber}${q.result ? `, ${resultMark(q.result).label}` : savedIds.has(q.question_id) ? ", saved to server" : ", unanswered"}${flagged.includes(q.question_id) ? ", flagged for review" : ""}`}
         aria-current={i === index ? "step" : undefined}
         className={cn(
@@ -1541,7 +1596,8 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
                       <button
                         type="button"
                         onClick={() => navigateTo(sec.indexes[0])}
-                        className="truncate text-left text-[11px] font-semibold uppercase tracking-wide text-evergreen-800 hover:underline"
+                        disabled={navigationBusy}
+                        className="truncate text-left text-[11px] font-semibold uppercase tracking-wide text-evergreen-800 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
                         title={`Open ${sec.title}`}
                       >
                         {sec.title}
@@ -1573,7 +1629,7 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
               {queueState.error && <p role="alert" className="mt-2 text-xs text-red-700">{queueState.error}</p>}
               {!queueState.durable && <p role="alert" className="mt-2 text-xs text-red-700">Local recovery is unavailable. Do not refresh or close this tab while answers are waiting.</p>}
               {queueState.pending > 0 && !queueState.syncing && !submitted && (
-                <Button variant="outline" className="mt-2 w-full text-xs" onClick={() => void queueRef.current?.flush()}>Retry saving</Button>
+                <Button variant="outline" className="mt-2 w-full text-xs" disabled={navigationBusy} onClick={() => void retryPendingSaves()}>Retry saving</Button>
               )}
               <p className="mt-2 text-xs text-ink-soft">Written, mathematical and graphical answers save automatically; <strong>Save answer</strong> confirms immediately. Flags are sent when an answer is saved. Waiting answers are preserved on this browser for refresh recovery until you submit your paper.</p>
             </Card>
@@ -1771,10 +1827,11 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
                       key={sec.id}
                       type="button"
                       onClick={() => navigateTo(sec.indexes[0])}
+                      disabled={navigationBusy}
                       aria-current={active ? "true" : undefined}
                       data-testid={`section-tab-${sec.id}`}
                       className={cn(
-                        "flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs transition",
+                        "flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs transition disabled:cursor-not-allowed disabled:opacity-50",
                         active
                           ? "border-evergreen-700 bg-evergreen-700 text-white shadow-sm"
                           : "border-evergreen-900/15 bg-white text-evergreen-900 hover:bg-cream",
@@ -1887,11 +1944,21 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
                 if (window.confirm("Discard the unsaved changes to this answer?")) { setRunnerVersion((version) => version + 1); setAnswerDirty(false); }
               }}>Discard unsaved changes</Button>}
               {draftWarning && <p role="alert" className="mt-2 text-sm text-red-700">Save this answer or discard the changes before submitting.</p>}
+              {navigationError && (
+                <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+                  <p>{navigationError}</p>
+                  {queueRef.current?.state().pending ? (
+                    <Button variant="outline" className="mt-2 text-xs" disabled={navigationBusy} onClick={() => void retryPendingSaves()}>
+                      Retry saving
+                    </Button>
+                  ) : null}
+                </div>
+              )}
 
               <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-evergreen-900/10 pt-4">
-                <Button variant="outline" disabled={index === 0} onClick={() => navigateTo(index - 1)}>{t("exam.previous")}</Button>
-                <Button variant="outline" disabled={index === questions.length - 1} onClick={() => navigateTo(index + 1)}>{t("exam.next")}</Button>
-                <Button variant="danger" className="ml-auto" onClick={requestSubmit}>{t("exam.submitExamination")}</Button>
+                <Button variant="outline" disabled={index === 0 || navigationBusy} onClick={() => navigateTo(index - 1)}>{t("exam.previous")}</Button>
+                <Button variant="outline" disabled={index === questions.length - 1 || navigationBusy} onClick={() => navigateTo(index + 1)}>{navigationBusy ? "Saving answer…" : t("exam.next")}</Button>
+                <Button variant="danger" className="ml-auto" disabled={navigationBusy} onClick={requestSubmit}>{t("exam.submitExamination")}</Button>
               </div>
             </Card>
             </>

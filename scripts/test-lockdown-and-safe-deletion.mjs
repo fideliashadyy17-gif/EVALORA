@@ -4,6 +4,7 @@
 import { installTypeScriptLoader } from "../scripts/_harness-modules.mjs";
 await installTypeScriptLoader();
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 const { parseLockdownSettings, isExamLockdownActive, buildLockdownLaunchUrl, generateLockdownChallenge, DEFAULT_LOCKDOWN_SETTINGS } = await import("../src/lib/lockdown.ts");
 
 console.log("Running Secure Lockdown & Safe Exam Deletion Test Suite...\n");
@@ -35,7 +36,19 @@ console.log("Running Secure Lockdown & Safe Exam Deletion Test Suite...\n");
   assert.equal(isExamLockdownActive({ settings: { lockdown: { enabled: false } } }), false);
   assert.equal(isExamLockdownActive({ settings: { lockdown: { enabled: true } } }), true);
 
+  // The organizer UI must present the access mode accurately. The old inverse
+  // copy claimed that standard web access was disabled when lockdown itself
+  // was disabled — a display defect that could lead an organizer to change a
+  // secure configuration unnecessarily.
+  const workspace = readFileSync("src/app/dashboard/exams/[id]/page.tsx", "utf8");
+  assert.match(workspace, /const lockedBrowserRequired = lockdown\.enabled && lockdown\.require_app/);
+  assert.match(workspace, /Standard Web Browser enabled/);
+  assert.match(workspace, /EVALORA Locked Browser required/);
+  assert.match(workspace, /Proctoring enabled/);
+  assert.doesNotMatch(workspace, /Standard Web Access \(Disabled\)/);
+
   console.log("  ✓ Lockdown settings are strictly optional, default to disabled, and never globally forced");
+  console.log("  ✓ Organizer configuration distinguishes standard web, required locked browser, and proctoring");
 }
 
 // ─── Test 2: Deep Link Launch URL Generator ───────────────────────

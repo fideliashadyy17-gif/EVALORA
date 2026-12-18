@@ -210,7 +210,7 @@ export async function POST(request: Request) {
         track: latestAttempt.track ?? null,
         deadline: deadline.toISOString(),
         proctoring: Boolean(settings.proctoring),
-        lockdown_required: lockdown.enabled,
+        lockdown_required: lockdown.enabled && lockdown.require_app,
         lockdown_verified: Boolean(latestAttempt.lockdown_verified),
       });
     }
@@ -238,7 +238,7 @@ export async function POST(request: Request) {
       track: started.attempt.track ?? null,
       deadline: retakeDeadline.toISOString(),
       proctoring: Boolean(settings.proctoring),
-      lockdown_required: lockdown.enabled,
+      lockdown_required: lockdown.enabled && lockdown.require_app,
       lockdown_verified: lockdownVerified,
     });
   }
@@ -314,7 +314,7 @@ export async function POST(request: Request) {
     track: finalAttempt.track ?? null,
     deadline: deadline.toISOString(),
     proctoring: Boolean((exam.settings as Record<string, unknown>)?.proctoring),
-    lockdown_required: lockdown.enabled,
+    lockdown_required: lockdown.enabled && lockdown.require_app,
     lockdown_verified: Boolean(finalAttempt.lockdown_verified),
   });
 }

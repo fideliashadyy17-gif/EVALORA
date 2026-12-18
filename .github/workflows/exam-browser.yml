@@ -91,6 +91,7 @@ jobs:
           fail=0
           for suite in \
             test-exam-browser \
+            test-abacus-grade2-candidate-browser \
             test-assessment-lockdown-browser \
             test-exam-premature-submit-browser \
             test-exam-messaging-browser \
