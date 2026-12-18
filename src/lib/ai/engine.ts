@@ -82,6 +82,12 @@ export interface ExecutionRequest {
   scope: CallScope;
   /** Set when the caller is executing an already-approved operation. */
   approvalId?: string;
+  /**
+   * With `approvalId`: the arguments must be exactly the ones the approver saw
+   * (same payload digest), not merely the same operation and record. Set when
+   * the chat resumes the very step that requested the approval.
+   */
+  approvalMustMatchPayload?: boolean;
   /** Explicitly execute rather than preview (defaults to true). */
   execute?: boolean;
 }
@@ -276,7 +282,7 @@ async function obtainApproval(
   if (request.approvalId) {
     const { data } = await admin
       .from("ai_approvals")
-      .select("id, status, tool_name, target_id")
+      .select("id, status, tool_name, target_id, payload_digest")
       .eq("id", request.approvalId)
       .eq("organization_id", request.scope.organizationId)
       .maybeSingle();
@@ -286,6 +292,12 @@ async function obtainApproval(
     }
     if (targetId && data.target_id && data.target_id !== targetId) {
       throw new ToolError("approval_required", "That approval was recorded for a different record.");
+    }
+    if (request.approvalMustMatchPayload && data.payload_digest !== sha(request.args)) {
+      throw new ToolError(
+        "approval_required",
+        "That approval was recorded for different details of this operation, so nothing was executed. Ask again to request a new approval.",
+      );
     }
     if (data.status !== "approved") throw new ToolError("approval_required", `That approval is ${data.status}.`);
 

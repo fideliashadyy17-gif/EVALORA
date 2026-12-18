@@ -134,6 +134,12 @@ export interface PlannerDeps {
    * mismatched or replayed claim.
    */
   approvalId?: string;
+  /**
+   * With `approvalId`: the step that requested that approval, exactly as the
+   * approver saw it (from the conversation). It runs as-is — the request is
+   * not planned again — and the engine requires the same payload digest.
+   */
+  heldStep?: { tool: string; args: Record<string, unknown> };
 }
 
 /**
@@ -755,18 +761,41 @@ export interface PlannedRun {
 /** Plans then executes, stopping at the first failure. */
 export async function runInstruction(instruction: string, deps: PlannerDeps): Promise<PlannedRun> {
   const context = deps.context ?? "";
-  const plan = await planInstruction(instruction, { ...deps, context });
-  if (plan.refusal || !plan.steps.length) return { plan, outcomes: [] };
   // Which step the approval completes (one approval, one execution).
   let approvalTool: string | null = null;
+  let approvalState: { status?: string; consumed_at?: string | null } | null = null;
   if (deps.approvalId) {
     const { data } = await deps.admin
       .from("ai_approvals")
-      .select("tool_name")
+      .select("tool_name, status, consumed_at")
       .eq("id", deps.approvalId)
+      .eq("organization_id", deps.scope.organizationId)
       .maybeSingle();
+    approvalState = data as { tool_name?: string; status?: string; consumed_at?: string | null } | null;
     approvalTool = (data as { tool_name?: string } | null)?.tool_name ?? null;
   }
+  // Approved from the chat: run the held step as it was approved. Planning the
+  // request again can produce a different plan — live run 50266641426 (D9)
+  // approved a publication that then never ran.
+  const resumeHeld = Boolean(deps.approvalId && deps.heldStep && approvalTool && deps.heldStep.tool === approvalTool);
+  const plan: PlanResult = resumeHeld
+    ? {
+        steps: [{ tool: deps.heldStep!.tool, args: deps.heldStep!.args, why: "The operation exactly as it was approved." }],
+        strategy: "rules",
+        note: "Ran the approved operation exactly as it was planned when the approval was requested; the request was not planned again.",
+      }
+    : await planInstruction(instruction, { ...deps, context });
+  if (deps.approvalId && approvalTool && !resumeHeld && !plan.steps.some((s) => s.tool === approvalTool)) {
+    // Never stay silent about an approval: say what happened to it.
+    const said = plan.refusal ? ` The assistant replied: "${plan.refusal.slice(0, 300)}"` : "";
+    const refusal = approvalState?.consumed_at
+      ? `That approval has already been used: the approved operation ("${approvalTool}") ran once and will not run again. Nothing was changed by this request.${said}`
+      : approvalState?.status && approvalState.status !== "approved"
+        ? `That approval is ${approvalState.status}, so the operation ("${approvalTool}") was not run. Nothing was changed.${said}`
+        : `Your approval is recorded, but the approved operation ("${approvalTool}") was not run: this time the request was planned differently. Nothing was changed. Send the request again, then approve the new request.${said}`;
+    return { plan: { ...plan, steps: [], refusal }, outcomes: [] };
+  }
+  if (plan.refusal || !plan.steps.length) return { plan, outcomes: [] };
   const outcomes: ExecutionOutcome[] = [];
   const collected = collectSourceMaterial(deps.attachments, deps.history ?? []);
   // The planner already sent these files under this turn's student-data
@@ -784,6 +813,7 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
         // the planner is what makes the composer's promise true.
         execute: deps.execute !== false,
         approvalId: approvalTool === step.tool ? deps.approvalId : undefined,
+        approvalMustMatchPayload: resumeHeld && approvalTool === step.tool,
       },
       {
         hasPermission: deps.hasPermission,

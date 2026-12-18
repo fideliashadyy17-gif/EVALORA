@@ -865,6 +865,111 @@ console.log("\ntest-ai-multimodal (with F+G): done.");
       out2 && out2.ok === true && executedWrites.includes("organizations:suspended"),
       JSON.stringify({ out2: out2 && { ok: out2.ok, code: out2.code }, executedWrites }).slice(0, 200),
     );
+
+    // H8 — approving from the chat runs the step that was approved, even when
+    // the model would plan the request differently the second time. Live run
+    // 50266641426 (D9): the re-plan held no publish, so an approved operation
+    // never ran and nobody was told.
+    const { runConversationTurn } = requireCompiled(path.join(outDir, "out/lib/ai/conversationRunner.js"));
+    const scriptedPlans = (...replies) => {
+      const calls = { n: 0 };
+      const transport = async () => replies[Math.min(calls.n++, replies.length - 1)];
+      return { transport, calls };
+    };
+    const SUSPEND = '{"steps": [{"tool": "set_institution_status", "args": {"name": "Oak School", "status": "suspended"}, "why": "the user asked"}], "refusal": ""}';
+    const PROSE = "Je vais d'abord vérifier le statut de l'établissement avant de le suspendre.";
+    const reset = () => {
+      approvals.length = 0;
+      executedWrites.length = 0;
+    };
+
+    {
+      reset();
+      const model = scriptedPlans(SUSPEND, PROSE);
+      const d = () => ({ ...deps(), modelTransport: model.transport });
+      const t1 = await runConversationTurn(conversation.newConversation(), "Suspend Oak School.", d());
+      const heldAfter1 = t1.state.held ?? [];
+      ok(
+        "H8a the step held for approval is remembered in the conversation (tool + exact args)",
+        heldAfter1.length === 1 && heldAfter1[0].approvalId === approvals[0]?.id && heldAfter1[0].tool === "set_institution_status" && heldAfter1[0].args.name === "Oak School" && executedWrites.length === 0,
+        JSON.stringify(heldAfter1),
+      );
+      // The held step survives the browser round trip.
+      const wire = JSON.parse(JSON.stringify(conversation.serializeConversation(t1.state)));
+      const back = conversation.deserialiseConversation(wire);
+      ok("H8b the held step survives serialisation to the browser and back", JSON.stringify(back.held) === JSON.stringify(heldAfter1), JSON.stringify(back.held));
+      approvals[0].status = "approved";
+      const callsBefore = model.calls.n;
+      const t2 = await runConversationTurn(back, "Suspend Oak School.", { ...d(), approvalId: approvals[0].id });
+      const out = t2.run.outcomes[0];
+      ok(
+        "H8c approving runs the held step although the model would now plan differently — no new planning call",
+        out?.ok === true && executedWrites.includes("organizations:suspended") && model.calls.n === callsBefore,
+        JSON.stringify({ out: out && { ok: out.ok, code: out.code, detail: out.detail }, executedWrites, plannerCalls: model.calls.n - callsBefore }).slice(0, 260),
+      );
+      ok("H8d once resumed, the held step is forgotten (one approval, one execution)", (t2.state.held ?? []).length === 0, JSON.stringify(t2.state.held));
+    }
+
+    {
+      // A modified held step (here the browser's copy) is refused, not run.
+      reset();
+      const model = scriptedPlans(SUSPEND);
+      const d = () => ({ ...deps(), modelTransport: model.transport });
+      const t1 = await runConversationTurn(conversation.newConversation(), "Suspend Oak School.", d());
+      approvals[0].status = "approved";
+      const tampered = { ...t1.state, held: [{ ...t1.state.held[0], args: { name: "Oak School", status: "archived" } }] };
+      let refused = "";
+      try {
+        const t2 = await runConversationTurn(tampered, "Suspend Oak School.", { ...d(), approvalId: approvals[0].id });
+        const o = t2.run.outcomes[0];
+        refused = o && !o.ok ? `${o.code}: ${o.detail}` : `EXECUTED: ${JSON.stringify(o)}`;
+      } catch (error) {
+        refused = `${error?.code}: ${error?.message}`;
+      }
+      ok(
+        "H8e a held step whose arguments differ from what was approved is refused — nothing executes",
+        /approval_required: .*different details/.test(refused) && executedWrites.length === 0,
+        `${refused.slice(0, 160)}; writes=${JSON.stringify(executedWrites)}`,
+      );
+    }
+
+    {
+      // Without a held step (an older browser state, the agents page): the
+      // re-plan has no approved step — say so instead of staying silent.
+      reset();
+      const model = scriptedPlans(SUSPEND, PROSE);
+      const d = () => ({ ...deps(), modelTransport: model.transport });
+      await planner.runInstruction("Suspend Oak School.", d());
+      approvals[0].status = "approved";
+      const run = await planner.runInstruction("Suspend Oak School.", { ...d(), approvalId: approvals[0].id });
+      ok(
+        "H8f no held step and a re-plan without the approved operation → the reply says it was not run",
+        run.outcomes.length === 0 && /approved operation \("set_institution_status"\) was not run/.test(run.plan.refusal ?? "") && executedWrites.length === 0,
+        (run.plan.refusal ?? "").slice(0, 200),
+      );
+      approvals[0].consumed_at = new Date().toISOString();
+      const replay = await planner.runInstruction("Suspend Oak School.", { ...d(), approvalId: approvals[0].id });
+      ok("H8g after the approval was used, a re-plan without the operation says it already ran once", /already been used: the approved operation \("set_institution_status"\) ran once/.test(replay.plan.refusal ?? ""), (replay.plan.refusal ?? "").slice(0, 200));
+    }
+
+    {
+      // Malformed held entries from the browser are dropped, never trusted.
+      const back = conversation.deserialiseConversation({
+        id: "c1",
+        title: "",
+        turns: [],
+        pending: null,
+        language: "fr",
+        held: [
+          { approvalId: "appr-9", tool: "set_institution_status", args: { name: "Oak School" } },
+          { approvalId: "appr-1'; drop table", tool: "set_institution_status", args: {} },
+          { approvalId: "appr-2", tool: "Set_Status<script>", args: {} },
+          { approvalId: "appr-3", tool: "publish_examination", args: ["not", "an", "object"] },
+          null,
+        ],
+      });
+      ok("H8h malformed held entries from the browser are dropped", back.held.length === 1 && back.held[0].approvalId === "appr-9", JSON.stringify(back.held));
+    }
   }
 }
 

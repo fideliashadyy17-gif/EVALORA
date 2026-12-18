@@ -744,6 +744,12 @@ console.log("\nD9. publish with a human approval (real planner, real approval ro
       ? await db.query("select status, approval_id from ai_executions where tool_name = 'publish_examination' and approval_id = $1 order by created_at desc", [approvalId])
       : { rows: [] };
     const statusAfter = await statusOf();
+    // Run 50266641426 failed here with no trace of what ran: record the plan.
+    evidence.step3_plan = second
+      ? `[${second.run.plan.strategy ?? "?"}] ` +
+        (second.run.plan.steps.map((s) => `${s.tool}(${JSON.stringify(s.args)})`).join(" → ") || `refusal: ${oneLine(second.run.plan.refusal)}`) +
+        (second.run.plan.note ? ` — ${oneLine(second.run.plan.note, 160)}` : "")
+      : "—";
     evidence.step3_outcome = `${done?.ok ? "ok" : `code=${done?.code ?? "—"}`}: ${oneLine(done?.ok ? done.summary : done?.detail, 200)}`;
     evidence.step3_database = `exam status=${statusAfter}; approval=${JSON.stringify(claimed[0] ?? null)}; journal=${JSON.stringify(journal.map((j) => j.status))}`;
     const executedOk = Boolean(done?.ok) && statusAfter === "open" && claimed[0]?.consumed === true && journal.some((j) => j.status === "succeeded");

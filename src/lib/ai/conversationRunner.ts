@@ -18,8 +18,10 @@ import {
   conversationTitle,
   detectConversationLanguage,
   isQuestion,
+  MAX_HELD_OPERATIONS,
   type ConversationState,
   type ConversationTurn,
+  type HeldOperation,
   type PendingClarification,
 } from "./conversation";
 
@@ -69,11 +71,29 @@ export async function runConversationTurn(
     ...(attachments.length ? { attachments } : {}),
   };
 
+  // Approving from the chat re-sends the request with the approval id: the
+  // step that asked for that approval is run as it was approved.
+  const resumed = deps.approvalId ? (state.held ?? []).find((h) => h.approvalId === deps.approvalId) : undefined;
+
   const run = await runInstruction(instruction, {
     ...deps,
     history: [...state.turns, userTurn],
     pending: state.pending,
     replyLanguage: language,
+    heldStep: resumed ? { tool: resumed.tool, args: resumed.args } : deps.heldStep,
+  });
+
+  // ── Steps held for an approval ───────────────────────────────────────
+  // Outcomes follow the plan's steps in order (execution stops at the first
+  // failure), so outcome i is step i. A resumed step is done with, whatever
+  // its result: its approval is consumed or no longer usable.
+  const held: HeldOperation[] = (state.held ?? []).filter((h) => h !== resumed);
+  run.outcomes.forEach((outcome, i) => {
+    const step = run.plan.steps[i];
+    if (outcome.code !== "approval_required" || !outcome.approvalId || !step || step.tool !== outcome.tool) return;
+    const kept = held.findIndex((h) => h.approvalId === outcome.approvalId);
+    if (kept >= 0) held.splice(kept, 1);
+    held.push({ approvalId: outcome.approvalId, tool: step.tool, args: step.args });
   });
 
   // ── Pending clarification lifecycle ──────────────────────────────────
@@ -113,6 +133,7 @@ export async function runConversationTurn(
       turns,
       pending,
       language,
+      held: held.slice(-MAX_HELD_OPERATIONS),
     },
   };
 }

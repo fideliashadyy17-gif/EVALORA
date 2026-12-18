@@ -154,12 +154,31 @@ export interface PendingClarification {
   original: string;
 }
 
+/**
+ * A planned step held for a human approval: exactly what the approver was
+ * shown. When the teacher approves from the chat, THIS step runs — the model
+ * is not asked to plan the request again (a fresh plan can differ, and an
+ * approved operation then silently never runs: live run 50266641426, D9).
+ * The engine still checks the approval: same operation, same record, and the
+ * same payload digest — a modified step is refused, never executed.
+ */
+export interface HeldOperation {
+  approvalId: string;
+  tool: string;
+  args: Record<string, unknown>;
+}
+
+/** How many approval-held steps a conversation remembers. */
+export const MAX_HELD_OPERATIONS = 5;
+
 export interface ConversationState {
   id: string;
   title: string;
   turns: ConversationTurn[];
   pending: PendingClarification | null;
   language: ConversationLanguage;
+  /** Steps waiting for an approval, oldest first. */
+  held?: HeldOperation[];
 }
 
 /** What crosses the wire between the browser and the server action. */
@@ -169,10 +188,11 @@ export interface SerializedConversation {
   turns: ConversationTurn[];
   pending: PendingClarification | null;
   language: ConversationLanguage;
+  held?: HeldOperation[];
 }
 
 export function newConversation(): ConversationState {
-  return { id: crypto.randomUUID(), title: "", turns: [], pending: null, language: "en" };
+  return { id: crypto.randomUUID(), title: "", turns: [], pending: null, language: "en", held: [] };
 }
 
 export function serializeConversation(state: ConversationState): SerializedConversation {
@@ -182,7 +202,27 @@ export function serializeConversation(state: ConversationState): SerializedConve
     turns: state.turns.slice(-24),
     pending: state.pending,
     language: state.language,
+    held: (state.held ?? []).slice(-MAX_HELD_OPERATIONS),
   };
+}
+
+/** Held steps from the browser, kept only when well-formed. */
+function heldFrom(raw: unknown): HeldOperation[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (h): h is HeldOperation =>
+        !!h &&
+        typeof h.approvalId === "string" &&
+        /^[A-Za-z0-9-]{1,64}$/.test(h.approvalId) &&
+        typeof h.tool === "string" &&
+        /^[a-z_]{1,80}$/.test(h.tool) &&
+        !!h.args &&
+        typeof h.args === "object" &&
+        !Array.isArray(h.args),
+    )
+    .map((h) => ({ approvalId: h.approvalId, tool: h.tool, args: h.args }))
+    .slice(-MAX_HELD_OPERATIONS);
 }
 
 export function deserialiseConversation(raw: SerializedConversation | undefined | null): ConversationState {
@@ -209,6 +249,7 @@ export function deserialiseConversation(raw: SerializedConversation | undefined 
           }
         : null,
     language: raw.language === "fr" ? "fr" : "en",
+    held: heldFrom(raw.held),
   };
 }
 
