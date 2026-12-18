@@ -41,7 +41,9 @@ const ok = (name, condition, detail = "") => {
 
 mkdirSync(SHOTS, { recursive: true });
 const executablePath = await chromium.executablePath();
-const browser = await playwright.launch({ headless: true, executablePath, args: chromium.args });
+// SwiftShader GPU raster drops tiles in scrolled panes (blank bands in
+// screenshots); software raster paints every tile.
+const browser = await playwright.launch({ headless: true, executablePath, args: [...chromium.args, "--disable-gpu-rasterization"] });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 
 const overflowX = async () =>
@@ -147,8 +149,34 @@ ok(
   "the injection attempt stays visible as plain text",
   hazardText.includes("<img src=x onerror=alert(1)>"),
 );
-await page.screenshot({ path: `${SHOTS}/org-attachment-cards-reload.png`, fullPage: true });
-await page.screenshot({ path: `${SHOTS}/org-markdown-reply.png`, fullPage: true });
+// The thread scrolls inside its own pane, so a full-page shot only shows its
+// bottom: bring each subject into view first — the restored file cards, then
+// the reply's Markdown table and formulas.
+// Only the thread's own scroll pane moves (scrollIntoView would also move
+// every scrollable ancestor and shift the page under the screenshot).
+const centerInThread = (tag, pattern) =>
+  page.evaluate(
+    ([tag, pattern]) => {
+      const el = [...document.querySelectorAll(tag)].find((e) => new RegExp(pattern).test(e.textContent ?? ""));
+      if (!el) return false;
+      let pane = el.parentElement;
+      while (pane && !(/(auto|scroll)/.test(getComputedStyle(pane).overflowY) && pane.scrollHeight > pane.clientHeight)) pane = pane.parentElement;
+      if (pane) pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - (pane.clientHeight - el.clientHeight) / 2;
+      return true;
+    },
+    [tag, pattern],
+  );
+ok("after the reload the file cards are in the thread", await centerInThread("figure", "lesson-brief\\.pdf|class-photo\\.png"));
+// Viewport captures: a full-page capture resizes the viewport after the pane
+// scrolled, and headless Chromium then leaves the newly exposed area unpainted.
+const settle = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+await page.waitForTimeout(400);
+await settle();
+await page.screenshot({ path: `${SHOTS}/org-attachment-cards-reload.png` });
+await centerInThread("table", "Simplify");
+await page.waitForTimeout(400);
+await settle();
+await page.screenshot({ path: `${SHOTS}/org-markdown-reply.png` });
 
 // C4: the chat's approval queue. The seeded pending step must offer the real
 // approve button (the harness passes canApproveSensitive, so approveAction is

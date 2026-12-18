@@ -72,6 +72,8 @@ arena-build-proof.json
 documents-e2e.md
 documents-e2e.json
 documents-e2e.log
+# Live assistant UI demo output (scripts/demo-assistant-ui-live.mjs); CI uploads it as an artifact.
+/demo-ui/
 
 # Local output of scripts/resolve-gemini-model.mjs
 gemini-model-resolution.json

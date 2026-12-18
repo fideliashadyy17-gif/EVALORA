@@ -572,6 +572,259 @@ async function paperFromDb(quizId) {
   return rows;
 }
 
+/* ── --serve: this exact pipeline behind the SHIPPING assistant UI ─────────
+ * `node scripts/e2e-assistant-documents.mjs --serve` keeps everything above
+ * (real migrations in PGlite, the production decoder, the production provider
+ * manager → the genuine Arena model, the real planner and engine) and serves
+ * it to the gated dev harness (/dev/ai-assistant?live=1 with
+ * EVALORA_DEV_HARNESS_LIVE_URL), so a real browser drives the shipping
+ * AssistantClient against it (scripts/demo-assistant-ui-live.mjs). Each turn
+ * is built exactly as runAssistant builds it after runConversationTurn. Only
+ * runAssistant's session, settings and page-context loading are replaced by
+ * this suite's fixed organization (Collège de Kelvadore). Binds 127.0.0.1;
+ * never starts without ARENA_API_KEY (the preflight above exits first).
+ */
+if (process.argv.includes("--serve")) {
+  const { createServer } = await import("node:http");
+  const { TOOLS } = requireCompiled(path.join(outDir, "out/lib/ai/tools.js"));
+  const { AttachmentError } = requireCompiled(path.join(outDir, "out/lib/ai/attachments.js"));
+  const { serializeConversation, deserialiseConversation } = requireCompiled(path.join(outDir, "out/lib/ai/conversation.js"));
+  const { CoreModelError } = requireCompiled(path.join(outDir, "out/lib/ai/provider.js"));
+  const { ToolError } = requireCompiled(path.join(outDir, "out/lib/ai/types.js"));
+  const port = Number(process.env.DEMO_TURN_PORT ?? 4010);
+  const log = [];
+  const count = async (sql) => {
+    try {
+      return (await db.query(sql)).rows[0]?.n ?? 0;
+    } catch {
+      return 0;
+    }
+  };
+  const grounding = async () => ({
+    classes: CLASSES.length,
+    subjects: SUBJECTS.length,
+    questions: await count("select count(*)::int as n from public.questions"),
+    examinations: await count("select count(*)::int as n from public.exams"),
+    modules: ["examinations", "questions", "quizzes"],
+    notes: [],
+  });
+  // actions.ts: readIssuedToken / errorKindOf, verbatim in behaviour.
+  const readIssuedToken = (outcome) => {
+    if (outcome.tool !== "register_ai_agent" || !outcome.ok) return undefined;
+    const token = outcome.data?.token;
+    return typeof token === "string" && token.startsWith("evalora_") ? token : undefined;
+  };
+  const errorKindOf = (err) =>
+    err instanceof CoreModelError ||
+    (err instanceof ToolError && err.code === "unconfigured" && /model|credential|provider/i.test(err.message))
+      ? "provider"
+      : "operation";
+
+  // actions.ts: runAssistant from deserialiseConversation to its return value.
+  const CREATED_PAPERS = Symbol("created quiz papers");
+  async function runTurn(input) {
+    const instruction = String(input?.instruction ?? "").trim().slice(0, 4000);
+    const state = deserialiseConversation(input.conversation);
+    const empty = {
+      instruction,
+      reply: "",
+      strategy: "rules",
+      executed: [],
+      grounding: await grounding(),
+      conversation: serializeConversation(state),
+    };
+    if (!instruction && !input.attachments?.length) return { ...empty, error: "Write an instruction first." };
+    let attachments = [];
+    if (input.attachments?.length) {
+      try {
+        attachments = expandScannedPages(await decodeAttachments(input.attachments));
+      } catch (err) {
+        return {
+          ...empty,
+          error: err instanceof AttachmentError ? err.message : "The attached file could not be processed.",
+          errorKind: err instanceof AttachmentError ? err.kind : "corrupt",
+        };
+      }
+    }
+    const turnDeps = deps({ execute: input.mode === "execute", attachments, approvalId: input.approvalId });
+    if (typeof input?.requestId === "string" && /^[0-9a-f-]{36}$/i.test(input.requestId)) turnDeps.scope.requestId = input.requestId;
+    let executed = [];
+    let advanced = null;
+    let reply = "";
+    let strategy = "rules";
+    let note;
+    let refusal;
+    let createdQuizIds = [];
+    try {
+      const turn = await runConversationTurn(state, instruction, turnDeps);
+      const plan = turn.run;
+      createdQuizIds = plan.outcomes
+        .filter((o) => o.ok && ["create_examination", "create_quiz"].includes(o.tool))
+        .map((o) => o.data?.quiz_id)
+        .filter(Boolean);
+      advanced = turn.state;
+      strategy = plan.plan.strategy;
+      note = plan.plan.note;
+      refusal = plan.plan.refusal;
+      const planned = plan.plan.steps;
+      if (!planned.length && refusal) {
+        reply = refusal;
+      } else {
+        executed = plan.outcomes.map((outcome) => ({
+          tool: outcome.tool,
+          title: TOOLS.find((t) => t.name === outcome.tool)?.title ?? outcome.tool,
+          ok: outcome.ok,
+          summary: outcome.summary,
+          detail: outcome.detail,
+          code: outcome.code,
+          approvalId: outcome.approvalId,
+          links: outcome.links,
+          preview: outcome.preview,
+          warnings: outcome.warnings,
+          issuedToken: readIssuedToken(outcome),
+        }));
+        const lines = [];
+        if (input.mode === "preview") {
+          const readOnly = planned.every((step) => !TOOLS.find((t) => t.name === step.tool)?.risk.writes);
+          if (!readOnly) {
+            lines.push("This instruction would change data, so it was not run in preview. Press “Run for real” to execute it.");
+          }
+          lines.push(
+            ...executed
+              .filter((e) => e.code !== "not_executed")
+              .map((e) => (e.ok ? e.summary ?? "" : e.detail ?? ""))
+              .filter(Boolean),
+          );
+        } else {
+          lines.push(...executed.map((e) => (e.ok ? e.summary ?? "" : e.detail ?? "")).filter(Boolean));
+          if (executed.some((e) => e.code === "approval_required")) {
+            lines.push("Nothing was changed: the operation is waiting for a human approval.");
+          }
+        }
+        reply = lines.filter(Boolean).join("\n\n") || "Done.";
+      }
+    } catch (error) {
+      const message =
+        error instanceof ToolError
+          ? [error.message, error.detail].filter(Boolean).join(" ")
+          : error instanceof Error
+            ? error.message
+            : "The assistant could not complete that request.";
+      return { ...empty, error: message, errorKind: errorKindOf(error) };
+    }
+    const finalState = advanced ?? state;
+    if (advanced && advanced.turns.length) {
+      advanced.turns[advanced.turns.length - 1] = { role: "assistant", text: reply || "The assistant had nothing to add." };
+    }
+    return {
+      instruction,
+      reply: reply || "The assistant had nothing to add.",
+      strategy,
+      note,
+      refusal,
+      executed,
+      grounding: await grounding(),
+      conversation: serializeConversation(finalState),
+      pageContext: null,
+      [CREATED_PAPERS]: createdQuizIds,
+    };
+  }
+
+  // actions.ts: approveAssistantAction → the same decideApprovalForAssistant.
+  async function approve(input) {
+    const approvalId = String(input?.approvalId ?? "");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(approvalId)) {
+      return { ok: false, message: "That approval id is not valid." };
+    }
+    return decideApprovalForAssistant(makeClient(), {
+      approvalId,
+      organizationId: ORG,
+      decidedBy: APPROVER,
+      note: "Approved from the assistant chat.",
+      audit: async () => {},
+    });
+  }
+
+  // What the database holds now: the demo's independent verification.
+  async function databaseState() {
+    const rows = async (sql) => {
+      try {
+        return (await db.query(sql)).rows;
+      } catch (error) {
+        return [{ error: error.message }];
+      }
+    };
+    return {
+      exams: (await rows("select * from public.exams")).map((r) => ({ id: r.id, title: r.title, status: r.status, error: r.error })),
+      quizzes: (await rows("select * from public.quizzes")).map((r) => ({ id: r.id, title: r.title, status: r.status, error: r.error })),
+      questions: await count("select count(*)::int as n from public.questions"),
+      approvals: (await rows("select * from public.ai_approvals")).map((r) => ({
+        id: r.id,
+        tool: r.tool_name,
+        status: r.status,
+        consumed_at: r.consumed_at ?? null,
+        consumed_execution_id: r.consumed_execution_id ?? null,
+        target_id: r.target_id ?? null,
+        error: r.error,
+      })),
+      executions: (await rows("select * from public.ai_executions order by created_at")).map((r) => ({ id: r.id, tool: r.tool_name, status: r.status, error: r.error })),
+    };
+  }
+
+  const server = createServer(async (req, res) => {
+    const send = (code, body) => {
+      res.writeHead(code, { "content-type": "application/json" });
+      res.end(JSON.stringify(body));
+    };
+    try {
+      if (req.method === "GET" && req.url === "/health") return send(200, { ok: true });
+      if (req.method === "GET" && req.url === "/state") return send(200, { database: await databaseState(), log });
+      if (req.method !== "POST") return send(405, { error: "POST only" });
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+      const mark = wire.length;
+      const started = Date.now();
+      if (req.url === "/run") {
+        const turn = await runTurn(body);
+        log.push({
+          kind: "turn",
+          at: new Date().toISOString(),
+          instruction: turn.instruction,
+          mode: body.mode,
+          attachments: (body.attachments ?? []).map((a) => a.name),
+          approvalId: body.approvalId ?? null,
+          ms: Date.now() - started,
+          strategy: turn.strategy,
+          note: turn.note ?? null,
+          reply: turn.reply,
+          error: turn.error ?? null,
+          executed: turn.executed.map((e) => ({ tool: e.tool, ok: e.ok, code: e.code ?? null, approvalId: e.approvalId ?? null })),
+          requests: wireSummary(wireSince(mark)),
+          // The questions as SAVED in the database (not as the model said).
+          papers: await Promise.all(
+            (turn[CREATED_PAPERS] ?? []).map(async (quizId) => ({
+              quizId,
+              questions: (await paperFromDb(quizId)).map((q) => ({ prompt: q.prompt, options: q.options, explanation: q.explanation })),
+            })),
+          ),
+        });
+        return send(200, turn);
+      }
+      if (req.url === "/approve") {
+        const decision = await approve(body);
+        log.push({ kind: "approval", at: new Date().toISOString(), approvalId: body.approvalId ?? null, decision, ms: Date.now() - started, requests: wireSummary(wireSince(mark)) });
+        return send(200, decision);
+      }
+      return send(404, { error: "unknown route" });
+    } catch (error) {
+      return send(500, { error: String(error?.message ?? error) });
+    }
+  });
+  server.listen(port, "127.0.0.1", () => console.log(`DEMO_TURN_SERVER_READY ${port}`));
+  await new Promise(() => {});
+}
+
 /* ── D1–D6. Analysis of each real file ─────────────────────────────────── */
 console.log("\nD1–D6. the assistant reads each file (real model)");
 let index = 0;

@@ -1,0 +1,153 @@
+name: Assistant UI live demo
+
+# A real browser drives the SHIPPING assistant UI and every turn is answered by
+# the genuine Arena AI model through the production pipeline.
+#
+#   browser ──► /dev/ai-assistant?live=1   the shipping AssistantClient, on the
+#                                          gated dev route (EVALORA_DEV_HARNESS)
+#           ──► its two server actions are forwarded to the demo turn server:
+#               `node scripts/e2e-assistant-documents.mjs --serve` — the
+#               production decoder, planner, engine, handlers and provider
+#               manager, on an EPHEMERAL PGlite database built from the real
+#               migrations (never the production database).
+#
+# Output: demo-ui/*.png + demo-ui/demo-ui.json (every reply, the api.arena.ai
+# requests behind each turn, the database state, each check), uploaded as the
+# `assistant-ui-live-demo` artifact. This is NOT Preview and NOT Production:
+# it proves the code on this commit end to end, with the real model.
+#
+# ARENA_API_KEY is the repository secret live-provider-check already uses. A
+# missing key fails the run with a named error — never a silent skip.
+
+on:
+  workflow_dispatch:
+  # A new workflow can be dispatched only once it is on the default branch; on
+  # a pull request it runs from the PR's own files. Only when the assistant
+  # changes, and never for forks (they get no secrets).
+  pull_request:
+    paths:
+      - ".github/workflows/assistant-ui-live-demo.yml"
+      - "scripts/demo-assistant-ui-live.mjs"
+      - "scripts/e2e-assistant-documents.mjs"
+      - "scripts/fixtures/documents/**"
+      - "src/components/assistant/**"
+      - "src/app/dashboard/ai/**"
+      - "src/app/dev/ai-assistant/**"
+      - "src/lib/ai/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: assistant-ui-live-demo-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  demo:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # On a pull request: the exact head commit, so the evidence names the
+          # commit it proves (not GitHub's temporary merge commit).
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: The commit under test
+        run: echo "commit=$(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Require the Arena AI key
+        env:
+          ARENA_API_KEY: ${{ secrets.ARENA_API_KEY }}
+        run: |
+          if [ -z "${ARENA_API_KEY:-}" ]; then
+            echo "::error::ARENA_API_KEY is missing: the live demo needs the Arena AI key (repository secret). Nothing was run."
+            exit 1
+          fi
+          echo "ARENA_API_KEY: set"
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Install the browser
+        run: node scripts/setup-browser.mjs
+
+      - name: Start the demo turn server (production pipeline, genuine Arena AI)
+        env:
+          ARENA_API_KEY: ${{ secrets.ARENA_API_KEY }}
+          AI_CORE_ALLOW_PAID: ${{ vars.AI_CORE_ALLOW_PAID }}
+          DEMO_TURN_PORT: "4010"
+        run: |
+          nohup node scripts/e2e-assistant-documents.mjs --serve > turn-server.log 2>&1 &
+          server=$!
+          for i in $(seq 1 150); do
+            if grep -q "DEMO_TURN_SERVER_READY" turn-server.log; then
+              echo "turn server ready after $((i * 2)) s"
+              exit 0
+            fi
+            if ! kill -0 "$server" 2>/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          echo "::error::the demo turn server did not start (see turn-server.log in the artifact)"
+          tail -n 60 turn-server.log
+          exit 1
+
+      - name: Start the assistant UI harness (shipping UI on the gated dev route)
+        env:
+          EVALORA_DEV_HARNESS: "1"
+          EVALORA_DEV_HARNESS_LIVE_URL: http://127.0.0.1:4010
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54399
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: harness-not-a-key
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          nohup npx next dev -p 3101 -H 127.0.0.1 > harness.log 2>&1 &
+          for i in $(seq 1 100); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 180 "http://127.0.0.1:3101/dev/ai-assistant?live=1" || true)
+            if [ "$code" = "200" ]; then
+              echo "harness ready after ~$((i * 3)) s"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::the assistant UI harness never answered HTTP 200 (see harness.log in the artifact)"
+          tail -n 80 harness.log
+          exit 1
+
+      - name: Drive the shipping UI with a real browser
+        # Exit 0 only when every check passed; the screenshots are written
+        # either way, so a failure still uploads what the browser saw.
+        run: node scripts/demo-assistant-ui-live.mjs
+
+      - name: Never upload the key
+        # The scripts never print headers or the key, and GitHub masks secrets
+        # in logs only, not in artifact files. Refuse to upload anything that
+        # contains the key's value.
+        if: always()
+        env:
+          ARENA_API_KEY: ${{ secrets.ARENA_API_KEY }}
+        run: |
+          if [ -n "${ARENA_API_KEY:-}" ] && grep -rqF -- "$ARENA_API_KEY" demo-ui turn-server.log harness.log 2>/dev/null; then
+            echo "::error::the key's value was found in an output file; nothing will be uploaded"
+            rm -rf demo-ui turn-server.log harness.log
+            exit 1
+          fi
+          echo "no output file contains the key"
+
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: assistant-ui-live-demo
+          path: |
+            demo-ui/
+            turn-server.log
+            harness.log
+          retention-days: 30
+          if-no-files-found: warn

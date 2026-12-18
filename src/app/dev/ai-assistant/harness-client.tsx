@@ -5,6 +5,7 @@ import { AssistantClient, type QuickRights } from "@/app/dashboard/ai/AssistantC
 import { AdminSaaSClient } from "@/app/admin/ai/AdminSaaSClient";
 import type { AssistantTurn } from "@/app/dashboard/ai/actions";
 import type { SerializedConversation } from "@/lib/ai/conversation";
+import { approveLiveHarnessAction, runLiveHarnessTurn } from "./live-actions";
 
 /**
  * Harness mount for the assistant workspace. The component under test is the
@@ -318,9 +319,18 @@ function seedStorage(key: string, threads: { id: string; title: string; turns: A
   }
 }
 
-export function AssistantHarness({ limited, surface }: { limited: boolean; surface: "org" | "saas" }) {
+export function AssistantHarness({
+  limited,
+  surface,
+  live = false,
+}: {
+  limited: boolean;
+  surface: "org" | "saas";
+  live?: boolean;
+}) {
   useState(() => {
-    if (typeof window !== "undefined") {
+    // Live mode starts from an empty workspace: every turn on screen is real.
+    if (typeof window !== "undefined" && !live) {
       if (surface === "saas") {
         seedStorage(SAAS_STORAGE_KEY, [{ id: "harness-saas-1", title: "Platform health check", turns: seededSaasTurns() }]);
       } else {
@@ -367,6 +377,7 @@ export function AssistantHarness({ limited, surface }: { limited: boolean; surfa
       providerLabel="Arena AI"
       userName="Mme Adjovi"
       quickRights={quickRights}
+      actions={live ? { run: runLiveHarnessTurn, approve: approveLiveHarnessAction } : undefined}
     />
   );
 }

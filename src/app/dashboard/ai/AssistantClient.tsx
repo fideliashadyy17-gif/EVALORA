@@ -205,6 +205,7 @@ export function AssistantClient({
   userName,
   quickRights,
   embedded = false,
+  actions,
 }: {
   canApproveSensitive: boolean;
   modelConfigured: boolean;
@@ -219,6 +220,12 @@ export function AssistantClient({
    * path would be a second assistant that happens to agree today.
    */
   embedded?: boolean;
+  /**
+   * Test seam for the gated dev harness only (/dev/ai-assistant?live=1): the
+   * two server actions this workspace calls. Production pages never pass it,
+   * so they always use runAssistant and approveAssistantAction.
+   */
+  actions?: { run: typeof runAssistant; approve: typeof approveAssistantAction };
 }) {
   const pathname = usePathname();
   const quickActions: QuickAction[] = QUICK_ACTIONS.filter((a) => !quickRights || quickRights[a.right]).map((a) => ({
@@ -280,7 +287,7 @@ export function AssistantClient({
   };
 
   const submitAction = async (input: AssistantSubmitInput) => {
-    const turn = await runAssistant({
+    const turn = await (actions?.run ?? runAssistant)({
       instruction: input.instruction,
       mode: input.mode,
       approvalId: input.approvalId,
@@ -345,7 +352,7 @@ export function AssistantClient({
         submitAction={submitAction}
         // Only a user who may approve (ai.manage_agents) gets the chat's
         // approve button; everyone else keeps the advisory text.
-        approveAction={canApproveSensitive ? approveAssistantAction : undefined}
+        approveAction={canApproveSensitive ? (actions?.approve ?? approveAssistantAction) : undefined}
         quickActions={quickActions}
         chipGroups={CHIP_GROUPS}
         grounding={

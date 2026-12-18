@@ -13,14 +13,22 @@ export const metadata: Metadata = { title: "Assistant workspace — harness" };
  *   /dev/ai-assistant                → organization workspace, full permissions
  *   /dev/ai-assistant?state=limited   → restricted permissions (role-adapted cards)
  *   /dev/ai-assistant?surface=saas    → SaaS Super Admin console assistant
+ *   /dev/ai-assistant?live=1          → empty conversation wired to the demo turn
+ *                                       server (EVALORA_DEV_HARNESS_LIVE_URL): the
+ *                                       real pipeline and the genuine model
  */
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ state?: string; surface?: string }>;
+  searchParams: Promise<{ state?: string; surface?: string; live?: string }>;
 }) {
   const sp = await searchParams;
+  const live = sp.live === "1" && Boolean(process.env.EVALORA_DEV_HARNESS_LIVE_URL);
   return (
-    <AssistantHarness limited={sp.state === "limited"} surface={sp.surface === "saas" ? "saas" : "org"} />
+    <AssistantHarness
+      limited={sp.state === "limited"}
+      surface={sp.surface === "saas" ? "saas" : "org"}
+      live={live}
+    />
   );
 }
