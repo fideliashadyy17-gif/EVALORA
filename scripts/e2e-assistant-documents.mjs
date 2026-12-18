@@ -597,6 +597,13 @@ for (const entry of manifest) {
     record(id, `${entry.label}: the reply reflects the file's actual content`, carried && facts.length === entry.expect.length, {
       question: entry.question,
       wire: visual ? `pixels sent as vision input, the text "${distinctive}" never sent: ${carried}` : `extracted text on the wire: ${carried}`,
+      // Which path produced the reply (model answer, answer-from-file, word
+      // router): run 50262344174 failed D1/D5 and only the request count hinted why.
+      plan:
+        `[${turn.run.plan.strategy ?? "?"}] ` +
+        (turn.run.plan.steps.map((s) => `${s.tool}(${Object.keys(s.args).join(",")})`).join(" → ") || "no step") +
+        (turn.run.plan.note ? ` — ${oneLine(turn.run.plan.note, 160)}` : "") +
+        ((turn.run.outcomes ?? []).length ? `; outcomes: ${turn.run.outcomes.map((o) => `${o.tool}:${o.ok ? "ok" : o.code ?? "failed"}`).join(", ")}` : ""),
       requests: wireSummary(sent),
       facts: `${facts.length}/${entry.expect.length} (${entry.expect.join(", ")})`,
       reply: oneLine(reply, 420),

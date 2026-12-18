@@ -638,4 +638,95 @@ const outcomeOf = (planned, tool) => (planned.outcomes ?? []).find((o) => o.tool
   ok("S14b a long plain answer reaches the user whole", plain.length > 700 && ranB.plan.refusal === plain, `${ranB.plan.refusal?.length ?? 0}/${plain.length} chars; steps=${ranB.plan.steps.length}`);
 }
 
+/* ── S15: a request ABOUT the attached file is answered from the file ──── */
+{
+  console.log("S15. questions and reading requests about a file are answered from it, whatever the planner returned");
+  const pdf = [{ name: "fiche-volcans.pdf", kind: "document", text: "L'île de Quorvenna compte trois volcans : mont Tessalin (2 417 m), mont Bravik (1 908 m), mont Ulmen (1 266 m). Surveillance : Ilse Marwick-Dobrena.", note: "document" }];
+  const deck = [{ name: "diaporama.pptx", kind: "document", text: "Bellamy Quorr a 48 melons-lune ; il en vend les 3/4 le matin.", note: "document" }];
+  const ANSWER_D1 = "Trois volcans : Tessalin (2 417 m), Bravik (1 908 m), Ulmen (1 266 m) ; surveillés par Ilse Marwick-Dobrena.";
+  const ANSWER_D5 = "Résumé : Bellamy Quorr vend les 3/4 de 48 melons-lune. Solution : 36.";
+  // The planner call and the answer-from-the-file call are told apart by
+  // their system prompts, so each reply is scripted on its own.
+  const answering = (plannerReply, answer) => {
+    const log = { planner: 0, answer: 0, examiner: 0 };
+    const transport = async (payload) => {
+      const system = String(payload.system ?? "");
+      if (system.startsWith("You answer questions about files")) {
+        log.answer += 1;
+        return answer;
+      }
+      if (system.startsWith("You are an experienced examiner")) {
+        log.examiner += 1;
+        return paperJson(3, "Quorvenna");
+      }
+      log.planner += 1;
+      return plannerReply;
+    };
+    return { transport, log };
+  };
+  const ROUTER_WORDS = /could not map it to a specific action|could not find an examination/i;
+  const tools = (run) => (run.outcomes ?? []).map((o) => o.tool).join(",") || "none";
+
+  // Live run 50262344174, D5: the planner answered in prose, not the plan
+  // JSON, and the word router replied "could not map it to a specific action".
+  const a = answering("Voici le résumé de la présentation : le marchand vend une partie de ses melons.", ANSWER_D5);
+  const ranA = await planner.runInstruction("Résume cette présentation et résous l'exercice qu'elle propose.", baseDeps({ modelTransport: a.transport, attachments: deck }));
+  ok(
+    "S15a a prose (non-JSON) planner reply to « Résume cette présentation… » is answered from the file, not word-routed",
+    ranA.plan.refusal === ANSWER_D5 && ranA.plan.steps.length === 0 && a.log.answer === 1 && !ROUTER_WORDS.test(ranA.plan.refusal ?? ""),
+    `answer calls=${a.log.answer}; reply=${(ranA.plan.refusal ?? "").slice(0, 70)}`,
+  );
+
+  // Same run, D1: the word "Analyse" sent it to analyze_exam_performance.
+  const b = answering("Les trois volcans de l'île sont décrits dans la fiche.", ANSWER_D1);
+  const ranB = await planner.runInstruction("Analyse ce document : quels sont les trois volcans de l'île, avec leur altitude, et qui surveille l'île ?", baseDeps({ modelTransport: b.transport, attachments: pdf }));
+  ok(
+    "S15b « Analyse ce document : … ? » after a prose reply is answered from the file — no analyze_exam_performance, no 'no examination found'",
+    ranB.plan.refusal === ANSWER_D1 && (ranB.outcomes ?? []).length === 0 && !ROUTER_WORDS.test(ranB.plan.refusal ?? ""),
+    `outcomes=${tools(ranB)}`,
+  );
+
+  // Valid JSON, no steps and no reply text.
+  const c = answering('{"steps":[]}', ANSWER_D5);
+  const ranC = await planner.runInstruction("Résume cette présentation et résous l'exercice qu'elle propose.", baseDeps({ modelTransport: c.transport, attachments: deck }));
+  ok("S15c an empty plan with no reply is answered from the file, not 'could not map it'", ranC.plan.refusal === ANSWER_D5 && c.log.answer === 1, `answer calls=${c.log.answer}`);
+
+  // The planner routed a reading request (no question mark) to a READ tool.
+  const d = answering(JSON.stringify({ steps: [{ tool: "analyze_exam_performance", args: { reference: "ce document" }, why: "analyse" }], refusal: "" }), ANSWER_D1);
+  const ranD = await planner.runInstruction("Analyse ce document.", baseDeps({ modelTransport: d.transport, attachments: pdf }));
+  ok("S15d « Analyse ce document. » planned as analyze_exam_performance is answered from the file; the tool never runs", ranD.plan.refusal === ANSWER_D1 && (ranD.outcomes ?? []).length === 0, `outcomes=${tools(ranD)}`);
+
+  // The planner routed it to a WRITE: never executed, the file answers.
+  const e = answering(JSON.stringify({ steps: [{ tool: "update_examination", args: { reference: "ce document", title: "Volcans" }, why: "x" }], refusal: "" }), ANSWER_D1);
+  const ranE = await planner.runInstruction("Lis ce document et explique-le.", baseDeps({ modelTransport: e.transport, attachments: pdf }));
+  ok("S15e a reading request planned as a WRITE (update_examination) never executes it; the file answers", ranE.plan.refusal === ANSWER_D1 && (ranE.outcomes ?? []).length === 0, `outcomes=${tools(ranE)}`);
+
+  // Not over-reaching: an operation FROM the file still runs.
+  resetSaved();
+  const f = answering(JSON.stringify({ steps: [{ tool: "create_quiz", args: { title: "Quiz Volcans", subject: "Geography", grade_label: "Grade 6", generate: { question_count: 3 }, from_attachments: true }, why: "quiz" }], refusal: "" }), "SHOULD-NOT-BE-USED");
+  const ranF = await planner.runInstruction("Analyse ce document puis crée un quiz de 3 questions intitulé « Quiz Volcans » pour la classe Grade 6 en Geography.", baseDeps({ modelTransport: f.transport, attachments: pdf }));
+  ok(
+    "S15f an OPERATION from the file (« … puis crée un quiz … ») still runs create_quiz; the file-answer path is not taken",
+    f.log.answer === 0 && f.log.examiner === 1 && outcomeOf(ranF, "create_quiz")?.ok === true,
+    `answer calls=${f.log.answer}; create_quiz ok=${JSON.stringify(outcomeOf(ranF, "create_quiz")?.ok)}`,
+  );
+
+  // Not over-reaching: a results request about Evalora data keeps its tool.
+  const g = answering(JSON.stringify({ steps: [{ tool: "analyze_exam_performance", args: { reference: "« Bilan T1 »" }, why: "results" }], refusal: "" }), "SHOULD-NOT-BE-USED");
+  const planG = await planner.planInstruction("Analyse les résultats de l'examen « Bilan T1 ».", baseDeps({ modelTransport: g.transport, attachments: pdf }));
+  ok("S15g « Analyse les résultats de l'examen « Bilan T1 » » keeps its analyze_exam_performance step (results are Evalora data)", g.log.answer === 0 && planG.steps.some((s) => s.tool === "analyze_exam_performance"), `steps=${planG.steps.map((s) => s.tool).join(",")}`);
+
+  // An operation needs no operation VERB: "Je veux un quiz … à partir de ce
+  // document" names what to make. The nouns keep it an operation.
+  resetSaved();
+  const i = answering(JSON.stringify({ steps: [{ tool: "create_quiz", args: { title: "Quiz Volcans", subject: "Geography", grade_label: "Grade 6", generate: { question_count: 3 }, from_attachments: true }, why: "quiz" }], refusal: "" }), "SHOULD-NOT-BE-USED");
+  const ranI = await planner.runInstruction("Je veux un quiz de 3 questions à partir de ce document.", baseDeps({ modelTransport: i.transport, attachments: pdf }));
+  ok("S15i an operation named by its noun (« Je veux un quiz … de ce document ») still runs create_quiz", i.log.answer === 0 && outcomeOf(ranI, "create_quiz")?.ok === true, `answer calls=${i.log.answer}; create_quiz ok=${JSON.stringify(outcomeOf(ranI, "create_quiz")?.ok)}`);
+
+  // Without any file nothing changes: the word router still serves a prose reply.
+  const h = answering("Je vais analyser cela.", "SHOULD-NOT-BE-USED");
+  const planH = await planner.planInstruction("Analyse les résultats de l'examen « Bilan T1 ».", baseDeps({ modelTransport: h.transport }));
+  ok("S15h with no file attached, a prose reply still falls back to the word router (unchanged)", h.log.answer === 0 && planH.strategy === "rules", `strategy=${planH.strategy}`);
+}
+
 console.log(`\ntest-ai-source-material: ${passed} checks passed.`);

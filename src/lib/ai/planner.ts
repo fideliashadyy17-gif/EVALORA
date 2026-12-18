@@ -540,10 +540,24 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
       const def = TOOLS.find((t) => t.name === s.tool);
       return def ? !def.risk.writes : true;
     });
-    if (anyAttachments && onlyReads && isQuestionInstruction(instruction)) {
+    // The same holds for an instruction ABOUT the files ("Analyse ce document",
+    // "Résume cette présentation et résous l'exercice"): no operation was asked
+    // for, so no planned step may run for it — a read answers the wrong
+    // question, and a write was never requested.
+    const aboutFiles = asksAboutAttachedFiles(instruction, deps.attachments);
+    if (steps.length && (aboutFiles || (anyAttachments && onlyReads && isQuestionInstruction(instruction)))) {
       const answer = await answerFromAttachments(instruction, deps, provider);
       if (answer) {
         return { steps: [], strategy: "model", refusal: answer };
+      }
+      if (aboutFiles && !onlyReads) {
+        return {
+          steps: [],
+          strategy: "model",
+          refusal:
+            `I read this as a question about the attached file(s), so I did not run "${steps[0].tool}", and the model gave no answer. ` +
+            "Send it again, or name the operation you want.",
+        };
       }
     }
 
@@ -653,6 +667,13 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
       };
     }
     if (!steps.length) {
+      // No plan and no reply text: a question about the attached files is
+      // answered from the files. The deterministic router maps words to
+      // ACTIONS, never to the content of a file.
+      if (aboutFiles || (anyAttachments && isQuestionInstruction(instruction))) {
+        const answer = await answerFromAttachments(instruction, deps, provider);
+        if (answer) return { steps: [], strategy: "model", refusal: answer };
+      }
       const fallback = rulePlan(instruction, deps.facts, deps.pending, deps.catalog);
       // A rule plan may still pick a tool the caller cannot use: refuse instead
       // of letting the engine throw mid-run (the same guard as the catch path).
@@ -679,6 +700,35 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
     }
     return { steps, strategy: "model", note: `Planned by ${reply.provider}/${reply.model}.` };
   } catch (error) {
+    // A question about the attached files cannot be answered by the word
+    // router, which maps words to ACTIONS. Live (run 50262344174), the model
+    // replied in prose instead of the plan JSON, and the router then sent
+    // "Analyse ce document : quels sont les trois volcans… ?" to
+    // analyze_exam_performance ("no examination found", D1) and "Résume cette
+    // présentation…" to "could not map it to a specific action" (D5).
+    const filesAttached = (deps.attachments ?? []).length > 0;
+    const aboutTheFiles = asksAboutAttachedFiles(instruction, deps.attachments);
+    if (aboutTheFiles || (filesAttached && isQuestionInstruction(instruction))) {
+      // Prose instead of JSON means the model is reachable: ask it plainly.
+      if (error instanceof CoreModelError && error.code === "invalid_response") {
+        try {
+          const answer = await answerFromAttachments(instruction, deps, provider);
+          if (answer) return { steps: [], strategy: "model", refusal: answer };
+        } catch {
+          /* reported below */
+        }
+      }
+      if (aboutTheFiles) {
+        return {
+          steps: [],
+          strategy: "rules",
+          refusal:
+            "I could not read your file(s) with the AI model just now" +
+            (error instanceof CoreModelError ? ` (${error.message})` : "") +
+            ". They are still attached: send your message again in a moment.",
+        };
+      }
+    }
     const fallback = rulePlan(instruction, deps.facts, deps.pending, deps.catalog);
     const blocked = fallback.steps.filter((s) => !allowedNames.has(s.tool));
     if (blocked.length) {
@@ -776,6 +826,60 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
 export { renderContextForModel, TOOLS, ToolError };
 export type { ToolResult };
 
+
+// Letter boundaries that understand accents (\b does not: « évaluation »).
+const LB = String.raw`(?<!\p{L})`;
+const LE = String.raw`(?!\p{L})`;
+/** Verbs that ask for an OPERATION on Evalora (FR / EN / ES). */
+const OPERATION_WORDS = new RegExp(
+  LB +
+    String.raw`(?:cr[ée]e[rsz]?|cr[ée]ez|g[ée]n[èée]re[rsz]?|g[ée]n[ée]rez|fai[st]|faire|faites|fabrique[rsz]?|pr[ée]pare[rsz]?|pr[ée]parez|r[ée]dige[rsz]?|r[ée]digez|con[çc]oi[st]|concevoir|[ée]labore[rsz]?|construi[st]|construire|publie[rsz]?|ajoute[rsz]?|inscri[st]|inscrire|inscrivez|(?<!n['’])importe[rsz]?|assigne[rsz]?|attribue[rsz]?|programme[rz]|planifie[rsz]?|envoie[rsz]?|envoyer|envoyez|supprime[rsz]?|efface[rsz]?|modifie[rsz]?|enregistre[rsz]?|partage[rz]|ferme[rz]|ouvrir|ouvrez|cl[ôo]ture[rsz]?|extrai[st]|extraire|extrayez|transforme[rsz]?|converti[rs]|create|generate|make|write|draft|design|prepare|build|publish|add|import|assign|schedule|send|delete|remove|update|edit|save|share|enrol|enroll|extract|convert|crea[rs]?|genera[rs]?|haz|hacer|prepara[rs]?|redacta[rs]?|publica[rs]?|añade|añadir|env[ií]a|enviar|extrae|extraer)` +
+    LE,
+  "iu",
+);
+/** What Evalora operations act on: "Fais un quiz avec ce document" is an operation. */
+const OPERATION_NOUNS = new RegExp(
+  LB +
+    String.raw`(?:quiz+|quizzes|examens?|exams?|examinations?|[ée]valuations?|interros?|interrogations?|devoirs?|comp[ée]titions?|concours|[ée]preuves?|qcm|questions?|questionnaires?|banque|bank|[ée]l[èe]ves|students|classes?|tests?|ex[áa]men(?:es)?|evaluaci[óo]n|evaluaciones|preguntas?|cuestionarios?|alumnos|estudiantes)` +
+    LE,
+  "iu",
+);
+/** "ce document", "cette photo", "this file", "la pièce jointe"… — the attachment itself. */
+const FILE_DEIXIS = new RegExp(
+  [
+    String.raw`\b(?:ce|cet|cette|ces)\s+(?:documents?|fichiers?|pdfs?|scans?|images?|photos?|photographies?|captures?|pages?|diaporamas?|pr[ée]sentations?|diapositives?|slides?|tableurs?|classeurs?|feuilles?|tableaux?|textes?|exercices?|sujets?|copies?|probl[èe]mes?|fiches?)\b`,
+    String.raw`pi[èe]ces?\s+jointes?|ci-joint|(?:document|fichier)s?\s+joints?`,
+    String.raw`\b(?:this|these|the attached|attached)\s+(?:documents?|files?|pdfs?|scans?|images?|photos?|pictures?|screenshots?|pages?|slides?|decks?|presentations?|spreadsheets?|sheets?|tables?|texts?|exercises?|worksheets?|problems?)\b`,
+    String.raw`\battachments?\b`,
+    String.raw`\b(?:este|esta|estos|estas)\s+(?:documentos?|archivos?|ficheros?|pdfs?|im[áa]gen(?:es)?|fotos?|p[áa]ginas?|diapositivas?|presentaci(?:[óo]n|ones)|hojas?|tablas?|textos?|ejercicios?|problemas?)\b`,
+  ].join("|"),
+  "i",
+);
+const POLITE_PREFIX =
+  /^(?:(?:peux|pouvez|pourrais|pourriez)[- ](?:tu|vous)\s+|merci de\s+|s'il (?:te|vous) pla[iî]t,?\s+|stp,?\s+|svp,?\s+|please,?\s+|(?:can|could|would) you\s+(?:please\s+)?|por favor,?\s+|puedes\s+)/i;
+/** Reading verbs: analyse, résume, lis, explique, décris, résous, traduis… */
+const COMPREHENSION_START =
+  /^(?:analy[sz]e[rsz]?|analysez|r[ée]sume[rsz]?|r[ée]sumez|lis|lisez|lire|explique[rsz]?|expliquez|d[ée]cri[st]|d[ée]crivez|d[ée]crire|r[ée]sou[st]|r[ée]solvez|r[ée]soudre|tradui[st]|traduisez|traduire|transcri[st]|transcrire|summari[sz]e|read|explain|describe|solve|translate|transcribe|resume|resumir|analiza|analizar|lee|leer|explica|explicar|describir|resuelve|resolver|traduce|traducir)\b/i;
+/** Results words: "analyse les résultats de 6B" is about Evalora data, not a file. */
+const ANALYTICS_WORDS = new RegExp(
+  LB +
+    String.raw`(?:r[ée]sultats?|results?|performances?|moyennes?|averages?|statisti(?:que|c)s?|scores?|classements?|rankings?|resultados?|promedios?)` +
+    LE,
+  "iu",
+);
+
+/**
+ * The teacher asks ABOUT the attached file(s) — read it, summarise it, solve
+ * the exercise on it — and asks for no operation. Such a request is answered
+ * from the file data; no tool runs for it.
+ */
+function asksAboutAttachedFiles(instruction: string, attachments: ConversationAttachment[] | undefined): boolean {
+  if (!(attachments ?? []).length) return false;
+  const text = instruction.trim();
+  if (!text || OPERATION_WORDS.test(text) || OPERATION_NOUNS.test(text)) return false;
+  if (FILE_DEIXIS.test(text)) return true;
+  return COMPREHENSION_START.test(text.replace(POLITE_PREFIX, "")) && !ANALYTICS_WORDS.test(text);
+}
 
 /** A question the model should answer, not plan an action for. */
 function isQuestionInstruction(instruction: string): boolean {
