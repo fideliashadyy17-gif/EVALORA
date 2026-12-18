@@ -56,6 +56,27 @@ const seededTurns = (): AssistantTurn[] => {
     role: "assistant" as const,
     text: "I read both files. The brief describes a fractions lesson with four exercises, and the photo shows a classroom whiteboard.",
   };
+  const u5 = { role: "user" as const, text: "Summarise the fractions lesson in Markdown." };
+  const a5 = {
+    role: "assistant" as const,
+    // Real Markdown + LaTeX + the two injection hazards a reply may carry:
+    // the browser test asserts the first renders as elements and the second
+    // never becomes one.
+    text: [
+      "## Fractions recap",
+      "",
+      "- **Numerator** — parts taken",
+      "- Denominator — parts in all",
+      "",
+      "| Step | Action |",
+      "| --- | --- |",
+      "| 1 | Simplify |",
+      "",
+      "Use $\\frac{a}{b}$ for a ratio; `code` stays literal; math $\\href{javascript:alert(1)}{click}$ must not link.",
+      "",
+      "<img src=x onerror=alert(1)> must stay text.",
+    ].join("\n"),
+  };
 
   return [
     {
@@ -143,6 +164,14 @@ const seededTurns = (): AssistantTurn[] => {
             "data:application/pdf;base64,JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZy9QYWdlcyAyIDAgUj4+ZW5kb2JqCjIgMCBvYmo8PC9UeXBlL1BhZ2VzL0tpZHNbMyAwIFJdL0NvdW50IDE+PmVuZG9iagozIDAgb2JqPDwvVHlwZS9QYWdlL1BhcmVudCAyIDAgUi9NZWRpYUJveFswIDAgMzAwIDE0NF0+L0NvbnRlbnRzIDQgMCBSL1Jlc291cmNlczw8L0ZvbnQ8PC9GMSA1IDAgUj4+Pj4+PmVuZG9iago0IDAgb2JqPDwvTGVuZ3RoIDc4Pj5zdHJlYW0KQlQgL0YxIDEyIFRmIDIwIDEwMCBUZCAoRXZhbG9yYSBoYXJuZXNzIHNlZWQgZG9jdW1lbnQpIFRqIEVUCmVuZHN0cmVhbSBlbmRvYmoKNSAwIG9iajw8L1R5cGUvRm9udC9TdWJ0eXBlL1R5cGUxL0Jhc2VGb250L0hlbHZldGljYT4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0YK",
         },
       ],
+    },
+    {
+      instruction: u5.text,
+      reply: a5.text,
+      strategy: "model",
+      executed: [],
+      grounding,
+      conversation: conversation([u1, a1, u2, a2, u3, a3, u4, a4, u5, a5], null, "en"),
     },
   ];
 };

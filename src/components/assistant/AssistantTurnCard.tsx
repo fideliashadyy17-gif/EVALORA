@@ -8,6 +8,7 @@
  */
 
 import { Badge, Button } from "@/components/ui";
+import { AssistantMarkdown } from "./AssistantMarkdown";
 import type { TurnAttachmentCard } from "@/lib/ai/conversation";
 import type { AssistantTurn, AssistantTurnItem } from "./AssistantWorkspace";
 
@@ -124,7 +125,10 @@ export function AssistantTurnCard({
           <div className="min-w-0 flex-1 space-y-3">
             <div className="rounded-2xl rounded-bl-md border border-evergreen-900/10 bg-white/90 px-4 py-3 shadow-sm">
               <div className="flex items-start justify-between gap-2">
-                <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-evergreen-950">{turn.reply}</p>
+                <AssistantMarkdown
+                  text={turn.reply}
+                  className="min-w-0 flex-1 text-[15px] leading-relaxed text-evergreen-950"
+                />
                 {turn.reply && (
                   <button
                     type="button"

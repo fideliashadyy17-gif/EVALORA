@@ -21,6 +21,7 @@ import {
   type ChipGroup,
   type QuickAction,
 } from "@/components/assistant/AssistantWorkspace";
+import { AssistantMarkdown } from "@/components/assistant/AssistantMarkdown";
 import { runAssistant, type AssistantTurn } from "./actions";
 
 export interface QuickRights {
@@ -370,7 +371,7 @@ function EmbeddedTurn({ turn, canApproveSensitive }: { turn: AssistantTurn; canA
       {turn.error ? (
         <p className="mt-2 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-xs text-red-800">{turn.error}</p>
       ) : (
-        <p className="mt-2 whitespace-pre-line text-ink">{turn.reply}</p>
+        <AssistantMarkdown text={turn.reply} className="mt-2 text-ink" />
       )}
       {turn.executed.map((step, index) => (
         <div key={`${step.tool}-${index}`} className="mt-2 border-t border-evergreen-900/10 pt-2">

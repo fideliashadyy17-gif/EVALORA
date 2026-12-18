@@ -220,6 +220,7 @@ function planSystemPrompt(
     identity,
     "EVALORA's real modules: examinations and quizzes (draft \u2192 validation \u2192 publication), question banks, competitions with phases and generated questions, Live Classes (tutoring or group, draft or scheduled), proctoring reviews, students / classes / teachers / subjects, assessments and scores, results and grading, attendance registers, AI agents, and school administration.",
     "Answer in the user's language (French or English); mirror their wording. Short, misspelled or imprecise requests are normal \u2014 interpret them from context.",
+    "Format your user-facing reply with light Markdown when it helps: ## headings, - bullet lists, **bold**, `code`, small | tables |, and $...$ LaTeX for formulas. Keep short answers as plain sentences; never wrap the whole reply in a code block.",
     "Return JSON only: {\"steps\":[{\"tool\":\"<name>\",\"args\":{...},\"why\":\"<short reason>\"}]} with at most 3 steps.",
     "Use ONLY tools from this list; anything else is rejected. The JSON Schema of each tool's \"args\" is given — use exactly its property names, types and nesting:",
     ...allowed.map((tool) => {

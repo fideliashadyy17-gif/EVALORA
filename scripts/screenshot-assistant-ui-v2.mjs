@@ -107,7 +107,43 @@ ok(
   "the Open link is restored after a reload",
   (await page.getByRole("link", { name: "Open", exact: true }).count()) > 0,
 );
+
+// C2 — markdown replies render as REAL elements, and the reply is untrusted:
+// the seeded reply carries <img onerror> and \href{javascript:…}; neither may
+// ever become an element, while staying visible as text.
+ok(
+  "markdown headings render as headings",
+  (await page.getByRole("heading", { name: "Fractions recap" }).count()) > 0,
+);
+ok(
+  "bold renders as bold",
+  (await page.locator("strong", { hasText: "Numerator" }).count()) > 0,
+);
+ok(
+  "lists render as list items",
+  (await page.locator("li", { hasText: "Denominator" }).count()) > 0,
+);
+ok(
+  "tables render as tables",
+  (await page.locator("table", { hasText: "Simplify" }).count()) > 0,
+);
+ok("inline code renders as code", (await page.locator("code").count()) > 0);
+ok("LaTeX renders through KaTeX", (await page.locator(".katex").count()) > 0);
+ok(
+  "an <img onerror> in a reply never becomes an element",
+  (await page.locator("img[onerror]").count()) === 0,
+);
+ok(
+  "a javascript: href never becomes an anchor",
+  (await page.locator('a[href^="javascript:"]').count()) === 0,
+);
+const hazardText = await page.evaluate(() => document.body.textContent ?? "");
+ok(
+  "the injection attempt stays visible as plain text",
+  hazardText.includes("<img src=x onerror=alert(1)>"),
+);
 await page.screenshot({ path: `${SHOTS}/org-attachment-cards-reload.png`, fullPage: true });
+await page.screenshot({ path: `${SHOTS}/org-markdown-reply.png`, fullPage: true });
 
 // Composer: multimodal controls + mode toggle.
 await page.setViewportSize({ width: 1440, height: 900 });

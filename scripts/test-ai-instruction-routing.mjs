@@ -272,6 +272,18 @@ await await test("the planner prompt transmits create_competition with its descr
   eq(plan.strategy, "model");
 });
 
+await test("the planner invites Markdown and LaTeX formatting in replies", async () => {
+  const seen = [];
+  await planInstruction("Crée une compétition", {
+    admin: fakeClient([]), supabase: fakeClient([]), actor: ACTOR, scope: SCOPE,
+    settings, hasPermission: async () => true, env: ENV, containsStudentData: false,
+    modelTransport: transportReturning(modelPlanFor("create_competition", { title: "Compétition" }), seen),
+  });
+  const prompt = `${seen[0].system}\n${seen[0].user}`;
+  ok(prompt.includes("Markdown"), "the system prompt must invite Markdown replies");
+  ok(prompt.includes("$...$"), "…and LaTeX formulas with $ delimiters");
+});
+
 await test("a model plan for each mandated phrase is accepted and routed", async () => {
   const cases = [
     // The name must be STATED by the request: a model plan that invents one
