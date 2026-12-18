@@ -1,0 +1,248 @@
+name: Super Admin assistant live demo
+
+# The REAL application, not a harness: a real browser signs in and uses the
+# Super Admin assistant at /admin/ai — and the organization assistant at
+# /dashboard/ai — with every turn answered by the genuine Arena AI model.
+#
+#   ephemeral local Supabase   `supabase start` on the runner (pinned CLI,
+#                              checksum verified), every migration in
+#                              supabase/migrations applied, seeded with test
+#                              institutions (scripts/demo-admin-seed.mjs)
+#   the application            `next build` + `next start` of this commit,
+#                              with the Arena AI key; outbound requests are
+#                              logged by host/status only
+#                              (scripts/demo-admin-wire-log.mjs)
+#   the browser                scripts/demo-admin-live.mjs: password + TOTP
+#                              sign-in, conversation, PDF, photo, reload,
+#                              organization separation, a platform operation
+#                              with its approval — every database claim read
+#                              back independently from the local stack
+#
+# No hosted Supabase project is touched: the scripts refuse any database URL
+# that is not loopback, and the stack's keys are the ones the CLI generates
+# for this throwaway database. This is NOT Preview and NOT Production.
+#
+# ARENA_API_KEY is the repository secret live-provider-check already uses. A
+# missing key fails the run with a named error — never a silent skip.
+
+on:
+  workflow_dispatch:
+  # A new workflow can be dispatched only once it is on the default branch; on
+  # a pull request it runs from the PR's own files. Only when the Super Admin
+  # assistant or this demo changes, and never for forks (they get no secrets).
+  pull_request:
+    paths:
+      - ".github/workflows/assistant-admin-live-demo.yml"
+      - "scripts/demo-admin-live.mjs"
+      - "scripts/demo-admin-seed.mjs"
+      - "scripts/demo-admin-stack.mjs"
+      - "scripts/demo-admin-wire-log.mjs"
+      - "src/app/admin/ai/**"
+      - "src/lib/ai/saasTools.ts"
+
+permissions:
+  # contents: write — commit the screenshots to the PR branch;
+  # pull-requests: write — post the summary.
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: assistant-admin-live-demo-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  demo:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      # Ephemeral passwords of the seeded test accounts: outside the
+      # workspace, so they are never committed or uploaded.
+      DEMO_ACCOUNTS_FILE: ${{ runner.temp }}/evalora-admin-demo-accounts.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # On a pull request: the exact head commit, so the evidence names the
+          # commit it proves (not GitHub's temporary merge commit).
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: The commit under test
+        run: |
+          echo "commit=$(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "DEMO_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Require the Arena AI key
+        env:
+          ARENA_API_KEY: ${{ secrets.ARENA_API_KEY }}
+        run: |
+          if [ -z "${ARENA_API_KEY:-}" ]; then
+            echo "::error::ARENA_API_KEY is missing: the live demo needs the Arena AI key (repository secret). Nothing was run."
+            exit 1
+          fi
+          echo "ARENA_API_KEY: set"
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Install the browser
+        run: node scripts/setup-browser.mjs
+
+      - name: Install the Supabase CLI (pinned, checksum verified) and psql
+        run: |
+          set -euo pipefail
+          ver="2.122.1"
+          dir="$RUNNER_TEMP/supabase-cli"
+          mkdir -p "$dir"
+          base="https://github.com/supabase/cli/releases/download/v${ver}"
+          curl -fsSL --retry 3 -o "$dir/cli.tgz" "$base/supabase_linux_amd64.tar.gz"
+          curl -fsSL --retry 3 -o "$dir/checksums.txt" "$base/checksums.txt"
+          want=$(grep " supabase_linux_amd64.tar.gz$" "$dir/checksums.txt" | cut -d' ' -f1)
+          got=$(sha256sum "$dir/cli.tgz" | cut -d' ' -f1)
+          if [ -z "$want" ] || [ "$want" != "$got" ]; then
+            echo "::error::the Supabase CLI download does not match its published checksum"
+            exit 1
+          fi
+          tar -xzf "$dir/cli.tgz" -C "$dir"
+          bin=$(find "$dir" -maxdepth 2 -type f -name supabase | head -n 1)
+          if [ -z "$bin" ]; then
+            echo "::error::the Supabase CLI archive has no supabase binary"
+            exit 1
+          fi
+          chmod +x "$bin"
+          echo "SUPABASE_BIN=$bin" >> "$GITHUB_ENV"
+          "$bin" --version
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q postgresql-client
+          fi
+          psql --version
+
+      - name: Start the ephemeral local Supabase and apply every migration
+        run: node scripts/demo-admin-stack.mjs start
+
+      - name: Seed test institutions and accounts (local stack only)
+        run: node scripts/demo-admin-seed.mjs
+
+      - name: Build the application (this commit)
+        env:
+          NEXT_PUBLIC_APP_URL: http://127.0.0.1:3200
+        run: |
+          if ! npx next build --turbopack > build.log 2>&1; then
+            tail -n 120 build.log
+            echo "::error::next build failed (build.log is in the artifact)"
+            exit 1
+          fi
+          tail -n 40 build.log
+
+      - name: Start the application with the Arena AI key
+        env:
+          ARENA_API_KEY: ${{ secrets.ARENA_API_KEY }}
+          AI_CORE_ALLOW_PAID: ${{ vars.AI_CORE_ALLOW_PAID }}
+          NEXT_PUBLIC_APP_URL: http://127.0.0.1:3200
+        run: |
+          mkdir -p admin-demo
+          export DEMO_WIRE_LOG="$GITHUB_WORKSPACE/admin-demo/wire.jsonl"
+          export NODE_OPTIONS="--import=$GITHUB_WORKSPACE/scripts/demo-admin-wire-log.mjs"
+          nohup ./node_modules/.bin/next start -p 3200 -H 127.0.0.1 > next-server.log 2>&1 &
+          server=$!
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 "http://127.0.0.1:3200/login" || true)
+            if [ "$code" = "200" ]; then
+              echo "application ready after ~$((i * 2)) s"
+              exit 0
+            fi
+            if ! kill -0 "$server" 2>/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          echo "::error::the application never answered HTTP 200 on /login (see next-server.log in the artifact)"
+          tail -n 80 next-server.log
+          exit 1
+
+      - name: Use /admin/ai and /dashboard/ai with a real browser
+        # Exit 0 only when every check passed; the screenshots are written
+        # either way, so a failure still uploads what the browser saw.
+        env:
+          BASE: http://127.0.0.1:3200
+        run: |
+          export DEMO_WIRE_LOG="$GITHUB_WORKSPACE/admin-demo/wire.jsonl"
+          node scripts/demo-admin-live.mjs
+
+      - name: Never upload the key
+        # GitHub masks secrets in logs only, not in files. Refuse to upload
+        # anything that contains the key's value.
+        if: always()
+        env:
+          ARENA_API_KEY: ${{ secrets.ARENA_API_KEY }}
+        run: |
+          if [ -n "${ARENA_API_KEY:-}" ] && grep -rqF -- "$ARENA_API_KEY" admin-demo next-server.log build.log 2>/dev/null; then
+            echo "::error::the key's value was found in an output file; nothing will be uploaded"
+            rm -rf admin-demo next-server.log build.log
+            exit 1
+          fi
+          echo "no output file contains the key"
+
+      - name: Commit the screenshots to the pull request branch
+        # GITHUB_TOKEN pushes never trigger workflows, so this cannot loop.
+        if: always() && github.event_name == 'pull_request'
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          if [ ! -f admin-demo/demo-admin.json ]; then
+            echo "no evidence to commit"
+            exit 0
+          fi
+          dest=artifacts/ai-assistant-admin-live
+          rm -rf "$dest"
+          mkdir -p "$dest"
+          cp admin-demo/* "$dest"/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$dest"
+          if git diff --cached --quiet; then
+            echo "nothing new to commit"
+            exit 0
+          fi
+          git commit -q -m "evidence: Super Admin assistant live demo (run $RUN_ID, commit ${DEMO_COMMIT:0:7})"
+          git fetch -q origin "$HEAD_REF"
+          if git rebase -q "origin/$HEAD_REF" && git push -q origin "HEAD:refs/heads/$HEAD_REF"; then
+            echo "committed to $HEAD_REF: $(git rev-parse --short HEAD)"
+          else
+            git rebase --abort 2>/dev/null || true
+            echo "::warning::the branch moved during the run; the screenshots stay in the artifact only"
+          fi
+
+      - name: Post the summary on the pull request
+        if: always() && github.event_name == 'pull_request'
+        env:
+          # The ephemeral workflow token, not a stored secret.
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ ! -f admin-demo/SUMMARY.md ]; then
+            echo "::warning::no summary was written"
+            exit 0
+          fi
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file admin-demo/SUMMARY.md
+
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: assistant-admin-live-demo
+          path: |
+            admin-demo/
+            next-server.log
+            build.log
+          retention-days: 30
+
+      - name: Stop the local stack
+        if: always()
+        run: node scripts/demo-admin-stack.mjs stop
