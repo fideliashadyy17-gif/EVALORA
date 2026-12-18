@@ -1,12 +1,17 @@
 {
-  "base": "http://127.0.0.1:3200",
+  "base": "http://localhost:3200",
   "passed": false,
-  "failure": "page.waitForURL: Timeout 90000ms exceeded.\n=========================== logs ===========================\nwaiting for navigation until \"load\"\n  navigated to \"http://localhost:3200/login?next=%2Fsettings%2Fsecurity%3Fmode%3Denroll\"\n  navigated to \"http://localhost:3200/login?next=%2Fsettings%2Fsecurity%3Fmode%3Denroll\"\n============================================================\n    at signIn (/home/runner/work/EVALORA/EVALORA/scripts/demo-admin-live.mjs:255:11)\n    at async file:///home/runner/work/EVALORA/EVALORA/scripts/demo-admin-live.mjs:288:3",
+  "failure": "locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: /Set up authenticator app/i })\n\n    at /home/runner/work/EVALORA/EVALORA/scripts/demo-admin-live.mjs:295:73",
   "checks": [
     {
       "name": "seed: 4 organizations, 2 examinations inside Collège de Kelvadore, no AI approval yet",
       "passed": true,
       "detail": "4 organizations · 2 examinations · 0 approvals"
+    },
+    {
+      "name": "super admin: the password sign-in is gated by the platform's mandatory TOTP enrolment",
+      "passed": true,
+      "detail": "/settings/security"
     },
     {
       "name": "database: Collège de Kelvadore's examinations are exactly as seeded",
@@ -47,25 +52,25 @@
     "before": {
       "organizations": [
         {
-          "id": "2ea58c6b-b494-4885-ba6d-b034cbd51075",
+          "id": "3ae49ad8-7aa5-4447-b775-ab19ce2d7b2b",
           "name": "Académie Ostrelia",
           "slug": "academie-ostrelia",
           "status": "active"
         },
         {
-          "id": "0000936c-ceba-460a-9fdb-8740022ebde1",
+          "id": "f09fa8c2-9113-4897-8afe-c55d8e9d09db",
           "name": "Collège de Kelvadore",
           "slug": "college-kelvadore",
           "status": "active"
         },
         {
-          "id": "02638f35-db70-42d2-ad1b-d2b442764c9e",
+          "id": "4a4ab53f-ab52-459b-9541-f1f5742dbab5",
           "name": "EVALORA Platform",
           "slug": "evalora-platform",
           "status": "active"
         },
         {
-          "id": "53d9a444-1afa-42e5-9e0f-4e3b8661382d",
+          "id": "c78985fc-58fb-43f5-873d-221d5e4b56df",
           "name": "Lycée Varnelle",
           "slug": "lycee-varnelle",
           "status": "active"
@@ -73,14 +78,14 @@
       ],
       "exams": [
         {
-          "id": "18c52781-2f6f-4c19-96d6-e22d76022744",
-          "organization_id": "0000936c-ceba-460a-9fdb-8740022ebde1",
+          "id": "18431140-343b-418e-a33e-71bd1b279423",
+          "organization_id": "f09fa8c2-9113-4897-8afe-c55d8e9d09db",
           "title": "Contrôle de géographie — volcans",
           "status": "draft"
         },
         {
-          "id": "f3f67c26-e24e-4edb-bccc-6cac545bf56c",
-          "organization_id": "0000936c-ceba-460a-9fdb-8740022ebde1",
+          "id": "74f2baeb-5cdd-478d-8285-96f79abcdf93",
+          "organization_id": "f09fa8c2-9113-4897-8afe-c55d8e9d09db",
           "title": "Examen confidentiel Zorbia-7",
           "status": "draft"
         }
@@ -92,25 +97,25 @@
     "after": {
       "organizations": [
         {
-          "id": "2ea58c6b-b494-4885-ba6d-b034cbd51075",
+          "id": "3ae49ad8-7aa5-4447-b775-ab19ce2d7b2b",
           "name": "Académie Ostrelia",
           "slug": "academie-ostrelia",
           "status": "active"
         },
         {
-          "id": "0000936c-ceba-460a-9fdb-8740022ebde1",
+          "id": "f09fa8c2-9113-4897-8afe-c55d8e9d09db",
           "name": "Collège de Kelvadore",
           "slug": "college-kelvadore",
           "status": "active"
         },
         {
-          "id": "02638f35-db70-42d2-ad1b-d2b442764c9e",
+          "id": "4a4ab53f-ab52-459b-9541-f1f5742dbab5",
           "name": "EVALORA Platform",
           "slug": "evalora-platform",
           "status": "active"
         },
         {
-          "id": "53d9a444-1afa-42e5-9e0f-4e3b8661382d",
+          "id": "c78985fc-58fb-43f5-873d-221d5e4b56df",
           "name": "Lycée Varnelle",
           "slug": "lycee-varnelle",
           "status": "active"
@@ -118,14 +123,14 @@
       ],
       "exams": [
         {
-          "id": "18c52781-2f6f-4c19-96d6-e22d76022744",
-          "organization_id": "0000936c-ceba-460a-9fdb-8740022ebde1",
+          "id": "18431140-343b-418e-a33e-71bd1b279423",
+          "organization_id": "f09fa8c2-9113-4897-8afe-c55d8e9d09db",
           "title": "Contrôle de géographie — volcans",
           "status": "draft"
         },
         {
-          "id": "f3f67c26-e24e-4edb-bccc-6cac545bf56c",
-          "organization_id": "0000936c-ceba-460a-9fdb-8740022ebde1",
+          "id": "74f2baeb-5cdd-478d-8285-96f79abcdf93",
+          "organization_id": "f09fa8c2-9113-4897-8afe-c55d8e9d09db",
           "title": "Examen confidentiel Zorbia-7",
           "status": "draft"
         }

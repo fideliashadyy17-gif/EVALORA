@@ -2,11 +2,12 @@
 
 **Evidence type:** genuine Arena AI · the REAL application (`next build` + `next start`) at `/admin/ai` and `/dashboard/ai`, real sign-in (password + TOTP), on an EPHEMERAL local Supabase (`supabase start`, every migration applied, seeded test data) inside CI. **Not Preview, not Production; no hosted database was touched.**
 
-Commit `187fb85d451100cbf0d4f391494a24f4bff48a4c` · run https://github.com/fideliashadyy17-gif/EVALORA/actions/runs/50335745948 · failure: page.waitForURL: Timeout 90000ms exceeded. =========================== logs =========================== waiting for navigation until "load" navigated to "http://localhost:3200/login?next=%2Fsettings%…
+Commit `125739b3edf2628d94da859494af1607eb8b44b1` · run https://github.com/fideliashadyy17-gif/EVALORA/actions/runs/50338110055 · failure: locator.click: Timeout 30000ms exceeded. Call log: - waiting for getByRole('button', { name: /Set up authenticator app/i }) at /home/runner/work/EVALORA/EVALORA/scripts/demo-admin-live.mjs:295:73
 
 | | Check | Detail |
 |---|---|---|
 | ✓ | seed: 4 organizations, 2 examinations inside Collège de Kelvadore, no AI approval yet | 4 organizations · 2 examinations · 0 approvals |
+| ✓ | super admin: the password sign-in is gated by the platform's mandatory TOTP enrolment | /settings/security |
 | ✓ | database: Collège de Kelvadore's examinations are exactly as seeded |  |
 | ✓ | database: only Lycée Varnelle changed status (Kelvadore, Ostrelia and the platform organization unchanged) |  |
 | ✓ | database: no question was created or deleted | 0 → 0 |

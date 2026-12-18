@@ -3,25 +3,25 @@
   "secretExamTitle": "Examen confidentiel Zorbia-7",
   "organizations": {
     "platform": {
-      "id": "02638f35-db70-42d2-ad1b-d2b442764c9e",
+      "id": "4a4ab53f-ab52-459b-9541-f1f5742dbab5",
       "name": "EVALORA Platform",
       "slug": "evalora-platform",
       "status": "active"
     },
     "kelvadore": {
-      "id": "0000936c-ceba-460a-9fdb-8740022ebde1",
+      "id": "f09fa8c2-9113-4897-8afe-c55d8e9d09db",
       "name": "Collège de Kelvadore",
       "slug": "college-kelvadore",
       "status": "active"
     },
     "varnelle": {
-      "id": "53d9a444-1afa-42e5-9e0f-4e3b8661382d",
+      "id": "c78985fc-58fb-43f5-873d-221d5e4b56df",
       "name": "Lycée Varnelle",
       "slug": "lycee-varnelle",
       "status": "active"
     },
     "ostrelia": {
-      "id": "2ea58c6b-b494-4885-ba6d-b034cbd51075",
+      "id": "3ae49ad8-7aa5-4447-b775-ab19ce2d7b2b",
       "name": "Académie Ostrelia",
       "slug": "academie-ostrelia",
       "status": "active"
@@ -29,17 +29,17 @@
   },
   "users": {
     "superAdmin": {
-      "id": "32ccfc01-b2b4-41ea-8457-c168a9a9fa7c",
+      "id": "af625b53-f2e2-4ce4-af3a-64755e60f739",
       "email": "superadmin.demo@evalora.test",
       "fullName": "Awa Mensah (Super Admin)"
     },
     "orgAdmin": {
-      "id": "cae5bfbd-ee81-41cb-8e2f-d302c0dfb871",
+      "id": "befef014-3aea-46b3-9af9-41fb3d95d46c",
       "email": "directrice.kelvadore@evalora.test",
       "fullName": "Mme Adjovi (Collège de Kelvadore)"
     },
     "owner": {
-      "id": "0e3298ac-94a5-4b69-a126-d0bf019ec5bc",
+      "id": "b41998ef-916a-4dfc-81c9-8b3f901b2006",
       "email": "proprietaire.demo@evalora.test"
     }
   },
