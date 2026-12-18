@@ -10,7 +10,30 @@
 import { Badge, Button } from "@/components/ui";
 import { AssistantMarkdown } from "./AssistantMarkdown";
 import type { TurnAttachmentCard } from "@/lib/ai/conversation";
+import type { AssistantTurnErrorKind } from "@/app/dashboard/ai/actions";
 import type { AssistantTurn, AssistantTurnItem } from "./AssistantWorkspace";
+
+/**
+ * The chip on an error bubble, in the conversation's language. The card only
+ * ever renders after the workspace's load effect (turns come from storage),
+ * so `navigator` is present and no server/client text can disagree.
+ */
+const ERROR_KIND_LABELS: Record<AssistantTurnErrorKind, { fr: string; en: string }> = {
+  unsupported: { fr: "Format non pris en charge", en: "Unsupported format" },
+  corrupt: { fr: "Fichier illisible", en: "Unreadable file" },
+  empty: { fr: "Fichier vide", en: "Empty file" },
+  size: { fr: "Trop volumineux", en: "File too large" },
+  extraction: { fr: "Extraction impossible", en: "Extraction failed" },
+  provider: { fr: "Modèle indisponible", en: "Model unavailable" },
+  operation: { fr: "Opération échouée", en: "Operation failed" },
+  transmission: { fr: "Connexion interrompue", en: "Connection lost" },
+};
+
+function errorKindLabel(kind: AssistantTurnErrorKind): string {
+  const french =
+    typeof navigator !== "undefined" && (navigator.language || "").toLowerCase().startsWith("fr");
+  return ERROR_KIND_LABELS[kind][french ? "fr" : "en"];
+}
 
 /**
  * One file the teacher sent, as a card under their message. Images show a
@@ -114,6 +137,11 @@ export function AssistantTurnCard({
       {turn.error ? (
         <div className="flex">
           <div className="max-w-[90%] rounded-2xl rounded-bl-md border border-rose-200 bg-rose-50 px-4 py-3 text-[15px] leading-relaxed text-rose-900">
+            {turn.errorKind && (
+              <div className="mb-1.5">
+                <Badge tone="amber">{errorKindLabel(turn.errorKind)}</Badge>
+              </div>
+            )}
             {turn.error}
           </div>
         </div>

@@ -20,8 +20,10 @@ import {
   decodeAttachments,
   expandScannedPages,
   AttachmentError,
+  type AttachmentErrorKind,
   type AttachmentInput,
 } from "@/lib/ai/attachments";
+import { CoreModelError } from "@/lib/ai/provider";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { audit } from "@/lib/admin";
 import { loadOrganizationContext, renderContextForModel } from "@/lib/ai/context";
@@ -59,6 +61,15 @@ function factsFromPage(page: AssistantPageContext | null): PageFacts | undefined
   };
 }
 
+/**
+ * Why this turn failed, as a category the chat can label. Attachment kinds
+ * come from the decoder itself; the other three cover the rest of the
+ * pipeline — `provider` (the model could not be reached/configured),
+ * `operation` (a tool refused or failed) and `transmission` (the request
+ * never reached the server; the client sets that one).
+ */
+export type AssistantTurnErrorKind = AttachmentErrorKind | "provider" | "operation" | "transmission";
+
 export interface AssistantTurn {
   instruction: string;
   reply: string;
@@ -93,6 +104,8 @@ export interface AssistantTurn {
     notes: string[];
   };
   error?: string;
+  /** The category behind `error` — drives the labelled chip on the error card. */
+  errorKind?: AssistantTurnErrorKind;
   /**
    * Display cards for the files attached to this message (name, size, the
    * server's extraction note, bytes for reopening). The server never sets
@@ -149,6 +162,26 @@ function summariseOutcome(outcome: ExecutionOutcome): string {
  * `mode = "execute"` is required for anything that writes: the composer's
  * default is a preview, so a teacher cannot accidentally publish by talking.
  */
+/**
+ * Classifies a caught failure for `AssistantTurn.errorKind`. The model
+ * planner already falls back to the deterministic router on its own errors,
+ * so what reaches the run catch is either a tool's refusal (`operation`) or
+ * a model failure that a handler re-threw as `unconfigured` naming the
+ * model/credential (`provider`); a raw CoreModelError is provider by
+ * definition.
+ */
+function errorKindOf(err: unknown): "provider" | "operation" {
+  if (err instanceof CoreModelError) return "provider";
+  if (
+    err instanceof ToolError &&
+    err.code === "unconfigured" &&
+    /model|credential|provider/i.test(err.message)
+  ) {
+    return "provider";
+  }
+  return "operation";
+}
+
 export async function runAssistant(input: {
   instruction: string;
   mode: "preview" | "execute";
@@ -229,7 +262,11 @@ export async function runAssistant(input: {
     } catch (err) {
       const message =
         err instanceof AttachmentError ? err.message : "The attached file could not be processed.";
-      return { ...empty, error: message };
+      return {
+        ...empty,
+        error: message,
+        errorKind: err instanceof AttachmentError ? err.kind : "corrupt",
+      };
     }
   }
 
@@ -378,7 +415,7 @@ export async function runAssistant(input: {
         : error instanceof Error
           ? error.message
           : "The assistant could not complete that request.";
-    return { ...empty, grounding, error: message };
+    return { ...empty, grounding, error: message, errorKind: errorKindOf(error) };
   }
 
   // The transcript remembers exactly what the user was shown, and the state
@@ -559,7 +596,11 @@ export async function runSaaSAssistant(input: {
     } catch (err) {
       const message =
         err instanceof AttachmentError ? err.message : "The attached file could not be processed.";
-      return { ...empty, error: message };
+      return {
+        ...empty,
+        error: message,
+        errorKind: err instanceof AttachmentError ? err.kind : "corrupt",
+      };
     }
   }
 
@@ -587,6 +628,7 @@ export async function runSaaSAssistant(input: {
   let reply = "";
   let strategy: AssistantTurn["strategy"] = "rules";
   let advanced: ConversationState | null = null;
+  let failure: { message: string; kind: "provider" | "operation" } | null = null;
 
   try {
     const turn = await runConversationTurn(
@@ -630,12 +672,18 @@ export async function runSaaSAssistant(input: {
       reply = lines.join("\n\n") || "Done.";
     }
   } catch (err) {
-    reply = err instanceof Error ? err.message : "Something went wrong.";
+    // A failed platform run is an ERROR, not a chatty reply: same honest
+    // bubble and labelled chip as the organization surface.
+    failure = {
+      message: err instanceof Error ? err.message : "Something went wrong.",
+      kind: errorKindOf(err),
+    };
   }
 
   return {
     instruction,
-    reply: reply || "Nothing to report.",
+    reply: failure ? "" : reply || "Nothing to report.",
+    ...(failure ? { error: failure.message, errorKind: failure.kind } : {}),
     strategy,
     executed,
     grounding: { classes: 0, subjects: 0, questions: 0, examinations: 0, modules: ["saas"], notes: ["SaaS Super Admin console"] },

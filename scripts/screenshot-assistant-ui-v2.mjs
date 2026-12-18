@@ -77,6 +77,11 @@ ok("the reopened conversation shows the teacher's instruction", thread.includes(
 ok("the result summary is presented", thread.includes("created and ready to use"));
 ok("the clarification is presented as a question", thread.includes("What would you like to call the competition"));
 ok("the error state is presented honestly", thread.includes("could not be read from the database"));
+ok(
+  "the error turn carries its category chip",
+  thread.includes("Operation failed"),
+  "errorKind=operation renders the labelled chip",
+);
 ok("the reopened conversation shows the instruction that carried files", thread.includes("Read my attached lesson brief"));
 ok("the document card shows the file name", thread.includes("lesson-brief.pdf"));
 ok("the document card shows the server's extraction note", thread.includes("document, 78 characters extracted"));
@@ -179,6 +184,36 @@ await page.waitForTimeout(600);
 const chips = await page.evaluate(() => document.body.textContent ?? "");
 ok("a real attached document shows as a removable chip", chips.includes("evalora-harness-note.txt"));
 await page.screenshot({ timeout: 45000, path: `${SHOTS}/org-attachment-chip.png` });
+
+// C3 — a send that never reaches the server: abort the action POST, then the
+// turn must be an honest error (message + "Connection lost" chip) and the
+// composer must keep the text and the file for retry. An aborted fetch never
+// reaches the server, so no dev overlay can mask this path.
+await page.route("**/dev/ai-assistant*", async (route) => {
+  if (route.request().method() === "POST") {
+    await route.abort("failed");
+    return;
+  }
+  await route.continue();
+});
+await composer.click();
+await page.keyboard.press("Control+Enter");
+await page.waitForTimeout(1500);
+const transmission = await page.evaluate(() => document.body.textContent ?? "");
+ok(
+  "a send that never reaches the server says so",
+  transmission.includes("could not reach the assistant"),
+);
+ok(
+  "…and is labelled as a transmission failure",
+  transmission.includes("Connection lost"),
+);
+ok(
+  "the composer keeps the text for retry after a transmission failure",
+  (await composer.inputValue()).includes("latest examination"),
+);
+await page.screenshot({ timeout: 45000, path: `${SHOTS}/org-transmission-error.png` });
+await page.unroute("**/dev/ai-assistant*");
 
 // Processing feedback runs LAST: the harness has no Supabase session in this
 // environment, so the server action's failure trips the dev error overlay and

@@ -25,6 +25,7 @@ import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode
 import { Badge, Button, Card, buttonClass } from "@/components/ui";
 import { AssistantTurnCard } from "./AssistantTurnCard";
 import { buildTurnAttachmentCards, type SerializedConversation, type TurnAttachmentCard } from "@/lib/ai/conversation";
+import type { AssistantTurnErrorKind } from "@/app/dashboard/ai/actions";
 
 export interface AssistantTurnItem {
   tool: string;
@@ -48,6 +49,8 @@ export interface AssistantTurn {
   grounding?: { classes: number; subjects: number; questions: number; examinations: number; modules: string[]; notes: string[] };
   conversation?: unknown;
   error?: string;
+  /** The category behind `error` — drives the labelled chip on the error card. */
+  errorKind?: AssistantTurnErrorKind;
   approvalRequired?: boolean;
   issuedToken?: string;
   /**
@@ -339,11 +342,17 @@ export function AssistantWorkspace({
             attachments: snapshot.length ? snapshot : undefined,
           });
         } catch {
+          // A send that never reached the server is a real error turn: the
+          // honest bubble, the labelled chip, and — because `error` is set —
+          // the composer keeps the text, the files and the request id, so
+          // retrying resends the same message instead of losing it.
           turn = {
             instruction: text,
-            reply: "The request could not reach the assistant. Nothing was changed — try again.",
+            reply: "",
             strategy: "rules",
             executed: [],
+            error: "The request could not reach the assistant. Nothing was changed — try again.",
+            errorKind: "transmission",
           };
         }
         // The files this message carried become cards in the thread — with the

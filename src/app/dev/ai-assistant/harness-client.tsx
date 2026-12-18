@@ -132,6 +132,7 @@ const seededTurns = (): AssistantTurn[] => {
       executed: [],
       grounding,
       error: a3.text,
+      errorKind: "operation",
       conversation: conversation([u1, a1, u2, a2, u3, a3], null, "en"),
     },
     {

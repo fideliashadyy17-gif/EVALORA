@@ -312,27 +312,27 @@ const dec = (name, kind, data) =>
 
   await assert.rejects(
     () => dec("empty.pdf", "document", ""),
-    (e) => e instanceof AttachmentError && /too small|empty/i.test(e.message),
+    (e) => e instanceof AttachmentError && e.kind === "empty" && /too small|empty/i.test(e.message),
   );
-  ok("A7 empty file refused with a clear message", true);
+  ok("A7 empty file refused with a clear message and kind \"empty\"", true);
 
   await assert.rejects(
     () => dec("fake.pdf", "document", "%PDF-1.4 fake but truncated garbage that is not a real pdf at all"),
-    (e) => e instanceof AttachmentError && /corrupted|pdf/i.test(e.message),
+    (e) => e instanceof AttachmentError && e.kind === "corrupt" && /corrupted|pdf/i.test(e.message),
   );
-  ok("A8 corrupted PDF refused honestly", true);
+  ok("A8 corrupted PDF refused honestly with kind \"corrupt\"", true);
 
   await assert.rejects(
     () => dec("notes.txt", "document", "x".repeat(30 * 1024 * 1024)),
-    (e) => e instanceof AttachmentError && /large|size/i.test(e.message),
+    (e) => e instanceof AttachmentError && e.kind === "size" && /large|size/i.test(e.message),
   );
-  ok("A9 oversize file refused", true);
+  ok("A9 oversize file refused with kind \"size\"", true);
 
   await assert.rejects(
     () => decodeAttachments(Array.from({ length: MAX_ATTACHMENTS_PER_TURN + 1 }, (_, i) => ({ name: `f${i}.txt`, kind: "document", dataBase64: Buffer.from("hello").toString("base64") }))),
-    (e) => e instanceof AttachmentError && /message/i.test(e.message),
+    (e) => e instanceof AttachmentError && e.kind === "size" && /message/i.test(e.message),
   );
-  ok("A10 too many files refused", true);
+  ok("A10 too many files refused with kind \"size\"", true);
 
   const bigImage = {
     name: "huge.png",
@@ -342,9 +342,21 @@ const dec = (name, kind, data) =>
   };
   await assert.rejects(
     () => decodeAttachment(bigImage),
-    (e) => e instanceof AttachmentError && /large|size/i.test(e.message),
+    (e) => e instanceof AttachmentError && e.kind === "size" && /large|size/i.test(e.message),
   );
-  ok("A11 oversized image refused (honest size limits)", true);
+  ok("A11 oversized image refused (honest size limits, kind \"size\")", true);
+
+  await assert.rejects(
+    () => decodeAttachment({ name: "clip.mp4", kind: "document", mime: "video/mp4", dataBase64: Buffer.from("not really a video").toString("base64") }),
+    (e) => e instanceof AttachmentError && e.kind === "unsupported" && /unsupported format/i.test(e.message),
+  );
+  ok("A13 an unsupported format is refused with kind \"unsupported\"", true);
+
+  await assert.rejects(
+    () => decodeAttachment({ name: "blank.txt", kind: "document", mime: "text/plain", dataBase64: Buffer.from("        ").toString("base64") }),
+    (e) => e instanceof AttachmentError && e.kind === "extraction" && /no readable text/i.test(e.message),
+  );
+  ok("A14 a text-less document is refused with kind \"extraction\"", true);
 
   const long = await dec("big.txt", "document", "mot ".repeat(40000));
   ok("A12 long document truncated to the cap", long.text.length <= MAX_DOC_CHARS + 200 && long.truncated === true);
@@ -960,7 +972,7 @@ console.log("\ntest-ai-multimodal (with F+G): done.");
     } catch (e) {
       error = e;
     }
-    ok("I3a a corrupt PDF raises an AttachmentError", error instanceof AttachmentError, String(error));
+    ok("I3a a corrupt PDF raises an AttachmentError of kind corrupt", error instanceof AttachmentError && error.kind === "corrupt", String(error));
     ok("I3b the message is honest and actionable", /could not be read/.test(error?.message ?? ""), error?.message ?? "");
     ok("I3c never claims the file was attached to the model when it was not", /Nothing was attached/.test(error?.message ?? ""), error?.message ?? "");
   }

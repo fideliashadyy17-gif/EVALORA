@@ -245,13 +245,32 @@ export function AssistantClient({
     if (!requestId.current) requestId.current = crypto.randomUUID();
     const id = requestId.current;
     startTransition(async () => {
-      const turn = await runAssistant({
-        instruction: text,
-        mode,
-        requestId: id,
-        pagePath: pathname,
-        conversation: latestConversation as AssistantTurn["conversation"],
-      });
+      let turn: AssistantTurn;
+      try {
+        turn = await runAssistant({
+          instruction: text,
+          mode,
+          requestId: id,
+          pagePath: pathname,
+          conversation: latestConversation as AssistantTurn["conversation"],
+        });
+      } catch {
+        // Same contract as the full workspace: a send that never reached the
+        // server becomes an honest, labelled error turn — the composer keeps
+        // the text so the teacher can retry.
+        turn = {
+          instruction: text,
+          reply: "",
+          strategy: "rules",
+          executed: [],
+          grounding: { classes: 0, subjects: 0, questions: 0, examinations: 0, modules: [], notes: [] },
+          // Nothing advanced: the conversation this turn would carry is the
+          // one the teacher already had.
+          conversation: latestConversation as AssistantTurn["conversation"],
+          error: "The request could not reach the assistant. Nothing was changed — try again.",
+          errorKind: "transmission",
+        };
+      }
       setTurns((current) => [turn, ...current]);
       if (!turn.error) {
         setInstruction("");
