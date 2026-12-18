@@ -12,6 +12,12 @@ import { AssistantClient } from "./AssistantClient";
 
 export const metadata: Metadata = { title: "AI Assistant" };
 export const dynamic = "force-dynamic";
+// The assistant's server actions run in this page's function, and one turn
+// can author a whole paper from the teacher's files: Arena AI took up to 87 s
+// for a single generation in the live runs, and a generator call may retry
+// once (90 s per attempt, providerManager.ts). Declare the ceiling here rather
+// than inherit an unknown project default.
+export const maxDuration = 300;
 
 /**
  * The native assistant.

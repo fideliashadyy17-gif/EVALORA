@@ -15,6 +15,10 @@ import { subjectScopeGate } from "@/lib/ai/subjectScope";
  * the organization's policy asks for a human decision. Nothing is changed.
  */
 export const dynamic = "force-dynamic";
+// A tool call can author a whole paper (create_examination, create_quiz): one
+// generator call may take up to 90 s per attempt and retry once
+// (providerManager.ts). Declare the ceiling rather than inherit a default.
+export const maxDuration = 300;
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
