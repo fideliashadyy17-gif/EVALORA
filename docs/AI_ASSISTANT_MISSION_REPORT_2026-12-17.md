@@ -42,8 +42,11 @@ phrasing-browser 39/39 across 6 viewports.
 **Static:** `tsc --noEmit` 0 errors · eslint on assistant/ai dirs 0 errors
 (warnings pre-existing).
 
-**Build / deploy:** `npm run build` pending re-run (first attempt was cut off by
-an environment timeout — result NOT yet claimed). Production state at Étape 1:
+**Build / deploy:** `npm run build` **PASSED** (exit 0 — compiled in 59 s,
+lint + type checks valid, 50/50 static pages, full route table incl. both
+assistant surfaces and `/dev/ai-assistant`). `verify-arena-build` inside it
+printed the honest "live proof SKIPPED — no key … Not a pass" (no
+`ARENA_API_KEY` in this environment). Production state at Étape 1:
 both domains `health:{ok:true, build:{commit:"3a01405", env:"production"}}`
 (run 50179828724, PASSED).
 
