@@ -29,6 +29,9 @@ on:
       - "scripts/e2e-competition-real-planner.mjs"
       - "scripts/e2e-assistant-conversations.mjs"
       - "scripts/e2e-assistant-multimodal.mjs"
+      - "scripts/e2e-assistant-documents.mjs"
+      - "scripts/fixtures/documents/**"
+      - "src/lib/ai/sourceMaterial.ts"
       - "scripts/vision-provider-check.mjs"
       - "src/lib/ai/attachments.ts"
       - "src/lib/ai/saasTools.ts"
@@ -41,7 +44,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -162,6 +165,52 @@ jobs:
           echo "MULTIMODAL_EXIT_CODE=$code" >> "$GITHUB_ENV"
           exit 0
 
+      - name: Document understanding + agentic execution (real model, real files)
+        # Real-format PDF / scanned PDF / DOCX / XLSX / PPTX / photo through the
+        # production decoder and the REAL model (facts invented, so only reading
+        # the file can answer); an examination and a quiz authored FROM the
+        # files; publish → pending approval → Approver decision → execution →
+        # database verification → replay refused. The live part refuses to run
+        # without the key (exit 2); PGlite rows only, never production data.
+        id: documents
+        if: always()
+        timeout-minutes: 12
+        env:
+          ARENA_API_KEY: ${{ secrets.ARENA_API_KEY }}
+          AI_CORE_ALLOW_PAID: ${{ vars.AI_CORE_ALLOW_PAID }}
+        run: |
+          set +e
+          node scripts/e2e-assistant-documents.mjs > /tmp/documents-out.txt 2>&1
+          code=$?
+          if [ ! -f documents-e2e.md ]; then
+            {
+              echo ""
+              echo "### Document understanding & agentic execution — e2e-assistant-documents"
+              echo ""
+              echo '```'
+              tail -n 80 /tmp/documents-out.txt
+              echo '```'
+            } > documents-e2e.md
+          fi
+          echo "" >> documents-e2e.md
+          echo "documents e2e exit code: $code" >> documents-e2e.md
+          tail -n 250 /tmp/documents-out.txt
+          cp /tmp/documents-out.txt documents-e2e.log
+          echo "DOCS_E2E_EXIT_CODE=$code" >> "$GITHUB_ENV"
+          exit 0
+
+      - name: Keep the document acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: documents-e2e-${{ github.run_id }}
+          path: |
+            documents-e2e.md
+            documents-e2e.json
+            documents-e2e.log
+          if-no-files-found: ignore
+          retention-days: 30
+
       - name: Publish the result
         if: always()
         env:
@@ -205,6 +254,7 @@ jobs:
           if [ -f conversation-e2e.md ]; then cat conversation-e2e.md >> provider-comment.md; fi
           if [ -f vision-check.md ]; then cat vision-check.md >> provider-comment.md; fi
           if [ -f multimodal-e2e.md ]; then cat multimodal-e2e.md >> provider-comment.md; fi
+          if [ -f documents-e2e.md ]; then cat documents-e2e.md >> provider-comment.md; fi
           {
             echo ""
             echo "_Run: ${RUN_URL}_"
@@ -248,5 +298,9 @@ jobs:
           fi
           if [ "${MULTIMODAL_EXIT_CODE:-1}" != "0" ]; then
             echo "::error::multimodal + SaaS partition acceptance did not verify (exit ${MULTIMODAL_EXIT_CODE:-unknown}); see the report above"
+            exit 1
+          fi
+          if [ "${DOCS_E2E_EXIT_CODE:-1}" != "0" ]; then
+            echo "::error::document understanding + agentic execution acceptance did not verify (exit ${DOCS_E2E_EXIT_CODE:-unknown}); see the report above"
             exit 1
           fi

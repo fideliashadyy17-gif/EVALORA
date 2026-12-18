@@ -25,7 +25,7 @@ import { createHash } from "node:crypto";
 import { approvalRequired, riskOf } from "./risk";
 import { getTool } from "./tools";
 import { failureOf, journalStatusFor, ToolError, type ActorIdentity, type CallScope, type ToolResult } from "./types";
-import { runTool, type ToolRuntime } from "./handlers";
+import { bindExaminationReference, runTool, type ToolRuntime } from "./handlers";
 import { blockWritesForPreview, runInPreviewScope } from "../supabase/previewScope";
 
 export interface AiOrgSettings {
@@ -145,6 +145,11 @@ export interface EngineDeps {
   now?: () => Date;
   /** Injected model transport for tests. */
   modelTransport?: ToolRuntime["modelTransport"];
+  /**
+   * Files of the conversation that authoring tools may write FROM (see
+   * sourceMaterial.ts). Request-scoped: never stored, never journaled.
+   */
+  sourceMaterial?: ToolRuntime["sourceMaterial"];
   /** See `ToolRuntime.authorize`: present only for external-agent requests. */
   authorize?: ToolRuntime["authorize"];
   /** See `ToolRuntime.hasPermissionFor`. */
@@ -453,6 +458,19 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
     );
   }
 
+  // ── Described target → one concrete record ──────────────────────────
+  // "Publie l'examen « Bilan T1 »" names its target by description. For a
+  // sensitive tool it is bound to an id HERE — before the subject gate (which
+  // must judge the real record, not a title it cannot read) and before any
+  // approval is recorded (which must authorise one examination, never a
+  // description that could match another one by the time it runs). Ambiguous
+  // or unknown descriptions are refused with the candidates named.
+  const inputProps = ((tool.input as { properties?: Record<string, unknown> }).properties ?? {}) as Record<string, unknown>;
+  if (risk === "sensitive" && "examination_id" in inputProps && "reference" in inputProps) {
+    const bound = await bindExaminationReference({ admin: deps.admin, scope: request.scope }, request.args ?? {});
+    if (bound !== request.args) request = { ...request, args: bound };
+  }
+
   // ── Subject scope ───────────────────────────────────────────────────
   // The gate above proves the actor holds `questions.create` or `exams.edit`.
   // It does NOT prove they hold it for THIS subject. Every content tool used to
@@ -679,6 +697,7 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
     authorize: deps.authorize,
     hasPermissionFor: deps.hasPermissionFor ?? deps.hasPermission,
     publicBaseUrl: deps.publicBaseUrl,
+    sourceMaterial: deps.sourceMaterial,
   };
 
   try {

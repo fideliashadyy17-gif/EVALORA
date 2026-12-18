@@ -66,6 +66,12 @@ verification/
 gemini-build-proof.json
 groq-build-proof.json
 openrouter-build-proof.json
+# Local output of scripts/verify-arena-build.mjs (written by every build)
+arena-build-proof.json
+# Output of scripts/e2e-assistant-documents.mjs (a CI comment + artifact, never committed)
+documents-e2e.md
+documents-e2e.json
+documents-e2e.log
 
 # Local output of scripts/resolve-gemini-model.mjs
 gemini-model-resolution.json

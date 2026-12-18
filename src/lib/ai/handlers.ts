@@ -45,6 +45,7 @@ import { loadOrganizationContext, type AiOrganizationContext } from "./context";
 import { normalizeDeclaredArgs } from "./intent";
 import { getTool } from "./tools";
 import { materializeExam, MaterializeError } from "./examBuilder";
+import { materialForCall, sourceMaterialNames, type SourceMaterial } from "./sourceMaterial";
 import type { QuestionPayload } from "../services/questionAuthoring";
 import { modelExamPlan } from "./model";
 import { scoreAnswer } from "../scoring";
@@ -79,6 +80,12 @@ export interface ToolRuntime {
   hasPermissionFor?: (permission: string) => Promise<boolean>;
   /** Deployment base URL, so a registration can hand back real endpoints. */
   publicBaseUrl?: string;
+  /**
+   * Files of the current conversation (documents' text, photos and scanned
+   * pages) that authoring tools write FROM when the teacher asks for a paper
+   * from an attachment. Absent when no file was attached. See sourceMaterial.ts.
+   */
+  sourceMaterial?: SourceMaterial;
 }
 
 /**
@@ -150,9 +157,20 @@ const truncate = (value: string, max = 400): string => (value.length > max ? `${
  * Ordered by `created_at` descending, so "the last one" is the newest — which is
  * what the phrase means to a person.
  */
+/** Lower-case, accents removed, whitespace collapsed: « Évaluation  T1 » ≈ "evaluation t1". */
+const foldTitle = (value: string) =>
+  value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
 async function resolveExaminationReference(runtime: ToolRuntime, reference: string): Promise<string> {
   const text = reference.toLowerCase();
-  const search = /["“']([^"”']{3,120})["”']/.exec(reference)?.[1];
+  // A quoted title is an explicit name. French quotes titles « ainsi »; the
+  // apostrophe comes last because French elisions (« l'examen ») make it the
+  // least reliable delimiter.
+  const search = (
+    /[«‹]\s*([^»›]{3,120}?)\s*[»›]/.exec(reference)?.[1] ??
+    /["“]([^"”]{3,120})["”]/.exec(reference)?.[1] ??
+    /'([^']{3,120})'/.exec(reference)?.[1]
+  )?.trim();
 
   let query = runtime.admin
     .from("exams")
@@ -184,6 +202,18 @@ async function resolveExaminationReference(runtime: ToolRuntime, reference: stri
   if (wantsDraft) candidates = rows.filter((r) => r.status === "draft");
   else if (wantsPublished) candidates = rows.filter((r) => ["published", "open"].includes(r.status));
 
+  // A title spelled out in the sentence without quotes ("publie l'examen
+  // Bilan T1") names it too. When several titles appear, the longest — the
+  // most specific — wins: "Bilan T1 (copie)" over "Bilan T1".
+  if (!search) {
+    const plain = foldTitle(reference);
+    const named = candidates.filter((r) => foldTitle(r.title).length >= 3 && plain.includes(foldTitle(r.title)));
+    if (named.length) {
+      const longest = Math.max(...named.map((r) => foldTitle(r.title).length));
+      candidates = named.filter((r) => foldTitle(r.title).length === longest);
+    }
+  }
+
   // A grade/topic phrase narrows it too, when it is distinctive.
   const gradeMention = /\b(?:myp\s*[1-5]|grade\s*\d{1,2})\b/i.exec(reference)?.[0];
   if (gradeMention) {
@@ -209,6 +239,27 @@ async function resolveExaminationReference(runtime: ToolRuntime, reference: stri
     `${candidates.length} examinations match that description, so nothing was changed.`,
     `Which one? ${named.join("; ")}${candidates.length > 5 ? "; …" : ""}. Give me the id or the exact title.`,
   );
+}
+
+/**
+ * Binds a described examination ("the last one", a quoted title) to its id.
+ *
+ * Called by the engine for SENSITIVE tools before the subject gate and before
+ * an approval is recorded: the gate must judge the real record, and a human
+ * approval must authorise one specific examination — never a description that
+ * could match a different one by the time it is executed.
+ */
+export async function bindExaminationReference(
+  runtime: Pick<ToolRuntime, "admin" | "scope">,
+  args: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  if (args.examination_id !== undefined) return args;
+  const reference = optionalString(args.reference, 400);
+  if (!reference) return args;
+  const examinationId = await resolveExaminationReference(runtime as ToolRuntime, reference);
+  const { reference: _bound, ...rest } = args;
+  void _bound;
+  return { ...rest, examination_id: examinationId };
 }
 
 async function requireOwned<T extends Record<string, unknown>>(
@@ -630,10 +681,28 @@ export function planPreview(plan: ProposedExam, report: ValidationReport, source
   };
 }
 
+/** "From the attached file" with no file in the conversation: say so, create nothing. */
+function noMaterialError(what: "examination" | "quiz"): ToolError {
+  return new ToolError(
+    "invalid_arguments",
+    `No file is attached to this conversation, so the ${what} cannot be written from one. Nothing was created.`,
+    "Attach the document or photo (PDF, DOCX, XLSX, PPTX, image) and ask again.",
+  );
+}
+
 async function createExamination(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
   const context = await loadOrganizationContext(runtime.supabase, { profile: { platform_role: "user" } }, runtime.scope.organizationId);
   const spec = specFromRequest(args, context);
   const source = (optionalString(args.source, 10) ?? "auto") as "auto" | "model" | "template";
+  // A paper requested FROM attached files is written from them. Catalogue
+  // topics guessed from the instruction would pull the author away from the
+  // material, so only topics the caller named explicitly are kept.
+  const material = source !== "template" ? materialForCall(runtime.sourceMaterial, args.from_attachments) : undefined;
+  if (args.from_attachments === true && !material) throw noMaterialError("examination");
+  if (material) {
+    spec.sourceMaterial = material;
+    if (!Array.isArray(args.topics)) spec.topics = [];
+  }
 
   let plan: ProposedExam;
   let sources: { ref: string; topic: TopicKey | null; family: string }[] = [];
@@ -651,8 +720,24 @@ async function createExamination(runtime: ToolRuntime, args: Record<string, unkn
       });
       plan = drafted.plan;
       authoredBy = "model";
-      modelNote = `Questions authored by ${drafted.provider}/${drafted.model}; every answer was re-checked against the platform scorer.`;
+      modelNote = material
+        ? `Questions authored from the attached file(s) (${sourceMaterialNames(material)}) by ${drafted.provider}/${drafted.model}; every answer was re-checked against the platform scorer.`
+        : `Questions authored by ${drafted.provider}/${drafted.model}; every answer was re-checked against the platform scorer.`;
     } catch (error) {
+      if (material) {
+        // The deterministic generator cannot read a file. Handing back a
+        // generic paper for "an examination from this chapter" would be a
+        // confident answer that ignored the material — refuse instead.
+        const reason =
+          error instanceof CoreModelError || error instanceof ToolError
+            ? error.message
+            : "the model did not return a usable paper";
+        throw new ToolError(
+          "unconfigured",
+          `The examination could not be written from the attached material (${sourceMaterialNames(material)}): ${reason}. Nothing was created — EVALORA's built-in generator cannot read a file, so it was not used in its place.`,
+          "Retry in a moment, or attach a shorter excerpt of the material.",
+        );
+      }
       if (source === "model") {
         const reason =
           error instanceof CoreModelError
@@ -784,13 +869,14 @@ async function createExamination(runtime: ToolRuntime, args: Record<string, unkn
     authored_by: authoredBy,
     validated: true,
     honesty: VALIDATION_HONESTY_NOTE,
+    ...(material ? { source_files: sourceMaterialNames(material) } : {}),
   };
   return {
     ok: true,
     data,
     summary:
       `Created draft examination "${plan.title}" — ${report.totals.questions} questions, ${report.totals.marks} marks, ` +
-      `${plan.sections.length} section(s). It is a DRAFT: nothing is published and no candidate is assigned.`,
+      `${plan.sections.length} section(s)${material ? `, written from ${sourceMaterialNames(material)}` : ""}. It is a DRAFT: nothing is published and no candidate is assigned.`,
     preview: planPreview(plan, report, sources),
     links: [{ label: "Open the draft examination", href: materialized.href }],
     ...(modelNote ? { warnings: [modelNote] } : {}),
@@ -1019,7 +1105,14 @@ async function duplicateExamination(runtime: ToolRuntime, args: Record<string, u
 }
 
 async function publishExamination(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
-  const examId = requireUuid(args.examination_id, "examination_id");
+  // The engine binds a reference to an id before the approval is recorded
+  // (bindExaminationReference); this fallback serves direct handler calls.
+  const reference = optionalString(args.reference, 400);
+  const examId = args.examination_id !== undefined
+    ? requireUuid(args.examination_id, "examination_id")
+    : reference
+      ? await resolveExaminationReference(runtime, reference)
+      : (() => { throw new ToolError("invalid_arguments", "Which examination? Give an id or describe it."); })();
   const status = String(args.status ?? "");
   if (!["scheduled", "open"].includes(status)) throw new ToolError("invalid_arguments", "\"status\" must be \"scheduled\" or \"open\".");
   if (args.confirm !== true) throw new ToolError("invalid_arguments", "\"confirm\" must be true to publish an examination.");
@@ -1505,7 +1598,67 @@ async function createQuiz(runtime: ToolRuntime, args: Record<string, unknown>): 
   const durationMinutes = optionalNumber(args.duration_minutes, "duration_minutes", 1, 1440);
   const optionsPerQuestion = optionalNumber(args.options_per_question, "options_per_question", 2, 8);
 
-  if (generate) {
+  // A quiz requested FROM attached files is written from them by the model.
+  // The deterministic generator cannot read a file, so it is never used in
+  // its place: a generic maths quiz for "un quiz sur ce chapitre" would be a
+  // confident answer that ignored the material.
+  const material = existing.length && !generate ? undefined : materialForCall(runtime.sourceMaterial, args.from_attachments);
+  if (args.from_attachments === true && !material && !existing.length) throw noMaterialError("quiz");
+  let materialNote: string | undefined;
+
+  if (material) {
+    const count = optionalNumber(generate?.question_count, "generate.question_count", 1, 60) ?? 5;
+    const requestedTopics = Array.isArray(generate?.topics) ? (generate?.topics as unknown[]).filter((t): t is string => typeof t === "string") : [];
+    const context = await loadOrganizationContext(runtime.supabase, { profile: { platform_role: "user" } }, runtime.scope.organizationId);
+    const brief = [
+      optionalString(args.instructions, 4000),
+      optionalString(args.description, 1000),
+      requestedTopics.length ? `Focus on: ${requestedTopics.join(", ")}.` : undefined,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const spec: PlanSpec = {
+      title,
+      durationMinutes: durationMinutes ?? 30,
+      questionCount: count,
+      gradeLabel: optionalString(args.grade_label, 80),
+      subject: optionalString(args.subject, 120),
+      teacherBrief: brief || undefined,
+      difficultyMix: generate?.difficulty_mix && typeof generate.difficulty_mix === "object" ? normaliseMix(generate.difficulty_mix as Record<string, unknown>) : undefined,
+      preferredOptions: optionsPerQuestion,
+      sections: [{ id: "A", title: "All questions", share: 1 }],
+      seed: `${title}|${count}|quiz|material`,
+      sourceMaterial: material,
+    };
+    let drafted: Awaited<ReturnType<typeof modelExamPlan>>;
+    try {
+      drafted = await modelExamPlan(spec, context, {
+        env: runtime.env,
+        preferred: { provider: runtime.settings.preferredProvider, model: runtime.settings.preferredModel },
+        transport: runtime.modelTransport,
+      });
+    } catch (error) {
+      const reason =
+        error instanceof CoreModelError || error instanceof ToolError ? error.message : "the model did not return a usable paper";
+      throw new ToolError(
+        "unconfigured",
+        `The quiz could not be written from the attached material (${sourceMaterialNames(material)}): ${reason}. Nothing was created — EVALORA's built-in generator cannot read a file, so it was not used in its place.`,
+        "Retry in a moment, or attach a shorter excerpt of the material.",
+      );
+    }
+    const authored = optionsPerQuestion
+      ? drafted.plan.questions.filter((q) => (q.options?.length ?? 0) === optionsPerQuestion)
+      : drafted.plan.questions;
+    if (!authored.length) {
+      throw new ToolError(
+        "invalid_arguments",
+        `None of the questions written from the attached material has exactly ${optionsPerQuestion} options, so nothing was created.`,
+        "Drop the option requirement or ask again.",
+      );
+    }
+    drafts.push(...authored.slice(0, count));
+    materialNote = `written from ${sourceMaterialNames(material)} by ${drafted.provider}/${drafted.model}`;
+  } else if (generate) {
     const count = optionalNumber(generate.question_count, "generate.question_count", 1, 60) ?? 10;
     const topics = Array.isArray(generate.topics) ? (generate.topics as string[]).filter((t): t is TopicKey => TOPIC_CATALOG.some((c) => c.key === t)) : [];
     // An unresolvable topic must never be dropped silently: the paper would then
@@ -1551,6 +1704,9 @@ async function createQuiz(runtime: ToolRuntime, args: Record<string, unknown>): 
       }
     }
 
+  }
+
+  if (drafts.length) {
     const { saveQuestion } = await import("@/app/dashboard/questions/actions");
     for (const question of drafts) {
       const saved = await saveQuestion({
@@ -1611,10 +1767,11 @@ async function createQuiz(runtime: ToolRuntime, args: Record<string, unknown>): 
       status: "draft",
       authored_questions: drafts.length,
       duration_minutes: durationMinutes ?? null,
+      ...(material ? { source_files: sourceMaterialNames(material) } : {}),
     },
     summary:
       `Created draft paper "${title}" with ${questionIds.length} question(s)` +
-      `${drafts.length ? ` (${drafts.length} newly authored)` : ""}` +
+      `${drafts.length ? ` (${drafts.length} newly authored${materialNote ? `, ${materialNote}` : ""})` : ""}` +
       `${durationMinutes ? `, ${durationMinutes} minutes` : ""}.`,
     links: [{ label: "Open the paper", href: `/dashboard/paper-builder/${saved.id}` }],
   };

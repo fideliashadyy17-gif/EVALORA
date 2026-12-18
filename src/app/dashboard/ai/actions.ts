@@ -410,9 +410,11 @@ export async function runAssistant(input: {
     }
 
   } catch (error) {
+    // A ToolError's detail is its way forward ("Which one? « A » (draft);
+    // « B » (draft)") — dropping it would leave a refusal with no next step.
     const message =
       error instanceof ToolError
-        ? error.message
+        ? [error.message, error.detail].filter(Boolean).join(" ")
         : error instanceof Error
           ? error.message
           : "The assistant could not complete that request.";

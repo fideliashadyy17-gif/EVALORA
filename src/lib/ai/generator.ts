@@ -19,6 +19,7 @@
  */
 
 import { promptFingerprint, type ProposedExam, type ProposedQuestion, type ProposedSection } from "./validation";
+import type { SourceMaterial } from "./sourceMaterial";
 
 export type TopicKey =
   | "algebraic_expressions"
@@ -1061,6 +1062,13 @@ export interface PlanSpec {
    * than the paper silently mixing three-option and short-answer items.
    */
   preferredOptions?: number;
+  /**
+   * Files the teacher attached and asked the paper to be written FROM (see
+   * sourceMaterial.ts). Only the model author can read them; the
+   * deterministic generator ignores this field, which is why callers must
+   * never fall back to it silently when material is present.
+   */
+  sourceMaterial?: SourceMaterial;
 }
 
 export interface PlanResult {
