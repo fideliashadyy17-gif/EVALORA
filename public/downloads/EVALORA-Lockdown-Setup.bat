@@ -1,8 +1,8 @@
 @echo off
 setlocal
-set "VERSION=1.1.0"
+set "VERSION=1.1.3"
 set "ARTIFACT=EVALORA-Secure-Browser-%VERSION%-Setup.exe"
-set "RELEASE_URL=https://github.com/fideliashadyy17-gif/EVALORA/releases/latest/download/%ARTIFACT%"
+set "RELEASE_URL=https://github.com/fideliashadyy17-gif/EVALORA/releases/download/v%VERSION%/%ARTIFACT%"
 set "TARGET=%TEMP%\%ARTIFACT%"
 set "CHECKSUM=%TARGET%.sha256"
 title EVALORA Secure Exam Browser Installer
