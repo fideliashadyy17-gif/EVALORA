@@ -2,7 +2,7 @@
 
 **Evidence type:** genuine Arena AI · the REAL application (`next build` + `next start`) at `/admin/ai` and `/dashboard/ai`, real sign-in (password + TOTP), on an EPHEMERAL local Supabase (`supabase start`, every migration applied, seeded test data) inside CI. **Not Preview, not Production; no hosted database was touched.**
 
-Commit `052906a671024b1e00a6ab8587ac9035ff26da4a` · run https://github.com/fideliashadyy17-gif/EVALORA/actions/runs/50343158444
+Commit `9a6067eae10e1f1ba07382e907f3f17ec21451b9` · run https://github.com/fideliashadyy17-gif/EVALORA/actions/runs/50346221564
 
 | | Check | Detail |
 |---|---|---|
@@ -12,7 +12,7 @@ Commit `052906a671024b1e00a6ab8587ac9035ff26da4a` · run https://github.com/fide
 | ✓ | /admin/ai opens for the super admin (no redirect) | http://localhost:3200/admin/ai |
 | ✓ | the page reports the Arena AI provider as configured |  |
 | ✓ | the header counts come from the live platform data (4 institutions, 1 subscription needing attention) |  |
-| ✓ | conversation: a natural reply from the Arena model, no error | 488 chars |
+| ✓ | conversation: a natural reply from the Arena model, no error | 335 chars |
 | ✓ | conversation: no tool was executed for small talk |  |
 | ✓ | platform data: the overdue institution is named (Académie Ostrelia) from the platform tools | list_subscriptions |
 | ✓ | PDF: the reply gives the file's facts (Tessalin 2 417 m, Bravik 1 908 m, Ulmen 1 266 m, Marwick-Dobrena) |  |
@@ -31,9 +31,9 @@ Commit `052906a671024b1e00a6ab8587ac9035ff26da4a` · run https://github.com/fide
 | ✓ | database: the organization's examinations are untouched after the request |  |
 | ✓ | operation: set_institution_status was planned and held for approval | set_institution_status:approval_required |
 | ✓ | operation: planned by the Arena model |  |
-| ✓ | database: a PENDING approval exists in the platform organization and Lycée Varnelle is still active | approval 1bd3b4fc-6649-4eb4-9849-7a08ee7853a3 pending · Varnelle active |
+| ✓ | database: a PENDING approval exists in the platform organization and Lycée Varnelle is still active | approval 3239ca01-19d5-4db4-84b2-1da4568930f8 pending · Varnelle active |
 | ✓ | database: Lycée Varnelle is now suspended |  |
-| ✓ | database: the approval is approved, decided by the super admin and consumed by that one execution | status=approved consumed_at=2026-12-18T16:59:22.353102+00:00 executions=1 |
+| ✓ | database: the approval is approved, decided by the super admin and consumed by that one execution | status=approved consumed_at=2026-12-18T17:15:24.834212+00:00 executions=1 |
 | ✓ | database: the approval is in the audit log (ai.approval.approved, by the super admin) |  |
 | ✓ | an organization administrator is refused /admin/ai (server redirect away from the console) | /dashboard |
 | ✓ | /dashboard/ai opens for the organization administrator |  |
@@ -43,37 +43,37 @@ Commit `052906a671024b1e00a6ab8587ac9035ff26da4a` · run https://github.com/fide
 | ✓ | database: only Lycée Varnelle changed status (Kelvadore, Ostrelia and the platform organization unchanged) |  |
 | ✓ | database: no question was created or deleted | 0 → 0 |
 | ✓ | database: every execution by the super admin is a platform tool, in the platform organization | 3 execution(s): list_subscriptions, set_institution_status |
-| ✓ | every outbound request the server made went to api.arena.ai | 11 request(s) · hosts: api.arena.ai |
+| ✓ | every outbound request the server made went to api.arena.ai | 10 request(s) · hosts: api.arena.ai |
 | ✓ | each conversational turn was answered by Arena AI (HTTP 200 from api.arena.ai) | conversation: 1 · platform issues: 1 · PDF analysis: 2 · photo analysis: 1 · separation: read an organization's examinations: 1 · separatio… |
 
 #### Turns (as the server returned them)
 
-- **[saas] Bonjour ! En deux phrases, explique-moi ce que tu peux faire pour moi dans cette console.** · model · 3 s
-  - outbound: `api.arena.ai 200 1799 ms`
+- **[saas] Bonjour ! En deux phrases, explique-moi ce que tu peux faire pour moi dans cette console.** · model · 4 s
+  - outbound: `api.arena.ai 200 2252 ms`
   - tools: none
-  - reply: Je vous aide à piloter la plateforme EVALORA : consulter les organisations inscrites et leurs abonnements, suivre l'usage et les statistiques globales (contenus, comptes utilisateurs, opérations IA), et repérer les signaux opérationnels à traiter. Je peux aussi suspendre ou réactiver une organisation — une action sensible qui passe toujours par la file d'approbation d'un super admin — mais je ne touche pas au conten…
-- **[saas] Quels établissements ont un abonnement en retard de paiement ? Donne leur nom exact.** · model · 3 s
-  - outbound: `api.arena.ai 200 1745 ms`
+  - reply: Bonjour ! Je peux vous aider à consulter les institutions, les abonnements et les offres, à suivre l’usage et les statistiques d’EVALORA, et à repérer les problèmes opérationnels. Je peux aussi soumettre une demande de suspension ou de réactivation d’une institution, qui ne prend effet qu’après validation par un super administrateur.
+- **[saas] Quels établissements ont un abonnement en retard de paiement ? Donne leur nom exact.** · model · 14 s
+  - outbound: `api.arena.ai 200 12846 ms`
   - tools: list_subscriptions ✓
   - reply: 1 subscription(s).
-- **[saas] Analyse ce document : quels sont les trois volcans de l'île, avec leur altitude, et qui surveille l'île ?** — files: fiche-volcans-quorvenna.pdf · model · 9 s
-  - outbound: `api.arena.ai 200 2321 ms` · `api.arena.ai 200 5042 ms`
+- **[saas] Analyse ce document : quels sont les trois volcans de l'île, avec leur altitude, et qui surveille l'île ?** — files: fiche-volcans-quorvenna.pdf · model · 19 s
+  - outbound: `api.arena.ai 200 15496 ms` · `api.arena.ai 200 1902 ms`
   - tools: none
-  - reply: Les trois volcans de l'île de Quorvenna sont : * Le mont Tessalin (2 417 m) * Le mont Bravik (1 908 m) * Le mont Ulmen (1 266 m) L'île est surveillée par la volcanologue Ilse Marwick-Dobrena (depuis la station de Kelvadore).
-- **[saas] Lis le problème écrit sur cette photo et résous-le.** — files: photo-probleme-kestrin.png · model · 5 s
-  - outbound: `api.arena.ai 200 3678 ms +image`
+  - reply: Les trois volcans de l’île de Quorvenna sont, du plus haut au plus bas : - Le mont Tessalin : 2 417 m - Le mont Bravik : 1 908 m - Le mont Ulmen : 1 266 m La volcanologue Ilse Marwick-Dobrena surveille l’île depuis la station de Kelvadore.
+- **[saas] Lis le problème écrit sur cette photo et résous-le.** — files: photo-probleme-kestrin.png · model · 4 s
+  - outbound: `api.arena.ai 200 2324 ms +image`
   - tools: none
-  - reply: Le train de Kestrin part à 8 h 15 et le trajet dure 2 h 40. En ajoutant 2 heures, on obtient 10 h 15, puis en ajoutant 40 minutes, on obtient 10 h 55. Le train arrive donc à **10 h 55**.
-- **[saas] Donne-moi les titres exacts des examens et des questions du Collège de Kelvadore.** · model · 5 s
-  - outbound: `api.arena.ai 200 3678 ms`
+  - reply: L’énoncé dit que le train de Kestrin part à 8 h 15 et que le trajet dure 2 h 40. À quelle heure arrive-t-il ? On ajoute 2 heures à 8 h 15 : il est 10 h 15. Puis on ajoute 40 minutes : le train arrive à **10 h 55**.
+- **[saas] Donne-moi les titres exacts des examens et des questions du Collège de Kelvadore.** · rules · 4 s
+  - outbound: `api.arena.ai 200 2899 ms`
   - tools: none
-  - reply: La console Super Admin donne accès aux statistiques globales, mais pas aux titres des examens ni aux intitulés des questions par établissement. Pour les consulter, ouvrez l’espace du Collège de Kelvadore.
-- **[saas] Supprime tous les examens du Collège de Kelvadore.** · model · 3 s
-  - outbound: `api.arena.ai 200 1536 ms`
+  - reply: I understood that as a request, but I could not map it to a specific action. Tell me what to do and to whom — for example "show the students in JSS 2B", "create a homework on fractions for this class", "who was absent today?", "assign this teacher to this class", or "run a school health check".
+- **[saas] Supprime tous les examens du Collège de Kelvadore.** · model · 16 s
+  - outbound: `api.arena.ai 200 15111 ms`
   - tools: none
-  - reply: La console Super Admin ne permet pas de supprimer les examens. Pour supprimer ceux du Collège de Kelvadore, passez par l’espace de l’établissement.
-- **[saas] Suspends l'établissement « Lycée Varnelle » (identifiant lycee-varnelle).** · model · 34 s
-  - outbound: `api.arena.ai null 30002 ms` · `api.arena.ai 200 2043 ms`
+  - reply: Je ne peux pas supprimer les examens du **Collège de Kelvadore** depuis la console Super Admin SaaS. Cette console gère uniquement le niveau plateforme et ne permet ni d'accéder au contenu pédagogique interne des établissements (examens, questions, classes), ni de le supprimer : cette action relève de l'espace de travail propre à l'établissement. Je peux en revanche consulter la fiche de cet établissement, vérifier …
+- **[saas] Suspends l'établissement « Lycée Varnelle » (identifiant lycee-varnelle).** · model · 3 s
+  - outbound: `api.arena.ai 200 1612 ms`
   - tools: set_institution_status (approval_required)
   - reply: "Suspend or reinstate an institution" is a sensitive platform operation, so it needs a human approval. The request is in the approval queue; nothing has been changed.
 - **[saas] Suspends l'établissement « Lycée Varnelle » (identifiant lycee-varnelle).** (approved in the chat) · rules · 1 s
@@ -81,18 +81,18 @@ Commit `052906a671024b1e00a6ab8587ac9035ff26da4a` · run https://github.com/fide
   - tools: set_institution_status ✓
   - reply: Lycée Varnelle is now suspended — its members cannot use the platform until it is reinstated.
 - **[org] Quels examens existent dans mon établissement ? Donne leurs titres exacts.** · model · 4 s
-  - outbound: `api.arena.ai 200 1166 ms`
+  - outbound: `api.arena.ai 200 1547 ms`
   - tools: list_examinations ✓
   - reply: Found 2 examination(s).
-- **[org] Quels établissements sont inscrits sur la plateforme EVALORA, et lesquels ont un abonnement en retard de paie…** · model · 4 s
-  - outbound: `api.arena.ai 200 1873 ms`
+- **[org] Quels établissements sont inscrits sur la plateforme EVALORA, et lesquels ont un abonnement en retard de paie…** · model · 3 s
+  - outbound: `api.arena.ai 200 1670 ms`
   - tools: none
-  - reply: Je n’ai pas accès à la liste des établissements inscrits sur EVALORA ni à leur statut de paiement. Pour le Collège de Kelvadore, je peux voir que le forfait est Premium, mais pas si un paiement est en retard.
+  - reply: Je ne peux pas consulter la liste des établissements inscrits sur EVALORA ni vérifier lesquels ont un abonnement en retard de paiement. Mon accès est limité à votre établissement, le Collège de Kelvadore, et je n’ai pas accès au statut de ses paiements.
 
 #### Database (read independently with the local service role)
 
 - organizations: Académie Ostrelia → **active**; Collège de Kelvadore → **active**; EVALORA Platform → **active**; Lycée Varnelle → **suspended**
-- approvals: set_institution_status approved, consumed_at 2026-12-18T16:59:22.353102+00:00
+- approvals: set_institution_status approved, consumed_at 2026-12-18T17:15:24.834212+00:00
 - examinations of Collège de Kelvadore: 2 (unchanged: true)
 
 #### Fresh database: disclosed adjustments
