@@ -1,0 +1,1446 @@
+{
+  "migrations": 225,
+  "skippedNonMigrations": [
+    "ROLLBACK_0012_0019.sql",
+    "ROLLBACK_0020_0022.sql",
+    "ROLLBACK_aoc_org_management.sql",
+    "ROLLBACK_aoc_token_access.sql",
+    "ROLLBACK_areas_of_concentration.sql"
+  ],
+  "productionOnlyObjectsProvided": [
+    {
+      "object": "public.org_has_feature(uuid, text)",
+      "before": "20261125220000_exam_disk_io_and_rls_hotpath_hardening.sql",
+      "needed": "public.entitled_org_ids() is LANGUAGE sql: its body, which calls org_has_feature, is validated when it is created",
+      "definition": "production's function, verbatim (pg_get_functiondef): super admin → true; inactive organisation → false; otherwise the platform feature flags and org_entitlement_limits(); unknown feature → false"
+    },
+    {
+      "object": "public.proctoring_incidents.session_id (column)",
+      "before": "20261125220000_exam_disk_io_and_rls_hotpath_hardening.sql",
+      "needed": "its RLS block ALTERs the pi_select policy, whose expression reads proctoring_incidents.session_id",
+      "definition": "production's column (information_schema + pg_constraint): uuid, nullable, FOREIGN KEY → quiz_sessions(id) ON DELETE CASCADE. Production's live-quiz CHECK on the same table is not copied: it needs quiz_id and participant_id, which no migration uses"
+    },
+    {
+      "object": "public.regrade_myp_version_c (table)",
+      "before": "20261201141000_harden_regrade_support_table.sql",
+      "needed": "that migration REVOKEs privileges on it unconditionally",
+      "definition": "production's columns, types, nullability and defaults (information_schema); empty; constraints not copied (no migration uses them)"
+    }
+  ],
+  "productionOnlyObjectsNotNeeded": [
+    "public.org_has_storage(uuid) — called only inside public.enforce_org_storage_quota(), whose storage.objects trigger is not in the migrations either"
+  ],
+  "reappliedWithSavepoints": [
+    "0040_oak_elimination_count_confirmed.sql",
+    "0041_summative_grade10_questions_1_25.sql",
+    "0042_summative_grade10_questions_26_50.sql",
+    "0044_summative_grade10_exam.sql",
+    "0046_summative_grade9_questions_1_13.sql",
+    "0047_summative_grade9_questions_14_25.sql",
+    "0048_summative_grade9_questions_26_38.sql",
+    "0049_summative_grade9_questions_39_50.sql",
+    "0051_summative_grade9_exam.sql",
+    "0053_summative_grade7_questions_1_25.sql",
+    "0054_summative_grade7_questions_26_50.sql",
+    "0057_summative_grade7_exam.sql",
+    "0058_ap_calculus_limits_exam.sql",
+    "0060_g10_examination.sql",
+    "0061_ap_class_track_eligibility.sql",
+    "0064_grade1_mathematics_questions.sql",
+    "0065_grade1_science_questions.sql",
+    "0066_grade1_language_arts_questions.sql",
+    "0067_grade1_social_science_questions.sql",
+    "0069_grade1_examinations.sql",
+    "0070_grade4_mathematics_questions.sql",
+    "0071_grade4_science_questions.sql",
+    "0072_grade4_language_arts_questions.sql",
+    "0073_grade4_social_science_questions.sql",
+    "0075_grade4_examinations.sql",
+    "0082_myp5_sequences_formative.sql",
+    "0085_assess_prep_myp2.sql",
+    "0086_assess_prep_myp4.sql",
+    "0087_assess_prep_myp5.sql",
+    "0088_assess2_myp2.sql",
+    "0089_assess2_myp4.sql",
+    "0090_assess2_myp5.sql",
+    "0097_myp2_mock_a.sql",
+    "0098_myp2_mock_b.sql",
+    "0099_myp2_mock_c.sql",
+    "0100_myp2_mock_d.sql",
+    "0101_myp2_mock_e.sql",
+    "0102_myp2_mock_f.sql",
+    "0103_myp4_mock_a.sql",
+    "0104_myp4_mock_b.sql",
+    "0105_myp4_mock_c.sql",
+    "0106_myp4_mock_d.sql",
+    "0107_myp4_mock_e.sql",
+    "0108_myp4_mock_f.sql",
+    "0109_myp4_mock_g.sql",
+    "0110_myp5_mock_a.sql",
+    "0111_myp5_mock_b.sql",
+    "0112_myp5_mock_c.sql",
+    "0113_myp5_mock_d.sql",
+    "0114_myp5_mock_e.sql",
+    "0115_myp5_mock_f.sql",
+    "0116_myp2_grade7_term1_summative_b.sql",
+    "0117_myp3_grade8_term1_summative_b.sql",
+    "0118_myp4_grade9_term1_summative_b.sql",
+    "0119_myp5_grade10_sequences_summative.sql",
+    "20261113120000_myp2_mock_forward_update.sql",
+    "20261113120001_myp4_mock_forward_update.sql",
+    "20261113120002_myp5_mock_forward_update.sql",
+    "20261117110000_myp4_grade9_first_term_summative.sql",
+    "20261117110100_myp5_grade10_sequences_version_b.sql",
+    "20261118054730_myp4_grade9_statistics_version_c.sql",
+    "20261118054739_myp5_grade10_sequences_version_c.sql",
+    "20261119100000_myp4_grade9_first_term_summative_version_d.sql",
+    "20261126210000_myp4_version_c_q7_answer_key_correction.sql",
+    "20261209090000_grade9_unified_competition.sql",
+    "20261210100000_abacus_rebuild_infra.sql",
+    "20261210101000_abacus_comp_rebuild.sql",
+    "20261210102000_abacus_rebuild_exams.sql",
+    "20261213120000_security_privileged_mfa_totp.sql",
+    "20261213160000_abacus_grade10_diagrams.sql",
+    "20261214080000_abacus_live_quiz_question_timing.sql",
+    "20261214120000_abacus_live_quiz_early_grades_timing.sql"
+  ],
+  "dataCommandsRefused": [
+    {
+      "migration": "0040_oak_elimination_count_confirmed.sql",
+      "line": 70,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: Oak competition event not found; the Elimination question count cannot be confirmed.",
+      "statement": "do $$ declare v_id uuid; v_status text; begin select id, settings->>'elimination_question_count_status' into v_id, v_status from public.competition_events where"
+    },
+    {
+      "migration": "0041_summative_grade10_questions_1_25.sql",
+      "line": 196,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into public.questions (organization_id, type, prompt, prompt_doc, explanation, points, difficulty, topic, tags, status, review_status, config) select '0a"
+    },
+    {
+      "migration": "0042_summative_grade10_questions_26_50.sql",
+      "line": 202,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into public.questions (organization_id, type, prompt, prompt_doc, explanation, points, difficulty, topic, tags, status, review_status, config) select '0a"
+    },
+    {
+      "migration": "0044_summative_grade10_exam.sql",
+      "line": 123,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: Grade 10 — MYP 5 class not found in Oak International School; the assessment cannot be attached.",
+      "statement": "do $$ declare v_org uuid := '0a400000-0000-4000-8000-000000000001'; v_class uuid := '0a400000-0000-4000-8000-000000000110'; v_existing uuid; v_quiz uuid; v_exam"
+    },
+    {
+      "migration": "0046_summative_grade9_questions_1_13.sql",
+      "line": 159,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into public.questions (organization_id, type, prompt, explanation, points, difficulty, topic, tags, status, review_status, config) select '0a400000-0000-"
+    },
+    {
+      "migration": "0047_summative_grade9_questions_14_25.sql",
+      "line": 153,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into public.questions (organization_id, type, prompt, explanation, points, difficulty, topic, tags, status, review_status, config) select '0a400000-0000-"
+    },
+    {
+      "migration": "0048_summative_grade9_questions_26_38.sql",
+      "line": 161,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into public.questions (organization_id, type, prompt, explanation, points, difficulty, topic, tags, status, review_status, config) select '0a400000-0000-"
+    },
+    {
+      "migration": "0049_summative_grade9_questions_39_50.sql",
+      "line": 151,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into public.questions (organization_id, type, prompt, explanation, points, difficulty, topic, tags, status, review_status, config) select '0a400000-0000-"
+    },
+    {
+      "migration": "0051_summative_grade9_exam.sql",
+      "line": 105,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: Grade 9 — MYP 4 class not found in Oak International School; the assessment cannot be attached.",
+      "statement": "do $$ declare v_org uuid := '0a400000-0000-4000-8000-000000000001'; v_class uuid := '0a400000-0000-4000-8000-000000000109'; v_existing uuid; v_quiz uuid; v_exam"
+    },
+    {
+      "migration": "0053_summative_grade7_questions_1_25.sql",
+      "line": 222,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into public.questions (organization_id, type, prompt, explanation, points, difficulty, topic, tags, status, review_status, config) select '0a400000-0000-"
+    },
+    {
+      "migration": "0054_summative_grade7_questions_26_50.sql",
+      "line": 222,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into public.questions (organization_id, type, prompt, explanation, points, difficulty, topic, tags, status, review_status, config) select '0a400000-0000-"
+    },
+    {
+      "migration": "0057_summative_grade7_exam.sql",
+      "line": 143,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: Grade 7 — MYP 2 class not found in Oak International School; the assessment cannot be attached.",
+      "statement": "do $$ declare v_org uuid := '0a400000-0000-4000-8000-000000000001'; v_class uuid := '0a400000-0000-4000-8000-000000000107'; v_existing uuid; v_quiz uuid; v_exam"
+    },
+    {
+      "migration": "0058_ap_calculus_limits_exam.sql",
+      "line": 969,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "do $body$ declare v_org uuid := '0a400000-0000-4000-8000-000000000001'; v_quiz uuid; v_exam uuid; v_n int; v_o int; v_c int; v_qq int; begin if exists (select 1"
+    },
+    {
+      "migration": "0060_g10_examination.sql",
+      "line": 101,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "do $body$ declare v_org uuid := '0a400000-0000-4000-8000-000000000001'; v_quiz uuid; v_exam uuid; v_items jsonb := $zj$[{\"position\":1,\"type\":\"numeric\",\"prompt\":"
+    },
+    {
+      "migration": "0061_ap_class_track_eligibility.sql",
+      "line": 104,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: AP classes: expected 4 matching class records, found 0",
+      "statement": "do $$ declare v_org uuid := '0a400000-0000-4000-8000-000000000001'; v_exam uuid; v_quiz uuid; v_updated int; begin -- 1. Course of the four AP classes. Both the"
+    },
+    {
+      "migration": "0064_grade1_mathematics_questions.sql",
+      "line": 254,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into public.questions (organization_id, type, prompt, prompt_doc, points, difficulty, topic, tags, status, review_status, config) select '0a400000-0000-4"
+    },
+    {
+      "migration": "0065_grade1_science_questions.sql",
+      "line": 212,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into public.questions (organization_id, type, prompt, prompt_doc, points, difficulty, topic, tags, status, review_status, config) select '0a400000-0000-4"
+    },
+    {
+      "migration": "0066_grade1_language_arts_questions.sql",
+      "line": 216,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into public.questions (organization_id, type, prompt, prompt_doc, points, difficulty, topic, tags, status, review_status, config) select '0a400000-0000-4"
+    },
+    {
+      "migration": "0067_grade1_social_science_questions.sql",
+      "line": 212,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into public.questions (organization_id, type, prompt, prompt_doc, points, difficulty, topic, tags, status, review_status, config) select '0a400000-0000-4"
+    },
+    {
+      "migration": "0069_grade1_examinations.sql",
+      "line": 201,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: The CI class (grade 1) was not found in Oak International School; refusing to attach the papers.",
+      "statement": "do $$ declare v_org uuid := '0a400000-0000-4000-8000-000000000001'; v_class uuid := '0a400000-0000-4000-8000-000000000101'; v_subject text; v_title text; v_code"
+    },
+    {
+      "migration": "0070_grade4_mathematics_questions.sql",
+      "line": 288,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into public.questions (organization_id, type, prompt, prompt_doc, points, difficulty, topic, tags, status, review_status, config) select '0a400000-0000-4"
+    },
+    {
+      "migration": "0071_grade4_science_questions.sql",
+      "line": 286,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into public.questions (organization_id, type, prompt, prompt_doc, points, difficulty, topic, tags, status, review_status, config) select '0a400000-0000-4"
+    },
+    {
+      "migration": "0072_grade4_language_arts_questions.sql",
+      "line": 302,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into public.questions (organization_id, type, prompt, prompt_doc, points, difficulty, topic, tags, status, review_status, config) select '0a400000-0000-4"
+    },
+    {
+      "migration": "0073_grade4_social_science_questions.sql",
+      "line": 295,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into public.questions (organization_id, type, prompt, prompt_doc, points, difficulty, topic, tags, status, review_status, config) select '0a400000-0000-4"
+    },
+    {
+      "migration": "0075_grade4_examinations.sql",
+      "line": 224,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: The Grade 4 class (CE2) was not found in Oak International School; refusing to attach the papers.",
+      "statement": "do $$ declare v_org uuid := '0a400000-0000-4000-8000-000000000001'; v_class uuid := '0a400000-0000-4000-8000-000000000104'; v_subject text; v_title text; v_code"
+    },
+    {
+      "migration": "0082_myp5_sequences_formative.sql",
+      "line": 22,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into quizzes (id, organization_id, title, description, status, settings, created_by) values ( 'a5000000-0000-4000-8000-000000000001', '0a400000-0000-4000"
+    },
+    {
+      "migration": "0082_myp5_sequences_formative.sql",
+      "line": 43,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0082_myp5_sequences_formative.sql",
+      "line": 66,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"question_options\" violates foreign key constraint \"question_options_question_id_fkey\" — Key (question_id)=(a5000000-0000-4000-8000-000000000101) is not present in table \"questions\".",
+      "statement": "insert into question_options (id, question_id, label, is_correct, position) values ('a5000000-0000-4000-8000-000000000201', 'a5000000-0000-4000-8000-00000000010"
+    },
+    {
+      "migration": "0082_myp5_sequences_formative.sql",
+      "line": 87,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Question paper is unavailable.",
+      "statement": "insert into quiz_questions (quiz_id, question_id, position, points) values ('a5000000-0000-4000-8000-000000000001', 'a5000000-0000-4000-8000-000000000101', 1, 2"
+    },
+    {
+      "migration": "0082_myp5_sequences_formative.sql",
+      "line": 98,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Examination paper must belong to the same organization.",
+      "statement": "insert into exams (id, organization_id, quiz_id, title, description, instructions, duration_minutes, starts_at, ends_at, status, settings, created_by) values ( "
+    },
+    {
+      "migration": "0085_assess_prep_myp2.sql",
+      "line": 10,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into quizzes (id, organization_id, title, description, status, settings, created_by) values ('b2000000-0000-4000-8000-000000000001', '0a400000-0000-4000-"
+    },
+    {
+      "migration": "0085_assess_prep_myp2.sql",
+      "line": 21,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0085_assess_prep_myp2.sql",
+      "line": 42,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Examination paper must belong to the same organization.",
+      "statement": "insert into exams (id, organization_id, quiz_id, class_id, title, description, instructions, duration_minutes, status, access_code, shared_link_enabled, setting"
+    },
+    {
+      "migration": "0086_assess_prep_myp4.sql",
+      "line": 10,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into quizzes (id, organization_id, title, description, status, settings, created_by) values ('b4000000-0000-4000-8000-000000000001', '0a400000-0000-4000-"
+    },
+    {
+      "migration": "0086_assess_prep_myp4.sql",
+      "line": 21,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0086_assess_prep_myp4.sql",
+      "line": 42,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Examination paper must belong to the same organization.",
+      "statement": "insert into exams (id, organization_id, quiz_id, class_id, title, description, instructions, duration_minutes, status, access_code, shared_link_enabled, setting"
+    },
+    {
+      "migration": "0087_assess_prep_myp5.sql",
+      "line": 10,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into quizzes (id, organization_id, title, description, status, settings, created_by) values ('b5000000-0000-4000-8000-000000000001', '0a400000-0000-4000-"
+    },
+    {
+      "migration": "0087_assess_prep_myp5.sql",
+      "line": 21,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0087_assess_prep_myp5.sql",
+      "line": 42,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Examination paper must belong to the same organization.",
+      "statement": "insert into exams (id, organization_id, quiz_id, class_id, title, description, instructions, duration_minutes, status, access_code, shared_link_enabled, setting"
+    },
+    {
+      "migration": "0088_assess2_myp2.sql",
+      "line": 10,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into quizzes (id, organization_id, title, description, status, settings, created_by) values ('c2000000-0000-4000-8000-000000000001', '0a400000-0000-4000-"
+    },
+    {
+      "migration": "0088_assess2_myp2.sql",
+      "line": 21,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0088_assess2_myp2.sql",
+      "line": 42,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Examination paper must belong to the same organization.",
+      "statement": "insert into exams (id, organization_id, quiz_id, class_id, title, description, instructions, duration_minutes, status, access_code, shared_link_enabled, setting"
+    },
+    {
+      "migration": "0089_assess2_myp4.sql",
+      "line": 10,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into quizzes (id, organization_id, title, description, status, settings, created_by) values ('c4000000-0000-4000-8000-000000000001', '0a400000-0000-4000-"
+    },
+    {
+      "migration": "0089_assess2_myp4.sql",
+      "line": 21,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0089_assess2_myp4.sql",
+      "line": 42,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Examination paper must belong to the same organization.",
+      "statement": "insert into exams (id, organization_id, quiz_id, class_id, title, description, instructions, duration_minutes, status, access_code, shared_link_enabled, setting"
+    },
+    {
+      "migration": "0090_assess2_myp5.sql",
+      "line": 10,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into quizzes (id, organization_id, title, description, status, settings, created_by) values ('c5000000-0000-4000-8000-000000000001', '0a400000-0000-4000-"
+    },
+    {
+      "migration": "0090_assess2_myp5.sql",
+      "line": 21,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0090_assess2_myp5.sql",
+      "line": 42,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Examination paper must belong to the same organization.",
+      "statement": "insert into exams (id, organization_id, quiz_id, class_id, title, description, instructions, duration_minutes, status, access_code, shared_link_enabled, setting"
+    },
+    {
+      "migration": "0097_myp2_mock_a.sql",
+      "line": 15,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into quizzes (id, organization_id, title, description, status, settings, created_by) values ('d2000000-0000-4000-8000-000000000001', '0a400000-0000-4000-"
+    },
+    {
+      "migration": "0097_myp2_mock_a.sql",
+      "line": 27,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0098_myp2_mock_b.sql",
+      "line": 15,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0099_myp2_mock_c.sql",
+      "line": 15,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0100_myp2_mock_d.sql",
+      "line": 15,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0101_myp2_mock_e.sql",
+      "line": 15,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0102_myp2_mock_f.sql",
+      "line": 55,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Examination paper must belong to the same organization.",
+      "statement": "insert into exams (id, organization_id, quiz_id, class_id, title, description, instructions, duration_minutes, status, access_code, shared_link_enabled, setting"
+    },
+    {
+      "migration": "0102_myp2_mock_f.sql",
+      "line": 111,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: MYP2-MOCK-2026: 0 questions on the paper, expected 45",
+      "statement": "do $$ declare v_questions int; v_marks numeric; v_objective int; v_keys int; v_hints int; begin select count(*), coalesce(sum(q.points), 0) into v_questions, v_"
+    },
+    {
+      "migration": "0103_myp4_mock_a.sql",
+      "line": 15,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into quizzes (id, organization_id, title, description, status, settings, created_by) values ('d4000000-0000-4000-8000-000000000001', '0a400000-0000-4000-"
+    },
+    {
+      "migration": "0103_myp4_mock_a.sql",
+      "line": 27,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0104_myp4_mock_b.sql",
+      "line": 15,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0105_myp4_mock_c.sql",
+      "line": 15,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0106_myp4_mock_d.sql",
+      "line": 15,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0107_myp4_mock_e.sql",
+      "line": 15,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0108_myp4_mock_f.sql",
+      "line": 15,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0109_myp4_mock_g.sql",
+      "line": 55,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Examination paper must belong to the same organization.",
+      "statement": "insert into exams (id, organization_id, quiz_id, class_id, title, description, instructions, duration_minutes, status, access_code, shared_link_enabled, setting"
+    },
+    {
+      "migration": "0109_myp4_mock_g.sql",
+      "line": 111,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: MYP4-MOCK-2026: 0 questions on the paper, expected 45",
+      "statement": "do $$ declare v_questions int; v_marks numeric; v_objective int; v_keys int; v_hints int; begin select count(*), coalesce(sum(q.points), 0) into v_questions, v_"
+    },
+    {
+      "migration": "0110_myp5_mock_a.sql",
+      "line": 15,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into quizzes (id, organization_id, title, description, status, settings, created_by) values ('d5000000-0000-4000-8000-000000000001', '0a400000-0000-4000-"
+    },
+    {
+      "migration": "0110_myp5_mock_a.sql",
+      "line": 27,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0111_myp5_mock_b.sql",
+      "line": 15,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0112_myp5_mock_c.sql",
+      "line": 15,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0113_myp5_mock_d.sql",
+      "line": 15,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0114_myp5_mock_e.sql",
+      "line": 15,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, explanation_doc, points, difficulty, topic, subtopic, tags, status, config, c"
+    },
+    {
+      "migration": "0115_myp5_mock_f.sql",
+      "line": 55,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Examination paper must belong to the same organization.",
+      "statement": "insert into exams (id, organization_id, quiz_id, class_id, title, description, instructions, duration_minutes, status, access_code, shared_link_enabled, setting"
+    },
+    {
+      "migration": "0115_myp5_mock_f.sql",
+      "line": 111,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: MYP5-MOCK-2026: 0 questions on the paper, expected 45",
+      "statement": "do $$ declare v_questions int; v_marks numeric; v_objective int; v_keys int; v_hints int; begin select count(*), coalesce(sum(q.points), 0) into v_questions, v_"
+    },
+    {
+      "migration": "0116_myp2_grade7_term1_summative_b.sql",
+      "line": 22,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into quizzes (id, organization_id, title, description, status, settings, created_by) values ('c0700000-0000-4000-8000-000000000001', '0a400000-0000-4000-"
+    },
+    {
+      "migration": "0116_myp2_grade7_term1_summative_b.sql",
+      "line": 37,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, points, difficulty, topic, subtopic, tags, status, config, created_by, curric"
+    },
+    {
+      "migration": "0116_myp2_grade7_term1_summative_b.sql",
+      "line": 46,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"question_options\" violates foreign key constraint \"question_options_question_id_fkey\" — Key (question_id)=(c0700000-0000-4000-8000-000000001032) is not present in table \"questions\".",
+      "statement": "insert into question_options (question_id, label, is_correct, position, content_doc) select ('c0700000-0000-4000-8000-' || lpad((1000 + (o->>'n')::int)::text, 1"
+    },
+    {
+      "migration": "0116_myp2_grade7_term1_summative_b.sql",
+      "line": 53,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Question paper is unavailable.",
+      "statement": "insert into quiz_questions (quiz_id, question_id, position, points) select 'c0700000-0000-4000-8000-000000000001', ('c0700000-0000-4000-8000-' || lpad((1000 + ("
+    },
+    {
+      "migration": "0116_myp2_grade7_term1_summative_b.sql",
+      "line": 63,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Examination paper must belong to the same organization.",
+      "statement": "insert into exams (id, organization_id, quiz_id, title, description, instructions, duration_minutes, status, settings, created_by, class_id) values ('c0700000-0"
+    },
+    {
+      "migration": "0117_myp3_grade8_term1_summative_b.sql",
+      "line": 22,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into quizzes (id, organization_id, title, description, status, settings, created_by) values ('c0800000-0000-4000-8000-000000000001', '0a400000-0000-4000-"
+    },
+    {
+      "migration": "0117_myp3_grade8_term1_summative_b.sql",
+      "line": 37,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, points, difficulty, topic, subtopic, tags, status, config, created_by, curric"
+    },
+    {
+      "migration": "0117_myp3_grade8_term1_summative_b.sql",
+      "line": 46,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"question_options\" violates foreign key constraint \"question_options_question_id_fkey\" — Key (question_id)=(c0800000-0000-4000-8000-000000001016) is not present in table \"questions\".",
+      "statement": "insert into question_options (question_id, label, is_correct, position, content_doc) select ('c0800000-0000-4000-8000-' || lpad((1000 + (o->>'n')::int)::text, 1"
+    },
+    {
+      "migration": "0117_myp3_grade8_term1_summative_b.sql",
+      "line": 53,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Question paper is unavailable.",
+      "statement": "insert into quiz_questions (quiz_id, question_id, position, points) select 'c0800000-0000-4000-8000-000000000001', ('c0800000-0000-4000-8000-' || lpad((1000 + ("
+    },
+    {
+      "migration": "0117_myp3_grade8_term1_summative_b.sql",
+      "line": 63,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Examination paper must belong to the same organization.",
+      "statement": "insert into exams (id, organization_id, quiz_id, title, description, instructions, duration_minutes, status, settings, created_by, class_id) values ('c0800000-0"
+    },
+    {
+      "migration": "0118_myp4_grade9_term1_summative_b.sql",
+      "line": 22,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into quizzes (id, organization_id, title, description, status, settings, created_by) values ('c0900000-0000-4000-8000-000000000001', '0a400000-0000-4000-"
+    },
+    {
+      "migration": "0118_myp4_grade9_term1_summative_b.sql",
+      "line": 37,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, points, difficulty, topic, subtopic, tags, status, config, created_by, curric"
+    },
+    {
+      "migration": "0118_myp4_grade9_term1_summative_b.sql",
+      "line": 46,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"question_options\" violates foreign key constraint \"question_options_question_id_fkey\" — Key (question_id)=(c0900000-0000-4000-8000-000000001010) is not present in table \"questions\".",
+      "statement": "insert into question_options (question_id, label, is_correct, position, content_doc) select ('c0900000-0000-4000-8000-' || lpad((1000 + (o->>'n')::int)::text, 1"
+    },
+    {
+      "migration": "0118_myp4_grade9_term1_summative_b.sql",
+      "line": 53,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Question paper is unavailable.",
+      "statement": "insert into quiz_questions (quiz_id, question_id, position, points) select 'c0900000-0000-4000-8000-000000000001', ('c0900000-0000-4000-8000-' || lpad((1000 + ("
+    },
+    {
+      "migration": "0118_myp4_grade9_term1_summative_b.sql",
+      "line": 63,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Examination paper must belong to the same organization.",
+      "statement": "insert into exams (id, organization_id, quiz_id, title, description, instructions, duration_minutes, status, settings, created_by, class_id) values ('c0900000-0"
+    },
+    {
+      "migration": "0119_myp5_grade10_sequences_summative.sql",
+      "line": 22,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into quizzes (id, organization_id, title, description, status, settings, created_by) values ('c0a00000-0000-4000-8000-000000000001', '0a400000-0000-4000-"
+    },
+    {
+      "migration": "0119_myp5_grade10_sequences_summative.sql",
+      "line": 37,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, points, difficulty, topic, subtopic, tags, status, config, created_by, curric"
+    },
+    {
+      "migration": "0119_myp5_grade10_sequences_summative.sql",
+      "line": 46,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"question_options\" violates foreign key constraint \"question_options_question_id_fkey\" — Key (question_id)=(c0a00000-0000-4000-8000-000000001019) is not present in table \"questions\".",
+      "statement": "insert into question_options (question_id, label, is_correct, position, content_doc) select ('c0a00000-0000-4000-8000-' || lpad((1000 + (o->>'n')::int)::text, 1"
+    },
+    {
+      "migration": "0119_myp5_grade10_sequences_summative.sql",
+      "line": 53,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Question paper is unavailable.",
+      "statement": "insert into quiz_questions (quiz_id, question_id, position, points) select 'c0a00000-0000-4000-8000-000000000001', ('c0a00000-0000-4000-8000-' || lpad((1000 + ("
+    },
+    {
+      "migration": "0119_myp5_grade10_sequences_summative.sql",
+      "line": 63,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Examination paper must belong to the same organization.",
+      "statement": "insert into exams (id, organization_id, quiz_id, title, description, instructions, duration_minutes, status, settings, created_by, class_id) values ('c0a00000-0"
+    },
+    {
+      "migration": "20261113120000_myp2_mock_forward_update.sql",
+      "line": 165,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: MYP2-MOCK-2026: fixed examination row is missing or belongs to another tenant",
+      "statement": "do $$ declare v_questions integer; v_paper_rows integer; v_attempts integer; v_extra_options integer; v_duplicate_positions integer; v_id_collisions integer; v_"
+    },
+    {
+      "migration": "20261113120000_myp2_mock_forward_update.sql",
+      "line": 216,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"question_options\" violates foreign key constraint \"question_options_question_id_fkey\" — Key (question_id)=(d2000000-0000-4000-8000-000000000105) is not present in table \"questions\".",
+      "statement": "insert into public.question_options (id, question_id, label, is_correct, position, content_doc) select d.option_id, d.question_id, d.label, d.is_correct, d.posi"
+    },
+    {
+      "migration": "20261113120000_myp2_mock_forward_update.sql",
+      "line": 257,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Question not found.",
+      "statement": "insert into public.question_hints (id, organization_id, exam_id, question_id, level, body, body_doc, status, source, created_by, approved_by, approved_at, publi"
+    },
+    {
+      "migration": "20261113120000_myp2_mock_forward_update.sql",
+      "line": 392,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: MYP2-MOCK-2026: only 0 question rows match the authored forward payload after update",
+      "statement": "do $$ declare v_questions integer; v_options integer; v_paper_rows integer; v_hints integer; begin select count(*) into v_questions from _myp_mock_forward_stage"
+    },
+    {
+      "migration": "20261113120001_myp4_mock_forward_update.sql",
+      "line": 165,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: MYP4-MOCK-2026: fixed examination row is missing or belongs to another tenant",
+      "statement": "do $$ declare v_questions integer; v_paper_rows integer; v_attempts integer; v_extra_options integer; v_duplicate_positions integer; v_id_collisions integer; v_"
+    },
+    {
+      "migration": "20261113120001_myp4_mock_forward_update.sql",
+      "line": 216,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"question_options\" violates foreign key constraint \"question_options_question_id_fkey\" — Key (question_id)=(d4000000-0000-4000-8000-000000000116) is not present in table \"questions\".",
+      "statement": "insert into public.question_options (id, question_id, label, is_correct, position, content_doc) select d.option_id, d.question_id, d.label, d.is_correct, d.posi"
+    },
+    {
+      "migration": "20261113120001_myp4_mock_forward_update.sql",
+      "line": 257,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Question not found.",
+      "statement": "insert into public.question_hints (id, organization_id, exam_id, question_id, level, body, body_doc, status, source, created_by, approved_by, approved_at, publi"
+    },
+    {
+      "migration": "20261113120001_myp4_mock_forward_update.sql",
+      "line": 392,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: MYP4-MOCK-2026: only 0 question rows match the authored forward payload after update",
+      "statement": "do $$ declare v_questions integer; v_options integer; v_paper_rows integer; v_hints integer; begin select count(*) into v_questions from _myp_mock_forward_stage"
+    },
+    {
+      "migration": "20261113120002_myp5_mock_forward_update.sql",
+      "line": 165,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: MYP5-MOCK-2026: fixed examination row is missing or belongs to another tenant",
+      "statement": "do $$ declare v_questions integer; v_paper_rows integer; v_attempts integer; v_extra_options integer; v_duplicate_positions integer; v_id_collisions integer; v_"
+    },
+    {
+      "migration": "20261113120002_myp5_mock_forward_update.sql",
+      "line": 216,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"question_options\" violates foreign key constraint \"question_options_question_id_fkey\" — Key (question_id)=(d5000000-0000-4000-8000-000000000114) is not present in table \"questions\".",
+      "statement": "insert into public.question_options (id, question_id, label, is_correct, position, content_doc) select d.option_id, d.question_id, d.label, d.is_correct, d.posi"
+    },
+    {
+      "migration": "20261113120002_myp5_mock_forward_update.sql",
+      "line": 257,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Question not found.",
+      "statement": "insert into public.question_hints (id, organization_id, exam_id, question_id, level, body, body_doc, status, source, created_by, approved_by, approved_at, publi"
+    },
+    {
+      "migration": "20261113120002_myp5_mock_forward_update.sql",
+      "line": 392,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: MYP5-MOCK-2026: only 0 question rows match the authored forward payload after update",
+      "statement": "do $$ declare v_questions integer; v_options integer; v_paper_rows integer; v_hints integer; begin select count(*) into v_questions from _myp_mock_forward_stage"
+    },
+    {
+      "migration": "20261117110000_myp4_grade9_first_term_summative.sql",
+      "line": 22,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into quizzes (id, organization_id, title, description, status, settings, created_by) values ('cb000000-0000-4000-8000-000000000001', '0a400000-0000-4000-"
+    },
+    {
+      "migration": "20261117110000_myp4_grade9_first_term_summative.sql",
+      "line": 37,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, points, difficulty, topic, subtopic, tags, status, config, created_by, curric"
+    },
+    {
+      "migration": "20261117110000_myp4_grade9_first_term_summative.sql",
+      "line": 46,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"question_options\" violates foreign key constraint \"question_options_question_id_fkey\" — Key (question_id)=(cb000000-0000-4000-8000-000000001001) is not present in table \"questions\".",
+      "statement": "insert into question_options (question_id, label, is_correct, position, content_doc) select ('cb000000-0000-4000-8000-' || lpad((1000 + (o->>'n')::int)::text, 1"
+    },
+    {
+      "migration": "20261117110000_myp4_grade9_first_term_summative.sql",
+      "line": 53,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Question paper is unavailable.",
+      "statement": "insert into quiz_questions (quiz_id, question_id, position, points) select 'cb000000-0000-4000-8000-000000000001', ('cb000000-0000-4000-8000-' || lpad((1000 + ("
+    },
+    {
+      "migration": "20261117110000_myp4_grade9_first_term_summative.sql",
+      "line": 63,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Examination paper must belong to the same organization.",
+      "statement": "insert into exams (id, organization_id, quiz_id, title, description, instructions, duration_minutes, status, settings, created_by, class_id) values ('cb000000-0"
+    },
+    {
+      "migration": "20261117110100_myp5_grade10_sequences_version_b.sql",
+      "line": 22,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into quizzes (id, organization_id, title, description, status, settings, created_by) values ('cc000000-0000-4000-8000-000000000001', '0a400000-0000-4000-"
+    },
+    {
+      "migration": "20261117110100_myp5_grade10_sequences_version_b.sql",
+      "line": 37,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, points, difficulty, topic, subtopic, tags, status, config, created_by, curric"
+    },
+    {
+      "migration": "20261117110100_myp5_grade10_sequences_version_b.sql",
+      "line": 46,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"question_options\" violates foreign key constraint \"question_options_question_id_fkey\" — Key (question_id)=(cc000000-0000-4000-8000-000000001001) is not present in table \"questions\".",
+      "statement": "insert into question_options (question_id, label, is_correct, position, content_doc) select ('cc000000-0000-4000-8000-' || lpad((1000 + (o->>'n')::int)::text, 1"
+    },
+    {
+      "migration": "20261117110100_myp5_grade10_sequences_version_b.sql",
+      "line": 53,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Question paper is unavailable.",
+      "statement": "insert into quiz_questions (quiz_id, question_id, position, points) select 'cc000000-0000-4000-8000-000000000001', ('cc000000-0000-4000-8000-' || lpad((1000 + ("
+    },
+    {
+      "migration": "20261117110100_myp5_grade10_sequences_version_b.sql",
+      "line": 63,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Examination paper must belong to the same organization.",
+      "statement": "insert into exams (id, organization_id, quiz_id, title, description, instructions, duration_minutes, status, settings, created_by, class_id) values ('cc000000-0"
+    },
+    {
+      "migration": "20261118054730_myp4_grade9_statistics_version_c.sql",
+      "line": 26,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into quizzes (id, organization_id, title, description, status, settings, created_by) values ('cd000000-0000-4000-8000-000000000001', '0a400000-0000-4000-"
+    },
+    {
+      "migration": "20261118054730_myp4_grade9_statistics_version_c.sql",
+      "line": 41,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, points, difficulty, topic, subtopic, tags, status, config, created_by, curric"
+    },
+    {
+      "migration": "20261118054730_myp4_grade9_statistics_version_c.sql",
+      "line": 50,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"question_options\" violates foreign key constraint \"question_options_question_id_fkey\" — Key (question_id)=(cd000000-0000-4000-8000-000000001001) is not present in table \"questions\".",
+      "statement": "insert into question_options (question_id, label, is_correct, position, content_doc) select ('cd000000-0000-4000-8000-' || lpad((1000 + (o->>'n')::int)::text, 1"
+    },
+    {
+      "migration": "20261118054730_myp4_grade9_statistics_version_c.sql",
+      "line": 57,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Question paper is unavailable.",
+      "statement": "insert into quiz_questions (quiz_id, question_id, position, points) select 'cd000000-0000-4000-8000-000000000001', ('cd000000-0000-4000-8000-' || lpad((1000 + ("
+    },
+    {
+      "migration": "20261118054730_myp4_grade9_statistics_version_c.sql",
+      "line": 67,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Examination paper must belong to the same organization.",
+      "statement": "insert into exams (id, organization_id, quiz_id, title, description, instructions, duration_minutes, status, settings, created_by, class_id) values ('cd000000-0"
+    },
+    {
+      "migration": "20261118054739_myp5_grade10_sequences_version_c.sql",
+      "line": 26,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into quizzes (id, organization_id, title, description, status, settings, created_by) values ('ce000000-0000-4000-8000-000000000001', '0a400000-0000-4000-"
+    },
+    {
+      "migration": "20261118054739_myp5_grade10_sequences_version_c.sql",
+      "line": 41,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, points, difficulty, topic, subtopic, tags, status, config, created_by, curric"
+    },
+    {
+      "migration": "20261118054739_myp5_grade10_sequences_version_c.sql",
+      "line": 50,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"question_options\" violates foreign key constraint \"question_options_question_id_fkey\" — Key (question_id)=(ce000000-0000-4000-8000-000000001001) is not present in table \"questions\".",
+      "statement": "insert into question_options (question_id, label, is_correct, position, content_doc) select ('ce000000-0000-4000-8000-' || lpad((1000 + (o->>'n')::int)::text, 1"
+    },
+    {
+      "migration": "20261118054739_myp5_grade10_sequences_version_c.sql",
+      "line": 57,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Question paper is unavailable.",
+      "statement": "insert into quiz_questions (quiz_id, question_id, position, points) select 'ce000000-0000-4000-8000-000000000001', ('ce000000-0000-4000-8000-' || lpad((1000 + ("
+    },
+    {
+      "migration": "20261118054739_myp5_grade10_sequences_version_c.sql",
+      "line": 67,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Examination paper must belong to the same organization.",
+      "statement": "insert into exams (id, organization_id, quiz_id, title, description, instructions, duration_minutes, status, settings, created_by, class_id) values ('ce000000-0"
+    },
+    {
+      "migration": "20261119100000_myp4_grade9_first_term_summative_version_d.sql",
+      "line": 24,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"quizzes\" violates foreign key constraint \"quizzes_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into quizzes (id, organization_id, title, description, status, settings, created_by) values ('cf000000-0000-4000-8000-000000000001', '0a400000-0000-4000-"
+    },
+    {
+      "migration": "20261119100000_myp4_grade9_first_term_summative_version_d.sql",
+      "line": 52,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"questions\" violates foreign key constraint \"questions_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "insert into questions (id, organization_id, type, prompt, prompt_doc, explanation, points, difficulty, topic, subtopic, tags, status, config, created_by, curric"
+    },
+    {
+      "migration": "20261119100000_myp4_grade9_first_term_summative_version_d.sql",
+      "line": 61,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "23503: insert or update on table \"question_options\" violates foreign key constraint \"question_options_question_id_fkey\" — Key (question_id)=(cf000000-0000-4000-8000-000000001001) is not present in table \"questions\".",
+      "statement": "insert into question_options (question_id, label, is_correct, position, content_doc) select ('cf000000-0000-4000-8000-' || lpad((1000 + (o->>'n')::int)::text, 1"
+    },
+    {
+      "migration": "20261119100000_myp4_grade9_first_term_summative_version_d.sql",
+      "line": 70,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Question paper is unavailable.",
+      "statement": "insert into quiz_questions (quiz_id, question_id, position, points) select 'cf000000-0000-4000-8000-000000000001', ('cf000000-0000-4000-8000-' || lpad((1000 + ("
+    },
+    {
+      "migration": "20261119100000_myp4_grade9_first_term_summative_version_d.sql",
+      "line": 86,
+      "cause": "data",
+      "kind": "dml",
+      "refusal": "P0001: Examination paper must belong to the same organization.",
+      "statement": "insert into exams (id, organization_id, quiz_id, title, description, instructions, duration_minutes, status, settings, created_by, class_id) values ('cf000000-0"
+    },
+    {
+      "migration": "20261126210000_myp4_version_c_q7_answer_key_correction.sql",
+      "line": 155,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: Q7 answer key correction: no stored correct option found for question cd000000-0000-4000-8000-000000001007",
+      "statement": "do $migration$ declare v_previous_key text; v_new_key text := 'B'; v_organization uuid; v_changed int; begin select o.label into v_previous_key from public.ques"
+    },
+    {
+      "migration": "20261209090000_grade9_unified_competition.sql",
+      "line": 280,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "23503: insert or update on table \"competition_events\" violates foreign key constraint \"competition_events_organization_id_fkey\" — Key (organization_id)=(0a400000-0000-4000-8000-000000000001) is not present in table \"organizations\".",
+      "statement": "do $grade9$ declare v_org uuid := '0a400000-0000-4000-8000-000000000001'::uuid; v_class uuid := '0a400000-0000-4000-8000-000000000109'::uuid; v_event uuid; v_ph"
+    },
+    {
+      "migration": "20261210100000_abacus_rebuild_infra.sql",
+      "line": 105,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: expected 25 abacus phase slots, found 0",
+      "statement": "do $abacus_infra$ declare v_events constant text[] := array[ 'ABACUS MENTAL MATH COMPETITION', 'ABACUS MENTAL MATH COMPETITION — GRADE 9' ]; r record; v_slots i"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 498,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for CP / elimination",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 981,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for CP / quarter_final",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 1464,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for CP / semi_final",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 1947,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for CP / final",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 2200,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for CP / tie_breaker",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 2683,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for CE1 / elimination",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 3166,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for CE1 / quarter_final",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 3649,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for CE1 / semi_final",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 4132,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for CE1 / final",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 4385,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for CE1 / tie_breaker",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 4868,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 7 — MYP 2 / elimination",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 5351,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 7 — MYP 2 / quarter_final",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 5834,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 7 — MYP 2 / semi_final",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 6317,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 7 — MYP 2 / final",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 6570,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 7 — MYP 2 / tie_breaker",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 7053,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 9 — MYP 4 / elimination",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 7536,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 9 — MYP 4 / quarter_final",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 8019,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 9 — MYP 4 / semi_final",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 8502,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 9 — MYP 4 / final",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 8985,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 9 — MYP 4 / tie_breaker",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 9468,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 10 — MYP 5 / elimination",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 9951,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 10 — MYP 5 / quarter_final",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 10434,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 10 — MYP 5 / semi_final",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 10917,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 10 — MYP 5 / final",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210101000_abacus_comp_rebuild.sql",
+      "line": 11170,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 10 — MYP 5 / tie_breaker",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261210102000_abacus_rebuild_exams.sql",
+      "line": 133,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: expected 25 abacus slots, processed 0",
+      "statement": "do $abacus_exams$ declare v_events constant text[] := array[ 'ABACUS MENTAL MATH COMPETITION', 'ABACUS MENTAL MATH COMPETITION — GRADE 9' ]; v_org constant uuid"
+    },
+    {
+      "migration": "20261213120000_security_privileged_mfa_totp.sql",
+      "line": 610,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: Pre-image drift on public.access_org_assign_role: expected 495867983671b75c6dc9559cfc7ff953, found dc009b892ae0014db1891c4c39bd84bd. Re-capture the live definition before applying MFA guards.",
+      "statement": "DO $$ DECLARE v_expected jsonb := '{ \"access_assign_founder\": \"f8ffd7020f280c1a0aa949ab38461035\", \"access_org_assign_role\": \"495867983671b75c6dc9559cfc7ff953\", "
+    },
+    {
+      "migration": "20261213160000_abacus_grade10_diagrams.sql",
+      "line": 518,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 10 — MYP 5 / elimination",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261213160000_abacus_grade10_diagrams.sql",
+      "line": 1021,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 10 — MYP 5 / quarter_final",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261213160000_abacus_grade10_diagrams.sql",
+      "line": 1524,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 10 — MYP 5 / semi_final",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261213160000_abacus_grade10_diagrams.sql",
+      "line": 2027,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 10 — MYP 5 / final",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261213160000_abacus_grade10_diagrams.sql",
+      "line": 2290,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: no paper slot for Grade 10 — MYP 5 / tie_breaker",
+      "statement": "do $evalora_abacus_rebuild_block$ declare v_paper uuid; v_rebuild constant text := 'evalora:abacus:rebuild'; begin select md5('evalora:abacus:rebuild:paper:' ||"
+    },
+    {
+      "migration": "20261214080000_abacus_live_quiz_question_timing.sql",
+      "line": 327,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: abacus live timing: expected 120 in-scope rows, found 0",
+      "statement": "do $abacus_live_timing_verify$ declare v_total int; v_bad int; v_expected constant jsonb := '{ \"a6b20d4c-0d84-8a26-7002-3d8dda59e85d\": 2160, \"d05eab85-a841-c6a7"
+    },
+    {
+      "migration": "20261214120000_abacus_live_quiz_early_grades_timing.sql",
+      "line": 447,
+      "cause": "data",
+      "kind": "do",
+      "refusal": "P0001: abacus early-grades timing: expected 160 in-scope rows, found 0",
+      "statement": "do $abacus_early_grades_timing_verify$ declare v_total int; v_bad int; v_expected constant jsonb := '{ \"c6417ad1-0968-17af-6c76-424de725be43\": 2040, \"fce05dd0-1"
+    }
+  ],
+  "driftCommandsSkipped": []
+}

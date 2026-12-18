@@ -49,6 +49,10 @@ const newPage = async () => {
           setTimeout(() => this.onerror && this.onerror({ error: "not-allowed" }), 10);
           return;
         }
+        if (window.__srMode === "error:service-not-allowed") {
+          setTimeout(() => this.onerror && this.onerror({ error: "service-not-allowed" }), 10);
+          return;
+        }
         if (window.__srMode === "error:no-speech-end") {
           setTimeout(() => this.onend && this.onend(), 10);
           return;
@@ -209,6 +213,21 @@ console.log("\n▸ Microphone (simulated browser speech recognition)");
   await page.close();
 }
 {
+  // Speech SERVICE refused (Safari with Siri/Dictation off) — microphone
+  // allowed. Its own message; never the "allow the microphone" one.
+  const page = await newPage();
+  await page.evaluate(() => (window.__srMode = "error:service-not-allowed"));
+  await page.locator('button[title*="Speak"], button[title*="Stop listening"]').first().click();
+  await page.waitForTimeout(400);
+  ok(
+    "M15 a refused speech service names Siri and Dictation, not the microphone permission",
+    (await page.locator("text=turn on Siri and Dictation in Settings").count()) >= 1 &&
+      (await page.locator("text=Microphone access was blocked").count()) === 0 &&
+      !((await page.locator("textarea").first().getAttribute("placeholder")) ?? "").includes("Listening"),
+  );
+  await page.close();
+}
+{
   // Unsupported browser: the limitation is stated.
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   await page.addInitScript(() => {
@@ -220,7 +239,42 @@ console.log("\n▸ Microphone (simulated browser speech recognition)");
   await page.waitForSelector("textarea", { timeout: 20000 });
   await page.locator('button[title*="Speech input is not available"], button[title*="Speak"]').first().click();
   await page.waitForTimeout(300);
-  ok("M14 an unsupported browser is told clearly (Safari/iOS named)", (await page.locator("text=does not provide it").count()) >= 1);
+  // Safari ships the recognizer since iOS 14.5: the note must give the fix
+  // (open in Safari) and never repeat the old claim that it does not exist.
+  ok(
+    "M14 an unsupported browser is told clearly, with the iPhone/iPad fix (Safari, iOS 14.5+)",
+    (await page.locator("text=open this page in Safari (iOS 14.5 or later)").count()) >= 1 &&
+      (await page.locator("text=does not provide it").count()) === 0,
+  );
+  await page.close();
+}
+
+// M16 — a PNG photo travels as the JPEG the canvas made of it. The composer
+// re-encodes every image to JPEG; it used to keep the PNG type, and the server
+// refused the bytes as "not a valid PNG" (found by the live UI demo).
+{
+  const page = await newPage();
+  await page.goto(`${BASE}/dev/ai-assistant`, { waitUntil: "networkidle", timeout: 60000 }).catch(() => {});
+  await page.waitForSelector("textarea", { timeout: 20000 });
+  const png = path.join(process.cwd(), "scripts/fixtures/documents/photo-probleme-kestrin.png");
+  await page.setInputFiles('input[type="file"][accept*="image"]', png);
+  await page.getByText("photo-probleme-kestrin.png", { exact: false }).first().waitFor({ timeout: 15000 });
+  await page.waitForFunction(() => !document.body.innerText.includes("Reading"), { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  const chip = await page.evaluate(() => document.body.innerText);
+  ok("M16a the image chip shows the real size sent (never \"0 KB\")", !/photo-probleme-kestri[^\n]*\n?\s*0 KB/.test(chip) && !chip.includes("\n0 KB"));
+  await page.locator("textarea").first().fill("Lis ce problème.");
+  const [request] = await Promise.all([
+    page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/dev/ai-assistant"), { timeout: 30000 }).catch(() => null),
+    page.locator('button:text-is("Send")').first().click(),
+  ]);
+  const body = request?.postData() ?? "";
+  const entry = /\{[^{}]*"name":"photo-probleme-kestrin\.png"[^{}]*\}/.exec(body)?.[0] ?? "";
+  ok(
+    "M16b the photo is sent with the type of the bytes it carries (image/jpeg + data:image/jpeg)",
+    entry.includes('"mime":"image/jpeg"') && entry.includes("data:image/jpeg;base64,"),
+    entry ? entry.replace(/base64,[A-Za-z0-9+/=]+/, "base64,…").slice(0, 160) : "no attachment in the request",
+  );
   await page.close();
 }
 

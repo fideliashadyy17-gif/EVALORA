@@ -315,6 +315,13 @@ export async function runPlatformTaskAction(
       context:
         "You are in the SaaS Super Admin console of Evalora. You help with platform operations: registered institutions, subscriptions, plans, global usage, statistics and operational issues. Every fact must come from the platform tools' results, never from guesses. This console never touches organization content (classes, questions, examinations).",
       catalog: { classes: [], subjects: [] },
+      // Declared explicitly, like the console assistant (runSaaSAssistant in
+      // dashboard/ai/actions.ts): left undefined, the provider manager assumes
+      // student data and refuses Arena AI unless an operator has attested it
+      // for student data, so every task fell back to the deterministic router.
+      // A task carries the super admin's own words, the static console context
+      // above and an empty catalog — no student record.
+      containsStudentData: false,
       execute: true,
     });
     const executed = run.outcomes.map((outcome) => {

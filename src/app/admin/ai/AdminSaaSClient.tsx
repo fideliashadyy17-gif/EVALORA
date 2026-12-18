@@ -15,7 +15,7 @@ import {
   type ChipGroup,
   type QuickAction,
 } from "@/components/assistant/AssistantWorkspace";
-import { runSaaSAssistant, type AssistantTurn } from "@/app/dashboard/ai/actions";
+import { approveSaaSAssistantAction, runSaaSAssistant, type AssistantTurn } from "@/app/dashboard/ai/actions";
 
 const SAAS_STORAGE_KEY = "evalora.assistant.saas.v1";
 
@@ -103,6 +103,9 @@ export function AdminSaaSClient({
   return (
     <AssistantWorkspace
       surface="saas"
+      // Reaching this surface already means super admin — the platform's
+      // only approver — so the chat's approve button is always on here.
+      approveAction={approveSaaSAssistantAction}
       userName={userName}
       storageKey={SAAS_STORAGE_KEY}
       submitAction={submitAction}
@@ -121,7 +124,9 @@ export function AdminSaaSClient({
           </span>
         </div>
       }
-      showModeToggle={false}
+      // Parity with the organization workspace: preview by default, and
+      // "Run for real" only executes through the approval queue.
+      showModeToggle={true}
       hero={{
         eyebrow: "EVALORA AI · SaaS Super Admin console",
         title: "How can I help run the platform today?",

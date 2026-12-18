@@ -1,0 +1,10 @@
+{"t":1797614048235,"host":"api.arena.ai","method":"POST","status":200,"ms":2252,"bytes":10635,"model":"arena-auto","image":false}
+{"t":1797614054059,"host":"api.arena.ai","method":"POST","status":200,"ms":12846,"bytes":11072,"model":"arena-auto","image":false}
+{"t":1797614069732,"host":"api.arena.ai","method":"POST","status":200,"ms":15496,"bytes":13125,"model":"arena-auto","image":false}
+{"t":1797614085230,"host":"api.arena.ai","method":"POST","status":200,"ms":1902,"bytes":1492,"model":"arena-auto","image":false}
+{"t":1797614089638,"host":"api.arena.ai","method":"POST","status":200,"ms":2324,"bytes":82157,"model":"arena-auto","image":true}
+{"t":1797614098143,"host":"api.arena.ai","method":"POST","status":200,"ms":2899,"bytes":10619,"model":"arena-auto","image":false}
+{"t":1797614103572,"host":"api.arena.ai","method":"POST","status":200,"ms":15111,"bytes":10966,"model":"arena-auto","image":false}
+{"t":1797614120963,"host":"api.arena.ai","method":"POST","status":200,"ms":1612,"bytes":11644,"model":"arena-auto","image":false}
+{"t":1797614131232,"host":"api.arena.ai","method":"POST","status":200,"ms":1547,"bytes":57992,"model":"arena-auto","image":false}
+{"t":1797614135802,"host":"api.arena.ai","method":"POST","status":200,"ms":1670,"bytes":58194,"model":"arena-auto","image":false}

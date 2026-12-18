@@ -25,7 +25,7 @@ import { createHash } from "node:crypto";
 import { approvalRequired, riskOf } from "./risk";
 import { getTool } from "./tools";
 import { failureOf, journalStatusFor, ToolError, type ActorIdentity, type CallScope, type ToolResult } from "./types";
-import { runTool, type ToolRuntime } from "./handlers";
+import { bindExaminationReference, runTool, type ToolRuntime } from "./handlers";
 import { blockWritesForPreview, runInPreviewScope } from "../supabase/previewScope";
 
 export interface AiOrgSettings {
@@ -82,6 +82,12 @@ export interface ExecutionRequest {
   scope: CallScope;
   /** Set when the caller is executing an already-approved operation. */
   approvalId?: string;
+  /**
+   * With `approvalId`: the arguments must be exactly the ones the approver saw
+   * (same payload digest), not merely the same operation and record. Set when
+   * the chat resumes the very step that requested the approval.
+   */
+  approvalMustMatchPayload?: boolean;
   /** Explicitly execute rather than preview (defaults to true). */
   execute?: boolean;
 }
@@ -145,6 +151,11 @@ export interface EngineDeps {
   now?: () => Date;
   /** Injected model transport for tests. */
   modelTransport?: ToolRuntime["modelTransport"];
+  /**
+   * Files of the conversation that authoring tools may write FROM (see
+   * sourceMaterial.ts). Request-scoped: never stored, never journaled.
+   */
+  sourceMaterial?: ToolRuntime["sourceMaterial"];
   /** See `ToolRuntime.authorize`: present only for external-agent requests. */
   authorize?: ToolRuntime["authorize"];
   /** See `ToolRuntime.hasPermissionFor`. */
@@ -271,7 +282,7 @@ async function obtainApproval(
   if (request.approvalId) {
     const { data } = await admin
       .from("ai_approvals")
-      .select("id, status, tool_name, target_id")
+      .select("id, status, tool_name, target_id, payload_digest")
       .eq("id", request.approvalId)
       .eq("organization_id", request.scope.organizationId)
       .maybeSingle();
@@ -281,6 +292,12 @@ async function obtainApproval(
     }
     if (targetId && data.target_id && data.target_id !== targetId) {
       throw new ToolError("approval_required", "That approval was recorded for a different record.");
+    }
+    if (request.approvalMustMatchPayload && data.payload_digest !== sha(request.args)) {
+      throw new ToolError(
+        "approval_required",
+        "That approval was recorded for different details of this operation, so nothing was executed. Ask again to request a new approval.",
+      );
     }
     if (data.status !== "approved") throw new ToolError("approval_required", `That approval is ${data.status}.`);
 
@@ -453,6 +470,19 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
     );
   }
 
+  // ── Described target → one concrete record ──────────────────────────
+  // "Publie l'examen « Bilan T1 »" names its target by description. For a
+  // sensitive tool it is bound to an id HERE — before the subject gate (which
+  // must judge the real record, not a title it cannot read) and before any
+  // approval is recorded (which must authorise one examination, never a
+  // description that could match another one by the time it runs). Ambiguous
+  // or unknown descriptions are refused with the candidates named.
+  const inputProps = ((tool.input as { properties?: Record<string, unknown> }).properties ?? {}) as Record<string, unknown>;
+  if (risk === "sensitive" && "examination_id" in inputProps && "reference" in inputProps) {
+    const bound = await bindExaminationReference({ admin: deps.admin, scope: request.scope }, request.args ?? {});
+    if (bound !== request.args) request = { ...request, args: bound };
+  }
+
   // ── Subject scope ───────────────────────────────────────────────────
   // The gate above proves the actor holds `questions.create` or `exams.edit`.
   // It does NOT prove they hold it for THIS subject. Every content tool used to
@@ -616,8 +646,13 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
         executionId,
         code: "approval_required",
         approvalId: approval.pending,
+        // The reason must be true for the tool at hand: suspending an
+        // institution from the Super Admin console changes no published or
+        // graded data — it is a platform-wide decision.
         detail:
-          `"${tool.title}" changes published or graded data, so it needs a human approval. ` +
+          (tool.risk.context === "saas"
+            ? `"${tool.title}" is a sensitive platform operation, so it needs a human approval. `
+            : `"${tool.title}" changes published or graded data, so it needs a human approval. `) +
           "The request is in the approval queue; nothing has been changed.",
       };
     }
@@ -679,6 +714,7 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
     authorize: deps.authorize,
     hasPermissionFor: deps.hasPermissionFor ?? deps.hasPermission,
     publicBaseUrl: deps.publicBaseUrl,
+    sourceMaterial: deps.sourceMaterial,
   };
 
   try {

@@ -44,6 +44,100 @@ export interface ConversationTurn {
 }
 
 /**
+ * One attachment as the chat thread displays it: a card under the teacher's
+ * message that survives a reload. Populated client-side at submit time from
+ * the composer's snapshot, then annotated with the server's truthful `note`
+ * ("document, 4,231 characters extracted") once the turn comes back.
+ *
+ * `dataUri` carries the bytes so a thumbnail can render and a document can be
+ * reopened after a reload; it is the first thing dropped when the browser's
+ * storage quota forces the workspace to trim (names, sizes and notes stay).
+ * The server never sets this field — it is display metadata for the UI.
+ */
+export interface TurnAttachmentCard {
+  name: string;
+  kind: "image" | "document";
+  mime?: string;
+  sizeLabel?: string;
+  /** Server truth about what was extracted/read, when the turn succeeded. */
+  note?: string;
+  /** First characters of the extracted text — the document's preview. */
+  excerpt?: string;
+  /** Image thumbnail bytes / document bytes for "Open" after a reload. */
+  dataUri?: string;
+}
+
+/** What the composer held for one file, at the moment the message was sent. */
+export interface SentAttachmentDisplay {
+  name: string;
+  kind: "image" | "document";
+  mime?: string;
+  sizeLabel?: string;
+  /** Images: the downscaled data URI. Documents: bare base64. */
+  dataUri?: string;
+  dataBase64?: string;
+}
+
+/**
+ * Builds the attachment cards for one chat turn from what the composer sent,
+ * annotated with the server's truth about what was actually read.
+ *
+ * Annotation only happens when THIS message's user turn is the one found at
+ * the end of the returned conversation: either the transcript grew past
+ * `previousTurnCount` (a fresh append), or the last user turn's text IS this
+ * instruction (covers the 24-turn cap, where a fresh append doesn't change the
+ * length). A refused or failed message returns the input state unchanged, so
+ * its last user turn is an older one — matching it would paste a previous
+ * read's note onto a file this message never got through. A refused file
+ * still gets its card (name, kind, size, bytes); it just carries no
+ * extraction note, because none happened for THIS message.
+ *
+ * Documents keep their bytes as a `data:` URI so the card can offer "Open"
+ * after a reload; images keep the downscaled URI for the thumbnail.
+ */
+export function buildTurnAttachmentCards(
+  sent: SentAttachmentDisplay[],
+  conversation: SerializedConversation | null | undefined,
+  instruction: string,
+  previousTurnCount: number,
+): TurnAttachmentCard[] {
+  const server = new Map<string, { note?: string; text?: string }>();
+  if (conversation) {
+    const grew = conversation.turns.length > previousTurnCount;
+    // The append always ends [..., user, assistant]; walk back to the user
+    // turn — that is this message's, with the attachments the server decoded.
+    for (let i = conversation.turns.length - 1; i >= 0; i -= 1) {
+      const turn = conversation.turns[i];
+      if (turn.role !== "user") continue;
+      if (grew || turn.text === instruction) {
+        for (const a of turn.attachments ?? []) server.set(a.name, { note: a.note, text: a.text });
+      }
+      break;
+    }
+  }
+  return sent.map((a) => {
+    const hit = server.get(a.name);
+    const dataUri =
+      a.kind === "image"
+        ? a.dataUri
+        : a.dataBase64
+          ? `data:${a.mime || "application/octet-stream"};base64,${a.dataBase64}`
+          : a.dataUri;
+    const raw = hit?.text?.replace(/\s+/g, " ").trim();
+    const excerpt = raw ? raw.slice(0, 140) + (raw.length > 140 ? "…" : "") : undefined;
+    return {
+      name: a.name,
+      kind: a.kind,
+      mime: a.mime,
+      sizeLabel: a.sizeLabel,
+      ...(hit?.note ? { note: hit.note } : {}),
+      ...(excerpt ? { excerpt } : {}),
+      ...(dataUri ? { dataUri } : {}),
+    };
+  });
+}
+
+/**
  * A clarification in flight: the operation being assembled, the arguments
  * gathered so far, and the slots the question is waiting for.
  */
@@ -60,12 +154,31 @@ export interface PendingClarification {
   original: string;
 }
 
+/**
+ * A planned step held for a human approval: exactly what the approver was
+ * shown. When the teacher approves from the chat, THIS step runs — the model
+ * is not asked to plan the request again (a fresh plan can differ, and an
+ * approved operation then silently never runs: live run 50266641426, D9).
+ * The engine still checks the approval: same operation, same record, and the
+ * same payload digest — a modified step is refused, never executed.
+ */
+export interface HeldOperation {
+  approvalId: string;
+  tool: string;
+  args: Record<string, unknown>;
+}
+
+/** How many approval-held steps a conversation remembers. */
+export const MAX_HELD_OPERATIONS = 5;
+
 export interface ConversationState {
   id: string;
   title: string;
   turns: ConversationTurn[];
   pending: PendingClarification | null;
   language: ConversationLanguage;
+  /** Steps waiting for an approval, oldest first. */
+  held?: HeldOperation[];
 }
 
 /** What crosses the wire between the browser and the server action. */
@@ -75,10 +188,11 @@ export interface SerializedConversation {
   turns: ConversationTurn[];
   pending: PendingClarification | null;
   language: ConversationLanguage;
+  held?: HeldOperation[];
 }
 
 export function newConversation(): ConversationState {
-  return { id: crypto.randomUUID(), title: "", turns: [], pending: null, language: "en" };
+  return { id: crypto.randomUUID(), title: "", turns: [], pending: null, language: "en", held: [] };
 }
 
 export function serializeConversation(state: ConversationState): SerializedConversation {
@@ -88,7 +202,27 @@ export function serializeConversation(state: ConversationState): SerializedConve
     turns: state.turns.slice(-24),
     pending: state.pending,
     language: state.language,
+    held: (state.held ?? []).slice(-MAX_HELD_OPERATIONS),
   };
+}
+
+/** Held steps from the browser, kept only when well-formed. */
+function heldFrom(raw: unknown): HeldOperation[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (h): h is HeldOperation =>
+        !!h &&
+        typeof h.approvalId === "string" &&
+        /^[A-Za-z0-9-]{1,64}$/.test(h.approvalId) &&
+        typeof h.tool === "string" &&
+        /^[a-z_]{1,80}$/.test(h.tool) &&
+        !!h.args &&
+        typeof h.args === "object" &&
+        !Array.isArray(h.args),
+    )
+    .map((h) => ({ approvalId: h.approvalId, tool: h.tool, args: h.args }))
+    .slice(-MAX_HELD_OPERATIONS);
 }
 
 export function deserialiseConversation(raw: SerializedConversation | undefined | null): ConversationState {
@@ -115,6 +249,7 @@ export function deserialiseConversation(raw: SerializedConversation | undefined 
           }
         : null,
     language: raw.language === "fr" ? "fr" : "en",
+    held: heldFrom(raw.held),
   };
 }
 

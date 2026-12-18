@@ -41,15 +41,16 @@ export default async function AdminAiPage() {
           <h1 className="mt-1 font-serif text-2xl text-evergreen-950 sm:text-3xl">Operations assistant</h1>
           <p className="mt-1 max-w-2xl text-sm leading-relaxed text-evergreen-800/80">
             Ask about institutions, subscriptions, plans, global usage or operational issues. The assistant reads platform
-            data through the same queries as these console pages — it never writes anything, and it never touches any
-            organization’s classes, questions or examinations.
+            data through the same queries as these console pages — it writes only through the AI Approver queue (every
+            change is previewed first and needs a human approval), and it never touches any organization’s classes,
+            questions or examinations.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Badge tone={aiProviders.configured ? "green" : "gray"}>
             {aiProviders.configured ? "Provider ready" : "Provider not configured"}
           </Badge>
-          <Badge tone="gray">Read-only platform view</Badge>
+          <Badge tone="gray">Writes via approval queue</Badge>
         </div>
       </div>
 

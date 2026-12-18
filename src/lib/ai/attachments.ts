@@ -14,11 +14,20 @@
 
 import zlib from "node:zlib";
 
+/**
+ * The category behind an attachment refusal, so the chat can label the
+ * failure instead of showing one undifferentiated red sentence. Five kinds —
+ * the messages stay the human half, this is the machine half.
+ */
+export type AttachmentErrorKind = "unsupported" | "corrupt" | "empty" | "size" | "extraction";
+
 export class AttachmentError extends Error {
+  readonly kind: AttachmentErrorKind;
   /** Safe, user-facing sentence. Never contains a stack. */
-  constructor(message: string) {
+  constructor(kind: AttachmentErrorKind, message: string) {
     super(message);
     this.name = "AttachmentError";
+    this.kind = kind;
   }
 }
 
@@ -293,6 +302,7 @@ async function extractPdf(bytes: Buffer): Promise<{ text: string; pageImages: { 
     pdfjs = await loadPdfjs();
   } catch {
     throw new AttachmentError(
+      "extraction",
       "The PDF reader could not start on the server. Nothing was attached to the model — please retry in a moment; if it keeps failing, send the document as DOCX or paste its text.",
     );
   }
@@ -302,6 +312,7 @@ async function extractPdf(bytes: Buffer): Promise<{ text: string; pageImages: { 
   } catch {
     // The parser's own error ("Invalid PDF structure") is not user language.
     throw new AttachmentError(
+      "corrupt",
       "This PDF file could not be read — it looks corrupted or it is not really a PDF. Nothing was attached to the model. Please export the file again and retry.",
     );
   }
@@ -363,22 +374,27 @@ export async function decodeAttachment(input: AttachmentInput): Promise<DecodedA
   const dataUri = typeof input.dataUri === "string" && input.dataUri.includes(",")
     ? input.dataUri.slice(0, 32 + 8 * 1024 * 1024)
     : "";
-  const uriMime = dataUri.slice(5, dataUri.indexOf(";"));
-  const mime = normalizeMime(String(input.mime ?? uriMime ?? ""), name);
+  const uriMime = /^data:([^;,]+)[;,]/i.exec(dataUri)?.[1] ?? "";
+  // Bytes sent as a data URI are what that URI says they are. The composer
+  // re-encodes every photo to JPEG on a canvas, so "exercice.png" arrives as
+  // image/jpeg; checking those bytes against the original file's PNG type
+  // refused every PNG, GIF and WebP photo. The declared type describes bare
+  // base64 only. Either way the magic bytes below must match the type used.
+  const mime = normalizeMime(input.dataBase64 ? String(input.mime ?? "") : uriMime || String(input.mime ?? ""), name);
   const raw = String(input.dataBase64 ?? (dataUri ? dataUri.slice(dataUri.indexOf(",") + 1) : ""));
-  if (!raw) throw new AttachmentError(`"${name}" arrived empty — try attaching it again.`);
+  if (!raw) throw new AttachmentError("empty", `"${name}" arrived empty — try attaching it again.`);
   if (raw.length > MAX_IMAGE_BASE64 * 4) {
-    throw new AttachmentError(`"${name}" is too large. Maximum 2 MB per file (images are resized automatically).`);
+    throw new AttachmentError("size", `"${name}" is too large. Maximum 2 MB per file (images are resized automatically).`);
   }
   const bytes = Buffer.from(raw, "base64");
-  if (bytes.length < 8) throw new AttachmentError(`"${name}" could not be read as a ${mime || "known"} file.`);
+  if (bytes.length < 8) throw new AttachmentError("corrupt", `"${name}" could not be read as a ${mime || "known"} file.`);
   if (IMAGE_MIMES.has(mime) && raw.length > MAX_IMAGE_BASE64) {
     // Size first for images: a huge file deserves the size message, not a
     // confusing "wrong type" one.
-    throw new AttachmentError(`"${name}" is too large for one message. Maximum ~650 KB per image after automatic resizing.`);
+    throw new AttachmentError("size", `"${name}" is too large for one message. Maximum ~650 KB per image after automatic resizing.`);
   }
   if (!sniffMatches(mime, bytes)) {
-    throw new AttachmentError(`"${name}" is not a valid ${mime.split("/").pop()?.toUpperCase() ?? "file"} — the contents do not match the file type.`);
+    throw new AttachmentError("corrupt", `"${name}" is not a valid ${mime.split("/").pop()?.toUpperCase() ?? "file"} — the contents do not match the file type.`);
   }
 
   if (IMAGE_MIMES.has(mime)) {
@@ -403,6 +419,7 @@ export async function decodeAttachment(input: AttachmentInput): Promise<DecodedA
   else if (TEXT_MIMES.has(mime)) text = bytes.toString("utf8");
   else {
     throw new AttachmentError(
+      "unsupported",
       `"${name}" uses an unsupported format (${mime}). Supported: PDF, DOCX, XLSX, PPTX, TXT, CSV, Markdown and images.`,
     );
   }
@@ -410,6 +427,7 @@ export async function decodeAttachment(input: AttachmentInput): Promise<DecodedA
   const cleaned = text.replace(/\u0000/g, "").trim();
   if (!cleaned && !pageImages.length) {
     throw new AttachmentError(
+      "extraction",
       `"${name}" contained no readable text and no page images could be extracted — if it is a scan, try exporting the pages as photos (PNG/JPEG) and attach those.`,
     );
   }
@@ -438,14 +456,14 @@ export async function decodeAttachment(input: AttachmentInput): Promise<DecodedA
 export async function decodeAttachments(inputs: AttachmentInput[]): Promise<DecodedAttachment[]> {
   const list = (inputs ?? []).slice(0, MAX_ATTACHMENTS_PER_TURN);
   if ((inputs ?? []).length > MAX_ATTACHMENTS_PER_TURN) {
-    throw new AttachmentError(`At most ${MAX_ATTACHMENTS_PER_TURN} attachments per message.`);
+    throw new AttachmentError("size", `At most ${MAX_ATTACHMENTS_PER_TURN} attachments per message.`);
   }
   let total = 0;
   const out: DecodedAttachment[] = [];
   for (const input of list) {
     total += String(input.dataBase64 ?? "").length;
     if (total > MAX_TOTAL_BASE64) {
-      throw new AttachmentError("The attachments together are too large for one message. Send them one at a time.");
+      throw new AttachmentError("size", "The attachments together are too large for one message. Send them one at a time.");
     }
     out.push(await decodeAttachment(input));
   }

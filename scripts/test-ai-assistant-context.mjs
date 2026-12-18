@@ -266,8 +266,22 @@ await test("the panel renders nothing when the assistant is unavailable", () => 
 await test("the embedded panel is the same component and the same server action", () => {
   // A second component would be a second assistant that happens to agree today.
   assert.match(PANEL, /<AssistantClient\s+embedded/);
-  assert.match(CLIENT, /const turn = await runAssistant\(/);
-  assert.match(CLIENT, /pagePath: pathname/);
+  // The embedded composer calls the real server action directly, with the page
+  // it sits on — inside the try/catch that turns a dropped connection into an
+  // honest error turn (the error-category change made it an assignment).
+  assert.match(CLIENT, /\bturn = await runAssistant\(\{[\s\S]{0,200}?pagePath: pathname,/);
+  // The full workspace takes the same action. Its only override is the gated
+  // dev harness's live seam (`actions`), and no production page passes one.
+  assert.match(CLIENT, /await \(actions\?\.run \?\? runAssistant\)\(/);
+  for (const [file, src] of [
+    ["src/app/dashboard/ai/page.tsx", readFileSync("src/app/dashboard/ai/page.tsx", "utf8")],
+    ["src/components/dashboard/AssistantPanel.tsx", PANEL],
+  ]) {
+    const start = src.indexOf("<AssistantClient");
+    assert.ok(start >= 0, `${file} renders the assistant`);
+    const tag = src.slice(start, src.indexOf("/>", start));
+    assert.doesNotMatch(tag, /\bactions=/, `${file} must not override the assistant's server actions`);
+  }
 });
 
 await test("the embedded composer keeps preview and execute separate", () => {

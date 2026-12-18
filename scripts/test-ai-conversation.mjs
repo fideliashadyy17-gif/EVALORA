@@ -494,4 +494,100 @@ await test("the runner carries the conversation language across turns", async ()
   ok(turn2.state.turns.length === 4, `transcript grows by two turns per exchange, got ${turn2.state.turns.length}`);
 });
 
+/* ── Attachment cards: files stay visible, notes stay truthful ──────────── */
+
+await test("attachment cards: a real read carries the server's note and the file's bytes", () => {
+  const { buildTurnAttachmentCards } = conversation;
+  const sent = [
+    { name: "sheet.png", kind: "image", mime: "image/png", sizeLabel: "14 KB", dataUri: "data:image/png;base64,AAAA" },
+    { name: "brief.pdf", kind: "document", mime: "application/pdf", sizeLabel: "2 KB", dataBase64: "JVBERi0xLjQ=" },
+  ];
+  const conv = {
+    id: "c1",
+    title: "",
+    language: "fr",
+    pending: null,
+    turns: [
+      {
+        role: "user",
+        text: "Read these files",
+        attachments: [
+          { name: "sheet.png", kind: "image", note: "image, 14 KB", text: "" },
+          {
+            name: "brief.pdf",
+            kind: "document",
+            note: "document, 120 characters extracted",
+            text: "Exam brief. The paper has four questions on fractions and a marking scheme worth 20 points in total.",
+          },
+        ],
+      },
+      { role: "assistant", text: "I read both files." },
+    ],
+  };
+  const cards = buildTurnAttachmentCards(sent, conv, "Read these files", 0);
+  eq(cards.length, 2, "one card per sent file");
+  eq(cards[0].note, "image, 14 KB", "the image card carries the server's read note");
+  eq(cards[0].dataUri, "data:image/png;base64,AAAA", "the image keeps its thumbnail bytes");
+  ok(Boolean(cards[1].note?.includes("120 characters")), `document note from the server, got: ${cards[1].note}`);
+  ok(Boolean(cards[1].excerpt && cards[1].excerpt.length > 0), "the document card previews what was read");
+  ok(
+    Boolean(cards[1].dataUri?.startsWith("data:application/pdf;base64,")),
+    "document bytes become an openable data: URI",
+  );
+});
+
+await test("attachment cards: a refused message shows the file without claiming a read", () => {
+  const { buildTurnAttachmentCards } = conversation;
+  const sent = [
+    { name: "broken.pdf", kind: "document", mime: "application/pdf", sizeLabel: "1 KB", dataBase64: "AAAA" },
+  ];
+  // A failed message returns the INPUT state: its last user turn is an older,
+  // different instruction — matching against it would paste a previous read's
+  // note onto a file this message never got through.
+  const conv = {
+    id: "c1",
+    title: "",
+    language: "fr",
+    pending: null,
+    turns: [
+      {
+        role: "user",
+        text: "Earlier question",
+        attachments: [{ name: "old.pdf", kind: "document", note: "document, 9 characters extracted", text: "read me..." }],
+      },
+      { role: "assistant", text: "Answer" },
+    ],
+  };
+  const cards = buildTurnAttachmentCards(sent, conv, "New instruction with a broken file", 2);
+  eq(cards.length, 1, "the refused file still gets its card");
+  eq(cards[0].name, "broken.pdf", "the name survives");
+  ok(!cards[0].note, "no extraction note — nothing was read for this message");
+  ok(!cards[0].excerpt, "no preview — nothing was extracted");
+  ok(Boolean(cards[0].dataUri), "the bytes survive so the file stays openable");
+});
+
+await test("attachment cards: the 24-turn cap still annotates by instruction match", () => {
+  const { buildTurnAttachmentCards } = conversation;
+  const sent = [
+    { name: "notes.txt", kind: "document", mime: "text/plain", sizeLabel: "1 KB", dataBase64: "aGVsbG8=" },
+  ];
+  // At the cap a successful append does not change the length (serialize keeps
+  // the last 24), so the matching last user turn is what identifies the read.
+  const turns = Array.from({ length: 24 }, (_, i) =>
+    i % 2 === 0 ? { role: "user", text: `q${i}` } : { role: "assistant", text: `a${i}` },
+  );
+  turns[22] = { role: "user", text: "Summarise my notes", attachments: [
+    { name: "notes.txt", kind: "document", note: "document, 5 characters extracted", text: "hello" },
+  ] };
+  turns[23] = { role: "assistant", text: "Done." };
+  const conv = { id: "c1", title: "", language: "en", pending: null, turns };
+  const cards = buildTurnAttachmentCards(sent, conv, "Summarise my notes", 24);
+  eq(cards.length, 1, "one card");
+  ok(Boolean(cards[0].note?.includes("5 characters")), `annotated despite the cap, got: ${cards[0].note}`);
+  // Same shape but a DIFFERENT instruction: this message failed and the
+  // conversation never advanced — no note may be borrowed from the old read.
+  const refused = buildTurnAttachmentCards(sent, conv, "A different instruction entirely", 24);
+  ok(!refused[0].note, "a failed message borrows no note from an older read");
+});
+
 console.log(`\n  ${n} conversation-state checks passed.`);

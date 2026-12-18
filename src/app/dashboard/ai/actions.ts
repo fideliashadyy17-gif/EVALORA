@@ -20,8 +20,10 @@ import {
   decodeAttachments,
   expandScannedPages,
   AttachmentError,
+  type AttachmentErrorKind,
   type AttachmentInput,
 } from "@/lib/ai/attachments";
+import { CoreModelError } from "@/lib/ai/provider";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { audit } from "@/lib/admin";
 import { loadOrganizationContext, renderContextForModel } from "@/lib/ai/context";
@@ -32,6 +34,7 @@ import {
   serializeConversation,
   type ConversationState,
   type SerializedConversation,
+  type TurnAttachmentCard,
 } from "@/lib/ai/conversation";
 import type { PageFacts } from "@/lib/ai/intent";
 import { loadAssistantPageContext, renderPageContextForModel, type AssistantPageContext } from "./pageContext";
@@ -39,6 +42,7 @@ import { TOOLS, toolsForPermissions } from "@/lib/ai/tools";
 import type { ExecutionOutcome } from "@/lib/ai/engine";
 import { ToolError } from "@/lib/ai/types";
 import { subjectScopeGate } from "@/lib/ai/subjectScope";
+import { decideApprovalForAssistant } from "@/lib/ai/approvals";
 
 /**
  * What the page already knows, in the shape the deterministic rules read.
@@ -57,6 +61,15 @@ function factsFromPage(page: AssistantPageContext | null): PageFacts | undefined
     academicYearId: page.academicYear?.id ?? null,
   };
 }
+
+/**
+ * Why this turn failed, as a category the chat can label. Attachment kinds
+ * come from the decoder itself; the other three cover the rest of the
+ * pipeline — `provider` (the model could not be reached/configured),
+ * `operation` (a tool refused or failed) and `transmission` (the request
+ * never reached the server; the client sets that one).
+ */
+export type AssistantTurnErrorKind = AttachmentErrorKind | "provider" | "operation" | "transmission";
 
 export interface AssistantTurn {
   instruction: string;
@@ -92,6 +105,16 @@ export interface AssistantTurn {
     notes: string[];
   };
   error?: string;
+  /** The category behind `error` — drives the labelled chip on the error card. */
+  errorKind?: AssistantTurnErrorKind;
+  /**
+   * Display cards for the files attached to this message (name, size, the
+   * server's extraction note, bytes for reopening). The server never sets
+   * them: the workspace builds them from the composer snapshot and annotates
+   * them from this turn's conversation, so they ride along in the persisted
+   * thread and survive a reload. Harness seeds may set them directly.
+   */
+  attachments?: TurnAttachmentCard[];
   /** Where the assistant understood the teacher to be, when it could resolve it. */
   pageContext?: {
     surface: string;
@@ -140,6 +163,26 @@ function summariseOutcome(outcome: ExecutionOutcome): string {
  * `mode = "execute"` is required for anything that writes: the composer's
  * default is a preview, so a teacher cannot accidentally publish by talking.
  */
+/**
+ * Classifies a caught failure for `AssistantTurn.errorKind`. The model
+ * planner already falls back to the deterministic router on its own errors,
+ * so what reaches the run catch is either a tool's refusal (`operation`) or
+ * a model failure that a handler re-threw as `unconfigured` naming the
+ * model/credential (`provider`); a raw CoreModelError is provider by
+ * definition.
+ */
+function errorKindOf(err: unknown): "provider" | "operation" {
+  if (err instanceof CoreModelError) return "provider";
+  if (
+    err instanceof ToolError &&
+    err.code === "unconfigured" &&
+    /model|credential|provider/i.test(err.message)
+  ) {
+    return "provider";
+  }
+  return "operation";
+}
+
 export async function runAssistant(input: {
   instruction: string;
   mode: "preview" | "execute";
@@ -220,7 +263,11 @@ export async function runAssistant(input: {
     } catch (err) {
       const message =
         err instanceof AttachmentError ? err.message : "The attached file could not be processed.";
-      return { ...empty, error: message };
+      return {
+        ...empty,
+        error: message,
+        errorKind: err instanceof AttachmentError ? err.kind : "corrupt",
+      };
     }
   }
 
@@ -363,13 +410,15 @@ export async function runAssistant(input: {
     }
 
   } catch (error) {
+    // A ToolError's detail is its way forward ("Which one? « A » (draft);
+    // « B » (draft)") — dropping it would leave a refusal with no next step.
     const message =
       error instanceof ToolError
-        ? error.message
+        ? [error.message, error.detail].filter(Boolean).join(" ")
         : error instanceof Error
           ? error.message
           : "The assistant could not complete that request.";
-    return { ...empty, grounding, error: message };
+    return { ...empty, grounding, error: message, errorKind: errorKindOf(error) };
   }
 
   // The transcript remembers exactly what the user was shown, and the state
@@ -550,7 +599,11 @@ export async function runSaaSAssistant(input: {
     } catch (err) {
       const message =
         err instanceof AttachmentError ? err.message : "The attached file could not be processed.";
-      return { ...empty, error: message };
+      return {
+        ...empty,
+        error: message,
+        errorKind: err instanceof AttachmentError ? err.kind : "corrupt",
+      };
     }
   }
 
@@ -578,6 +631,7 @@ export async function runSaaSAssistant(input: {
   let reply = "";
   let strategy: AssistantTurn["strategy"] = "rules";
   let advanced: ConversationState | null = null;
+  let failure: { message: string; kind: "provider" | "operation" } | null = null;
 
   try {
     const turn = await runConversationTurn(
@@ -594,6 +648,19 @@ export async function runSaaSAssistant(input: {
         context:
           "You are in the SaaS Super Admin console of Evalora. You help with platform operations: registered institutions, subscriptions, plans, global usage, statistics and operational issues. Every fact must come from the platform tools\u2019 results, never from guesses. This console never touches organization content (classes, questions, examinations): those are the organization workspace\u2019s business.",
         catalog: { classes: [], subjects: [] },
+        // Declared, never left to the provider manager's default: an
+        // undeclared request is treated as carrying student data, and Arena AI
+        // is then refused unless an operator has attested it for student data
+        // (AI_CORE_ARENA_STUDENT_DATA). Observed live in run 50339598233: zero
+        // model calls from this console, every turn answered by the
+        // deterministic router. This prompt carries no student record: the
+        // context above is static, the catalog is empty, there is no page
+        // context, and the transcript's assistant side holds only tool
+        // summaries (counts, institution names and statuses — see
+        // composeTranscriptReply), never a platform tool's rows. What the super
+        // admin types or attaches is their own message, exactly as in the
+        // organization assistant, which declares the flag from its page context.
+        containsStudentData: false,
         execute: input.mode === "execute",
         approvalId: input.approvalId,
         attachments,
@@ -621,15 +688,105 @@ export async function runSaaSAssistant(input: {
       reply = lines.join("\n\n") || "Done.";
     }
   } catch (err) {
-    reply = err instanceof Error ? err.message : "Something went wrong.";
+    // A failed platform run is an ERROR, not a chatty reply: same honest
+    // bubble and labelled chip as the organization surface.
+    failure = {
+      message: err instanceof Error ? err.message : "Something went wrong.",
+      kind: errorKindOf(err),
+    };
   }
 
   return {
     instruction,
-    reply: reply || "Nothing to report.",
+    reply: failure ? "" : reply || "Nothing to report.",
+    ...(failure ? { error: failure.message, errorKind: failure.kind } : {}),
     strategy,
     executed,
     grounding: { classes: 0, subjects: 0, questions: 0, examinations: 0, modules: ["saas"], notes: ["SaaS Super Admin console"] },
     conversation: serializeConversation(advanced ?? state),
   };
+}
+
+/* ── Chat approvals: the "Approve and run for real" button ─────────────── */
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Approve a pending sensitive operation FROM THE CHAT, then let the caller
+ * re-run it with the approval id (the engine's claim step consumes it).
+ *
+ * Authority is checked here, before anything is written: the same
+ * `ai.manage_agents` permission the Agents & approvals page requires. The
+ * decision itself is the shared pending→approved transition with the same
+ * audit event as that page — one Approver, three entrances.
+ */
+export async function approveAssistantAction(
+  approvalId: string,
+): Promise<{ ok: boolean; message?: string }> {
+  if (!UUID_RE.test(String(approvalId ?? ""))) {
+    return { ok: false, message: "That approval id is not valid." };
+  }
+  const ctx = await requireUser();
+  const org = activeOrg(ctx);
+  if (!org) return { ok: false, message: "Select a workspace first." };
+  if (!(await canOperate(ctx, org.id, "ai.manage_agents"))) {
+    return {
+      ok: false,
+      message:
+        "You do not have permission to approve this operation. An administrator can approve it in Agents & approvals — nothing was executed.",
+    };
+  }
+  const admin = createAdminClient();
+  return decideApprovalForAssistant(admin, {
+    approvalId,
+    organizationId: org.id,
+    decidedBy: ctx.user.id,
+    note: "Approved from the assistant chat.",
+    audit: async (tool) => {
+      await audit(ctx, "ai.approval.approved", "ai_approval", approvalId, org.id, {
+        tool,
+        via: "assistant_chat",
+      });
+    },
+  });
+}
+
+/**
+ * The SaaS console twin: platform scope only (`super_admin` + the
+ * `evalora-platform` organization), same decision, same audit event.
+ * A refusal is a returned message, never a redirect — the chat must stay on
+ * the thread and show what happened.
+ */
+export async function approveSaaSAssistantAction(
+  approvalId: string,
+): Promise<{ ok: boolean; message?: string }> {
+  if (!UUID_RE.test(String(approvalId ?? ""))) {
+    return { ok: false, message: "That approval id is not valid." };
+  }
+  const ctx = await requireUser();
+  if (ctx.profile.platform_role !== "super_admin") {
+    return {
+      ok: false,
+      message: "Only a platform super admin can approve platform operations — nothing was executed.",
+    };
+  }
+  const admin = createAdminClient();
+  const { data: platformOrg } = await admin
+    .from("organizations")
+    .select("id")
+    .eq("slug", "evalora-platform")
+    .maybeSingle();
+  if (!platformOrg) return { ok: false, message: "The platform organization was not found." };
+  return decideApprovalForAssistant(admin, {
+    approvalId,
+    organizationId: platformOrg.id,
+    decidedBy: ctx.user.id,
+    note: "Approved from the assistant chat.",
+    audit: async (tool) => {
+      await audit(ctx, "ai.approval.approved", "ai_approval", approvalId, platformOrg.id, {
+        tool,
+        via: "assistant_chat",
+      });
+    },
+  });
 }

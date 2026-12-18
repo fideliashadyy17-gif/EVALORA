@@ -1,0 +1,77 @@
+{
+  "about": "Invented facts only: a correct answer proves the file was read. 'expect' entries are case/accent-insensitive regexes matched against the reply after spaces inside numbers are removed (2 417 -> 2417).",
+  "files": [
+    {
+      "file": "fiche-volcans-quorvenna.pdf",
+      "label": "text PDF",
+      "kind": "document",
+      "mime": "application/pdf",
+      "question": "Analyse ce document : quels sont les trois volcans de l'île, avec leur altitude, et qui surveille l'île ?",
+      "expect": [
+        "tessalin",
+        "bravik",
+        "ulmen",
+        "2417",
+        "marwick"
+      ]
+    },
+    {
+      "file": "scan-fleuves-zorbia.pdf",
+      "label": "scanned PDF (image only, no text layer)",
+      "kind": "document",
+      "mime": "application/pdf",
+      "question": "Ce document est un scan. Que dit-il ? Donne la longueur du fleuve et l'endroit où il se jette.",
+      "expect": [
+        "varnelle",
+        "1284",
+        "osmira"
+      ]
+    },
+    {
+      "file": "sequence-kelpin-dore.docx",
+      "label": "DOCX",
+      "kind": "document",
+      "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "question": "Résume ce document : quelle plante est étudiée, quel est son pigment et quel rendement a été mesuré ?",
+      "expect": [
+        "kelpin",
+        "viridomine",
+        "37"
+      ]
+    },
+    {
+      "file": "inventaire-labo-sciences.xlsx",
+      "label": "XLSX",
+      "kind": "document",
+      "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "question": "D'après ce tableur, quel réactif est présent en plus grande quantité, combien de grammes, et dans quelle armoire est-il rangé ?",
+      "expect": [
+        "brendium",
+        "750",
+        "b-?12"
+      ]
+    },
+    {
+      "file": "diaporama-fractions-ostrelia.pptx",
+      "label": "PPTX",
+      "kind": "document",
+      "mime": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "question": "Résume cette présentation et résous l'exercice qu'elle propose.",
+      "expect": [
+        "(bellamy|quorr)",
+        "36"
+      ]
+    },
+    {
+      "file": "photo-probleme-kestrin.png",
+      "label": "image (photo of a problem)",
+      "kind": "image",
+      "mime": "image/png",
+      "question": "Lis le problème écrit sur cette photo et résous-le.",
+      "expect": [
+        "kestrin",
+        "10 ?(h|:) ?55"
+      ]
+    }
+  ]
+}

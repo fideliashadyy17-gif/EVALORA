@@ -40,9 +40,15 @@ jobs:
     name: Live Class acceptance (${{ inputs.legs || 'all' }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # No GitHub secrets are required: both legs recover the public Supabase
-    # config from the deployed bundle and read throwaway fixture logins from
-    # the database (deleted by the operator after the run).
+    # The public Supabase config is recovered from the deployed bundle and the
+    # demo logins fall back to throwaway fixture rows in the database (deleted
+    # by the operator after the run), but the run also carries a privileged
+    # service-role key for its seed/teardown steps — so it takes the protected
+    # environment, and the gate below refuses to run when the key is missing
+    # instead of silently degrading.
+    environment:
+      name: authenticated-validation
+      url: https://evalora-edu.online
     env:
       BASE_URL: ${{ inputs.base_url || 'https://evalora-edu.online' }}
       SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
@@ -73,6 +79,21 @@ jobs:
           echo "::notice::secret presence — SUPABASE_URL:$([ -n "$SUPABASE_URL" ] && echo set || echo MISSING) ANON:$([ -n "$SUPABASE_ANON_KEY" ] && echo set || echo MISSING) SERVICE:$([ -n "$SUPABASE_SERVICE_ROLE_KEY" ] && echo set || echo MISSING) TEACHER_PW:$([ -n "$PHASE6_TEACHER_PASSWORD" ] && echo set || echo MISSING) STUDENT_PW:$([ -n "$PHASE6_STUDENT_PASSWORD" ] && echo set || echo MISSING)"
           curl -fsS "$BASE_URL/api/health" | head -c 600
           echo
+
+      # The privileged credential this job carries must be present or the run
+      # stops here, naming it. The acceptance script itself degrades without
+      # the key (service-only steps print a note and skip), which is exactly
+      # the silent-skip this gate exists to prevent: a dispatch of this
+      # workflow means "run the privileged acceptance", and the
+      # authenticated-validation environment is what provides the key. The
+      # PHASE6_* demo passwords are deliberately NOT gated — the script falls
+      # back to the public fixture-credential view in the database.
+      - name: Required credentials present
+        run: |
+          if [ -z "${SUPABASE_SERVICE_ROLE_KEY:-}" ]; then
+            echo "::error title=Live acceptance not configured::SUPABASE_SERVICE_ROLE_KEY is empty — the authenticated-validation environment did not provide the privileged key, so the live class acceptance refuses to run rather than silently skipping its seed, teardown and attendance steps."
+            exit 1
+          fi
 
       - name: API + database acceptance (real production routes, sessions, storage)
         if: env.LEGS == 'all' || env.LEGS == 'api'

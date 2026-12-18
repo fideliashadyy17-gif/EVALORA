@@ -19,6 +19,10 @@ import { SERVER_NAME, SERVER_VERSION, SUPPORTED_PROTOCOL, handleRpc } from "@/li
  * deliberately no anonymous mode and no "trust this client" shortcut.
  */
 export const dynamic = "force-dynamic";
+// tools/call can author a whole paper (create_examination, create_quiz): one
+// generator call may take up to 90 s per attempt and retry once
+// (providerManager.ts). Declare the ceiling rather than inherit a default.
+export const maxDuration = 300;
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 

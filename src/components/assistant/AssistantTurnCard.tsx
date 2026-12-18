@@ -8,7 +8,98 @@
  */
 
 import { Badge, Button } from "@/components/ui";
+import { AssistantMarkdown } from "./AssistantMarkdown";
+import type { TurnAttachmentCard } from "@/lib/ai/conversation";
+import type { AssistantTurnErrorKind } from "@/app/dashboard/ai/actions";
 import type { AssistantTurn, AssistantTurnItem } from "./AssistantWorkspace";
+
+/**
+ * The chip on an error bubble, in the conversation's language. The card only
+ * ever renders after the workspace's load effect (turns come from storage),
+ * so `navigator` is present and no server/client text can disagree.
+ */
+const ERROR_KIND_LABELS: Record<AssistantTurnErrorKind, { fr: string; en: string }> = {
+  unsupported: { fr: "Format non pris en charge", en: "Unsupported format" },
+  corrupt: { fr: "Fichier illisible", en: "Unreadable file" },
+  empty: { fr: "Fichier vide", en: "Empty file" },
+  size: { fr: "Trop volumineux", en: "File too large" },
+  extraction: { fr: "Extraction impossible", en: "Extraction failed" },
+  provider: { fr: "Modèle indisponible", en: "Model unavailable" },
+  operation: { fr: "Opération échouée", en: "Operation failed" },
+  transmission: { fr: "Connexion interrompue", en: "Connection lost" },
+};
+
+function errorKindLabel(kind: AssistantTurnErrorKind): string {
+  const french =
+    typeof navigator !== "undefined" && (navigator.language || "").toLowerCase().startsWith("fr");
+  return ERROR_KIND_LABELS[kind][french ? "fr" : "en"];
+}
+
+/**
+ * One file the teacher sent, as a card under their message. Images show a
+ * thumbnail; documents show the name, the server's extraction note and a
+ * preview of what was actually read. `dataUri` (when the storage budget kept
+ * it) makes the file reopenable after a reload — without it the card still
+ * shows everything the assistant knows about the file, and only "Open" is
+ * missing.
+ */
+function AttachmentCard({ card }: { card: TurnAttachmentCard }) {
+  const openable = Boolean(card.dataUri);
+  if (card.kind === "image") {
+    return (
+      <figure className="w-40 overflow-hidden rounded-lg border border-evergreen-200 bg-white shadow-sm">
+        {card.dataUri ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a data URI: an <Image> optimizer round-trip would only add weight.
+          <img
+            src={card.dataUri}
+            alt={card.name}
+            className="h-24 w-full bg-evergreen-50 object-contain"
+          />
+        ) : (
+          <div className="flex h-24 items-center justify-center bg-evergreen-50 text-[11px] text-evergreen-600">
+            Image sent
+          </div>
+        )}
+        <figcaption className="truncate border-t border-evergreen-100 px-2 py-1 text-[11px] text-evergreen-700">
+          {card.name}
+        </figcaption>
+      </figure>
+    );
+  }
+  return (
+    <figure className="w-56 rounded-lg border border-evergreen-200 bg-white px-3 py-2 text-left shadow-sm">
+      <div className="flex items-center gap-1.5">
+        <span aria-hidden className="shrink-0 text-evergreen-700">
+          <FileCardGlyph />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-evergreen-950" title={card.name}>
+          {card.name}
+        </span>
+      </div>
+      <p className="mt-0.5 text-[10px] text-evergreen-700">
+        {card.sizeLabel ?? ""}
+        {card.sizeLabel && card.note ? " · " : ""}
+        {card.note ?? ""}
+      </p>
+      {card.excerpt && (
+        <p className="mt-1 line-clamp-2 rounded bg-evergreen-50 px-1.5 py-1 text-[11px] italic text-evergreen-800">
+          “{card.excerpt}”
+        </p>
+      )}
+      {openable && (
+        <a
+          href={card.dataUri}
+          download={card.name}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-1 inline-block text-[11px] font-semibold text-evergreen-700 underline-offset-2 hover:underline"
+        >
+          Open
+        </a>
+      )}
+    </figure>
+  );
+}
 
 export function AssistantTurnCard({
   turn,
@@ -25,11 +116,18 @@ export function AssistantTurnCard({
 }) {
   return (
     <div className="space-y-3">
-      {/* User instruction */}
+      {/* User instruction + the files it carried, as cards that outlive a reload */}
       <div className="flex flex-col items-end gap-1">
         <div className="max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-emerald-700 to-emerald-900 px-4 py-3 text-[15px] leading-relaxed text-white shadow-sm">
           {turn.instruction}
         </div>
+        {turn.attachments && turn.attachments.length > 0 && (
+          <div className="flex max-w-[85%] flex-wrap justify-end gap-2">
+            {turn.attachments.map((card, cardIndex) => (
+              <AttachmentCard key={`${card.name}-${cardIndex}`} card={card} />
+            ))}
+          </div>
+        )}
         {turn.pageContext && (
           <p className="mr-1 text-[11px] text-evergreen-700/70">
             Context: {turn.pageContext.class?.name ?? turn.pageContext.subject?.name ?? turn.pageContext.surface}
@@ -41,6 +139,11 @@ export function AssistantTurnCard({
       {turn.error ? (
         <div className="flex">
           <div className="max-w-[90%] rounded-2xl rounded-bl-md border border-rose-200 bg-rose-50 px-4 py-3 text-[15px] leading-relaxed text-rose-900">
+            {turn.errorKind && (
+              <div className="mb-1.5">
+                <Badge tone="amber">{errorKindLabel(turn.errorKind)}</Badge>
+              </div>
+            )}
             {turn.error}
           </div>
         </div>
@@ -52,7 +155,10 @@ export function AssistantTurnCard({
           <div className="min-w-0 flex-1 space-y-3">
             <div className="rounded-2xl rounded-bl-md border border-evergreen-900/10 bg-white/90 px-4 py-3 shadow-sm">
               <div className="flex items-start justify-between gap-2">
-                <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-evergreen-950">{turn.reply}</p>
+                <AssistantMarkdown
+                  text={turn.reply}
+                  className="min-w-0 flex-1 text-[15px] leading-relaxed text-evergreen-950"
+                />
                 {turn.reply && (
                   <button
                     type="button"
@@ -188,6 +294,17 @@ function ToolChip({ step }: { step: AssistantTurnItem }) {
       <span className="max-w-[14rem] truncate">{step.title}</span>
       {step.code === "approval_required" && <Badge tone="amber">approval</Badge>}
     </span>
+  );
+}
+
+// An inline glyph, not the 📄 emoji: emoji fonts are missing on some Linux
+// desktops and in headless browsers, where the card showed an empty box.
+function FileCardGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M7 3h7l5 5v13H7z" />
+      <path d="M14 3v5h5M9 13h6M9 17h6" />
+    </svg>
   );
 }
 

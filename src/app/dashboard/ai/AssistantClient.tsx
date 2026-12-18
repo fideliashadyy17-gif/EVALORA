@@ -21,7 +21,8 @@ import {
   type ChipGroup,
   type QuickAction,
 } from "@/components/assistant/AssistantWorkspace";
-import { runAssistant, type AssistantTurn } from "./actions";
+import { AssistantMarkdown } from "@/components/assistant/AssistantMarkdown";
+import { approveAssistantAction, runAssistant, type AssistantTurn } from "./actions";
 
 export interface QuickRights {
   exams: boolean;
@@ -204,6 +205,7 @@ export function AssistantClient({
   userName,
   quickRights,
   embedded = false,
+  actions,
 }: {
   canApproveSensitive: boolean;
   modelConfigured: boolean;
@@ -218,6 +220,12 @@ export function AssistantClient({
    * path would be a second assistant that happens to agree today.
    */
   embedded?: boolean;
+  /**
+   * Test seam for the gated dev harness only (/dev/ai-assistant?live=1): the
+   * two server actions this workspace calls. Production pages never pass it,
+   * so they always use runAssistant and approveAssistantAction.
+   */
+  actions?: { run: typeof runAssistant; approve: typeof approveAssistantAction };
 }) {
   const pathname = usePathname();
   const quickActions: QuickAction[] = QUICK_ACTIONS.filter((a) => !quickRights || quickRights[a.right]).map((a) => ({
@@ -244,13 +252,32 @@ export function AssistantClient({
     if (!requestId.current) requestId.current = crypto.randomUUID();
     const id = requestId.current;
     startTransition(async () => {
-      const turn = await runAssistant({
-        instruction: text,
-        mode,
-        requestId: id,
-        pagePath: pathname,
-        conversation: latestConversation as AssistantTurn["conversation"],
-      });
+      let turn: AssistantTurn;
+      try {
+        turn = await runAssistant({
+          instruction: text,
+          mode,
+          requestId: id,
+          pagePath: pathname,
+          conversation: latestConversation as AssistantTurn["conversation"],
+        });
+      } catch {
+        // Same contract as the full workspace: a send that never reached the
+        // server becomes an honest, labelled error turn — the composer keeps
+        // the text so the teacher can retry.
+        turn = {
+          instruction: text,
+          reply: "",
+          strategy: "rules",
+          executed: [],
+          grounding: { classes: 0, subjects: 0, questions: 0, examinations: 0, modules: [], notes: [] },
+          // Nothing advanced: the conversation this turn would carry is the
+          // one the teacher already had.
+          conversation: latestConversation as AssistantTurn["conversation"],
+          error: "The request could not reach the assistant. Nothing was changed — try again.",
+          errorKind: "transmission",
+        };
+      }
       setTurns((current) => [turn, ...current]);
       if (!turn.error) {
         setInstruction("");
@@ -260,7 +287,7 @@ export function AssistantClient({
   };
 
   const submitAction = async (input: AssistantSubmitInput) => {
-    const turn = await runAssistant({
+    const turn = await (actions?.run ?? runAssistant)({
       instruction: input.instruction,
       mode: input.mode,
       approvalId: input.approvalId,
@@ -323,6 +350,9 @@ export function AssistantClient({
         userName={userName || "there"}
         storageKey={STORAGE_KEY}
         submitAction={submitAction}
+        // Only a user who may approve (ai.manage_agents) gets the chat's
+        // approve button; everyone else keeps the advisory text.
+        approveAction={canApproveSensitive ? (actions?.approve ?? approveAssistantAction) : undefined}
         quickActions={quickActions}
         chipGroups={CHIP_GROUPS}
         grounding={
@@ -370,7 +400,7 @@ function EmbeddedTurn({ turn, canApproveSensitive }: { turn: AssistantTurn; canA
       {turn.error ? (
         <p className="mt-2 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-xs text-red-800">{turn.error}</p>
       ) : (
-        <p className="mt-2 whitespace-pre-line text-ink">{turn.reply}</p>
+        <AssistantMarkdown text={turn.reply} className="mt-2 text-ink" />
       )}
       {turn.executed.map((step, index) => (
         <div key={`${step.tool}-${index}`} className="mt-2 border-t border-evergreen-900/10 pt-2">

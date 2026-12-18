@@ -312,27 +312,27 @@ const dec = (name, kind, data) =>
 
   await assert.rejects(
     () => dec("empty.pdf", "document", ""),
-    (e) => e instanceof AttachmentError && /too small|empty/i.test(e.message),
+    (e) => e instanceof AttachmentError && e.kind === "empty" && /too small|empty/i.test(e.message),
   );
-  ok("A7 empty file refused with a clear message", true);
+  ok("A7 empty file refused with a clear message and kind \"empty\"", true);
 
   await assert.rejects(
     () => dec("fake.pdf", "document", "%PDF-1.4 fake but truncated garbage that is not a real pdf at all"),
-    (e) => e instanceof AttachmentError && /corrupted|pdf/i.test(e.message),
+    (e) => e instanceof AttachmentError && e.kind === "corrupt" && /corrupted|pdf/i.test(e.message),
   );
-  ok("A8 corrupted PDF refused honestly", true);
+  ok("A8 corrupted PDF refused honestly with kind \"corrupt\"", true);
 
   await assert.rejects(
     () => dec("notes.txt", "document", "x".repeat(30 * 1024 * 1024)),
-    (e) => e instanceof AttachmentError && /large|size/i.test(e.message),
+    (e) => e instanceof AttachmentError && e.kind === "size" && /large|size/i.test(e.message),
   );
-  ok("A9 oversize file refused", true);
+  ok("A9 oversize file refused with kind \"size\"", true);
 
   await assert.rejects(
     () => decodeAttachments(Array.from({ length: MAX_ATTACHMENTS_PER_TURN + 1 }, (_, i) => ({ name: `f${i}.txt`, kind: "document", dataBase64: Buffer.from("hello").toString("base64") }))),
-    (e) => e instanceof AttachmentError && /message/i.test(e.message),
+    (e) => e instanceof AttachmentError && e.kind === "size" && /message/i.test(e.message),
   );
-  ok("A10 too many files refused", true);
+  ok("A10 too many files refused with kind \"size\"", true);
 
   const bigImage = {
     name: "huge.png",
@@ -342,9 +342,21 @@ const dec = (name, kind, data) =>
   };
   await assert.rejects(
     () => decodeAttachment(bigImage),
-    (e) => e instanceof AttachmentError && /large|size/i.test(e.message),
+    (e) => e instanceof AttachmentError && e.kind === "size" && /large|size/i.test(e.message),
   );
-  ok("A11 oversized image refused (honest size limits)", true);
+  ok("A11 oversized image refused (honest size limits, kind \"size\")", true);
+
+  await assert.rejects(
+    () => decodeAttachment({ name: "clip.mp4", kind: "document", mime: "video/mp4", dataBase64: Buffer.from("not really a video").toString("base64") }),
+    (e) => e instanceof AttachmentError && e.kind === "unsupported" && /unsupported format/i.test(e.message),
+  );
+  ok("A13 an unsupported format is refused with kind \"unsupported\"", true);
+
+  await assert.rejects(
+    () => decodeAttachment({ name: "blank.txt", kind: "document", mime: "text/plain", dataBase64: Buffer.from("        ").toString("base64") }),
+    (e) => e instanceof AttachmentError && e.kind === "extraction" && /no readable text/i.test(e.message),
+  );
+  ok("A14 a text-less document is refused with kind \"extraction\"", true);
 
   const long = await dec("big.txt", "document", "mot ".repeat(40000));
   ok("A12 long document truncated to the cap", long.text.length <= MAX_DOC_CHARS + 200 && long.truncated === true);
@@ -354,6 +366,29 @@ const dec = (name, kind, data) =>
     { name: "b.png", kind: "image", dataUri: PNG_1PX },
   ]);
   ok("A13 mixed batch decodes documents + images together", mixed.length === 2 && mixed[0].text.includes("Alpha") && mixed[1].dataUri);
+
+  // A15 — what the browser really sends. The composer re-encodes every photo
+  // to JPEG on a canvas but the file was a PNG: { mime: "image/png", dataUri:
+  // "data:image/jpeg;…" }. Found by the live UI demo (2026-12-18): every PNG,
+  // GIF and WebP photo was refused as "not a valid PNG".
+  const JPEG_1PX =
+    "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=";
+  const reencoded = await decodeAttachment({ name: "exercice.png", kind: "image", mime: "image/png", dataUri: `data:image/jpeg;base64,${JPEG_1PX}` });
+  ok(
+    "A15a a PNG photo re-encoded to JPEG by the browser is accepted, and labelled as the JPEG it is",
+    reencoded.kind === "image" && reencoded.mime === "image/jpeg" && reencoded.dataUri.startsWith("data:image/jpeg;base64,"),
+    `mime=${reencoded.mime}`,
+  );
+  await assert.rejects(
+    () => decodeAttachment({ name: "x.png", kind: "image", mime: "image/png", dataUri: `data:image/png;base64,${JPEG_1PX}` }),
+    (e) => e instanceof AttachmentError && e.kind === "corrupt",
+  );
+  ok("A15b a data URI that lies about its bytes is still refused (kind corrupt)", true);
+  await assert.rejects(
+    () => decodeAttachment({ name: "x.png", kind: "image", mime: "image/png", dataBase64: JPEG_1PX }),
+    (e) => e instanceof AttachmentError && e.kind === "corrupt",
+  );
+  ok("A15c bare base64 is still checked against its declared type", true);
 }
 
 /* ── Part B: conversation rendering + serialization ──────────────────── */
@@ -836,6 +871,13 @@ console.log("\ntest-ai-multimodal (with F+G): done.");
       out1 && out1.ok === false && out1.code === "approval_required" && Boolean(out1.approvalId),
       JSON.stringify(out1 ?? {}).slice(0, 200),
     );
+    // The reason shown on the approval card must be true for a platform tool:
+    // suspending an institution changes no published or graded data.
+    ok(
+      "H7a2 the approval reason fits a platform operation (no claim about published or graded data)",
+      /sensitive platform operation/.test(String(out1?.detail ?? "")) && !/published or graded/.test(String(out1?.detail ?? "")),
+      String(out1?.detail ?? "").slice(0, 200),
+    );
     ok("H7b nothing was changed before the approval", executedWrites.length === 0, JSON.stringify(executedWrites));
 
     // The approver approves (the queue decision), then the run completes.
@@ -853,6 +895,111 @@ console.log("\ntest-ai-multimodal (with F+G): done.");
       out2 && out2.ok === true && executedWrites.includes("organizations:suspended"),
       JSON.stringify({ out2: out2 && { ok: out2.ok, code: out2.code }, executedWrites }).slice(0, 200),
     );
+
+    // H8 — approving from the chat runs the step that was approved, even when
+    // the model would plan the request differently the second time. Live run
+    // 50266641426 (D9): the re-plan held no publish, so an approved operation
+    // never ran and nobody was told.
+    const { runConversationTurn } = requireCompiled(path.join(outDir, "out/lib/ai/conversationRunner.js"));
+    const scriptedPlans = (...replies) => {
+      const calls = { n: 0 };
+      const transport = async () => replies[Math.min(calls.n++, replies.length - 1)];
+      return { transport, calls };
+    };
+    const SUSPEND = '{"steps": [{"tool": "set_institution_status", "args": {"name": "Oak School", "status": "suspended"}, "why": "the user asked"}], "refusal": ""}';
+    const PROSE = "Je vais d'abord vérifier le statut de l'établissement avant de le suspendre.";
+    const reset = () => {
+      approvals.length = 0;
+      executedWrites.length = 0;
+    };
+
+    {
+      reset();
+      const model = scriptedPlans(SUSPEND, PROSE);
+      const d = () => ({ ...deps(), modelTransport: model.transport });
+      const t1 = await runConversationTurn(conversation.newConversation(), "Suspend Oak School.", d());
+      const heldAfter1 = t1.state.held ?? [];
+      ok(
+        "H8a the step held for approval is remembered in the conversation (tool + exact args)",
+        heldAfter1.length === 1 && heldAfter1[0].approvalId === approvals[0]?.id && heldAfter1[0].tool === "set_institution_status" && heldAfter1[0].args.name === "Oak School" && executedWrites.length === 0,
+        JSON.stringify(heldAfter1),
+      );
+      // The held step survives the browser round trip.
+      const wire = JSON.parse(JSON.stringify(conversation.serializeConversation(t1.state)));
+      const back = conversation.deserialiseConversation(wire);
+      ok("H8b the held step survives serialisation to the browser and back", JSON.stringify(back.held) === JSON.stringify(heldAfter1), JSON.stringify(back.held));
+      approvals[0].status = "approved";
+      const callsBefore = model.calls.n;
+      const t2 = await runConversationTurn(back, "Suspend Oak School.", { ...d(), approvalId: approvals[0].id });
+      const out = t2.run.outcomes[0];
+      ok(
+        "H8c approving runs the held step although the model would now plan differently — no new planning call",
+        out?.ok === true && executedWrites.includes("organizations:suspended") && model.calls.n === callsBefore,
+        JSON.stringify({ out: out && { ok: out.ok, code: out.code, detail: out.detail }, executedWrites, plannerCalls: model.calls.n - callsBefore }).slice(0, 260),
+      );
+      ok("H8d once resumed, the held step is forgotten (one approval, one execution)", (t2.state.held ?? []).length === 0, JSON.stringify(t2.state.held));
+    }
+
+    {
+      // A modified held step (here the browser's copy) is refused, not run.
+      reset();
+      const model = scriptedPlans(SUSPEND);
+      const d = () => ({ ...deps(), modelTransport: model.transport });
+      const t1 = await runConversationTurn(conversation.newConversation(), "Suspend Oak School.", d());
+      approvals[0].status = "approved";
+      const tampered = { ...t1.state, held: [{ ...t1.state.held[0], args: { name: "Oak School", status: "archived" } }] };
+      let refused = "";
+      try {
+        const t2 = await runConversationTurn(tampered, "Suspend Oak School.", { ...d(), approvalId: approvals[0].id });
+        const o = t2.run.outcomes[0];
+        refused = o && !o.ok ? `${o.code}: ${o.detail}` : `EXECUTED: ${JSON.stringify(o)}`;
+      } catch (error) {
+        refused = `${error?.code}: ${error?.message}`;
+      }
+      ok(
+        "H8e a held step whose arguments differ from what was approved is refused — nothing executes",
+        /approval_required: .*different details/.test(refused) && executedWrites.length === 0,
+        `${refused.slice(0, 160)}; writes=${JSON.stringify(executedWrites)}`,
+      );
+    }
+
+    {
+      // Without a held step (an older browser state, the agents page): the
+      // re-plan has no approved step — say so instead of staying silent.
+      reset();
+      const model = scriptedPlans(SUSPEND, PROSE);
+      const d = () => ({ ...deps(), modelTransport: model.transport });
+      await planner.runInstruction("Suspend Oak School.", d());
+      approvals[0].status = "approved";
+      const run = await planner.runInstruction("Suspend Oak School.", { ...d(), approvalId: approvals[0].id });
+      ok(
+        "H8f no held step and a re-plan without the approved operation → the reply says it was not run",
+        run.outcomes.length === 0 && /approved operation \("set_institution_status"\) was not run/.test(run.plan.refusal ?? "") && executedWrites.length === 0,
+        (run.plan.refusal ?? "").slice(0, 200),
+      );
+      approvals[0].consumed_at = new Date().toISOString();
+      const replay = await planner.runInstruction("Suspend Oak School.", { ...d(), approvalId: approvals[0].id });
+      ok("H8g after the approval was used, a re-plan without the operation says it already ran once", /already been used: the approved operation \("set_institution_status"\) ran once/.test(replay.plan.refusal ?? ""), (replay.plan.refusal ?? "").slice(0, 200));
+    }
+
+    {
+      // Malformed held entries from the browser are dropped, never trusted.
+      const back = conversation.deserialiseConversation({
+        id: "c1",
+        title: "",
+        turns: [],
+        pending: null,
+        language: "fr",
+        held: [
+          { approvalId: "appr-9", tool: "set_institution_status", args: { name: "Oak School" } },
+          { approvalId: "appr-1'; drop table", tool: "set_institution_status", args: {} },
+          { approvalId: "appr-2", tool: "Set_Status<script>", args: {} },
+          { approvalId: "appr-3", tool: "publish_examination", args: ["not", "an", "object"] },
+          null,
+        ],
+      });
+      ok("H8h malformed held entries from the browser are dropped", back.held.length === 1 && back.held[0].approvalId === "appr-9", JSON.stringify(back.held));
+    }
   }
 }
 
@@ -960,7 +1107,7 @@ console.log("\ntest-ai-multimodal (with F+G): done.");
     } catch (e) {
       error = e;
     }
-    ok("I3a a corrupt PDF raises an AttachmentError", error instanceof AttachmentError, String(error));
+    ok("I3a a corrupt PDF raises an AttachmentError of kind corrupt", error instanceof AttachmentError && error.kind === "corrupt", String(error));
     ok("I3b the message is honest and actionable", /could not be read/.test(error?.message ?? ""), error?.message ?? "");
     ok("I3c never claims the file was attached to the model when it was not", /Nothing was attached/.test(error?.message ?? ""), error?.message ?? "");
   }

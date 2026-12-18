@@ -351,6 +351,54 @@ await test('an open breaker is skipped without a request', async () => {
   eq(r.failure.kind, 'circuit_open');
 });
 
+await test('one request with retries counts as ONE breaker failure, not one per attempt', async () => {
+  resetBreakers(); clearCache();
+  const f = fakeFetch({ 'api.arena.ai': () => json(500, 'down') });
+  const env = { [ARENA_KEY]: 'g' };
+  const r = await generateWithProviders(baseRequest({ fetchImpl: f, retries: 2 }), env);
+  eq(r.ok, false);
+  eq(f.calls.length, 3, 'the request did make its three attempts');
+  const state = breakerFor('arena');
+  eq(state.failures, 1, 'one request, one failure');
+  eq(state.openedAt, null, 'a single slow or failing request never pauses the provider');
+  // The next user's request is attempted, not refused as circuit_open.
+  const before = f.calls.length;
+  await generateWithProviders(baseRequest({ fetchImpl: f, retries: 0 }), env);
+  eq(f.calls.length, before + 1, 'the provider is still tried for the next request');
+});
+
+await test('a generator call gets the authoring budget; a planner call the short one', async () => {
+  // A timeout is simulated by the AbortError the manager's own controller
+  // raises; the budget shows in the failure message and the attempt count.
+  const timeoutFetch = () => {
+    const calls = [];
+    const impl = async (url, init) => {
+      calls.push({ url, body: JSON.parse(init.body) });
+      const error = new Error('aborted');
+      error.name = 'AbortError';
+      throw error;
+    };
+    impl.calls = calls;
+    return impl;
+  };
+  const env = { [ARENA_KEY]: 'g' };
+  resetBreakers(); clearCache();
+  const gen = timeoutFetch();
+  const g = await generateWithProviders(baseRequest({ fetchImpl: gen, purpose: 'generator', user: 'paper' }), env);
+  eq(gen.calls.length, 2, 'generator: one retry');
+  ok(/within 90000ms/.test(g.failure?.message ?? ''), `generator budget is 90 s: ${g.failure?.message}`);
+  resetBreakers(); clearCache();
+  const plan = timeoutFetch();
+  const pl = await generateWithProviders(baseRequest({ fetchImpl: plan, purpose: 'planner', user: 'plan' }), env);
+  eq(plan.calls.length, 3, 'planner: two retries');
+  ok(/within 30000ms/.test(pl.failure?.message ?? ''), `planner budget is 30 s: ${pl.failure?.message}`);
+  resetBreakers(); clearCache();
+  const explicit = timeoutFetch();
+  const ex = await generateWithProviders(baseRequest({ fetchImpl: explicit, purpose: 'generator', timeoutMs: 1234, retries: 0, user: 'x' }), env);
+  eq(explicit.calls.length, 1, 'explicit retries win');
+  ok(/within 1234ms/.test(ex.failure?.message ?? ''), 'explicit timeout wins');
+});
+
 await test('the breaker closes again after the cool-down', async () => {
   resetBreakers(); clearCache();
   let clock = 1_000_000;

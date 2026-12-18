@@ -297,6 +297,8 @@ export interface BreakerState {
 }
 const BREAKER_THRESHOLD = 3;
 const BREAKER_COOLDOWN_MS = 60_000;
+/** Per-attempt budget for "generator" calls (whole-paper authoring). */
+const GENERATOR_TIMEOUT_MS = 90_000;
 const breakers = new Map<ProviderId, BreakerState>();
 
 export function breakerFor(id: ProviderId): BreakerState {
@@ -611,8 +613,13 @@ export async function generateWithProviders(
   const fetchImpl = request.fetchImpl ?? fetch;
   const attempts: ProviderAttempt[] = [];
   const purpose = request.purpose ?? "planner";
-  const timeoutMs = request.timeoutMs ?? 30_000;
-  const maxRetries = request.retries ?? 2;
+  // Authoring a whole paper is a long generation (up to 16k tokens): observed
+  // live, Arena AI needed more than 30 s for four questions, so three 30 s
+  // attempts all timed out. A generator call gets a budget sized for writing,
+  // and one retry — a slow generation tends to be slow again. Planner calls
+  // keep the short budget. Explicit values always win.
+  const timeoutMs = request.timeoutMs ?? (purpose === "generator" ? GENERATOR_TIMEOUT_MS : 30_000);
+  const maxRetries = request.retries ?? (purpose === "generator" ? 1 : 2);
 
   const resolve = resolveOrder(env, {
     allowPaid: request.allowPaid ?? paidAllowed(env),
@@ -711,6 +718,18 @@ export async function generateWithProviders(
     const apiKey = providerKey(env, spec.id);
     if (!apiKey) continue;
 
+    // ONE request counts as at most ONE failure toward this provider's
+    // breaker, however many attempts it made. Counting every retry let a
+    // single slow request (3 timeouts) open the breaker by itself and pause
+    // the assistant for every user of this instance for a minute — the
+    // threshold is meant to need three separate failing requests.
+    let breakerCounted = false;
+    const countFailure = (transient: boolean) => {
+      if (!transient || breakerCounted) return;
+      breakerCounted = true;
+      recordFailure(spec.id, true, now());
+    };
+
     // A provider may offer several equally acceptable models. Storage is pooled
     // per model on some of them, so a busy model says nothing about the key or
     // about the provider — the next id is tried before the request leaves for
@@ -757,7 +776,7 @@ export async function generateWithProviders(
           // busy model ids would otherwise pause a provider that is working.
           if (kind === "rate_limited" && !isLastModel) break;
 
-          recordFailure(spec.id, transient, now());
+          countFailure(transient);
 
           // A refusal that no other provider could possibly fix ends the whole
           // request. See `endsFallback` for the list and the reasoning; the
@@ -788,7 +807,7 @@ export async function generateWithProviders(
           };
           attempts.push({ provider: spec.id, model, ok: false, ms, failure });
           lastFailure = failure;
-          recordFailure(spec.id, true, now());
+          countFailure(true);
           if (attempt < maxRetries) {
             await sleep(Math.min(2 ** attempt * 500, 4000));
             continue;
@@ -838,7 +857,7 @@ export async function generateWithProviders(
         };
         attempts.push({ provider: spec.id, model, ok: false, ms, failure });
         lastFailure = failure;
-        recordFailure(spec.id, true, now());
+        countFailure(true);
         if (attempt < maxRetries) {
           await sleep(Math.min(2 ** attempt * 500, 4000));
           continue;

@@ -20,6 +20,7 @@ import "server-only";
 
 import { callModel, extractJsonObject, CoreModelError, resolveCoreProvider, aiProviderStatus } from "./provider";
 import { disciplinePromptBlock, resolveDiscipline, teacherBriefBlock } from "./disciplines";
+import { hasSourceMaterial, sourceMaterialBlock } from "./sourceMaterial";
 import type { MarkingTransport } from "../ai-marking";
 import type { AiOrganizationContext } from "./context";
 import type { PlanSpec } from "./generator";
@@ -60,6 +61,7 @@ export function buildExamPrompt(spec: PlanSpec, context: AiOrganizationContext):
     "9. Every question belongs to exactly one section through sections[].refs.",
     "10. The sum of question points must equal the requested total when one is given.",
     "11. Never reuse the same wording twice. Never copy a published examination.",
+    "12. When a SOURCE MATERIAL block is present, every question must be answerable from that material and use its own facts, names and figures; never invent content outside it.",
     "Do not include any commentary outside the JSON object.",
   ].join("\n");
 
@@ -75,7 +77,7 @@ export function buildExamPrompt(spec: PlanSpec, context: AiOrganizationContext):
     `Level / class: ${spec.gradeLabel ?? "not specified"}`,
     `Subject: ${spec.subject ?? discipline.label}`,
     `Curriculum: ${spec.curriculum ?? "not specified"}`,
-    `Topics to cover: ${topics || "as appropriate for the level"}`,
+    `Topics to cover: ${topics || (hasSourceMaterial(spec.sourceMaterial) ? "the content of the SOURCE MATERIAL below" : "as appropriate for the level")}`,
     `Number of questions: exactly ${spec.questionCount}, distributed across ${spec.sections?.length ?? 2} section(s).`,
     spec.totalMarks ? `Total marks: exactly ${spec.totalMarks}.` : "Choose sensible marks.",
     `Duration: ${spec.durationMinutes} minutes.`,
@@ -85,7 +87,11 @@ export function buildExamPrompt(spec: PlanSpec, context: AiOrganizationContext):
     spec.sections?.length
       ? `Sections: ${spec.sections.map((s) => `${s.id}. ${s.title}`).join(" | ")}.`
       : "Use a Section A (short answer / multiple choice) and a Section B (structured questions).",
+    spec.preferredOptions
+      ? `Every question is single_choice with exactly ${spec.preferredOptions} options, exactly one of them correct.`
+      : "",
     subjectBlock,
+    sourceMaterialBlock(spec.sourceMaterial),
     brief,
     "Write the complete paper now, including the worked solution for every question.",
   ]
@@ -268,8 +274,11 @@ export async function modelExamPlan(
     );
   }
   const { system, user } = buildExamPrompt(spec, context);
+  // Photos and scanned pages of the attached material are read as vision
+  // input; their text, when any, is already quoted in the prompt.
+  const images = hasSourceMaterial(spec.sourceMaterial) ? spec.sourceMaterial.images.map((i) => i.dataUri) : [];
   const reply = await callModel(
-    { system, user },
+    { system, user, ...(images.length ? { images } : {}) },
     {
       env,
       preferred: options.preferred,
@@ -278,9 +287,10 @@ export async function modelExamPlan(
       purpose: "generator",
       // Exam authoring carries the syllabus, brief and class context — not a
       // student's record, marks or answers. Declared false so a free provider
-      // that trains on traffic can author a paper; the moment a caller passes
-      // student work through here, it must set this true.
-      containsStudentData: false,
+      // that trains on traffic can author a paper. Attached files may be
+      // student work: they travel under the declaration the planner already
+      // sent them with this turn (undefined = fail closed), never a weaker one.
+      containsStudentData: hasSourceMaterial(spec.sourceMaterial) ? spec.sourceMaterial.containsStudentData : false,
     },
   );
   const raw = extractJsonObject(reply.text);

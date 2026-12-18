@@ -108,6 +108,9 @@ export const TOOLS: ToolDefinition[] = [
         }, ["id", "title", "share"]),
       ),
       pass_mark_percent: num("Pass mark percentage (0–100).", { minimum: 0, maximum: 100 }),
+      from_attachments: bool(
+        "Write the paper FROM the files attached in this conversation (document text, photos, scanned pages). Set true whenever the teacher asks for a paper based on an attached file; files attached to the current message are used even when omitted.",
+      ),
       difficulty_mix: obj("Optional difficulty mix; the three values must sum to 1.", {
         easy: num("Share of easy questions."),
         medium: num("Share of medium questions."),
@@ -170,8 +173,10 @@ export const TOOLS: ToolDefinition[] = [
       examination_id: uuid("The examination id."),
       status: str("Target status.", { enum: ["scheduled", "open"] }),
       confirm: bool("Must be true. The caller has read the examination and intends to open it."),
-    }, ["examination_id", "status", "confirm"]),
-    modelHint: "Never call this unless the teacher explicitly asked to publish. It may return approval_required.",
+      reference: str("Describe the examination instead of giving an id: \"the last one\", \"the Grade 9 draft\", a quoted title. It is bound to ONE examination before any approval is recorded; refused when ambiguous."),
+    }, ["status", "confirm"]),
+    modelHint:
+      "Never call this unless the teacher explicitly asked to publish. Give examination_id when it is known, otherwise reference (e.g. the quoted title). It may return approval_required.",
   },
   {
     name: "compare_examinations",
@@ -305,6 +310,9 @@ export const TOOLS: ToolDefinition[] = [
       randomize_questions: bool("Randomize question order per session."),
       randomize_options: bool("Randomize option order per session."),
       publish: bool("Publish the paper. Default false: it is saved as a draft a teacher can edit."),
+      from_attachments: bool(
+        "Write the questions FROM the files attached in this conversation (document text, photos, scanned pages) instead of the built-in topic generator. Set true whenever the teacher asks for a quiz based on an attached file; files attached to the current message are used even when omitted.",
+      ),
     }, ["title"]),
     modelHint: "Use when the teacher asks for a quiz rather than a full timed examination.",
   },
