@@ -292,11 +292,28 @@ try {
   await signIn(page, accounts.superAdmin);
   await page.waitForURL(/\/settings\/security/, { timeout: 90000 });
   check("super admin: the password sign-in is gated by the platform's mandatory TOTP enrolment", true, new URL(page.url()).pathname);
-  await page.getByRole("button", { name: /Set up authenticator app/i }).click();
-  // The secret is ephemeral (this throwaway database) and is never printed.
-  const secret = (await page.getByTestId("mfa-secret").innerText()).trim();
+  // The sign-in gate sends privileged accounts to /settings/security?mode=enroll,
+  // where MfaSecurityCenter starts the enrolment on mount: the QR code and setup
+  // key appear without a click. The "Set up authenticator app" button only exists
+  // on the overview (a direct visit). Wait for the auto-start first — clicking
+  // while the page mounts could start a second enrolment that replaces the secret.
+  const secretBox = page.getByTestId("mfa-secret");
+  const autoStarted = await secretBox
+    .waitFor({ timeout: 25000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!autoStarted) await page.getByRole("button", { name: /Set up authenticator app/i }).click();
+  await secretBox.waitFor({ timeout: 60000 });
   let enrolled = false;
   for (let attempt = 0; attempt < 3 && !enrolled; attempt += 1) {
+    if (attempt > 0) {
+      // A refused code is usually a 30 s window boundary: retry in the next window.
+      await page.waitForTimeout((31 - (Math.floor(Date.now() / 1000) % 30)) * 1000);
+    }
+    // Re-read every time: a restarted enrolment issues a new secret. The secret
+    // belongs to a throwaway account on this run's ephemeral database and is
+    // never printed.
+    const secret = (await secretBox.innerText()).trim();
     await page.getByTestId("mfa-enroll-code").fill(totp(secret));
     await page.getByTestId("mfa-enroll-verify").click();
     enrolled = await page
