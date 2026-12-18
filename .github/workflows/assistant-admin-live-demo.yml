@@ -57,9 +57,6 @@ jobs:
     timeout-minutes: 60
     env:
       NEXT_TELEMETRY_DISABLED: "1"
-      # Ephemeral passwords of the seeded test accounts: outside the
-      # workspace, so they are never committed or uploaded.
-      DEMO_ACCOUNTS_FILE: ${{ runner.temp }}/evalora-admin-demo-accounts.json
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,6 +68,9 @@ jobs:
         run: |
           echo "commit=$(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "DEMO_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          # Ephemeral passwords of the seeded test accounts live outside the
+          # workspace, so they are never committed or uploaded.
+          echo "DEMO_ACCOUNTS_FILE=$RUNNER_TEMP/evalora-admin-demo-accounts.json" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
         with:
