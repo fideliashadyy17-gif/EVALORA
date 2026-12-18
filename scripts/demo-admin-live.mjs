@@ -32,7 +32,11 @@ import chromium from "@sparticuz/chromium";
 import { createClient } from "@supabase/supabase-js";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const BASE = process.env.BASE ?? "http://127.0.0.1:3200";
+// localhost, not 127.0.0.1: `next start` builds request.url as
+// http://localhost:<port> whatever Host the browser sent, and /auth/resolve
+// redirects against that origin — a browser on 127.0.0.1 would land on
+// localhost without its session cookie (see the workflow's build step).
+const BASE = process.env.BASE ?? "http://localhost:3200";
 const OUT = path.join(root, "admin-demo");
 const WIRE = process.env.DEMO_WIRE_LOG ?? path.join(OUT, "wire.jsonl");
 const ACCOUNTS = process.env.DEMO_ACCOUNTS_FILE ?? path.join(os.tmpdir(), "evalora-admin-demo-accounts.json");

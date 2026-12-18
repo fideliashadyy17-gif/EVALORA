@@ -115,9 +115,18 @@ jobs:
       - name: Seed test institutions and accounts (local stack only)
         run: node scripts/demo-admin-seed.mjs
 
+      # The browser uses http://localhost:3200, not 127.0.0.1. `next start -H
+      # 127.0.0.1` still builds request.url (route handlers, middleware) as
+      # http://localhost:<port> whatever Host the browser sent (measured on
+      # Next.js 15.5.29: Host 127.0.0.1:3299 -> request.url
+      # http://localhost:3299/u). /auth/resolve redirects against
+      # request.url's origin, so a browser on 127.0.0.1 lands on localhost
+      # with no session cookie and is sent back to /login. The server stays
+      # bound to loopback only (-H 127.0.0.1); Chromium reaches it as
+      # localhost. Vercel passes the real host, so deployments are unaffected.
       - name: Build the application (this commit)
         env:
-          NEXT_PUBLIC_APP_URL: http://127.0.0.1:3200
+          NEXT_PUBLIC_APP_URL: http://localhost:3200
         run: |
           if ! npx next build --turbopack > build.log 2>&1; then
             tail -n 120 build.log
@@ -131,7 +140,7 @@ jobs:
         env:
           ARENA_API_KEY: ${{ secrets.ARENA_API_KEY }}
           AI_CORE_ALLOW_PAID: ${{ vars.AI_CORE_ALLOW_PAID }}
-          NEXT_PUBLIC_APP_URL: http://127.0.0.1:3200
+          NEXT_PUBLIC_APP_URL: http://localhost:3200
         run: |
           mkdir -p admin-demo
           export DEMO_WIRE_LOG="$GITHUB_WORKSPACE/admin-demo/wire.jsonl"
@@ -158,7 +167,7 @@ jobs:
         # Exit 0 only when every check passed; the screenshots are written
         # either way, so a failure still uploads what the browser saw.
         env:
-          BASE: http://127.0.0.1:3200
+          BASE: http://localhost:3200
         run: |
           export DEMO_WIRE_LOG="$GITHUB_WORKSPACE/admin-demo/wire.jsonl"
           node scripts/demo-admin-live.mjs
