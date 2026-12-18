@@ -4,8 +4,8 @@ name: Super Admin assistant live demo
 # Super Admin assistant at /admin/ai — and the organization assistant at
 # /dashboard/ai — with every turn answered by the genuine Arena AI model.
 #
-#   ephemeral local Supabase   `supabase start` on the runner (pinned CLI,
-#                              checksum verified), every migration in
+#   ephemeral local Supabase   `supabase start` on the runner (official
+#                              setup-cli action, pinned CLI), every migration in
 #                              supabase/migrations applied, seeded with test
 #                              institutions (scripts/demo-admin-seed.mjs)
 #   the application            `next build` + `next start` of this commit,
@@ -92,30 +92,17 @@ jobs:
       - name: Install the browser
         run: node scripts/setup-browser.mjs
 
-      - name: Install the Supabase CLI (pinned, checksum verified) and psql
+      # The official Supabase action, pinned to the v2 maintenance line's
+      # release (the CLI major that runs the stack in Docker on a runner).
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.122.1
+
+      - name: Check the Supabase CLI and psql
         run: |
           set -euo pipefail
-          ver="2.122.1"
-          dir="$RUNNER_TEMP/supabase-cli"
-          mkdir -p "$dir"
-          base="https://github.com/supabase/cli/releases/download/v${ver}"
-          curl -fsSL --retry 3 -o "$dir/cli.tgz" "$base/supabase_linux_amd64.tar.gz"
-          curl -fsSL --retry 3 -o "$dir/checksums.txt" "$base/checksums.txt"
-          want=$(grep " supabase_linux_amd64.tar.gz$" "$dir/checksums.txt" | cut -d' ' -f1)
-          got=$(sha256sum "$dir/cli.tgz" | cut -d' ' -f1)
-          if [ -z "$want" ] || [ "$want" != "$got" ]; then
-            echo "::error::the Supabase CLI download does not match its published checksum"
-            exit 1
-          fi
-          tar -xzf "$dir/cli.tgz" -C "$dir"
-          bin=$(find "$dir" -maxdepth 2 -type f -name supabase | head -n 1)
-          if [ -z "$bin" ]; then
-            echo "::error::the Supabase CLI archive has no supabase binary"
-            exit 1
-          fi
-          chmod +x "$bin"
-          echo "SUPABASE_BIN=$bin" >> "$GITHUB_ENV"
-          "$bin" --version
+          supabase --version
+          echo "SUPABASE_BIN=$(command -v supabase)" >> "$GITHUB_ENV"
           if ! command -v psql >/dev/null 2>&1; then
             sudo apt-get update -q
             sudo apt-get install -y -q postgresql-client
@@ -134,7 +121,8 @@ jobs:
         run: |
           if ! npx next build --turbopack > build.log 2>&1; then
             tail -n 120 build.log
-            echo "::error::next build failed (build.log is in the artifact)"
+            tail_enc=$(grep -v '^[[:space:]]*$' build.log | tail -n 25 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=next build failed::${tail_enc}"
             exit 1
           fi
           tail -n 40 build.log
@@ -161,8 +149,9 @@ jobs:
             fi
             sleep 2
           done
-          echo "::error::the application never answered HTTP 200 on /login (see next-server.log in the artifact)"
           tail -n 80 next-server.log
+          tail_enc=$(grep -v '^[[:space:]]*$' next-server.log | tail -n 25 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=the application never answered HTTP 200 on /login::${tail_enc}"
           exit 1
 
       - name: Use /admin/ai and /dashboard/ai with a real browser

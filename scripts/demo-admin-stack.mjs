@@ -33,6 +33,17 @@ const BIN = process.env.SUPABASE_BIN || "supabase";
 const DIR = process.env.DEMO_STACK_DIR || path.join(process.env.RUNNER_TEMP || os.tmpdir(), "evalora-admin-stack");
 const MIGRATIONS = path.join(root, "supabase", "migrations");
 
+/** A GitHub annotation carrying the tail of an output (newlines encoded). */
+export function annotate(title, text, lines = 25) {
+  const tail = String(text ?? "")
+    .split("\n")
+    .filter((l) => l.trim())
+    .slice(-lines)
+    .join("\n");
+  const enc = (v) => v.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+  console.log(`::error title=${enc(title).replace(/[:,]/g, " ")}::${enc(tail || title)}`);
+}
+
 function run(file, args, { capture = false, env = process.env } = {}) {
   const res = spawnSync(file, args, {
     cwd: DIR,
@@ -48,6 +59,7 @@ function must(label, res) {
   if (res.status !== 0) {
     if (res.stdout) process.stdout.write(res.stdout.slice(-4000));
     if (res.stderr) process.stderr.write(res.stderr.slice(-4000));
+    annotate(`${label} failed (exit ${res.status})`, `${res.stdout ?? ""}\n${res.stderr ?? ""}`);
     throw new Error(`${label} failed (exit ${res.status})`);
   }
   return res;
@@ -115,7 +127,10 @@ async function start() {
   console.log("config: TOTP MFA on; studio, local_smtp, edge_runtime, analytics and seed off");
 
   const t0 = Date.now();
-  must("supabase start", run(BIN, ["start"]));
+  const started = run(BIN, ["start"], { capture: true });
+  process.stdout.write(started.stdout ?? "");
+  process.stderr.write(started.stderr ?? "");
+  must("supabase start", started);
   console.log(`stack started in ${Math.round((Date.now() - t0) / 1000)} s`);
   const s = status();
   const loopback = (u) => /^(postgresql|https?):\/\/([^@/]+@)?(127\.0\.0\.1|localhost):\d+/.test(u);
@@ -132,8 +147,8 @@ async function start() {
     const args = [s.DB_URL, "-X", "-q", "-v", "ON_ERROR_STOP=1", ...(own ? [] : ["--single-transaction"]), "-f", file];
     const res = run("psql", args, { capture: true, env: pgEnv });
     if (res.status !== 0) {
-      console.log(`::error::migration ${i + 1}/${files.length} ${f} failed`);
       process.stderr.write((res.stderr || res.stdout || "").slice(-6000));
+      annotate(`migration ${i + 1}/${files.length} ${f} failed`, res.stderr || res.stdout, 15);
       throw new Error(`migration ${f} failed`);
     }
   }

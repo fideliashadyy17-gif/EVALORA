@@ -53,6 +53,11 @@ const must = (label, result) => {
   return result.data;
 };
 const password = () => `Demo-${randomBytes(12).toString("base64url")}-9a`;
+process.on("uncaughtException", (error) => {
+  const msg = String(error?.message ?? error).replace(/%/g, "%25").replace(/\r?\n/g, "%0A");
+  console.log(`::error title=seed failed::${msg}`);
+  process.exit(1);
+});
 
 async function createUser(email, fullName) {
   const pw = password();
