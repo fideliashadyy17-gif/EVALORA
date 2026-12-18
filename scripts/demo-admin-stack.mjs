@@ -108,36 +108,64 @@ export function migrationFiles(names) {
 /** Files that open their own transaction must not be wrapped in another one. */
 export const managesOwnTransaction = (sql) => /^\s*(begin|start transaction)\s*;/im.test(sql) || /^\s*commit\s*;/im.test(sql);
 
-/** psql's errors: `psql:<file>:<line>: ERROR:  <message>` plus its CONTEXT lines. */
+/**
+ * psql's errors, as printed with VERBOSITY=verbose and --echo-errors:
+ *   psql:<file>:<line>: ERROR:  <SQLSTATE>: <message>
+ *   DETAIL / CONTEXT / LOCATION lines
+ *   psql:<file>:<line>: STATEMENT:  <the failed command, possibly multi-line>
+ */
 export function parsePsqlErrors(stderr) {
   const lines = String(stderr ?? "").split("\n");
   const errors = [];
   for (let i = 0; i < lines.length; i += 1) {
-    const m = /^psql:.*?:(\d+): ERROR:\s+(.*)$/.exec(lines[i]);
+    const m = /^psql:.*?:(\d+): ERROR:\s+(?:([0-9A-Z]{5}):\s+)?(.*)$/.exec(lines[i]);
     if (!m) continue;
     const context = [];
-    for (let j = i + 1; j < lines.length && !/^psql:/.test(lines[j]); j += 1) context.push(lines[j]);
-    errors.push({ line: Number(m[1]), message: m[2].trim(), context: context.join("\n") });
+    let j = i + 1;
+    for (; j < lines.length && !/^psql:/.test(lines[j]); j += 1) context.push(lines[j]);
+    let statement = "";
+    const st = j < lines.length ? /^psql:.*?:\d+: STATEMENT:\s+(.*)$/.exec(lines[j]) : null;
+    if (st) {
+      const body = [st[1]];
+      for (j += 1; j < lines.length && !/^psql:/.test(lines[j]); j += 1) body.push(lines[j]);
+      statement = body.join("\n").trim();
+    }
+    errors.push({ line: Number(m[1]), sqlstate: m[2] ?? "", message: m[3].trim(), context: context.join("\n"), statement });
+    i = j - 1;
   }
   return errors;
 }
 
-/**
- * A production-DATA guard: a top-level DO block that deliberately refuses
- * because the records it targets (a named school, class, competition, paper…)
- * do not exist. On a fresh database they never do. Nothing else qualifies: a
- * syntax error, a missing relation, a constraint violation or a trigger
- * refusal outside a DO block still fails the stack.
- */
-export const isDataPreconditionError = (e) =>
-  /inline_code_block/.test(e.context) && (/\bat RAISE\b/.test(e.context) || /query returned no rows/.test(e.message));
+/** What kind of command failed: data (DML), an anonymous DO block, or schema (anything else). */
+export function statementKind(statement) {
+  const head = String(statement ?? "").replace(/^\s*(?:--[^\n]*\n\s*|\/\*[\s\S]*?\*\/\s*)*/, "");
+  if (/^(insert|update|delete|merge|with|select)\b/i.test(head)) return "dml";
+  if (/^do\b/i.test(head)) return "do";
+  return head ? "schema" : "unknown";
+}
 
-/** The same file, every statement in autocommit (top-level BEGIN/COMMIT removed, line numbers kept). */
-export const withoutTransactionControl = (sql) =>
-  sql
-    .split("\n")
-    .map((l) => (/^\s*(begin|start transaction|commit)\s*;\s*(--.*)?$/i.test(l) ? "" : l))
-    .join("\n");
+/**
+ * A refusal caused by production DATA being absent — on an empty database it
+ * always is. Only DATA commands qualify, and only for data reasons: an
+ * INSERT/UPDATE/DELETE (or a DO block) rejected by an integrity constraint
+ * (SQLSTATE class 23: the tenant, class or paper it references does not
+ * exist), by a RAISE (a guard, or a trigger on the data), or by a strict
+ * SELECT INTO finding no row. Every schema command must apply: a syntax
+ * error, a missing relation, column or function, a duplicate object — or any
+ * failure whose statement is unknown — still fails the stack.
+ */
+export function isDataPreconditionError(e) {
+  const kind = statementKind(e.statement);
+  if (kind !== "dml" && kind !== "do") return false;
+  const integrity = /^23/.test(e.sqlstate);
+  const raised = e.sqlstate === "P0001" || /\bat RAISE\b/.test(e.context);
+  const noRows = e.sqlstate === "P0002" || /query returned no rows/.test(e.message);
+  return integrity || raised || noRows;
+}
+
+/** One line for a disclosed refusal: the message and its DETAIL. */
+export const describeRefusal = (e) =>
+  [e.sqlstate ? `${e.sqlstate}: ${e.message}` : e.message, /^DETAIL:\s+(.*)$/m.exec(e.context)?.[1]].filter(Boolean).join(" — ");
 
 function status() {
   const res = must("supabase status", run(BIN, ["status", "-o", "json"], { capture: true }));
@@ -171,47 +199,55 @@ async function start() {
   const skipped = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql") && !files.includes(f));
   console.log(`applying ${files.length} migrations (skipped, not migrations: ${skipped.join(", ") || "none"})`);
   const pgEnv = { ...process.env, PGOPTIONS: "-c client_min_messages=warning" };
+  // SQLSTATE and the failed command come with every error (see parsePsqlErrors).
+  const psqlBase = [s.DB_URL, "-X", "-q", "-b", "-v", "VERBOSITY=verbose"];
   const tolerated = [];
+  const retried = [];
   const t1 = Date.now();
+  const explain = (e) => `line ${e.line}: ${describeRefusal(e)}\n${e.context}\nSTATEMENT: ${e.statement.slice(0, 300)}`;
   for (const [i, f] of files.entries()) {
     const file = path.join(MIGRATIONS, f);
-    const sql = readFileSync(file, "utf8");
-    const own = managesOwnTransaction(sql);
-    const args = [s.DB_URL, "-X", "-q", "-v", "ON_ERROR_STOP=1", ...(own ? [] : ["--single-transaction"]), "-f", file];
-    const res = run("psql", args, { capture: true, env: pgEnv });
+    const own = managesOwnTransaction(readFileSync(file, "utf8"));
+    const tx = own ? [] : ["--single-transaction"];
+    const res = run("psql", [...psqlBase, "-v", "ON_ERROR_STOP=1", ...tx, "-f", file], { capture: true, env: pgEnv });
     if (res.status === 0) continue;
     const first = parsePsqlErrors(res.stderr);
     if (!first.length || !first.every(isDataPreconditionError)) {
       process.stderr.write((res.stderr || res.stdout || "").slice(-6000));
-      annotate(`migration ${i + 1}/${files.length} ${f} failed`, res.stderr || res.stdout, 15);
+      annotate(`migration ${i + 1}/${files.length} ${f} failed`, first.length ? first.map(explain).join("\n") : res.stderr || res.stdout, 20);
       throw new Error(`migration ${f} failed`);
     }
-    // The whole file rolled back (single transaction, or its own BEGIN as the
-    // first statement). Re-apply it statement by statement: every schema
-    // change applies, and only the guard blocks that refuse are left out.
-    const retryFile = path.join(DIR, `retry-${f}`);
-    writeFileSync(retryFile, withoutTransactionControl(sql));
-    const retry = run("psql", [s.DB_URL, "-X", "-q", "-f", retryFile], { capture: true, env: pgEnv });
+    // The file rolled back as a whole (its single transaction). Re-apply it in
+    // ONE transaction where each command runs under its own savepoint
+    // (ON_ERROR_ROLLBACK): every schema command applies, data commands that
+    // the empty database refuses are rolled back alone, and transaction-scoped
+    // state (SET LOCAL, ON COMMIT DROP temp tables) behaves as written.
+    const retry = run("psql", [...psqlBase, "-v", "ON_ERROR_ROLLBACK=on", ...tx, "-f", file], { capture: true, env: pgEnv });
     const errors = parsePsqlErrors(retry.stderr);
     const hard = errors.filter((e) => !isDataPreconditionError(e));
     if (retry.status !== 0 || hard.length) {
       process.stderr.write((retry.stderr || retry.stdout || "").slice(-6000));
-      annotate(`migration ${i + 1}/${files.length} ${f} failed on retry`, hard.map((e) => `line ${e.line}: ${e.message}\n${e.context}`).join("\n") || retry.stderr, 15);
+      annotate(`migration ${i + 1}/${files.length} ${f} failed on retry`, hard.length ? hard.map(explain).join("\n") : retry.stderr, 20);
       throw new Error(`migration ${f} failed on retry`);
     }
-    for (const e of errors) tolerated.push({ migration: f, line: e.line, refusal: e.message });
-    console.log(`  ${f}: applied statement by statement; ${errors.length} production-data guard(s) refused (no such records on a fresh database)`);
+    retried.push(f);
+    for (const e of errors) tolerated.push({ migration: f, line: e.line, kind: statementKind(e.statement), refusal: describeRefusal(e).slice(0, 400) });
+    console.log(`  ${f}: re-applied with per-command savepoints; ${errors.length} data command(s) refused (no such records on an empty database)`);
   }
-  console.log(`${files.length} migrations applied in ${Math.round((Date.now() - t1) / 1000)} s; ${tolerated.length} production-data guard block(s) not applied`);
-  // Disclosed in the evidence: exactly which data blocks did not run, and why.
+  console.log(`${files.length} migrations applied in ${Math.round((Date.now() - t1) / 1000)} s; ${retried.length} re-applied with ${tolerated.length} data command(s) refused`);
+  // Disclosed in the evidence: exactly which data commands did not apply, and why.
   mkdirSync(path.join(root, "admin-demo"), { recursive: true });
   writeFileSync(
     path.join(root, "admin-demo", "stack.json"),
-    JSON.stringify({ migrations: files.length, skippedNonMigrations: skipped, productionDataGuardsNotApplied: tolerated }, null, 2),
+    JSON.stringify(
+      { migrations: files.length, skippedNonMigrations: skipped, reappliedWithSavepoints: retried, dataCommandsRefused: tolerated },
+      null,
+      2,
+    ),
   );
   if (tolerated.length) {
-    const list = tolerated.map((t) => `${t.migration}:${t.line}`).join(", ");
-    console.log(`::notice title=Fresh database::${tolerated.length} production-data guard block(s) refused and were not applied: ${list}`);
+    const list = retried.slice(0, 12).join(", ") + (retried.length > 12 ? `, … ${retried.length - 12} more` : "");
+    console.log(`::notice title=Fresh database::${tolerated.length} data command(s) in ${retried.length} migration(s) refused for missing production records (all schema applied): ${list}`);
   }
   must("schema reload", run("psql", [s.DB_URL, "-X", "-q", "-c", "notify pgrst, 'reload schema'"], { capture: true, env: pgEnv }));
 

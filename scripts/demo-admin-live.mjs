@@ -544,20 +544,26 @@ process.exit(passed ? 0 : 1);
 
 /** What scripts/demo-admin-stack.mjs could not apply on an empty database, verbatim. */
 function freshDatabaseNotes() {
+  let stack;
   try {
-    const stack = JSON.parse(readFileSync(path.join(OUT, "stack.json"), "utf8"));
-    const guards = stack.productionDataGuardsNotApplied ?? [];
-    return [
-      `- ${stack.migrations} migrations applied in version order${stack.skippedNonMigrations?.length ? ` (not migrations, not applied: ${stack.skippedNonMigrations.join(", ")})` : ""}.`,
-      guards.length
-        ? `- ${guards.length} production-DATA guard block(s) refused because the records they target do not exist on an empty database; those files were re-applied statement by statement so every schema change still applied:`
-        : "- Every migration applied as written.",
-      ...guards.map((g) => `  - \`${g.migration}:${g.line}\` — ${String(g.refusal).replace(/\|/g, "\\|").slice(0, 180)}`),
-      "- The test institutions, accounts and examinations were seeded by `scripts/demo-admin-seed.mjs` (loopback database only).",
-    ];
+    stack = JSON.parse(readFileSync(path.join(OUT, "stack.json"), "utf8"));
   } catch {
     return ["- stack.json was not written (the stack did not start)."];
   }
+  const refused = stack.dataCommandsRefused ?? [];
+  const byMigration = new Map();
+  for (const r of refused) byMigration.set(r.migration, [...(byMigration.get(r.migration) ?? []), r]);
+  const rows = [...byMigration.entries()];
+  const SHOWN = 30;
+  return [
+    `- ${stack.migrations} migrations applied in version order${stack.skippedNonMigrations?.length ? ` (not migrations, not applied: ${stack.skippedNonMigrations.join(", ")})` : ""}. **Every schema command applied.**`,
+    rows.length
+      ? `- ${rows.length} migration(s) also load PRODUCTION records (the Oak school's papers, classes, competitions…). On an empty database those records — or the tenant they belong to — do not exist, so ${refused.length} data command(s) were refused; each such file was re-applied in one transaction with a savepoint per command (schema applied, only the refused data commands rolled back):`
+      : "- Every migration applied as written.",
+    ...rows.slice(0, SHOWN).map(([m, rs]) => `  - \`${m}\` — ${rs.length} data command(s); first: ${String(rs[0].refusal).replace(/\|/g, "\\|").slice(0, 160)}`),
+    ...(rows.length > SHOWN ? [`  - … ${rows.length - SHOWN} more — every refusal is listed in \`admin-demo/stack.json\` (workflow artifact).`] : []),
+    "- The test institutions, accounts and examinations were seeded by `scripts/demo-admin-seed.mjs` (loopback database only).",
+  ];
 }
 
 /** The evidence as Markdown: posted on the pull request by the workflow. */
