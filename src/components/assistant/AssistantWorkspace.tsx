@@ -437,8 +437,11 @@ export function AssistantWorkspace({
   const toggleListening = useCallback(() => {
     const Ctor = speechRecognitionCtor();
     if (!Ctor) {
+      // Safari has provided (prefixed) speech recognition since iOS 14.5 and
+      // macOS Safari 14.1; on an iPhone this branch means an app's built-in
+      // browser or a home-screen shortcut, so say where it does work.
       setVoiceNote(
-        "Speech input is not available in this browser (Safari on iPhone and iPad does not provide it). Chrome and Edge do — your text is safe: type or paste instead.",
+        "Speech input is not available in this browser. On iPhone or iPad, open this page in Safari (iOS 14.5 or later): apps' built-in browsers and home-screen shortcuts may not provide it. On a computer, Chrome, Edge and Safari do. Your text is safe: type or paste instead.",
       );
       return;
     }
@@ -478,9 +481,17 @@ export function AssistantWorkspace({
     rec.onerror = (event) => {
       setListening(false);
       const cause = event?.error ?? "";
-      if (cause === "not-allowed" || cause === "service-not-allowed") {
+      if (cause === "not-allowed") {
         setVoiceNote(
           "Microphone access was blocked. Allow the microphone for this site (the icon in the address bar, or Settings → Privacy → Microphone), then press the microphone again.",
+        );
+      } else if (cause === "service-not-allowed") {
+        // Not the microphone permission: the browser's recognition service
+        // refused. Safari's recognizer is Siri's engine — with Siri or
+        // Dictation turned off it fails here even when the mic is allowed, so
+        // "allow the microphone" would send the teacher to the wrong setting.
+        setVoiceNote(
+          "The browser's speech recognition service is turned off or not allowed here. On iPhone, iPad or Mac, turn on Siri and Dictation in Settings, then press the microphone again. Your text is safe.",
         );
       } else if (cause === "no-speech") {
         setVoiceNote("No speech was detected. Check your microphone and press the microphone to try again.");

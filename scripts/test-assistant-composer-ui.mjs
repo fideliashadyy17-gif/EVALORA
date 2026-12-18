@@ -49,6 +49,10 @@ const newPage = async () => {
           setTimeout(() => this.onerror && this.onerror({ error: "not-allowed" }), 10);
           return;
         }
+        if (window.__srMode === "error:service-not-allowed") {
+          setTimeout(() => this.onerror && this.onerror({ error: "service-not-allowed" }), 10);
+          return;
+        }
         if (window.__srMode === "error:no-speech-end") {
           setTimeout(() => this.onend && this.onend(), 10);
           return;
@@ -209,6 +213,21 @@ console.log("\n▸ Microphone (simulated browser speech recognition)");
   await page.close();
 }
 {
+  // Speech SERVICE refused (Safari with Siri/Dictation off) — microphone
+  // allowed. Its own message; never the "allow the microphone" one.
+  const page = await newPage();
+  await page.evaluate(() => (window.__srMode = "error:service-not-allowed"));
+  await page.locator('button[title*="Speak"], button[title*="Stop listening"]').first().click();
+  await page.waitForTimeout(400);
+  ok(
+    "M15 a refused speech service names Siri and Dictation, not the microphone permission",
+    (await page.locator("text=turn on Siri and Dictation in Settings").count()) >= 1 &&
+      (await page.locator("text=Microphone access was blocked").count()) === 0 &&
+      !((await page.locator("textarea").first().getAttribute("placeholder")) ?? "").includes("Listening"),
+  );
+  await page.close();
+}
+{
   // Unsupported browser: the limitation is stated.
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   await page.addInitScript(() => {
@@ -220,7 +239,13 @@ console.log("\n▸ Microphone (simulated browser speech recognition)");
   await page.waitForSelector("textarea", { timeout: 20000 });
   await page.locator('button[title*="Speech input is not available"], button[title*="Speak"]').first().click();
   await page.waitForTimeout(300);
-  ok("M14 an unsupported browser is told clearly (Safari/iOS named)", (await page.locator("text=does not provide it").count()) >= 1);
+  // Safari ships the recognizer since iOS 14.5: the note must give the fix
+  // (open in Safari) and never repeat the old claim that it does not exist.
+  ok(
+    "M14 an unsupported browser is told clearly, with the iPhone/iPad fix (Safari, iOS 14.5+)",
+    (await page.locator("text=open this page in Safari (iOS 14.5 or later)").count()) >= 1 &&
+      (await page.locator("text=does not provide it").count()) === 0,
+  );
   await page.close();
 }
 
