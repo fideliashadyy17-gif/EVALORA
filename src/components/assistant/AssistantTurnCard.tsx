@@ -69,7 +69,9 @@ function AttachmentCard({ card }: { card: TurnAttachmentCard }) {
   return (
     <figure className="w-56 rounded-lg border border-evergreen-200 bg-white px-3 py-2 text-left shadow-sm">
       <div className="flex items-center gap-1.5">
-        <span aria-hidden className="shrink-0">📄</span>
+        <span aria-hidden className="shrink-0 text-evergreen-700">
+          <FileCardGlyph />
+        </span>
         <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-evergreen-950" title={card.name}>
           {card.name}
         </span>
@@ -292,6 +294,17 @@ function ToolChip({ step }: { step: AssistantTurnItem }) {
       <span className="max-w-[14rem] truncate">{step.title}</span>
       {step.code === "approval_required" && <Badge tone="amber">approval</Badge>}
     </span>
+  );
+}
+
+// An inline glyph, not the 📄 emoji: emoji fonts are missing on some Linux
+// desktops and in headless browsers, where the card showed an empty box.
+function FileCardGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M7 3h7l5 5v13H7z" />
+      <path d="M14 3v5h5M9 13h6M9 17h6" />
+    </svg>
   );
 }
 

@@ -374,8 +374,13 @@ export async function decodeAttachment(input: AttachmentInput): Promise<DecodedA
   const dataUri = typeof input.dataUri === "string" && input.dataUri.includes(",")
     ? input.dataUri.slice(0, 32 + 8 * 1024 * 1024)
     : "";
-  const uriMime = dataUri.slice(5, dataUri.indexOf(";"));
-  const mime = normalizeMime(String(input.mime ?? uriMime ?? ""), name);
+  const uriMime = /^data:([^;,]+)[;,]/i.exec(dataUri)?.[1] ?? "";
+  // Bytes sent as a data URI are what that URI says they are. The composer
+  // re-encodes every photo to JPEG on a canvas, so "exercice.png" arrives as
+  // image/jpeg; checking those bytes against the original file's PNG type
+  // refused every PNG, GIF and WebP photo. The declared type describes bare
+  // base64 only. Either way the magic bytes below must match the type used.
+  const mime = normalizeMime(input.dataBase64 ? String(input.mime ?? "") : uriMime || String(input.mime ?? ""), name);
   const raw = String(input.dataBase64 ?? (dataUri ? dataUri.slice(dataUri.indexOf(",") + 1) : ""));
   if (!raw) throw new AttachmentError("empty", `"${name}" arrived empty — try attaching it again.`);
   if (raw.length > MAX_IMAGE_BASE64 * 4) {

@@ -249,5 +249,34 @@ console.log("\n▸ Microphone (simulated browser speech recognition)");
   await page.close();
 }
 
+// M16 — a PNG photo travels as the JPEG the canvas made of it. The composer
+// re-encodes every image to JPEG; it used to keep the PNG type, and the server
+// refused the bytes as "not a valid PNG" (found by the live UI demo).
+{
+  const page = await newPage();
+  await page.goto(`${BASE}/dev/ai-assistant`, { waitUntil: "networkidle", timeout: 60000 }).catch(() => {});
+  await page.waitForSelector("textarea", { timeout: 20000 });
+  const png = path.join(process.cwd(), "scripts/fixtures/documents/photo-probleme-kestrin.png");
+  await page.setInputFiles('input[type="file"][accept*="image"]', png);
+  await page.getByText("photo-probleme-kestrin.png", { exact: false }).first().waitFor({ timeout: 15000 });
+  await page.waitForFunction(() => !document.body.innerText.includes("Reading"), { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  const chip = await page.evaluate(() => document.body.innerText);
+  ok("M16a the image chip shows the real size sent (never \"0 KB\")", !/photo-probleme-kestri[^\n]*\n?\s*0 KB/.test(chip) && !chip.includes("\n0 KB"));
+  await page.locator("textarea").first().fill("Lis ce problème.");
+  const [request] = await Promise.all([
+    page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/dev/ai-assistant"), { timeout: 30000 }).catch(() => null),
+    page.locator('button:text-is("Send")').first().click(),
+  ]);
+  const body = request?.postData() ?? "";
+  const entry = /\{[^{}]*"name":"photo-probleme-kestrin\.png"[^{}]*\}/.exec(body)?.[0] ?? "";
+  ok(
+    "M16b the photo is sent with the type of the bytes it carries (image/jpeg + data:image/jpeg)",
+    entry.includes('"mime":"image/jpeg"') && entry.includes("data:image/jpeg;base64,"),
+    entry ? entry.replace(/base64,[A-Za-z0-9+/=]+/, "base64,…").slice(0, 160) : "no attachment in the request",
+  );
+  await page.close();
+}
+
 await browser.close();
 console.log(`\nAssistant composer UI: ${checks} checks passed (speech paths simulated — no physical microphone in CI).`);

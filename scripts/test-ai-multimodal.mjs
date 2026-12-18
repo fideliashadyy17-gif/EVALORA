@@ -366,6 +366,29 @@ const dec = (name, kind, data) =>
     { name: "b.png", kind: "image", dataUri: PNG_1PX },
   ]);
   ok("A13 mixed batch decodes documents + images together", mixed.length === 2 && mixed[0].text.includes("Alpha") && mixed[1].dataUri);
+
+  // A15 — what the browser really sends. The composer re-encodes every photo
+  // to JPEG on a canvas but the file was a PNG: { mime: "image/png", dataUri:
+  // "data:image/jpeg;…" }. Found by the live UI demo (2026-12-18): every PNG,
+  // GIF and WebP photo was refused as "not a valid PNG".
+  const JPEG_1PX =
+    "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=";
+  const reencoded = await decodeAttachment({ name: "exercice.png", kind: "image", mime: "image/png", dataUri: `data:image/jpeg;base64,${JPEG_1PX}` });
+  ok(
+    "A15a a PNG photo re-encoded to JPEG by the browser is accepted, and labelled as the JPEG it is",
+    reencoded.kind === "image" && reencoded.mime === "image/jpeg" && reencoded.dataUri.startsWith("data:image/jpeg;base64,"),
+    `mime=${reencoded.mime}`,
+  );
+  await assert.rejects(
+    () => decodeAttachment({ name: "x.png", kind: "image", mime: "image/png", dataUri: `data:image/png;base64,${JPEG_1PX}` }),
+    (e) => e instanceof AttachmentError && e.kind === "corrupt",
+  );
+  ok("A15b a data URI that lies about its bytes is still refused (kind corrupt)", true);
+  await assert.rejects(
+    () => decodeAttachment({ name: "x.png", kind: "image", mime: "image/png", dataBase64: JPEG_1PX }),
+    (e) => e instanceof AttachmentError && e.kind === "corrupt",
+  );
+  ok("A15c bare base64 is still checked against its declared type", true);
 }
 
 /* ── Part B: conversation rendering + serialization ──────────────────── */

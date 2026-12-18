@@ -590,8 +590,14 @@ export function AssistantWorkspace({
       });
       try {
         const dataUri = await downscaleImage(file);
+        // The canvas re-encodes to JPEG: from here on the attachment IS a
+        // JPEG, whatever the original file was, and its size is the size sent.
+        const sentMime = /^data:([^;,]+)[;,]/.exec(dataUri)?.[1] ?? "image/jpeg";
+        const sentKb = Math.max(1, Math.round(((dataUri.length - dataUri.indexOf(",") - 1) * 3) / 4 / 1024));
         setAttachments((prev) =>
-          prev.map((a) => (a.name === file.name && !a.dataUri && !a.dataBase64 ? { ...a, dataUri, sizeLabel: `${Math.round(dataUri.length / 1370 / 1024)} KB` } : a)),
+          prev.map((a) =>
+            a.name === file.name && !a.dataUri && !a.dataBase64 ? { ...a, dataUri, mime: sentMime, sizeLabel: `${sentKb} KB` } : a,
+          ),
         );
       } catch {
         setAttachments((prev) =>
@@ -791,7 +797,7 @@ export function AssistantWorkspace({
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={a.dataUri} alt="" className="h-8 w-8 rounded-lg object-cover" />
                   ) : (
-                    <span className="text-base">{a.kind === "image" ? "🖼" : "📄"}</span>
+                    <span aria-hidden className="text-evergreen-700">{a.kind === "image" ? <ImageGlyph /> : <DocGlyph />}</span>
                   )}
                   <span className="max-w-[10rem] truncate">{a.name}</span>
                   <span className="text-xs text-evergreen-700/70">{a.error ?? a.sizeLabel}</span>
