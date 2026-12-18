@@ -77,10 +77,37 @@ ok("the reopened conversation shows the teacher's instruction", thread.includes(
 ok("the result summary is presented", thread.includes("created and ready to use"));
 ok("the clarification is presented as a question", thread.includes("What would you like to call the competition"));
 ok("the error state is presented honestly", thread.includes("could not be read from the database"));
+ok("the reopened conversation shows the instruction that carried files", thread.includes("Read my attached lesson brief"));
+ok("the document card shows the file name", thread.includes("lesson-brief.pdf"));
+ok("the document card shows the server's extraction note", thread.includes("document, 78 characters extracted"));
+ok("the document card previews what was read", thread.includes("Fractions warm-up: four exercises"));
+ok("the document card offers Open", (await page.getByRole("link", { name: "Open", exact: true }).count()) > 0);
+const thumbCount = await page.locator('img[alt="class-photo.png"]').count();
+ok("the image card renders its thumbnail", thumbCount > 0, `${thumbCount} thumbnail(s)`);
+const thumbSrc = thumbCount > 0 ? await page.locator('img[alt="class-photo.png"]').first().getAttribute("src") : "";
+ok("the thumbnail is the real sent bytes", Boolean(thumbSrc?.startsWith("data:image/png")), String(thumbSrc).slice(0, 32));
 await page.screenshot({ timeout: 45000, path: `${SHOTS}/org-conversation-desktop.png`, fullPage: true });
 await page.setViewportSize({ width: 390, height: 844 });
 await page.screenshot({ timeout: 45000, path: `${SHOTS}/org-conversation-phone.png`, fullPage: true });
 ok("no overflow in conversation view on phone", (await overflowX()) <= 1, `${await overflowX()}px`);
+
+// Attachment cards survive a reload: the thread (with its cards) is restored
+// from storage on the next page load — name, note, preview, bytes and all.
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.reload({ waitUntil: "networkidle" });
+await page.waitForTimeout(500);
+const afterReload = await page.evaluate(() => document.body.textContent ?? "");
+ok("the conversation with its cards is restored after a reload", afterReload.includes("Read my attached lesson brief"));
+ok("the document card is restored after a reload", afterReload.includes("lesson-brief.pdf"));
+ok(
+  "the thumbnail is restored after a reload",
+  (await page.locator('img[alt="class-photo.png"]').count()) > 0,
+);
+ok(
+  "the Open link is restored after a reload",
+  (await page.getByRole("link", { name: "Open", exact: true }).count()) > 0,
+);
+await page.screenshot({ path: `${SHOTS}/org-attachment-cards-reload.png`, fullPage: true });
 
 // Composer: multimodal controls + mode toggle.
 await page.setViewportSize({ width: 1440, height: 900 });

@@ -8,7 +8,72 @@
  */
 
 import { Badge, Button } from "@/components/ui";
+import type { TurnAttachmentCard } from "@/lib/ai/conversation";
 import type { AssistantTurn, AssistantTurnItem } from "./AssistantWorkspace";
+
+/**
+ * One file the teacher sent, as a card under their message. Images show a
+ * thumbnail; documents show the name, the server's extraction note and a
+ * preview of what was actually read. `dataUri` (when the storage budget kept
+ * it) makes the file reopenable after a reload — without it the card still
+ * shows everything the assistant knows about the file, and only "Open" is
+ * missing.
+ */
+function AttachmentCard({ card }: { card: TurnAttachmentCard }) {
+  const openable = Boolean(card.dataUri);
+  if (card.kind === "image") {
+    return (
+      <figure className="w-40 overflow-hidden rounded-lg border border-evergreen-200 bg-white shadow-sm">
+        {card.dataUri ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a data URI: an <Image> optimizer round-trip would only add weight.
+          <img
+            src={card.dataUri}
+            alt={card.name}
+            className="h-24 w-full bg-evergreen-50 object-contain"
+          />
+        ) : (
+          <div className="flex h-24 items-center justify-center bg-evergreen-50 text-[11px] text-evergreen-600">
+            Image sent
+          </div>
+        )}
+        <figcaption className="truncate border-t border-evergreen-100 px-2 py-1 text-[11px] text-evergreen-700">
+          {card.name}
+        </figcaption>
+      </figure>
+    );
+  }
+  return (
+    <figure className="w-56 rounded-lg border border-evergreen-200 bg-white px-3 py-2 text-left shadow-sm">
+      <div className="flex items-center gap-1.5">
+        <span aria-hidden className="shrink-0">📄</span>
+        <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-evergreen-950" title={card.name}>
+          {card.name}
+        </span>
+      </div>
+      <p className="mt-0.5 text-[10px] text-evergreen-700">
+        {card.sizeLabel ?? ""}
+        {card.sizeLabel && card.note ? " · " : ""}
+        {card.note ?? ""}
+      </p>
+      {card.excerpt && (
+        <p className="mt-1 line-clamp-2 rounded bg-evergreen-50 px-1.5 py-1 text-[11px] italic text-evergreen-800">
+          “{card.excerpt}”
+        </p>
+      )}
+      {openable && (
+        <a
+          href={card.dataUri}
+          download={card.name}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-1 inline-block text-[11px] font-semibold text-evergreen-700 underline-offset-2 hover:underline"
+        >
+          Open
+        </a>
+      )}
+    </figure>
+  );
+}
 
 export function AssistantTurnCard({
   turn,
@@ -25,11 +90,18 @@ export function AssistantTurnCard({
 }) {
   return (
     <div className="space-y-3">
-      {/* User instruction */}
+      {/* User instruction + the files it carried, as cards that outlive a reload */}
       <div className="flex flex-col items-end gap-1">
         <div className="max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-emerald-700 to-emerald-900 px-4 py-3 text-[15px] leading-relaxed text-white shadow-sm">
           {turn.instruction}
         </div>
+        {turn.attachments && turn.attachments.length > 0 && (
+          <div className="flex max-w-[85%] flex-wrap justify-end gap-2">
+            {turn.attachments.map((card, cardIndex) => (
+              <AttachmentCard key={`${card.name}-${cardIndex}`} card={card} />
+            ))}
+          </div>
+        )}
         {turn.pageContext && (
           <p className="mr-1 text-[11px] text-evergreen-700/70">
             Context: {turn.pageContext.class?.name ?? turn.pageContext.subject?.name ?? turn.pageContext.surface}

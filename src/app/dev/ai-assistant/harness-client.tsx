@@ -51,6 +51,11 @@ const seededTurns = (): AssistantTurn[] => {
     role: "assistant" as const,
     text: "Analysis failed: the marks for Class A could not be read from the database. Nothing was changed — try again.",
   };
+  const u4 = { role: "user" as const, text: "Read my attached lesson brief and the class photo." };
+  const a4 = {
+    role: "assistant" as const,
+    text: "I read both files. The brief describes a fractions lesson with four exercises, and the photo shows a classroom whiteboard.",
+  };
 
   return [
     {
@@ -107,6 +112,37 @@ const seededTurns = (): AssistantTurn[] => {
       grounding,
       error: a3.text,
       conversation: conversation([u1, a1, u2, a2, u3, a3], null, "en"),
+    },
+    {
+      instruction: u4.text,
+      reply: a4.text,
+      strategy: "model",
+      executed: [],
+      grounding,
+      conversation: conversation([u1, a1, u2, a2, u3, a3, u4, a4], null, "en"),
+      // Real bytes: a 32×32 PNG and a one-page PDF, so the browser test can
+      // assert a rendered thumbnail and an "Open" link that survives reload.
+      attachments: [
+        {
+          name: "class-photo.png",
+          kind: "image",
+          mime: "image/png",
+          sizeLabel: "145 bytes",
+          note: "image, 145 bytes",
+          dataUri:
+            "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAWElEQVR4nO2TsQ0AIAgEGcH5HMWlqYglhkghtb7VG6ov7hpP2ujQEwoooOCDYJpOUz/eXl7tAqWHAEovAgTd3QVKTwGOHgIovQgQ9Pym7IAdsAN2wA5u9wWhDSaIdJlLmwAAAABJRU5ErkJggg==",
+        },
+        {
+          name: "lesson-brief.pdf",
+          kind: "document",
+          mime: "application/pdf",
+          sizeLabel: "408 bytes",
+          note: "document, 78 characters extracted",
+          excerpt: "Fractions warm-up: four exercises, twenty points, marking scheme attached…",
+          dataUri:
+            "data:application/pdf;base64,JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZy9QYWdlcyAyIDAgUj4+ZW5kb2JqCjIgMCBvYmo8PC9UeXBlL1BhZ2VzL0tpZHNbMyAwIFJdL0NvdW50IDE+PmVuZG9iagozIDAgb2JqPDwvVHlwZS9QYWdlL1BhcmVudCAyIDAgUi9NZWRpYUJveFswIDAgMzAwIDE0NF0+L0NvbnRlbnRzIDQgMCBSL1Jlc291cmNlczw8L0ZvbnQ8PC9GMSA1IDAgUj4+Pj4+PmVuZG9iago0IDAgb2JqPDwvTGVuZ3RoIDc4Pj5zdHJlYW0KQlQgL0YxIDEyIFRmIDIwIDEwMCBUZCAoRXZhbG9yYSBoYXJuZXNzIHNlZWQgZG9jdW1lbnQpIFRqIEVUCmVuZHN0cmVhbSBlbmRvYmoKNSAwIG9iajw8L1R5cGUvRm9udC9TdWJ0eXBlL1R5cGUxL0Jhc2VGb250L0hlbHZldGljYT4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0YK",
+        },
+      ],
     },
   ];
 };

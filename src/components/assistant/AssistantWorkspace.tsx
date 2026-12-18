@@ -24,6 +24,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { Badge, Button, Card, buttonClass } from "@/components/ui";
 import { AssistantTurnCard } from "./AssistantTurnCard";
+import { buildTurnAttachmentCards, type SerializedConversation, type TurnAttachmentCard } from "@/lib/ai/conversation";
 
 export interface AssistantTurnItem {
   tool: string;
@@ -49,6 +50,12 @@ export interface AssistantTurn {
   error?: string;
   approvalRequired?: boolean;
   issuedToken?: string;
+  /**
+   * Cards for the files this message carried, built client-side at submit and
+   * persisted with the thread, so a refused or sent file stays visible in the
+   * conversation across reloads (name, size, server note, preview, bytes).
+   */
+  attachments?: TurnAttachmentCard[];
   /** The page context the assistant understood, echoed back to the teacher. */
   pageContext?: { class?: { name?: string } | null; subject?: { name?: string } | null; surface?: string } | null;
 }
@@ -59,6 +66,8 @@ export interface AssistantAttachmentInput {
   mime?: string;
   dataBase64?: string;
   dataUri?: string;
+  /** Display only — the chip's human size ("412 KB"); the server ignores it. */
+  sizeLabel?: string;
 }
 
 export interface AssistantSubmitInput {
@@ -106,6 +115,63 @@ type SavedConversation = {
 export const MAX_ATTACHMENTS = 4;
 const MAX_IMAGE_EDGE = 1600;
 const IMAGE_JPEG_QUALITY = 0.82;
+
+/* ── Persistence budget ─────────────────────────────────────────────── */
+
+/**
+ * localStorage holds ~5 MB of UTF-16; attachment cards carry real file bytes
+ * (a single document can be 2.7 M characters of base64), so a full thread can
+ * overflow the quota on its own. Serialise within budget instead of letting
+ * `setItem` throw away the whole save: when the payload is too big the BYTES
+ * go first — oldest saved thread, then oldest active turn, the newest turn
+ * last — while names, sizes, notes and previews stay. Every card therefore
+ * remains visible after a reload; only "Open" degrades, on the files the
+ * teacher is least likely to reopen. Returns the payload string; if even the
+ * byte-stripped state exceeds the quota the caller's try/catch handles it,
+ * exactly as before.
+ */
+function serialiseWithinBudget(payload: {
+  saved: SavedConversation[];
+  active: SavedConversation | null;
+}): string {
+  const BUDGET = 4_500_000;
+  const hasBytes = (turn: AssistantTurn) => Boolean(turn.attachments?.some((a) => a.dataUri));
+  const stripTurn = (turn: AssistantTurn): AssistantTurn => {
+    if (!hasBytes(turn)) return turn;
+    const next: AssistantTurn = { ...turn };
+    next.attachments = (next.attachments ?? []).map((card) => {
+      if (!card.dataUri) return card;
+      const bare: TurnAttachmentCard = { ...card };
+      delete bare.dataUri;
+      return bare;
+    });
+    return next;
+  };
+  const stripTurns = (turns: AssistantTurn[]) => turns.map(stripTurn);
+
+  let { saved, active } = payload;
+  let text = JSON.stringify({ saved, active });
+  if (text.length > BUDGET) {
+    // Saved threads first — history, not the conversation on screen.
+    for (let i = 0; i < saved.length && text.length > BUDGET; i += 1) {
+      if (!saved[i].turns.some(hasBytes)) continue;
+      saved = saved.map((s, j) => (j === i ? { ...s, turns: stripTurns(s.turns) } : s));
+      text = JSON.stringify({ saved, active });
+    }
+  }
+  if (text.length > BUDGET && active) {
+    // Then the active thread, oldest turn first: the just-sent file keeps its
+    // bytes as long as any quota remains.
+    const turns = [...active.turns];
+    for (let i = 0; i < turns.length && text.length > BUDGET; i += 1) {
+      if (!hasBytes(turns[i])) continue;
+      turns[i] = stripTurn(turns[i]);
+      active = { ...active, turns };
+      text = JSON.stringify({ saved, active });
+    }
+  }
+  return text;
+}
 
 /* ── Browser speech: feature-detected, never faked ───────────────────── */
 
@@ -220,7 +286,10 @@ export function AssistantWorkspace({
         }
       : null;
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify({ saved: saved.slice(0, 20), active }));
+      window.localStorage.setItem(
+        storageKey,
+        serialiseWithinBudget({ saved: saved.slice(0, 20), active }),
+      );
     } catch {
       // Storage full or blocked: the conversation still works in memory.
     }
@@ -248,10 +317,16 @@ export function AssistantWorkspace({
         name: a.name,
         kind: a.kind,
         mime: a.mime,
+        ...(a.sizeLabel ? { sizeLabel: a.sizeLabel } : {}),
         ...(a.dataUri ? { dataUri: a.dataUri } : {}),
         ...(a.dataBase64 ? { dataBase64: a.dataBase64 } : {}),
       }));
       startTransition(async () => {
+        // How long the conversation is BEFORE this message: a reply that
+        // comes back no longer is one signal that the server really read the
+        // files (the other is the instruction match inside the builder).
+        const previousTurnCount =
+          (conversationState.current as SerializedConversation | undefined)?.turns?.length ?? 0;
         let turn: AssistantTurn;
         try {
           turn = await submitAction({
@@ -269,6 +344,21 @@ export function AssistantWorkspace({
             reply: "The request could not reach the assistant. Nothing was changed — try again.",
             strategy: "rules",
             executed: [],
+          };
+        }
+        // The files this message carried become cards in the thread — with the
+        // server's truthful note when it really read them, and without one
+        // when it refused (nothing was extracted, so nothing is claimed). An
+        // errored turn never annotates: its conversation is the input state.
+        if (snapshot.length) {
+          turn = {
+            ...turn,
+            attachments: buildTurnAttachmentCards(
+              snapshot,
+              turn.error ? null : (turn.conversation as SerializedConversation | undefined),
+              text,
+              previousTurnCount,
+            ),
           };
         }
         conversationState.current = turn.conversation ?? conversationState.current;
@@ -492,7 +582,7 @@ export function AssistantWorkspace({
     lastText.current = "";
     requestId.current = null;
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify({ saved, active: null }));
+      window.localStorage.setItem(storageKey, serialiseWithinBudget({ saved, active: null }));
     } catch {
       /* ignore */
     }

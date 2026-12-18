@@ -32,6 +32,7 @@ import {
   serializeConversation,
   type ConversationState,
   type SerializedConversation,
+  type TurnAttachmentCard,
 } from "@/lib/ai/conversation";
 import type { PageFacts } from "@/lib/ai/intent";
 import { loadAssistantPageContext, renderPageContextForModel, type AssistantPageContext } from "./pageContext";
@@ -92,6 +93,14 @@ export interface AssistantTurn {
     notes: string[];
   };
   error?: string;
+  /**
+   * Display cards for the files attached to this message (name, size, the
+   * server's extraction note, bytes for reopening). The server never sets
+   * them: the workspace builds them from the composer snapshot and annotates
+   * them from this turn's conversation, so they ride along in the persisted
+   * thread and survive a reload. Harness seeds may set them directly.
+   */
+  attachments?: TurnAttachmentCard[];
   /** Where the assistant understood the teacher to be, when it could resolve it. */
   pageContext?: {
     surface: string;
