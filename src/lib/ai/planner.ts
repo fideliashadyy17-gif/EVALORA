@@ -140,6 +140,11 @@ export interface PlannerDeps {
    * not planned again — and the engine requires the same payload digest.
    */
   heldStep?: { tool: string; args: Record<string, unknown> };
+  /**
+   * Internal: set by the planner when it asks the model a second time because
+   * a creation request came back as reads only. Never set by callers.
+   */
+  onePassCorrection?: string;
 }
 
 /**
@@ -452,6 +457,7 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
           renderConversationBlock(deps.history ?? []),
           renderPendingBlock(deps.pending),
           `Instruction: ${instruction.slice(0, 4000)}`,
+          deps.onePassCorrection ?? "",
           deps.replyLanguage
             ? `Reply in ${replyLanguageLabel(deps.replyLanguage)}. This is the CONVERSATION language only - the content language of any examination or question stays whatever the arguments say (they are independent).`
             : "",
@@ -596,6 +602,57 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
           .filter(Boolean)
           .join(" "),
       };
+    }
+    // A request to CREATE one thing must not end as a read. Plans run in one
+    // pass — the model is not consulted again after a read — so a plan that
+    // only "checks the classes first" creates nothing and asks nothing. Live
+    // run 50270155510: "Create a mathematics competition … for EP1 students"
+    // came back as get_school_structure alone; the teacher would have received
+    // a class listing instead of "EP1 is not one of your classes — which one?".
+    // The rules router reads the teacher's words and either plans the creation
+    // or asks; its plan is used only when it does one of those two things.
+    const onlyReadSteps =
+      steps.length > 0 &&
+      !plannedCreates.length &&
+      steps.every((s) => {
+        const def = TOOLS.find((t) => t.name === s.tool);
+        return def ? !def.risk.writes : false;
+      });
+    if (family && onlyReadSteps && asksToCreate(instruction) && !deps.onePassCorrection) {
+      // First the model, told how plans run: it usually knows what is wrong
+      // (live, its own reason read "EP1 is not in the class list").
+      const corrected = await planInstruction(instruction, {
+        ...deps,
+        onePassCorrection:
+          `<correction>\nYour previous plan only READ data (${steps.map((s) => s.tool).join(", ")}). Plans run in ONE pass: ` +
+          "after a read step the model is not consulted again, so that plan would create nothing and ask nothing. " +
+          `The teacher asked to create something (${family}). Either plan that creation now with exactly what the teacher stated ` +
+          "(the tool itself checks the class against the school's classes and asks when it is not one of them), " +
+          'or return no steps and ONE short question in "refusal" when something required is missing or invalid. ' +
+          "The school's classes and subjects are in <retrieved>.\n</correction>",
+      }).catch(() => null);
+      if (corrected && (corrected.steps.some((s) => s.tool === family) || (!corrected.steps.length && corrected.refusal && isQuestion(corrected.refusal)))) {
+        return {
+          ...corrected,
+          note: [corrected.note, "The first plan only read data, so the model was asked once more to plan what you asked."].filter(Boolean).join(" "),
+        };
+      }
+      const fallback = rulePlan(instruction, deps.facts, deps.pending, deps.catalog);
+      const createsIt = fallback.steps.some((s) => s.tool === family);
+      const asks = !fallback.steps.length && Boolean(fallback.refusal) && isQuestion(fallback.refusal ?? "");
+      const blocked = fallback.steps.filter((s) => !allowedNames.has(s.tool));
+      if ((createsIt || asks) && !blocked.length) {
+        return {
+          ...fallback,
+          strategy: "rules",
+          note: [
+            fallback.note,
+            "The model's plan only read data and would not have done what you asked, so EVALORA's deterministic router planned it from your words.",
+          ]
+            .filter(Boolean)
+            .join(" "),
+        };
+      }
     }
     // A name or a count the request never states is an invention. Rule 1 and
     // rule 5 say never invent one — enforced, not trusted: a create_competition
@@ -909,6 +966,24 @@ function asksAboutAttachedFiles(instruction: string, attachments: ConversationAt
   if (!text || OPERATION_WORDS.test(text) || OPERATION_NOUNS.test(text)) return false;
   if (FILE_DEIXIS.test(text)) return true;
   return COMPREHENSION_START.test(text.replace(POLITE_PREFIX, "")) && !ANALYTICS_WORDS.test(text);
+}
+
+/** Verbs that ask to CREATE something (FR / EN / ES). */
+const CREATE_VERBS = new RegExp(
+  LB +
+    String.raw`(?:create|make|set ?up|organi[sz]e|build|generate|prepare|draft|design|launch|cr[ée]e[rsz]?|cr[ée]ez|fai[st]|faire|faites|organise[rz]?|organisez|pr[ée]pare[rz]?|pr[ée]parez|g[ée]n[èée]re[rsz]?|g[ée]n[ée]rez|monte[rz]?|lance[rz]?|crea[rs]?|haz|hacer|organiza[rs]?|organizar|prepara[rs]?|preparar|genera[rs]?|generar)` +
+    LE,
+  "iu",
+);
+/** "How many exams…", "Quels quiz…", "Show me the competitions": a question about data. */
+const DATA_QUESTION_START =
+  /^(?:how|what|which|when|where|who|why|combien|quel(?:le)?s?|qu['’]est|quand|où|ou\b|qui|pourquoi|comment|list|liste[rz]?|show|montre[rz]?|affiche[rz]?|display|cu[áa]nt|qu[ée]\b|cu[áa]l|cu[áa]ndo|d[óo]nde|qui[ée]n|por qu[ée]|c[óo]mo|muestra|lista)/i;
+
+/** The teacher asks to create something (not how to, not how many). */
+function asksToCreate(instruction: string): boolean {
+  const text = instruction.trim();
+  if (!CREATE_VERBS.test(text)) return false;
+  return !DATA_QUESTION_START.test(text.replace(/^[¿¡\s]+/, "").replace(POLITE_PREFIX, ""));
 }
 
 /** A question the model should answer, not plan an action for. */

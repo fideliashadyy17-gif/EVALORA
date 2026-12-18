@@ -528,6 +528,82 @@ await test("the deterministic path also refuses EP1 with the same clarification"
   eq(await count("select count(*)::int as n from competitions"), 0);
 });
 
+// Live run 50270155510: the real model answered the EP1 request with a lone
+// get_school_structure ("check the real classes first"). Plans run in one
+// pass, so that would have created nothing and asked nothing.
+const LIVE_EP1 =
+  "Create a mathematics competition named Wrong Class Cup for EP1 students with exactly one phase named Sprint and exactly 10 questions. Private draft.";
+const READ_ONLY_PLAN = modelPlanFor(["get_school_structure", { include_counts: false }]);
+const sequence = (...replies) => {
+  const calls = [];
+  const transport = async (payload) => {
+    calls.push(payload);
+    return replies[Math.min(calls.length - 1, replies.length - 1)];
+  };
+  return { transport, calls };
+};
+const EP1_QUESTION = "« EP1 » ne fait pas partie des classes de l'école (CP, CE1, CE2, CM1…). Pour quelle classe faut-il créer « Wrong Class Cup » ?";
+
+await test("a creation request planned as a lone read: the model is asked once more and the teacher gets the EP1 question; nothing is created", async () => {
+  await resetTables();
+  seamLog.questions.length = 0;
+  const model = sequence(READ_ONLY_PLAN, JSON.stringify({ steps: [], refusal: EP1_QUESTION }));
+  const run = await runModel(LIVE_EP1, READ_ONLY_PLAN, { modelTransport: model.transport });
+  const reply = String(run.plan.refusal ?? run.outcomes.map((o) => (o.ok ? o.summary : o.detail)).join(" "));
+  eq(model.calls.length, 2, "exactly one more planning call");
+  ok(/<correction>[\s\S]*ONE pass/.test(String(model.calls[1]?.user ?? "")), "the second call says plans run in one pass");
+  ok(!run.outcomes.some((o) => o.tool === "get_school_structure"), `the lone read is not what answers a creation request — outcomes: ${run.outcomes.map((o) => o.tool).join(",")}`);
+  ok(reply.includes("EP1") && reply.includes("?") && /class/i.test(reply), `the teacher is asked about the class — got: ${reply.slice(0, 200)}`);
+  eq(await count("select count(*)::int as n from competitions"), 0, "nothing created");
+  eq(seamLog.questions.length, 0, "no question generation happened");
+});
+
+await test("the corrected plan may be the creation itself (valid class): the draft is created", async () => {
+  await resetTables();
+  const model = sequence(
+    READ_ONLY_PLAN,
+    modelPlanFor(["create_competition", { title: "Calculus Competition", category: "Mathematics", grade_label: "CE2", phases: [{ title: "Calculus Competition", max_questions: 20 }] }]),
+  );
+  const run = await runModel(MANDATED_CE2, READ_ONLY_PLAN, { modelTransport: model.transport });
+  ok(run.outcomes.some((o) => o.tool === "create_competition" && o.ok), `create_competition ran — ${JSON.stringify(run.outcomes.map((o) => [o.tool, o.ok, o.detail])).slice(0, 240)}`);
+  eq(await count("select count(*)::int as n from competitions"), 1, "the draft exists");
+  ok(/asked once more/.test(run.plan.note ?? "") && run.plan.strategy === "model", `the model's corrected plan was used — ${run.plan.strategy}: ${run.plan.note}`);
+});
+
+await test("if the second plan is still only reads, the planner stops there (two calls, never a loop)", async () => {
+  await resetTables();
+  const model = sequence(READ_ONLY_PLAN, READ_ONLY_PLAN, READ_ONLY_PLAN);
+  const plan = await planner.planInstruction(LIVE_EP1, {
+    admin: makeClient(),
+    supabase: makeClient(),
+    actor: ACTOR,
+    scope: SCOPE,
+    settings: { preferredProvider: null, preferredModel: null },
+    hasPermission: async () => true,
+    env: ENV,
+    containsStudentData: false,
+    modelTransport: model.transport,
+  });
+  eq(model.calls.length, 2, "one correction attempt only");
+  ok(!plan.steps.some((s) => s.tool === "create_class"), `the rules router's create_class misreading ("… Class Cup") is never used — ${plan.steps.map((s) => s.tool).join(",")}`);
+});
+
+await test("a QUESTION about competitions keeps its read plan and costs no second call", async () => {
+  await resetTables();
+  for (const question of [
+    "How many competitions did we create this term?",
+    "Combien de compétitions avons-nous créées ce trimestre ?",
+    "Show me the competitions we organised for CE2.",
+  ]) {
+    const model = sequence(modelPlanFor(["list_competitions", {}]));
+    const run = await runModel(question, "", { modelTransport: model.transport });
+    ok(
+      model.calls.length === 1 && run.plan.strategy === "model" && run.plan.steps.length === 1 && run.plan.steps[0].tool === "list_competitions",
+      `${question} → calls=${model.calls.length} ${run.plan.strategy}: ${run.plan.steps.map((s) => s.tool).join(",") || run.plan.refusal}`,
+    );
+  }
+});
+
 await test("a phase without its exact question count asks, and never writes a partial record", async () => {
   await resetTables();
   // Plan level: the schema requires max_questions, so the planner asks.
