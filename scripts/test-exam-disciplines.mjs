@@ -167,8 +167,10 @@ test("the prompt composes the subject block and the brief", () => {
   assert.match(MODEL, /disciplinePromptBlock\(discipline\)/);
   assert.match(MODEL, /teacherBriefBlock\(spec\.teacherBrief\)/);
   assert.match(MODEL, /resolveDiscipline\(spec\.subject\)/);
-  // Both blocks must reach the user prompt, not be computed and dropped.
-  assert.match(MODEL, /subjectBlock,\s*\n\s*brief,/);
+  // Both blocks must reach the user prompt, not be computed and dropped. The
+  // conversation's attached material (papers written FROM the files) sits
+  // between them.
+  assert.match(MODEL, /subjectBlock,\s*\n\s*sourceMaterialBlock\(spec\.sourceMaterial\),\s*\n\s*brief,/);
 });
 
 test("the subject is carried from the request into the spec, not defaulted", () => {
