@@ -1,160 +1,310 @@
-# Evalora AI Assistant — round 2 report (genuine Arena AI validation)
+# Evalora AI Assistant: round 2 report (genuine Arena AI validation)
 
-_Date: 2026-12-18 · branch `arena/af439d9d-evalora` (from `main` @ `3a01405`) · follows
-`docs/AI_ASSISTANT_MISSION_REPORT_2026-12-17.md` (round 1, C1–C7)._
+_Date: 2026-12-18. Branch `arena/af439d9d-evalora` (from `main` @ `3a01405`), head **`2b6ef05`**,
+PR #357. Follows `docs/AI_ASSISTANT_MISSION_REPORT_2026-12-17.md` (round 1, C1–C7)._
 
-Every row below says **which kind of evidence** it is. The labels are strict:
+Every row below names **the kind of evidence** behind it. The labels are strict:
 
 | Label | Meaning |
 |---|---|
 | **SIMULATED** | Deterministic suite: scripted model replies and/or an in-memory database. Proves logic, never model behaviour. |
-| **GENUINE ARENA AI** | The real Arena AI model over the network, through EVALORA's production provider manager (no injected transport), in GitHub Actions with the repository secret `ARENA_API_KEY`. Database: PGlite built from the real migrations. |
+| **GENUINE ARENA AI** | The real Arena AI model over the network, through EVALORA's production provider manager (no injected transport). Runs in GitHub Actions with the repository secret `ARENA_API_KEY`. Database: PGlite built from the real migrations. |
 | **PHYSICAL DEVICE** | A person operating real hardware (phone, laptop microphone). |
 | **PREVIEW** | The Vercel Preview deployment of this branch. |
 | **PRODUCTION** | `evalora-edu.online` / production Vercel deployment. |
 
-## 1. Evidence matrix — one row per acceptance criterion
+## 1. Evidence matrix: one row per acceptance criterion
 
 | # | Criterion | SIMULATED | GENUINE ARENA AI | PHYSICAL DEVICE | PREVIEW | PRODUCTION |
 |---|---|---|---|---|---|---|
-| 1 | Live Arena AI validation (key via the authorized environment, Arena only) | provider-manager **60/60** | Runs **50257172777** (`dce105e`) and **50259338981** (`4c53555`): provider check **14/14** `verified`, `arena/arena-auto`, Arena the sole provider; competition **6/6**, conversation **6/6**, vision **2/2**, multimodal **16/16** — on branch code | n/a | n/a | not claimed |
-| 2 | Real PDF, scanned PDF, DOCX, XLSX, PPTX, image analysed; replies reflect actual content; exam/quiz FROM the material | source-material **54/54**, multimodal **32/32** | Run **50259338981**: D1–D6 **6/6** (all formats), D7 exam from the PDF **pass**, D8 quiz from the scanned page **pass** (§3) | n/a | not exercised (see §7) | not deployed |
-| 3 | Natural-language requests trigger real operations; multi-step; approval; execution verified | source-material S12 (binding, approval target), approve-chat **21/21** | Run **50259338981**: D9 steps 1–3 **pass** (plan → pending approval → Approver decision → execution → DB verified); replay check reworked, see §4 | n/a | not exercised | not deployed |
-| 4 | Physical microphone on iPhone Safari and desktop Chrome | composer **23/23** with a *simulated* SpeechRecognition engine | n/a | **NOT TESTED** — arranged with the owner (§5) | target of the owner test | not deployed |
-| 5 | Production readiness: branch reviewed, working functionality preserved, PR prepared | 15 AI/CI suites green after the last change; tsc 0; eslint 0 errors | as rows 1–3 | n/a | Vercel status **success** for the branch commits | **NOT DEPLOYED** — production still serves `3a01405` (production-version run 50179828724). No production claim. |
-| 6 | Live Class: authorized operator action for `SUPABASE_SERVICE_ROLE_KEY` | ci-secret-hygiene **97/97** | n/a | n/a | n/a | operator action in §6 (key never handled by the assistant) |
+| 1 | Live Arena AI validation (key via the authorized environment, Arena only) | provider-manager **60/60** | **Run 50274023936 @ `2b6ef05` (the PR head): every suite verified.** Provider **14/14** (conclusion `verified`, `arena/arena-auto`, Arena the sole provider) · competition **6/6** · conversation **6/6** · vision **2/2** · multimodal **16/16** · documents **15/15**. "Fail unless verified" **passed**; report: issue #158, comment 7837635301. Six branch runs in total (§8). | n/a | n/a | not claimed |
+| 2 | Real PDF, scanned PDF, DOCX, XLSX, PPTX, image analysed; replies reflect actual content; exam/quiz FROM the material | source-material **63/63**, multimodal **81/81** | Run 6: D1–D6 **6/6**. Every reply carries the file's invented facts. The scanned PDF and the photo were read from **pixels only**. D7 exam from the PDF: **pass**, 4/4 questions grounded. D8 quiz from the scanned page: **pass**, 3/3 grounded (§3). | n/a | not exercised (§9) | not deployed |
+| 3 | Natural-language requests trigger real operations; multi-step; approval; execution verified | approve-chat **21/21** · multimodal H7–H8 (approval loop, approved-step resume, tamper refusal) · competition-creation **21/21** · source-material S12 + S15 | Run 6, D9 (§4): plan → pending approval (exam stays draft) → Approver decision (audited) → **the approved step executes** → database verified (exam `open`, approval consumed, journal `succeeded`) → both replays refused, still one execution. Competition chain **6/6**: one sentence creates the competition, its phase and 20 questions; four incomplete or invalid requests are refused with a question and create nothing. In run 5, D9's first plan was itself multi-step (`validate_examination` → `publish_examination`). | n/a | not exercised | not deployed |
+| 4 | Physical microphone on iPhone Safari and desktop Chrome | composer **24/24** with a *simulated* SpeechRecognition engine | n/a | **NOT TESTED**: arranged with the owner (§5) | target of the owner test | not deployed |
+| 5 | Production readiness: branch reviewed, working functionality preserved, PR prepared | 28 suites green on the head (§7) · tsc 0 · eslint 0 errors | as rows 1–3 | n/a | Vercel status **success** for every pushed head (`dce105e` … `2b6ef05`); content not agent-verified (§9). Predicate probe green on `2b6ef05`. | **NOT DEPLOYED.** Production still serves `3a01405` (production-version run 50179828724). No production claim. |
+| 6 | Live Class: authorized operator action for `SUPABASE_SERVICE_ROLE_KEY` | ci-secret-hygiene **97/97** on the branch (94/97 on `main`, §7) | n/a | n/a | n/a | operator action in §6 (key never handled by the assistant) |
 
-## 2. Criterion 1 — how the key was resolved
+## 2. Criterion 1: how the key was resolved
 
 * `ARENA_API_KEY` is a **repository GitHub Actions secret**. `live-provider-check.yml` injects
-  it into the steps that need it; it was never copied into the development sandbox (which
-  has no key — every live suite there exits 2 by design, never a fake pass).
+  it into the steps that need it. It was never copied into the development sandbox. That
+  sandbox has no key, so every live suite there exits 2 by design, never a fake pass.
 * Each run was dispatched on this branch with
-  `gh workflow run live-provider-check.yml --ref arena/af439d9d-evalora`; the report is
-  published to the run summary and as a comment on issue #158.
-* No other AI provider was introduced. The provider check asserts Arena is the only
-  provider in the order, `AI_CORE_ALLOW_PAID` unset, the student-data refusal sends
-  nothing, and no key material appears in the report.
+  `gh workflow run live-provider-check.yml --ref arena/af439d9d-evalora`. The report is
+  published to the run summary and as a comment on issue #158. The verdict comes only from
+  the "Fail unless verified" step and that comment, never from a step's green tick.
+* No other AI provider was introduced. The provider check asserts that:
+  * Arena is the only provider in the order;
+  * `AI_CORE_ALLOW_PAID` is unset;
+  * the student-data refusal sends nothing;
+  * no key material appears in the report.
 
-## 3. Criterion 2 — document understanding, measured on real files
+## 3. Criterion 2: document understanding, measured on real files
 
-**Fixtures** (`scripts/fixtures/documents/`, regenerated by `make-fixtures.py`): produced by
-the libraries real office documents come from — reportlab (text PDF; scanned PDF whose only
-content is a raster page image), python-docx (headings, bold runs, a table, bullet list),
-openpyxl (two sheets), python-pptx (three slides), Pillow (photo of a written problem). Every
-fact is **invented** (Quorvenna, viridomine, Bellamy Quorr…), so a correct answer can only come
-from reading the file. Each fixture is first decoded by the production decoder
+**Fixtures** (`scripts/fixtures/documents/`, regenerated by `make-fixtures.py`) are produced by
+the libraries real office documents come from:
+* reportlab: a text PDF, and a scanned PDF whose only content is a raster page image;
+* python-docx: headings, bold runs, a table, a bullet list;
+* openpyxl: two sheets;
+* python-pptx: three slides;
+* Pillow: a photo of a written problem.
+
+Every fact is **invented** (Quorvenna, viridomine, Bellamy Quorr…), so a correct answer can
+only come from reading the file. Each fixture is first decoded by the production decoder
 (`decodeAttachments` + `expandScannedPages`, exactly what `runAssistant` calls).
 
-**Genuine Arena AI — run 50259338981 @ `4c53555`:**
+**Genuine Arena AI: run 50274023936 @ `2b6ef05`.**
 
 | # | File | Asked | Wire (captured) | Facts in reply | Reply (excerpt) |
 |---|---|---|---|---|---|
-| D1 | text PDF | the three volcanoes, altitudes, who monitors | extracted text sent | 5/5 | « Mont Tessalin : 2 417 m (dernière éruption en 1794) · Mont Bravik : 1 908 m · Mont Ulmen : 1 266 m … Ilse Marwick-Dobrena, depuis la station de Kelvadore » |
-| D2 | scanned PDF (no text layer) | what it says; length; mouth | **pixels only** — the word "Varnelle" never on the wire | 3/3 | « Le fleuve Varnelle mesure 1 284 km. Il prend sa source dans les monts Celvar et se jette dans la mer d'Osmira. » |
-| D3 | DOCX | plant, pigment, efficiency | extracted text sent | 3/3 | « le kelpin doré … son pigment principal, la viridomine … rendement 37 % » |
-| D4 | XLSX | largest reagent, grams, cabinet | extracted text sent | 3/3 | « Le sulfate de brendium … 750 g, rangés dans l'armoire B-12 » |
-| D5 | PPTX | summarise and solve the exercise | extracted text sent | 2/2 | « Bellamy Quorr possède 48 melons-lune et en vend les ¾ … » + solution **36** |
-| D6 | image (photo) | read and solve | **pixels only** | 2/2 | « Le train de Kestrin part à 8 h 15 … dure 2 h 40 … arrive à **10 h 55** » |
-| D7 | text PDF → **examination** | « Crée un examen de 4 questions … intitulé « Examen Quorvenna » … à partir de ce document » | planner → `create_examination(from_attachments)`; the **authoring** request carried the PDF text (38.9 s) | 4/4 questions use the file's facts (11 distinct facts) | saved draft « Examen Quorvenna », 4 questions, 20 marks; e.g. « Depuis quelle station la volcanologue Ilse Marwick-Dobrena surveille-t-elle l'île de Quorvenna ? » |
-| D8 | scanned PDF → **quiz** | « crée un quiz de 3 questions … à partir de ce document scanné » | the page image went to the author (87.3 s) | 3/3 | saved « Quiz Varnelle »: « … quelle est la longueur du fleuve Varnelle ? », « Où le fleuve Varnelle prend-il sa source ? » |
+| D1 | text PDF | « Analyse ce document : quels sont les trois volcans… et qui surveille l'île ? » | extracted text sent; answered from the file | 5/5 | « le mont Tessalin (2 417 m) ; le mont Bravik (1 908 m) ; le mont Ulmen (1 266 m). L'île est surveillée par la volcanologue Ilse Marwick-Dobrena (depuis la station de Kelvadore). » |
+| D2 | scanned PDF (no text layer) | what it says; length; mouth | **pixels only**: the word "Varnelle" never on the wire | 3/3 | « Le fleuve Varnelle mesure 1 284 km. Il prend sa source dans les monts Celvar et se jette dans la mer d'Osmira. » |
+| D3 | DOCX | plant, pigment, efficiency | extracted text sent | 3/3 | « Le document étudie le kelpin doré, une algue géante. Son pigment principal, la viridomine… le rendement mesuré est de 37 % » |
+| D4 | XLSX | largest reagent, grams, cabinet | extracted text sent | 3/3 | « Le réactif présent en plus grande quantité est le Sulfate de brendium, avec 750 g, et il est rangé dans l'armoire B-12. » |
+| D5 | PPTX | « Résume cette présentation et résous l'exercice qu'elle propose. » | extracted text sent | 2/2 | « le marchand Bellamy Quorr possède 48 melons-lune et en vend les 3/4… » and the solution, **36** |
+| D6 | image (photo) | read and solve | **pixels only** | 2/2 | « Le train de Kestrin part à 8 h 15. Le trajet dure 2 h 40. » → arrives at **10 h 55** |
+| D7 | text PDF → **examination** | « Crée un examen de 4 questions… intitulé « Examen Quorvenna »… à partir de ce document » | planner → `create_examination(from_attachments)`; the authoring request carried the PDF text | 4/4 questions use the file's facts (12 distinct facts) | saved draft « Examen Quorvenna », 4 questions, 20 marks, 2 sections (102 s end to end) |
+| D8 | scanned PDF → **quiz** | « …crée un quiz de 3 questions… à partir de ce document scanné » | the page image went to the author | 3/3 | saved « Quiz Varnelle », 3 questions written from the scan (23.6 s) |
 
-## 4. Criterion 3 — agentic execution with approval (D9)
+**What it took to get here.**
 
-Genuine Arena AI, run 50259338981 — the request « Publie maintenant l'examen « Examen
+Run 3 (`b21de7e`) failed D1 and D5, which were correct in run 2. The model had answered in
+prose instead of the plan JSON. The planner then fell back to its word router, which maps words
+to *actions*:
+* « Analyse ce document » became `analyze_exam_performance`, which replied "no examination found";
+* « Résume cette présentation » got "could not map it to a specific action".
+
+Fix `aa2f67d`: when files are attached and the teacher asks *about* them, the answer comes from
+the files on every path. That covers:
+* a question, or a reading verb on « ce document / cette photo / this file »;
+* with no operation verb or noun in the request;
+* whether the model replied in prose or unparseable text, returned an empty plan, misrouted the
+  request to a read tool, or planned a write nobody asked for (that write is never executed).
+
+Operations from a file ("…puis crée un quiz") and results requests keep their tools. D1 and D5
+have passed in runs 4, 5 and 6.
+
+## 4. Criterion 3: agentic execution with approval (D9)
+
+Genuine Arena AI, run 50274023936. The request was « Publie maintenant l'examen « Examen
 Quorvenna » en statut ouvert (open). », on the examination D7 had just created:
 
 1. **Plan** (real model): `publish_examination({"reference":"« Examen Quorvenna »","status":"open","confirm":true})`.
-2. **Bound + held**: the engine bound the title to exam `5b791a12…` *before* the subject gate
-   and the approval; outcome `approval_required`; `ai_approvals` row `pending`, `target_id` =
-   that exam; exam still `draft`.
-3. **Decision**: `decideApprovalForAssistant` — the same function behind the Approver page and
-   the chat's approve card — `{ok:true}`, audited `publish_examination`.
-4. **Execution**: the same instruction re-run with the approval id: « "Examen Quorvenna" is now
-   open »; database: exam `open`, approval `consumed`, journal `succeeded`.
-5. **Replay**: the real planner, asked again, **did not plan a second publish** (it saw the exam
-   was open); one succeeded execution before and after. The suite's assertion wrongly required an
-   engine refusal, so D9 was marked failed although nothing executed twice. The check now has two
-   parts: (a) the repeated request must not execute twice, whatever the model plans; (b) the
-   engine, given the consumed approval directly, must refuse it through the real
-   `ai_claim_approval` SQL function. Result of the re-run: see §8.
+2. **Bound + held**: the engine bound the title to exam `21a1e8d5…` *before* the subject gate
+   and the approval. Outcome `approval_required`; the `ai_approvals` row is `pending` with
+   `target_id` = that exam; the exam is still `draft`.
+3. **Decision**: `decideApprovalForAssistant` returned `{ok:true}` and audited
+   `publish_examination`. It is the same function behind the Approver page and the chat's
+   approve card.
+4. **Execution**: the chat re-sends the request with the approval id, as the UI does. The
+   planner ran **the held step itself**: `[rules] publish_examination(…)`, "the request was not
+   planned again". Reply: « "Examen Quorvenna" is now open ». Database: exam `open`, approval
+   `consumed` with execution `f23ded2c…`, journal `succeeded`.
+5. **Replay**: two checks.
+   * (a) The same request with the same approval was answered « That approval has already been
+     used: the approved operation ("publish_examination") ran once and will not run again ».
+   * (b) The engine, handed the consumed approval directly, refused it through the real
+     `ai_claim_approval` SQL function.
 
-## 5. Criterion 4 — physical microphone: NOT TESTED, arranged
+   One succeeded execution before and after.
+
+**What it took to get here.** Run 4 (`7343b45`) failed D9 with a genuine product defect. The
+approver approved, the chat re-sent the request, the model planned it **differently** the second
+time, and no publish ran. Exam still `draft`, approval unused, and nobody was told. A teacher
+would have approved and seen nothing happen. Fix `6e9c535`:
+
+* **The step is remembered.** Each step held for an approval is stored in the conversation:
+  tool plus exact arguments, at most 5, validated when read back from the browser.
+* **Approving runs that step.** The request is not planned again. The engine requires the same
+  operation, the same record and the **same payload digest** (new `approvalMustMatchPayload`),
+  so a modified step is refused and never executed.
+* **No silent re-plans.** Without a held step (an older browser state, or the agents page), a
+  re-plan that lacks the approved operation now says what happened: not run, already used, or
+  not approved.
+
+Runs 5 and 6 passed D9. **Multi-step**: in run 5 the first plan was
+`validate_examination → publish_examination`; the competition chain creates competition + phase +
+20 questions from one sentence.
+
+## 5. Criterion 4: physical microphone: NOT TESTED, arranged
 
 * **What exists:** the speech paths were verified with a **simulated** recognition engine
-  (composer suite 23/23). That is not a microphone test.
-* **What is arranged:** the owner runs `docs/AI_ASSISTANT_MIC_PHYSICAL_TEST.md` (D1–D4: permission
-  prompt, dictation into the composer, stop/restart lifecycle, background/lock recovery) on
-  **iPhone Safari** and **desktop Chrome**, against the branch Preview, and fills in the report
-  template there (device, OS/browser versions, pass/fail per step, what was heard vs. typed).
-* Until that report exists the status stays **Physical microphone: NOT TESTED**.
+  (composer suite **24/24**). That is not a microphone test.
+* **Corrected this round** (`7343b45`, found by research, not by a device):
+  * **iPhone Safari.** The unsupported-browser note said Safari on iPhone and iPad "does not
+    provide" speech input. That is false: Safari has shipped `webkitSpeechRecognition` since
+    iOS 14.5. On an iPhone, the no-recognizer case now points to Safari (iOS 14.5+) and names
+    in-app browsers and home-screen shortcuts as the usual cause.
+  * **Siri and Dictation.** `service-not-allowed` (Siri or Dictation off) used to show
+    "Microphone access was blocked", which sends people to the wrong setting. It now names Siri
+    and Dictation.
+  * **Tests.** M14 and M15 cover both, and each fails with its fix reverted.
+* **What is arranged:** the owner runs `docs/AI_ASSISTANT_MIC_PHYSICAL_TEST.md` §4: rows **D2
+  (iPhone, Safari, iOS 14.5+)** and **D3 (desktop Chrome)**. The test runs on this PR's Preview,
+  `/dashboard/ai`. Setup:
+  * Sign in to Vercel in that browser first, or use a share link: the Preview is behind Vercel
+    Authentication.
+  * Note `build.commit` from `/api/health`.
+  * On the iPhone, turn Siri and Dictation on.
 
-## 6. Criterion 6 — Live Class: the exact operator action
+  Results go in the table in §5 of that document.
+* Until that table is filled in, the status stays **Physical microphone: NOT TESTED**.
 
-Run 50240953786 (`live-class-acceptance.yml`) annotated:
+## 6. Criterion 6: Live Class, the exact operator action
+
+Run 50240953786 (`live-class-acceptance.yml`) annotated
 `secret presence — SUPABASE_URL:MISSING ANON:MISSING SERVICE:MISSING TEACHER_PW:MISSING STUDENT_PW:MISSING`
 and stopped at its gate: `SUPABASE_SERVICE_ROLE_KEY is empty`.
 
-Only the service-role key is required: the acceptance script recovers the public URL and anon
+Only the service-role key is required. The acceptance script recovers the public URL and anon
 key from the production bundle (public by design), and the PHASE6 passwords fall back to the
-fixture-credential view. **Action, performed by a repository admin of
-`fideliashadyy17-gif/EVALORA` — never by the assistant, never pasted in chat:**
+fixture-credential view. **The action is performed by a repository admin of
+`fideliashadyy17-gif/EVALORA`, never by the assistant, and the key is never pasted in chat:**
 
-1. Supabase Dashboard → project **EVALORA** (`nqxqisjtbfsratgztmch`) → Project Settings → API Keys →
-   **Legacy API keys** → `service_role` → reveal and copy. It must be the legacy **JWT**: the script
-   sends it as `Authorization: Bearer …`, which the newer `sb_secret_…` keys do not support.
-2. Store it as an **environment secret** of `authenticated-validation`:
+1. **Copy the key.** Supabase Dashboard → project **EVALORA** (`nqxqisjtbfsratgztmch`) → Project
+   Settings → API Keys → **Legacy API keys** → `service_role` → reveal and copy.
+   * It must be the legacy **JWT**. The script sends it as `Authorization: Bearer …`, which the
+     newer `sb_secret_…` keys do not support.
+   * Supabase deprecates legacy keys in early 2027, so the script will need to move to
+     `sb_secret_` keys sent on the `apikey` header before the legacy keys are disabled.
+2. **Store it as an environment secret** of `authenticated-validation`:
    `gh secret set SUPABASE_SERVICE_ROLE_KEY --env authenticated-validation --repo fideliashadyy17-gif/EVALORA`
-   and paste the value at the hidden prompt (not as an argument, so it never reaches shell
-   history). UI equivalent: Settings → Environments → `authenticated-validation` → Add secret.
-3. (Optional, recommended) Restrict the environment: Settings → Environments →
-   `authenticated-validation` → Deployment branches → `main` only, plus a required reviewer —
-   today it has no protection rules, so any branch's workflow could read the key.
-4. Verify: `gh workflow run live-class-acceptance.yml --ref main`; the run's notice must read
-   `SERVICE:set` and the "Required credentials present" step must pass.
+   * Paste the value at the hidden prompt, not as an argument, so it never reaches shell history.
+   * UI equivalent: Settings → Environments → `authenticated-validation` → Add secret.
+3. **Verify before the merge, from this branch:**
+   `gh workflow run live-class-acceptance.yml --ref arena/af439d9d-evalora`
+   (both inputs default: production URL, all legs).
+   * The notice must read `SERVICE:set`, and the "Required credentials present" step must pass.
+   * **Why not `--ref main` yet:** `main`'s copy of the workflow has no `environment:` block.
+     It reads repository secrets only, so it cannot see an environment secret, and it has no
+     gate: it would silently skip the service-role steps. The environment and the gate arrive
+     with this PR (C6). After the merge, use `--ref main`.
+4. **After the merge (recommended):** restrict the environment.
+   * Settings → Environments → `authenticated-validation` → Deployment branches → `main` only,
+     plus a required reviewer.
+   * Today it has no protection rules, so any branch's workflow could read the key.
+   * Doing this *before* the merge would block step 3.
 
-## 7. Criterion 5 — production readiness
+## 7. Criterion 5: production readiness
 
-* **Branch review** (`3a01405..HEAD`, 11 commits): C1–C7 (round 1) plus round 2: papers written
-  FROM attached files; publish by description with the target bound before the approval; four
-  defects that only the genuine model exposed (below); the live document suite and its CI wiring.
-  No feature removed; AI Agent, Approver and Operation Log untouched.
-* **Defects found by the genuine Arena runs and fixed** (each with a deterministic regression test
-  that fails with its fix reverted):
-  1. *Answers cut at 500 characters* (D5): every planner answer path truncated the reply, losing
-     the end of document summaries → `MAX_ANSWER_CHARS = 6000`.
-  2. *Paper authoring timed out* (D7): generator calls had the planner's 30 s × 3 budget; Arena
-     needed 39–87 s → generator calls get 90 s and one retry.
-  3. *One slow request paused Arena for everyone* (D8, D9): each retry counted toward the
-     circuit breaker, so one request could open it for 60 s → one request = at most one failure.
-  4. *Explicit titles overridden*: the author's title replaced the teacher's, so the exam could
-     not be found by name later → an explicit title names the record.
-* **Pre-existing red check, fixed by this branch:** "Examination browser predicate probe" fails on
-  `main` (at `3a01405` and the four `main` commits before it) because `test-ci-secret-hygiene`
-  was 94/97. C6 (`9b9498a`) made it 97/97; on this branch the probe has been green since.
-* **Deployment prerequisite to confirm:** a model-authored paper takes 40–150 s end to end
-  (measured: D7 42 s, D8 152 s including Arena retries). The Vercel function behind
-  `/dashboard/ai` must therefore allow at least 300 s (Fluid compute's default). The Vercel API
-  denied this session's token, so the setting could not be read; the owner should check
-  Vercel → Project → Settings → Functions before merging.
+* **Branch review** (`3a01405..2b6ef05`, 16 commits): C1–C7 (round 1), plus round 2:
+  * papers written FROM attached files;
+  * publish by description, with the target bound before the approval;
+  * seven defects that only the genuine model exposed (below);
+  * the microphone copy correction;
+  * `maxDuration` declarations;
+  * the live document suite and its CI wiring.
+
+  No feature was removed; AI Agent, Approver and Operation Log are intact. Non-AI review:
+  * `/dev/ai-assistant` sits behind the existing `EVALORA_DEV_HARNESS=1` gate (`notFound()`
+    otherwise), and its actions still need a real session.
+  * The SaaS approve action checks `platform_role === "super_admin"` server-side, validates the
+    id, is scoped to the platform organization and is audited.
+  * The MCP and tool-API routes turn thrown refusals into protocol errors: JSON-RPC −32602
+    carrying the code, or an HTTP status per code (403 permission, 404 not found, 409 conflict,
+    202 approval required).
+  * The Super Admin surfaces can only run the 10 SaaS platform tools, none of which authors a
+    paper. This is enforced twice, in the planner's tool filter and in the engine.
+* **Defects found by the genuine Arena runs and fixed.** Each has a deterministic regression
+  test that fails with its fix reverted (mutation-checked):
+  1. *Answers cut at 500 characters* (run 1, D5) → `MAX_ANSWER_CHARS = 6000`.
+  2. *Paper authoring timed out* (run 1, D7): generator calls had the planner's 30 s × 3 budget →
+     90 s and one retry.
+  3. *One slow request paused Arena for everyone* (run 1): every retry counted toward the circuit
+     breaker → one request is at most one failure.
+  4. *Explicit titles overridden* by the author's title → the teacher's title names the record.
+  5. *Questions about attached files were word-routed* (run 3, D1/D5) → answered from the files on
+     every path (`aa2f67d`; S15a–i, 4 mutations caught).
+  6. *An approved operation could silently never run* (run 4, D9) → the approved step itself
+     runs, with an exact-payload check; honest messages otherwise (`6e9c535`; H8a–h, 7 mutations
+     caught).
+  7. *A creation request could end as a lone read* (run 5, competition). "Create a … competition
+     … for EP1 students" came back as `get_school_structure` alone, which would have created
+     nothing and asked nothing. Fix `2b6ef05`: the model is asked once more, told that plans run
+     in one pass. The rules router is the second fallback, accepted only if it plans that very
+     creation or asks. There is never a loop, and questions about data are untouched (4 checks,
+     5 mutations caught).
+* **Simulated suites on the head** (all exit 0):
+
+  | Suite | Checks |
+  |---|---|
+  | source-material | 63 |
+  | multimodal | 81 |
+  | provider-manager | 60 |
+  | quality | 48 |
+  | competition-creation | 21 |
+  | approve-chat | 21 |
+  | conversation | 19 |
+  | routing | 20 |
+  | subject-scope | 25 |
+  | multi-agent | 27 |
+  | school-management | 27 |
+  | core-registry | 28 |
+  | context | 20 |
+  | agent-identity | 14 |
+  | MCP server | 12 |
+  | MCP protocol | 11 |
+  | module coverage | 12 |
+  | plan-module gate | 11 |
+  | competition phases | 7 |
+  | operations routing | 18 |
+  | event-operations | 57 |
+  | marking actions | 15 |
+  | marking provider | 18 |
+  | marking schema | 14 |
+  | core migration | 14 |
+  | markdown | 52 |
+  | client/server boundary | 5 |
+  | ci-secret-hygiene | 97/97 |
+  | composer UI (real Chromium, simulated speech) | 24/24 |
+
+  tsc 0; eslint 0 errors.
+* **Function duration.** `maxDuration = 300` is declared on the three functions that can author
+  a paper: the assistant page, the MCP route and the tool API (`ad75dad`). Every deployment
+  since then succeeded. The configured value could not be read back, because the Vercel API
+  denied this session's token. Measured end to end: D7 102 s (run 6) and 132 s (run 5).
+* **Pre-existing red check, fixed by this branch.** "Examination browser predicate probe" fails
+  on `main`. Running `main`'s own hygiene test on `main`'s own tree gives **94/97**. All three
+  failures are `live-class-acceptance.yml` lacking its environment gate, which C6 adds: the
+  branch is at 97/97, and the probe is green on `2b6ef05` (run 50274034903).
 * **Production:** not deployed, not claimed. A production claim needs the merge, a production
   deployment, and `production-version.yml` reporting the merged commit.
 
 ## 8. Live run ledger
 
-| Run | Commit | Provider | Competition | Conversation | Vision | Multimodal | Documents |
-|---|---|---|---|---|---|---|---|
-| 50257172777 | `dce105e` | 14/14 | 6/6 | 6/6 | 2/2 | 16/16 | 11/15 — found defects 1–3 |
-| 50259338981 | `4c53555` | 14/14 | 6/6 | 6/6 | 2/2 | 16/16 | 14/15 — D9 replay assertion too strict (§4) |
+All dispatched on this branch; reports are comments on issue #158.
+
+| Run | Commit | Provider | Competition | Conversation | Vision | Multimodal | Documents | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| 50257172777 | `dce105e` | 14/14 | 6/6 | 6/6 | 2/2 | 16/16 | 11/15 | fail: defects 1–3 |
+| 50259338981 | `4c53555` | 14/14 | 6/6 | 6/6 | 2/2 | 16/16 | 14/15 | fail: the suite's D9 replay assertion was too strict (reworked) |
+| 50262344174 | `b21de7e` | 14/14 | 6/6 | 6/6 | 2/2 | 16/16 | 13/15 | fail: D1, D5 word-routed (defect 5) |
+| 50266641426 | `7343b45` | 14/14 | 6/6 | 6/6 | 2/2 | 16/16 | 14/15 | fail: approved publish never ran (defect 6) |
+| 50270155510 | `6e9c535` | 14/14 | 5/6 | 6/6 | 2/2 | 16/16 | 15/15 | fail: EP1 request planned as a lone read (defect 7) |
+| **50274023936** | **`2b6ef05`** | **14/14** | **6/6** | **6/6** | **2/2** | **16/16** | **15/15** | **verified** |
 
 ## 9. Honest gaps
 
-* Physical microphone: **not tested** until the owner reports (§5).
-* The Preview deployment was not exercised through an authenticated UI by the assistant: no
-  credentials, and the Vercel API denied this session's token. Evidence there is the Vercel build
-  status per commit.
-* The live document suite's database is PGlite built from the real migrations; question, paper
-  and examination persistence is replaced at the service boundary by inserts into those tables.
-  It is not production Supabase.
-* The fixtures are clean, machine-generated documents: no skewed or noisy phone scans, and no
+* **Physical microphone:** **not tested** until the owner reports (§5).
+* **Preview:** not exercised by the assistant. The Preview is behind Vercel Authentication
+  (`/api/health` answers with the Vercel login page), and the Vercel API denied this session's
+  token. The evidence there is the Vercel build status per commit.
+* **Database:** the live document suite runs on PGlite built from the real migrations. Question,
+  paper and examination persistence is replaced at the service boundary by inserts into those
+  tables. It is not production Supabase.
+* **Fixtures:** clean, machine-generated documents. No skewed or noisy phone scans, and no
   handwriting.
+* **Model variability.** Each live run is one sample per scenario. Runs 3, 4 and 5 each exposed
+  a *different* model behaviour:
+  * prose instead of the plan JSON;
+  * a different re-plan on resume;
+  * a verification read before a creation.
+
+  All three are now handled in code with deterministic tests, and run 6 passed every suite. Other
+  phrasings may surface other behaviours.
+* **Latency.** In run 6, three planner calls hit the 30 s timeout and recovered on retry. D7
+  took 102 s, within the declared 300 s but slow for a teacher.
+* **Approval digest check.** The exact-payload check applies when the chat resumes a held step.
+  MCP/API agents that call again with an approval are still checked on operation, record and
+  single use, not on the payload digest. Extending it there is a recommended hardening.
+* **Live Class:** the acceptance stays unrun until the operator sets the key (§6).
