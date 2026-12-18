@@ -542,6 +542,24 @@ writeFileSync(path.join(OUT, "SUMMARY.md"), summaryMarkdown());
 console.log(`\nSuper Admin live demo: ${checks.filter((c) => c.passed).length}/${checks.length} checks passed.`);
 process.exit(passed ? 0 : 1);
 
+/** What scripts/demo-admin-stack.mjs could not apply on an empty database, verbatim. */
+function freshDatabaseNotes() {
+  try {
+    const stack = JSON.parse(readFileSync(path.join(OUT, "stack.json"), "utf8"));
+    const guards = stack.productionDataGuardsNotApplied ?? [];
+    return [
+      `- ${stack.migrations} migrations applied in version order${stack.skippedNonMigrations?.length ? ` (not migrations, not applied: ${stack.skippedNonMigrations.join(", ")})` : ""}.`,
+      guards.length
+        ? `- ${guards.length} production-DATA guard block(s) refused because the records they target do not exist on an empty database; those files were re-applied statement by statement so every schema change still applied:`
+        : "- Every migration applied as written.",
+      ...guards.map((g) => `  - \`${g.migration}:${g.line}\` — ${String(g.refusal).replace(/\|/g, "\\|").slice(0, 180)}`),
+      "- The test institutions, accounts and examinations were seeded by `scripts/demo-admin-seed.mjs` (loopback database only).",
+    ];
+  } catch {
+    return ["- stack.json was not written (the stack did not start)."];
+  }
+}
+
 /** The evidence as Markdown: posted on the pull request by the workflow. */
 function summaryMarkdown() {
   const env = process.env;
@@ -576,6 +594,10 @@ function summaryMarkdown() {
     `- organizations: ${(database.after?.organizations ?? []).map((o) => `${o.name} → **${o.status}**`).join("; ") || "unreadable"}`,
     `- approvals: ${(database.after?.approvals ?? []).map((a) => `${a.tool_name} ${a.status}, consumed_at ${a.consumed_at ?? "—"}`).join("; ") || "none"}`,
     `- examinations of Collège de Kelvadore: ${(database.after?.exams ?? []).filter((e) => e.organization_id === ORG.kelvadore.id).length} (unchanged: ${before && database.after ? examsOf(database.after, ORG.kelvadore.id) === examsOf(before, ORG.kelvadore.id) : "?"})`,
+    "",
+    "#### Fresh database: disclosed adjustments",
+    "",
+    ...freshDatabaseNotes(),
     "",
     `Screenshots: ${shots.map((s) => `\`${s.file}\``).join(", ")} — committed to \`artifacts/ai-assistant-admin-live/\` on the PR branch and in the \`assistant-admin-live-demo\` artifact.`,
   ];
