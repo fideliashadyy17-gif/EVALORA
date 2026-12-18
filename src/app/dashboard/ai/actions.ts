@@ -648,6 +648,19 @@ export async function runSaaSAssistant(input: {
         context:
           "You are in the SaaS Super Admin console of Evalora. You help with platform operations: registered institutions, subscriptions, plans, global usage, statistics and operational issues. Every fact must come from the platform tools\u2019 results, never from guesses. This console never touches organization content (classes, questions, examinations): those are the organization workspace\u2019s business.",
         catalog: { classes: [], subjects: [] },
+        // Declared, never left to the provider manager's default: an
+        // undeclared request is treated as carrying student data, and Arena AI
+        // is then refused unless an operator has attested it for student data
+        // (AI_CORE_ARENA_STUDENT_DATA). Observed live in run 50339598233: zero
+        // model calls from this console, every turn answered by the
+        // deterministic router. This prompt carries no student record: the
+        // context above is static, the catalog is empty, there is no page
+        // context, and the transcript's assistant side holds only tool
+        // summaries (counts, institution names and statuses — see
+        // composeTranscriptReply), never a platform tool's rows. What the super
+        // admin types or attaches is their own message, exactly as in the
+        // organization assistant, which declares the flag from its page context.
+        containsStudentData: false,
         execute: input.mode === "execute",
         approvalId: input.approvalId,
         attachments,

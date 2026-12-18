@@ -646,8 +646,13 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
         executionId,
         code: "approval_required",
         approvalId: approval.pending,
+        // The reason must be true for the tool at hand: suspending an
+        // institution from the Super Admin console changes no published or
+        // graded data — it is a platform-wide decision.
         detail:
-          `"${tool.title}" changes published or graded data, so it needs a human approval. ` +
+          (tool.risk.context === "saas"
+            ? `"${tool.title}" is a sensitive platform operation, so it needs a human approval. `
+            : `"${tool.title}" changes published or graded data, so it needs a human approval. `) +
           "The request is in the approval queue; nothing has been changed.",
       };
     }

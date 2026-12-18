@@ -871,6 +871,13 @@ console.log("\ntest-ai-multimodal (with F+G): done.");
       out1 && out1.ok === false && out1.code === "approval_required" && Boolean(out1.approvalId),
       JSON.stringify(out1 ?? {}).slice(0, 200),
     );
+    // The reason shown on the approval card must be true for a platform tool:
+    // suspending an institution changes no published or graded data.
+    ok(
+      "H7a2 the approval reason fits a platform operation (no claim about published or graded data)",
+      /sensitive platform operation/.test(String(out1?.detail ?? "")) && !/published or graded/.test(String(out1?.detail ?? "")),
+      String(out1?.detail ?? "").slice(0, 200),
+    );
     ok("H7b nothing was changed before the approval", executedWrites.length === 0, JSON.stringify(executedWrites));
 
     // The approver approves (the queue decision), then the run completes.
