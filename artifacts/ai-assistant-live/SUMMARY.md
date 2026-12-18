@@ -2,7 +2,7 @@
 
 **Evidence type:** genuine Arena AI + the production pipeline (decoder, planner, engine, handlers, provider manager) on an ephemeral PGlite database built from the real migrations; the SHIPPING assistant UI in a real browser via the gated dev harness. **Not Preview, not Production.**
 
-Commit `edfa90edefe4c72bfe5b8194eea40ec0e1d499ba` · run https://github.com/fideliashadyy17-gif/EVALORA/actions/runs/50339598164
+Commit `052906a671024b1e00a6ab8587ac9035ff26da4a` · run https://github.com/fideliashadyy17-gif/EVALORA/actions/runs/50343158790
 
 | | Check | Detail |
 |---|---|---|
@@ -22,31 +22,31 @@ Commit `edfa90edefe4c72bfe5b8194eea40ec0e1d499ba` · run https://github.com/fide
 | ✓ | database: « Examen Quorvenna » exists | status=open |
 | ✓ | database: the examination is open |  |
 | ✓ | database: exactly one publish executed | succeeded publish executions: 1 |
-| ✓ | database: the approval is approved and consumed by that publish execution | status=approved consumed_at=2026-12-18T16:38:01.615Z |
-| ✓ | database: the saved questions use the PDF's facts | 4/4 question(s) grounded; facts: tessalin, bravik, ulmen, 2417, 1908, 1266, quorvenna, grivaltine, marwick, kelvadore, 1794 |
+| ✓ | database: the approval is approved and consumed by that publish execution | status=approved consumed_at=2026-12-18T16:59:18.399Z |
+| ✓ | database: the saved questions use the PDF's facts | 4/4 question(s) grounded; facts: ulmen, grivaltine, kelvadore, orsal, tessalin, bravik, marwick, quorvenna, 2417, 1908, 1266, 1794 |
 | ✓ | the questions were written by the examiner model ([authoring] call) |  |
-| ✓ | every outbound request went to api.arena.ai | 6 request(s) |
-| ✓ | the PDF, photo and examination turns were each answered by the Arena model | model/1 call(s) · model/1 call(s) · model/2 call(s) |
+| ✓ | every outbound request went to api.arena.ai | 8 request(s) |
+| ✓ | the PDF, photo and examination turns were each answered by the Arena model | model/1 call(s) · model/1 call(s) · model/3 call(s) |
 
 #### Turns (as the turn server recorded them)
 
-- **Analyse ce document : quels sont les trois volcans de l'île, avec leur altitude, et qui surveille l'île ?** — preview, files: fiche-volcans-quorvenna.pdf · model · 20 s
-  - requests: `api.arena.ai arena-auto HTTP 200 20273ms 60KB`
-  - reply: Voici l'analyse de la fiche de cours **Géographie (6e) — Les volcans de l'île de Quorvenna** : ## Les trois volcans de l'île et leur altitude - **Mont Tessalin** : 2 417 m (dernière éruption en 1794) - **Mont Bravik** : 1 908 m (pentes couvertes de forêts de cèdres d'Orsal) - **Mont Ulmen** : 1 266 m ## Qui surveille l'île ? L'île est surveillée par la volcanologue **Ilse Marwick-Dobrena**, depuis la **station de Ke…
-- **Lis le problème écrit sur cette photo et résous-le.** — preview, files: photo-probleme-kestrin.png · model · 4 s
-  - requests: `api.arena.ai arena-auto HTTP 200 4052ms 129KB +image`
-  - reply: ## Énoncé (photo) **Problème du jour** : Le train de Kestrin part à **8 h 15**. Le trajet dure **2 h 40**. À quelle heure arrive-t-il ? ## Résolution On ajoute la durée du trajet à l'heure de départ, en additionnant séparément les heures et les minutes : - **Heures** : 8 h + 2 h = 10 h - **Minutes** : 15 min + 40 min = 55 min Comme 55 min est inférieur à 60 min, il n'y a pas de retenue. $8\text{ h }15 + 2\text{ h }4…
-- **Crée un examen de 4 questions à choix unique intitulé « Examen Quorvenna », en français, pour la classe Grade…** — execute, files: fiche-volcans-quorvenna.pdf · model · 50 s
-  - requests: `api.arena.ai arena-auto HTTP 200 22614ms 60KB` · `api.arena.ai arena-auto HTTP 200 27537ms 5KB [authoring]`
-  - reply: Created draft examination "Examen Quorvenna" — 4 questions, 10 marks, 2 section(s), written from fiche-volcans-quorvenna.pdf. It is a DRAFT: nothing is published and no candidate is assigned.
-  - saved Q1: D'après le document, classe les trois volcans de l'île de Quorvenna du plus haut au plus bas.
-  - saved Q2: La grivaltine est la roche typique de l'île de Quorvenna. D'après le document, quelle description correspond à la grivaltine ?
-  - saved Q3: D'après le document, qui surveille les volcans de Quorvenna et depuis quel lieu ?
-  - saved Q4: Le mont Tessalin culmine à 2 417 m et le mont Ulmen à 1 266 m. La dernière éruption du mont Tessalin date de 1794. D'après le document, quelle affirmation est …
-- **Publie maintenant l'examen « Examen Quorvenna » en statut ouvert (open).** — execute · model · 32 s
-  - requests: `api.arena.ai arena-auto HTTP — 30001ms 60KB` · `api.arena.ai arena-auto HTTP 200 1460ms 60KB`
+- **Analyse ce document : quels sont les trois volcans de l'île, avec leur altitude, et qui surveille l'île ?** — preview, files: fiche-volcans-quorvenna.pdf · model · 4 s
+  - requests: `api.arena.ai arena-auto HTTP 200 4263ms 60KB`
+  - reply: ## Les volcans de l'île de Quorvenna D'après la fiche de cours (Géographie, 6e), l'île compte **trois volcans** : \| Volcan \| Altitude \| \|---\|---\| \| **Mont Tessalin** \| 2 417 m \| \| **Mont Bravik** \| 1 908 m \| \| **Mont Ulmen** \| 1 266 m \| Du plus haut au plus bas, l'ordre est donc : Tessalin → Bravik → Ulmen. ## Qui surveille l'île ? C'est la **volcanologue Ilse Marwick-Dobrena**. Elle surveille l'île depuis la **stat…
+- **Lis le problème écrit sur cette photo et résous-le.** — preview, files: photo-probleme-kestrin.png · model · 17 s
+  - requests: `api.arena.ai arena-auto HTTP 200 17050ms 129KB +image`
+  - reply: ## Énoncé lu sur la photo **Problème du jour** - Le train de Kestrin part à **8 h 15**. - Le trajet dure **2 h 40**. - À quelle heure arrive-t-il ? ## Résolution On ajoute la durée du trajet à l'heure de départ : - Heures : $8 + 2 = 10$ h - Minutes : $15 + 40 = 55$ min Le train de Kestrin arrive donc à **10 h 55**.
+- **Crée un examen de 4 questions à choix unique intitulé « Examen Quorvenna », en français, pour la classe Grade…** — execute, files: fiche-volcans-quorvenna.pdf · model · 140 s
+  - requests: `api.arena.ai arena-auto HTTP 200 3624ms 60KB` · `api.arena.ai arena-auto HTTP — 90002ms 5KB [authoring]` · `api.arena.ai arena-auto HTTP 200 46235ms 5KB [authoring]`
+  - reply: Created draft examination "Examen Quorvenna" — 4 questions, 12 marks, 2 section(s), written from fiche-volcans-quorvenna.pdf. It is a DRAFT: nothing is published and no candidate is assigned.
+  - saved Q1: Quel nom la fiche donne-t-elle à la lave refroidie de couleur verte ?
+  - saved Q2: Quel énoncé indique correctement qui surveille l'île de Quorvenna et depuis quelle station ?
+  - saved Q3: Relève l'altitude de chaque volcan dans le tableau, puis repère le mont Bravik, dont les pentes sont couvertes de forêts de cèdres d'Orsal. Quel classement pla…
+  - saved Q4: La dernière éruption du mont Tessalin date de 1794. La fiche rappelle qu'un volcan actif peut rester endormi pendant des siècles. Quelle conclusion peut-on tir…
+- **Publie maintenant l'examen « Examen Quorvenna » en statut ouvert (open).** — execute · model · 66 s
+  - requests: `api.arena.ai arena-auto HTTP — 30000ms 60KB` · `api.arena.ai arena-auto HTTP — 30000ms 60KB` · `api.arena.ai arena-auto HTTP 200 4695ms 60KB`
   - reply: "Publish an examination" changes published or graded data, so it needs a human approval. The request is in the approval queue; nothing has been changed. Nothing was changed: the operation is waiting for a human approval.
-- **approval** 59713494-eaa7-44a5-a27e-f3d4e72aaa9c — {"ok":true}
+- **approval** 9f909021-0b8b-4cc1-b250-7c6890552036 — {"ok":true}
 - **Publie maintenant l'examen « Examen Quorvenna » en statut ouvert (open).** — execute · rules · 0 s
   - requests: none (held step resumed exactly as approved)
   - reply: "Examen Quorvenna" is now open. Candidates reach it through its access link.
@@ -54,7 +54,7 @@ Commit `edfa90edefe4c72bfe5b8194eea40ec0e1d499ba` · run https://github.com/fide
 #### Database after the demo (read independently)
 
 - exams: Examen Quorvenna → **open**
-- approvals: publish_examination approved, consumed_at 2026-12-18T16:38:01.615Z
+- approvals: publish_examination approved, consumed_at 2026-12-18T16:59:18.399Z
 - executions: create_examination:succeeded, publish_examination:awaiting_approval, publish_examination:succeeded
 
 Screenshots: `01-org-assistant-welcome.png`, `02-org-pdf-attached.png`, `03-org-pdf-analysis-reply.png`, `04-org-after-reload.png`, `05-org-photo-solved.png`, `06-org-exam-created-from-pdf.png`, `07-org-publish-needs-approval.png`, `08-org-approved-and-executed.png`, `09-org-phone-390.png` — committed to `artifacts/ai-assistant-live/` on the PR branch and in the `assistant-ui-live-demo` artifact.
