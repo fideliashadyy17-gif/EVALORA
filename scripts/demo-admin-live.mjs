@@ -557,8 +557,18 @@ function freshDatabaseNotes() {
   const SHOWN = 30;
   const provided = stack.productionOnlyObjectsProvided ?? [];
   const notNeeded = stack.productionOnlyObjectsNotNeeded ?? [];
+  const drift = stack.driftCommandsSkipped ?? [];
+  const driftByMigration = new Map();
+  for (const d of drift) driftByMigration.set(d.migration, [...(driftByMigration.get(d.migration) ?? []), d]);
   return [
-    `- ${stack.migrations} migrations applied in version order${stack.skippedNonMigrations?.length ? ` (not migrations, not applied: ${stack.skippedNonMigrations.join(", ")})` : ""}. **Every schema command applied.**`,
+    `- ${stack.migrations} migrations applied in version order${stack.skippedNonMigrations?.length ? ` (not migrations, not applied: ${stack.skippedNonMigrations.join(", ")})` : ""}. ${drift.length ? `**All schema applied except ${drift.length} command(s) that reference objects no migration creates** (listed below).` : "**Every schema command applied.**"}`,
+    ...(drift.length
+      ? [
+          `- **Skipped for production-only objects (${drift.length} command(s) in ${driftByMigration.size} migration(s)):** each references a column, function, relation or type that exists in production but that no migration in the repository creates. Production's own migration history lists 64 migrations that are not in the repository.`,
+          ...[...driftByMigration.entries()].slice(0, 25).map(([m, ds]) => `  - \`${m}\` — ${ds.length}×; first: ${String(ds[0].refusal).replace(/\|/g, "\\|").slice(0, 150)} — \`${String(ds[0].statement).replace(/\|/g, "\\|").replace(/`/g, "'").slice(0, 90)}\``),
+          ...(driftByMigration.size > 25 ? [`  - … ${driftByMigration.size - 25} more migration(s) — all listed in \`admin-demo/stack.json\` (workflow artifact).`] : []),
+        ]
+      : []),
     ...(provided.length
       ? [
           `- **Repository drift (pre-existing, not introduced by this PR):** the migrations use ${provided.length + notNeeded.length} object(s) they never create — they exist only in the production database, so a database cannot be built from the repository's migrations alone. The demo stack (CI only, never a migration) provided:`,

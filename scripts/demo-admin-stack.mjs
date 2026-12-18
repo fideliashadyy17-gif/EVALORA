@@ -35,58 +35,120 @@ const MIGRATIONS = path.join(root, "supabase", "migrations");
 
 /**
  * Objects the migration chain USES but never CREATES — they exist only in the
- * production database, created outside the migrations. A database built from
- * the repository alone cannot apply the chain without them (pre-existing
- * drift, found by this demo). The stack provides each one right before the
- * first migration that needs it, only if absent, and discloses it. CI-only on
- * purpose: shipped as a migration, a guessed definition would run against
- * production on merge.
+ * production database, created by migrations that are in production's history
+ * but not in the repository (pre-existing drift, found by this demo). A
+ * database built from the repository alone cannot apply the chain without
+ * them. Each definition below was copied VERBATIM from production's catalog by
+ * a read-only query (pg_get_functiondef / information_schema / pg_constraint;
+ * nothing was written). The stack creates each one right before the first
+ * migration that needs it, only if absent, and discloses it. CI-only on
+ * purpose: production already has these objects, and shipping them as a
+ * migration would replay them against production on merge.
  */
 export const PRODUCTION_ONLY_OBJECTS = [
   {
     object: "public.org_has_feature(uuid, text)",
     before: "20261125220000_exam_disk_io_and_rls_hotpath_hardening.sql",
     needed: "public.entitled_org_ids() is LANGUAGE sql: its body, which calls org_has_feature, is validated when it is created",
-    definition:
-      "the repository's own module-entitlement rule (access_module_enabled, 20261125121000) without its caller checks: the latest active/trialing subscription within its period → subscriptions.modules_override, then plans.modules; lapsed or none → the free plan; a key no plan mentions → true",
+    definition: "production's function, verbatim (pg_get_functiondef): super admin → true; inactive organisation → false; otherwise the platform feature flags and org_entitlement_limits(); unknown feature → false",
     probe: "select to_regprocedure('public.org_has_feature(uuid,text)') is not null",
-    sql: `create function public.org_has_feature(p_org uuid, p_feature text)
-returns boolean
-language plpgsql stable security definer set search_path = public, pg_temp as $fn$
+    sql: `CREATE OR REPLACE FUNCTION public.org_has_feature(p_org uuid, p_feature text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
 declare
-  m jsonb;
-  ov jsonb;
+  v_limits jsonb;
+  v_flags jsonb := '{}'::jsonb;
   v_status text;
-  v_end timestamptz;
 begin
-  select p.modules, s.modules_override, s.status,
-         case when s.status = 'trialing' then s.trial_ends_at else s.current_period_end end
-    into m, ov, v_status, v_end
-    from public.subscriptions s
-    join public.plans p on p.id = s.plan_id
-   where s.organization_id = p_org and s.status in ('active', 'trialing')
-   order by s.created_at desc
-   limit 1;
-  if v_status is null or (v_end is not null and v_end <= now()) then
-    select modules into m from public.plans where slug = 'free';
-    ov := null;
-  end if;
-  if jsonb_typeof(ov -> p_feature) = 'boolean' then return (ov ->> p_feature)::boolean; end if;
-  if jsonb_typeof(m -> p_feature) = 'boolean' then return (m ->> p_feature)::boolean; end if;
-  return true;
-end $fn$;
-comment on function public.org_has_feature(uuid, text) is
-  'CI demo stack only: production-only function, not created by the repository migrations.';`,
+  if p_org is null then return false; end if;
+  if auth.uid() is not null and public.is_super_admin() then return true; end if;
+
+  select status into v_status from public.organizations where id = p_org;
+  if not found or v_status <> 'active' then return false; end if;
+
+  select coalesce(value, '{}'::jsonb) into v_flags
+    from public.platform_settings where key = 'features' limit 1;
+  v_flags := coalesce(v_flags, '{}'::jsonb);
+  v_limits := public.org_entitlement_limits(p_org);
+
+  case p_feature
+    when 'question_bank' then
+      return coalesce((v_limits ->> 'max_questions')::integer, -1) <> 0;
+    when 'quiz_management' then
+      return coalesce((v_limits ->> 'max_quizzes')::integer, -1) <> 0;
+    when 'live_competitions' then
+      return coalesce((v_flags ->> 'live_quizzes')::boolean, true)
+        and coalesce((v_limits ->> 'max_quizzes')::integer, -1) <> 0
+        and coalesce((v_limits ->> 'max_participants_per_session')::integer, -1) <> 0;
+    when 'examinations' then
+      return coalesce((v_flags ->> 'examinations')::boolean, true)
+        and coalesce((v_limits ->> 'max_exams')::integer, -1) <> 0;
+    when 'proctoring' then
+      return coalesce((v_flags ->> 'proctoring')::boolean, true)
+        and coalesce((v_limits ->> 'proctoring')::boolean, false);
+    when 'reports_analytics' then
+      return coalesce((v_limits ->> 'advanced_reports')::boolean, false);
+    when 'institutional_administration' then
+      return coalesce((v_limits ->> 'institutional')::boolean, false);
+    when 'imports_exports' then
+      return coalesce((v_limits ->> 'institutional')::boolean, false)
+        or coalesce((v_limits ->> 'advanced_reports')::boolean, false);
+    when 'central_asset_management' then
+      return coalesce((v_limits ->> 'institutional')::boolean, false)
+        or coalesce((v_limits ->> 'central_asset_management')::boolean, false);
+    when 'multi_class_operations' then
+      return coalesce((v_limits ->> 'institutional')::boolean, false)
+        or coalesce((v_limits ->> 'multi_class_operations')::boolean, false);
+    when 'premium_exam_experience' then
+      return coalesce((v_limits ->> 'premium_exam_experience')::boolean, false)
+        or coalesce((v_limits ->> 'exam_duplicate_protection')::boolean, false)
+        or coalesce((v_limits ->> 'exam_language_lock')::boolean, false)
+        or coalesce((v_limits ->> 'floating_calculator')::boolean, false)
+        or coalesce((v_limits ->> 'interactive_math_tools')::boolean, false)
+        or coalesce((v_limits ->> 'premium_math_interface')::boolean, false);
+    else
+      return false;
+  end case;
+end $function$
+;`,
+  },
+  {
+    object: "public.proctoring_incidents.session_id (column)",
+    before: "20261125220000_exam_disk_io_and_rls_hotpath_hardening.sql",
+    needed: "its RLS block ALTERs the pi_select policy, whose expression reads proctoring_incidents.session_id",
+    definition:
+      "production's column (information_schema + pg_constraint): uuid, nullable, FOREIGN KEY → quiz_sessions(id) ON DELETE CASCADE. Production's live-quiz CHECK on the same table is not copied: it needs quiz_id and participant_id, which no migration uses",
+    probe:
+      "select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'proctoring_incidents' and column_name = 'session_id')",
+    sql: `alter table public.proctoring_incidents
+  add column session_id uuid references public.quiz_sessions(id) on delete cascade;`,
   },
   {
     object: "public.regrade_myp_version_c (table)",
     before: "20261201141000_harden_regrade_support_table.sql",
     needed: "that migration REVOKEs privileges on it unconditionally",
-    definition: "an empty placeholder: production's regrade support table — its columns are not in the repository, and nothing reads it",
+    definition: "production's columns, types, nullability and defaults (information_schema); empty; constraints not copied (no migration uses them)",
     probe: "select to_regclass('public.regrade_myp_version_c') is not null",
-    sql: `create table public.regrade_myp_version_c (id bigint generated always as identity primary key);
-comment on table public.regrade_myp_version_c is
-  'CI demo stack only: placeholder for a production-only support table.';`,
+    sql: `create table public.regrade_myp_version_c (
+  id uuid not null default gen_random_uuid(),
+  exam_code text not null,
+  exam_id uuid not null,
+  answer_id uuid not null,
+  attempt_id uuid not null,
+  question_number text not null,
+  part_id text not null,
+  part_points numeric not null,
+  rule_code text not null,
+  rule_note text not null,
+  student_text text,
+  old_points numeric,
+  new_points numeric,
+  applied boolean not null default false,
+  created_at timestamp with time zone not null default now()
+);`,
   },
 ];
 
@@ -96,12 +158,11 @@ export const PRODUCTION_ONLY_NOT_NEEDED = [
 ];
 
 /** A GitHub annotation carrying the tail of an output (newlines encoded). */
-export function annotate(title, text, lines = 25) {
-  const tail = String(text ?? "")
+export function annotate(title, text, lines = 25, from = "tail") {
+  const kept = String(text ?? "")
     .split("\n")
-    .filter((l) => l.trim())
-    .slice(-lines)
-    .join("\n");
+    .filter((l) => l.trim());
+  const tail = (from === "head" ? kept.slice(0, lines) : kept.slice(-lines)).join("\n");
   const enc = (v) => v.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
   console.log(`::error title=${enc(title).replace(/[:,]/g, " ")}::${enc(tail || title)}`);
 }
@@ -225,6 +286,22 @@ export function isDataPreconditionError(e) {
   return integrity || raised || noRows;
 }
 
+/** SQLSTATEs meaning "the command references an object that does not exist". */
+const MISSING_OBJECT_STATES = new Set(["42703", "42883", "42P01", "42704"]);
+
+/**
+ * Repository drift: a command (schema or data) that fails only because it
+ * references a column, function, relation or type that NO migration creates.
+ * Production applied the same migration successfully, so the object exists
+ * there — created outside the repository (64 migrations in production's
+ * history are not in the repository). The command is skipped and disclosed;
+ * syntax errors, duplicates and every other SQLSTATE still fail the stack.
+ */
+export const isDriftError = (e) => MISSING_OBJECT_STATES.has(e.sqlstate) && statementKind(e.statement) !== "unknown";
+
+/** Why a failed command may be left out on an empty database, or null when it may not. */
+export const toleratedCause = (e) => (isDataPreconditionError(e) ? "data" : isDriftError(e) ? "drift" : null);
+
 /** One line for a disclosed refusal: the message and its DETAIL. */
 export const describeRefusal = (e) =>
   [e.sqlstate ? `${e.sqlstate}: ${e.message}` : e.message, /^DETAIL:\s+(.*)$/m.exec(e.context)?.[1]].filter(Boolean).join(" — ");
@@ -288,9 +365,9 @@ async function start() {
     const res = run("psql", [...psqlBase, "-v", "ON_ERROR_STOP=1", ...tx, "-f", file], { capture: true, env: pgEnv });
     if (res.status === 0) continue;
     const first = parsePsqlErrors(res.stderr);
-    if (!first.length || !first.every(isDataPreconditionError)) {
+    if (!first.length || !first.every((e) => toleratedCause(e))) {
       process.stderr.write((res.stderr || res.stdout || "").slice(-6000));
-      annotate(`migration ${i + 1}/${files.length} ${f} failed`, first.length ? first.map(explain).join("\n") : res.stderr || res.stdout, 20);
+      annotate(`migration ${i + 1}/${files.length} ${f} failed`, first.length ? first.map(explain).join("\n") : res.stderr || res.stdout, 30, first.length ? "head" : "tail");
       throw new Error(`migration ${f} failed`);
     }
     // The file rolled back as a whole (its single transaction). Re-apply it in
@@ -300,15 +377,25 @@ async function start() {
     // state (SET LOCAL, ON COMMIT DROP temp tables) behaves as written.
     const retry = run("psql", [...psqlBase, "-v", "ON_ERROR_ROLLBACK=on", ...tx, "-f", file], { capture: true, env: pgEnv });
     const errors = parsePsqlErrors(retry.stderr);
-    const hard = errors.filter((e) => !isDataPreconditionError(e));
+    const hard = errors.filter((e) => !toleratedCause(e));
     if (retry.status !== 0 || hard.length) {
       process.stderr.write((retry.stderr || retry.stdout || "").slice(-6000));
-      annotate(`migration ${i + 1}/${files.length} ${f} failed on retry`, hard.length ? hard.map(explain).join("\n") : retry.stderr, 20);
+      annotate(`migration ${i + 1}/${files.length} ${f} failed on retry`, hard.length ? hard.map(explain).join("\n") : retry.stderr, 30, hard.length ? "head" : "tail");
       throw new Error(`migration ${f} failed on retry`);
     }
     retried.push(f);
-    for (const e of errors) tolerated.push({ migration: f, line: e.line, kind: statementKind(e.statement), refusal: describeRefusal(e).slice(0, 400) });
-    console.log(`  ${f}: re-applied with per-command savepoints; ${errors.length} data command(s) refused (no such records on an empty database)`);
+    for (const e of errors) {
+      tolerated.push({
+        migration: f,
+        line: e.line,
+        cause: toleratedCause(e),
+        kind: statementKind(e.statement),
+        refusal: describeRefusal(e).slice(0, 400),
+        statement: e.statement.replace(/\s+/g, " ").slice(0, 160),
+      });
+    }
+    const drift = errors.filter((e) => toleratedCause(e) === "drift").length;
+    console.log(`  ${f}: re-applied with per-command savepoints; ${errors.length - drift} data command(s) refused, ${drift} command(s) skipped for production-only objects`);
   }
   console.log(`${files.length} migrations applied in ${Math.round((Date.now() - t1) / 1000)} s; ${retried.length} re-applied with ${tolerated.length} data command(s) refused`);
   // Disclosed in the evidence: exactly which data commands did not apply, and why.
@@ -322,15 +409,20 @@ async function start() {
         productionOnlyObjectsProvided: provided,
         productionOnlyObjectsNotNeeded: PRODUCTION_ONLY_NOT_NEEDED,
         reappliedWithSavepoints: retried,
-        dataCommandsRefused: tolerated,
+        dataCommandsRefused: tolerated.filter((t) => t.cause === "data"),
+        driftCommandsSkipped: tolerated.filter((t) => t.cause === "drift"),
       },
       null,
       2,
     ),
   );
+  const driftCount = tolerated.filter((t) => t.cause === "drift").length;
   if (tolerated.length) {
     const list = retried.slice(0, 12).join(", ") + (retried.length > 12 ? `, … ${retried.length - 12} more` : "");
-    console.log(`::notice title=Fresh database::${tolerated.length} data command(s) in ${retried.length} migration(s) refused for missing production records (all schema applied): ${list}`);
+    console.log(`::notice title=Fresh database::${tolerated.length - driftCount} data command(s) refused for missing production records; ${driftCount} command(s) skipped for production-only objects; in ${retried.length} migration(s): ${list}`);
+  }
+  for (const t of tolerated.filter((x) => x.cause === "drift").slice(0, 10)) {
+    console.log(`::warning title=Repository drift ${t.migration}:${t.line}::${t.refusal.replace(/[\r\n]+/g, " ")} — ${t.statement}`);
   }
   must("schema reload", run("psql", [s.DB_URL, "-X", "-q", "-c", "notify pgrst, 'reload schema'"], { capture: true, env: pgEnv }));
 
