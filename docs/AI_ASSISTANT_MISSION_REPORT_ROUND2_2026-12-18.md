@@ -280,7 +280,7 @@ All dispatched on this branch; reports are comments on issue #158.
 | 50259338981 | `4c53555` | 14/14 | 6/6 | 6/6 | 2/2 | 16/16 | 14/15 | fail: the suite's D9 replay assertion was too strict (reworked) |
 | 50262344174 | `b21de7e` | 14/14 | 6/6 | 6/6 | 2/2 | 16/16 | 13/15 | fail: D1, D5 word-routed (defect 5) |
 | 50266641426 | `7343b45` | 14/14 | 6/6 | 6/6 | 2/2 | 16/16 | 14/15 | fail: approved publish never ran (defect 6) |
-| 50270155510 | `6e9c535` | 14/14 | 5/6 | 6/6 | 2/2 | 16/16 | 15/15 | fail: EP1 request planned as a lone read (defect 7) |
+| 50270155510 | `6e9c535` | 14/14 | 1 ✓ · 1 ✗ · 4 not run | 6/6 | 2/2 | 16/16 | 15/15 | fail: EP1 request planned as a lone read (defect 7); the suite stops at its first failure, so tests 3–6 never ran |
 | **50274023936** | **`2b6ef05`** | **14/14** | **6/6** | **6/6** | **2/2** | **16/16** | **15/15** | **verified** |
 
 ## 9. Honest gaps

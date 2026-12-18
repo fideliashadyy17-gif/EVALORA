@@ -241,5 +241,52 @@ writeFileSync(
   path.join(OUT, "demo-ui.json"),
   JSON.stringify({ dryRun: DRY, base: BASE, passed, failure, checks, steps, shots, turns: state?.log ?? [], database: state?.database ?? null }, null, 2),
 );
+writeFileSync(path.join(OUT, "SUMMARY.md"), summaryMarkdown());
 console.log(`\nLive assistant UI demo: ${checks.filter((c) => c.passed).length}/${checks.length} checks passed${DRY ? " (DRY RUN — fake model)" : ""}.`);
 process.exit(passed ? 0 : 1);
+
+/** The evidence as Markdown: posted on the pull request by the workflow. */
+function summaryMarkdown() {
+  const env = process.env;
+  const run = env.GITHUB_RUN_ID ? `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}` : "local run";
+  const cut = (t, n) => {
+    const one = String(t ?? "").replace(/\s+/g, " ").trim();
+    return one.length > n ? `${one.slice(0, n - 1)}…` : one;
+  };
+  const cell = (t) => String(t ?? "").replace(/\|/g, "\\|");
+  const lines = [
+    `### Assistant UI live demo — ${passed ? "✅ all checks passed" : "❌ failed"}${DRY ? " (DRY RUN — fake model, plumbing only)" : ""}`,
+    "",
+    DRY
+      ? "**Not evidence of Arena AI**: a fake model answered."
+      : "**Evidence type:** genuine Arena AI + the production pipeline (decoder, planner, engine, handlers, provider manager) on an ephemeral PGlite database built from the real migrations; the SHIPPING assistant UI in a real browser via the gated dev harness. **Not Preview, not Production.**",
+    "",
+    `Commit \`${env.DEMO_COMMIT ?? "unknown"}\` · run ${run}${failure ? ` · failure: ${cell(cut(failure, 200))}` : ""}`,
+    "",
+    "| | Check | Detail |",
+    "|---|---|---|",
+    ...checks.map((c) => `| ${c.passed ? "✓" : "✗"} | ${cell(c.name)} | ${cell(cut(c.detail, 140))} |`),
+    "",
+    "#### Turns (as the turn server recorded them)",
+    "",
+    ...(state?.log ?? []).flatMap((l) =>
+      l.kind === "turn"
+        ? [
+            `- **${cell(cut(l.instruction, 110))}** — ${l.mode}${l.attachments?.length ? `, files: ${l.attachments.join(", ")}` : ""} · ${l.strategy} · ${Math.round((l.ms ?? 0) / 1000)} s`,
+            `  - requests: ${(l.requests ?? []).length ? l.requests.map((r) => `\`${r}\``).join(" · ") : "none (held step resumed exactly as approved)"}`,
+            `  - reply: ${cell(cut(l.error ? `ERROR ${l.error}` : l.reply, 420))}`,
+            ...(l.papers ?? []).flatMap((paper) => paper.questions.map((q, i) => `  - saved Q${i + 1}: ${cell(cut(q.prompt, 160))}`)),
+          ]
+        : [`- **approval** ${l.approvalId ?? ""} — ${cell(cut(JSON.stringify(l.decision ?? {}), 200))}`],
+    ),
+    "",
+    "#### Database after the demo (read independently)",
+    "",
+    `- exams: ${(state?.database?.exams ?? []).map((e) => `${e.title} → **${e.status}**`).join("; ") || "none"}`,
+    `- approvals: ${(state?.database?.approvals ?? []).map((a) => `${a.tool} ${a.status}, consumed_at ${a.consumed_at ?? "—"}`).join("; ") || "none"}`,
+    `- executions: ${(state?.database?.executions ?? []).map((e) => `${e.tool}:${e.status}`).join(", ") || "none"}`,
+    "",
+    `Screenshots: ${shots.map((s) => `\`${s.file}\``).join(", ")} — committed to \`artifacts/ai-assistant-live/\` on the PR branch and in the \`assistant-ui-live-demo\` artifact.`,
+  ];
+  return `${lines.join("\n")}\n`;
+}

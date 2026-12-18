@@ -36,7 +36,11 @@ on:
       - "src/lib/ai/**"
 
 permissions:
-  contents: read
+  # contents: write — commit the screenshots to the PR branch;
+  # pull-requests: write — post the summary. Artifacts alone are not enough:
+  # some reviewers' tooling cannot reach the artifact store.
+  contents: write
+  pull-requests: write
 
 concurrency:
   group: assistant-ui-live-demo-${{ github.ref }}
@@ -55,7 +59,9 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: The commit under test
-        run: echo "commit=$(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "commit=$(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "DEMO_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
         with:
@@ -139,6 +145,48 @@ jobs:
             exit 1
           fi
           echo "no output file contains the key"
+
+      - name: Commit the screenshots to the pull request branch
+        # GITHUB_TOKEN pushes never trigger workflows, so this cannot loop.
+        if: always() && github.event_name == 'pull_request'
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          if [ ! -f demo-ui/demo-ui.json ]; then
+            echo "no evidence to commit"
+            exit 0
+          fi
+          dest=artifacts/ai-assistant-live
+          rm -rf "$dest"
+          mkdir -p "$dest"
+          cp demo-ui/* "$dest"/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$dest"
+          if git diff --cached --quiet; then
+            echo "nothing new to commit"
+            exit 0
+          fi
+          git commit -q -m "evidence: assistant UI live demo (run $RUN_ID, commit ${DEMO_COMMIT:0:7})"
+          if git push -q origin "HEAD:refs/heads/$HEAD_REF"; then
+            echo "committed to $HEAD_REF: $(git rev-parse --short HEAD)"
+          else
+            echo "::warning::the branch moved during the run; the screenshots stay in the artifact only"
+          fi
+
+      - name: Post the summary on the pull request
+        if: always() && github.event_name == 'pull_request'
+        env:
+          # The ephemeral workflow token, not a stored secret.
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ ! -f demo-ui/SUMMARY.md ]; then
+            echo "::warning::no summary was written"
+            exit 0
+          fi
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file demo-ui/SUMMARY.md
 
       - name: Upload the evidence
         if: always()
