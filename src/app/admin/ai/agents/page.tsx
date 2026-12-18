@@ -82,9 +82,19 @@ export default async function AdminAgentsPage() {
             with platform tools — organization tools are refused server-side — and every step is journaled.
           </p>
         </div>
-        <Badge tone={provider.configured ? "gold" : "gray"}>
-          {provider.configured ? `Model: ${provider.provider}` : "No model credential"}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone={provider.configured ? "gold" : "gray"}>
+            {provider.configured ? `Model: ${provider.provider}` : "No model credential"}
+          </Badge>
+          {/* Parity with the organization agents page: the two surfaces link
+              to each other, so nobody has to guess the other one exists. */}
+          <Link
+            href="/admin/ai"
+            className="rounded-xl border border-evergreen-900/25 bg-white px-3.5 py-2 text-xs font-semibold text-evergreen-900 transition hover:bg-evergreen-50"
+          >
+            Open the assistant
+          </Link>
+        </div>
       </div>
       <AdminAiSubNav active="agent" />
 

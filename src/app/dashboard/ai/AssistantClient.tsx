@@ -22,7 +22,7 @@ import {
   type QuickAction,
 } from "@/components/assistant/AssistantWorkspace";
 import { AssistantMarkdown } from "@/components/assistant/AssistantMarkdown";
-import { runAssistant, type AssistantTurn } from "./actions";
+import { approveAssistantAction, runAssistant, type AssistantTurn } from "./actions";
 
 export interface QuickRights {
   exams: boolean;
@@ -343,6 +343,9 @@ export function AssistantClient({
         userName={userName || "there"}
         storageKey={STORAGE_KEY}
         submitAction={submitAction}
+        // Only a user who may approve (ai.manage_agents) gets the chat's
+        // approve button; everyone else keeps the advisory text.
+        approveAction={canApproveSensitive ? approveAssistantAction : undefined}
         quickActions={quickActions}
         chipGroups={CHIP_GROUPS}
         grounding={

@@ -42,6 +42,7 @@ import { TOOLS, toolsForPermissions } from "@/lib/ai/tools";
 import type { ExecutionOutcome } from "@/lib/ai/engine";
 import { ToolError } from "@/lib/ai/types";
 import { subjectScopeGate } from "@/lib/ai/subjectScope";
+import { decideApprovalForAssistant } from "@/lib/ai/approvals";
 
 /**
  * What the page already knows, in the shape the deterministic rules read.
@@ -689,4 +690,88 @@ export async function runSaaSAssistant(input: {
     grounding: { classes: 0, subjects: 0, questions: 0, examinations: 0, modules: ["saas"], notes: ["SaaS Super Admin console"] },
     conversation: serializeConversation(advanced ?? state),
   };
+}
+
+/* ── Chat approvals: the "Approve and run for real" button ─────────────── */
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Approve a pending sensitive operation FROM THE CHAT, then let the caller
+ * re-run it with the approval id (the engine's claim step consumes it).
+ *
+ * Authority is checked here, before anything is written: the same
+ * `ai.manage_agents` permission the Agents & approvals page requires. The
+ * decision itself is the shared pending→approved transition with the same
+ * audit event as that page — one Approver, three entrances.
+ */
+export async function approveAssistantAction(
+  approvalId: string,
+): Promise<{ ok: boolean; message?: string }> {
+  if (!UUID_RE.test(String(approvalId ?? ""))) {
+    return { ok: false, message: "That approval id is not valid." };
+  }
+  const ctx = await requireUser();
+  const org = activeOrg(ctx);
+  if (!org) return { ok: false, message: "Select a workspace first." };
+  if (!(await canOperate(ctx, org.id, "ai.manage_agents"))) {
+    return {
+      ok: false,
+      message:
+        "You do not have permission to approve this operation. An administrator can approve it in Agents & approvals — nothing was executed.",
+    };
+  }
+  const admin = createAdminClient();
+  return decideApprovalForAssistant(admin, {
+    approvalId,
+    organizationId: org.id,
+    decidedBy: ctx.user.id,
+    note: "Approved from the assistant chat.",
+    audit: async (tool) => {
+      await audit(ctx, "ai.approval.approved", "ai_approval", approvalId, org.id, {
+        tool,
+        via: "assistant_chat",
+      });
+    },
+  });
+}
+
+/**
+ * The SaaS console twin: platform scope only (`super_admin` + the
+ * `evalora-platform` organization), same decision, same audit event.
+ * A refusal is a returned message, never a redirect — the chat must stay on
+ * the thread and show what happened.
+ */
+export async function approveSaaSAssistantAction(
+  approvalId: string,
+): Promise<{ ok: boolean; message?: string }> {
+  if (!UUID_RE.test(String(approvalId ?? ""))) {
+    return { ok: false, message: "That approval id is not valid." };
+  }
+  const ctx = await requireUser();
+  if (ctx.profile.platform_role !== "super_admin") {
+    return {
+      ok: false,
+      message: "Only a platform super admin can approve platform operations — nothing was executed.",
+    };
+  }
+  const admin = createAdminClient();
+  const { data: platformOrg } = await admin
+    .from("organizations")
+    .select("id")
+    .eq("slug", "evalora-platform")
+    .maybeSingle();
+  if (!platformOrg) return { ok: false, message: "The platform organization was not found." };
+  return decideApprovalForAssistant(admin, {
+    approvalId,
+    organizationId: platformOrg.id,
+    decidedBy: ctx.user.id,
+    note: "Approved from the assistant chat.",
+    audit: async (tool) => {
+      await audit(ctx, "ai.approval.approved", "ai_approval", approvalId, platformOrg.id, {
+        tool,
+        via: "assistant_chat",
+      });
+    },
+  });
 }

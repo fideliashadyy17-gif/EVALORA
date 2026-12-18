@@ -57,6 +57,11 @@ const seededTurns = (): AssistantTurn[] => {
     text: "I read both files. The brief describes a fractions lesson with four exercises, and the photo shows a classroom whiteboard.",
   };
   const u5 = { role: "user" as const, text: "Summarise the fractions lesson in Markdown." };
+  const u6 = { role: "user" as const, text: "Adjust the published CE2 mathematics grades by one point." };
+  const a6 = {
+    role: "assistant" as const,
+    text: '"Apply grade adjustments" changes published marks, so it needs a human approval first. The request is in the approval queue; nothing has changed.',
+  };
   const a5 = {
     role: "assistant" as const,
     // Real Markdown + LaTeX + the two injection hazards a reply may carry:
@@ -174,6 +179,29 @@ const seededTurns = (): AssistantTurn[] => {
       grounding,
       conversation: conversation([u1, a1, u2, a2, u3, a3, u4, a4, u5, a5], null, "en"),
     },
+    // The approval queue in chat: the step stays queued (no fake success)
+    // and the turn carries the real pending id — the browser test asserts
+    // the "Approve and run for real" button renders for an approver and
+    // never clicks it (a click would leave the harness for /login).
+    {
+      instruction: u6.text,
+      reply: a6.text,
+      strategy: "rules",
+      executed: [
+        {
+          tool: "apply_grade_adjustments",
+          title: "Apply grade adjustments",
+          ok: false,
+          summary: "Queued for human approval — no mark has changed.",
+          code: "approval_required",
+          approvalId: "11111111-2222-4333-8444-555555555555",
+          detail:
+            '"Apply grade adjustments" changes published or graded data, so it needs a human approval. The request is in the approval queue; nothing has been changed.',
+        },
+      ],
+      grounding,
+      conversation: conversation([u1, a1, u2, a2, u3, a3, u4, a4, u5, a5, u6, a6], null, "en"),
+    },
   ];
 };
 
@@ -225,6 +253,46 @@ const seededSaasTurns = (): AssistantTurn[] => [
         {
           role: "assistant" as const,
           text: "Platform summary: 3 registered institutions (2 active, 1 suspended), 3 subscriptions (2 active, 1 past due) and 2 registered users. One subscription needs attention today.",
+        },
+      ],
+      pending: null,
+      language: "en",
+    },
+  },
+  // The platform approval queue in chat — same contract as the org seed:
+  // queued, honest, with the real pending id; the browser test asserts the
+  // button and never clicks it.
+  {
+    instruction: "Cancel the past-due subscription for Greenfield Academy.",
+    reply:
+      '"Cancel subscription" ends a paying plan, so it needs a human approval first. The request is in the approval queue; nothing has changed.',
+    strategy: "rules",
+    executed: [
+      {
+        tool: "platform_subscription_update",
+        title: "Cancel a subscription",
+        ok: false,
+        summary: "Queued for human approval — the subscription is untouched.",
+        code: "approval_required",
+        approvalId: "99999999-8888-4777-8666-555555555555",
+        detail:
+          '"Cancel subscription" ends a paying plan, so it needs a human approval. The request is in the approval queue; nothing has been changed.',
+      },
+    ],
+    grounding: { classes: 0, subjects: 0, questions: 0, examinations: 0, modules: ["saas"], notes: ["SaaS Super Admin console"] },
+    conversation: {
+      id: "harness-saas-1",
+      title: "Platform health check",
+      turns: [
+        { role: "user" as const, text: "Give me a platform health check." },
+        {
+          role: "assistant" as const,
+          text: "Platform summary: 3 registered institutions (2 active, 1 suspended), 3 subscriptions (2 active, 1 past due) and 2 registered users. One subscription needs attention today.",
+        },
+        { role: "user" as const, text: "Cancel the past-due subscription for Greenfield Academy." },
+        {
+          role: "assistant" as const,
+          text: '"Cancel subscription" ends a paying plan, so it needs a human approval first. The request is in the approval queue; nothing has changed.',
         },
       ],
       pending: null,

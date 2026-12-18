@@ -150,6 +150,16 @@ ok(
 await page.screenshot({ path: `${SHOTS}/org-attachment-cards-reload.png`, fullPage: true });
 await page.screenshot({ path: `${SHOTS}/org-markdown-reply.png`, fullPage: true });
 
+// C4: the chat's approval queue. The seeded pending step must offer the real
+// approve button (the harness passes canApproveSensitive, so approveAction is
+// wired). Asserted, never clicked — a click would run the server action, which
+// redirects out of the harness to /login.
+ok(
+  "the approval step offers the approve button",
+  (await page.getByRole("button", { name: "Approve and run for real" }).count()) === 1,
+);
+await page.screenshot({ path: `${SHOTS}/org-approval-step.png`, fullPage: true });
+
 // Composer: multimodal controls + mode toggle.
 await page.setViewportSize({ width: 1440, height: 900 });
 await page.goto(`${BASE}/dev/ai-assistant`, { waitUntil: "networkidle" });
@@ -249,7 +259,10 @@ for (const vp of VIEWPORTS) {
   const body = await page.evaluate(() => document.body.textContent ?? "");
   ok(`saas welcome renders at ${vp.width}`, /run the platform today|SaaS Super Admin/i.test(body));
   ok(`saas platform prompts offered at ${vp.width}`, /Platform health check/i.test(body));
-  ok(`saas composer is read-only labelled at ${vp.width}`, /Read-only platform view/i.test(body));
+  // C4 parity: the read-only badge lived where the mode toggle now sits —
+  // with showModeToggle on it must be gone, replaced by Preview / Run for
+  // real (asserted below) and the page-level approval-queue copy.
+  ok(`saas composer no longer claims read-only at ${vp.width}`, !/Read-only platform view/i.test(body));
   ok(`no horizontal overflow at ${vp.width}`, (await overflowX()) <= 1, `${await overflowX()}px`);
   await page.screenshot({ timeout: 45000, path: `${SHOTS}/saas-welcome-${vp.name}.png`, fullPage: true });
 }
@@ -264,15 +277,26 @@ const saasThread = await page.evaluate(() => document.body.textContent ?? "");
 ok("the saas conversation shows the platform question", saasThread.includes("Give me a platform health check"));
 ok("the saas answer reflects platform data", /3 registered institutions/i.test(saasThread));
 ok("the saas preview card shows platform statistics", /Platform-wide statistics/i.test(saasThread));
+// C4: the SaaS console offers the same approve button for its queued step —
+// super admin is the platform's only approver, so approveAction is always on.
+ok(
+  "the saas approval step offers the approve button",
+  (await page.getByRole("button", { name: "Approve and run for real" }).count()) === 1,
+);
 await page.screenshot({ timeout: 45000, path: `${SHOTS}/saas-conversation-desktop.png`, fullPage: true });
 await page.setViewportSize({ width: 390, height: 844 });
 await page.screenshot({ timeout: 45000, path: `${SHOTS}/saas-conversation-phone.png`, fullPage: true });
 ok("no overflow in saas conversation on phone", (await overflowX()) <= 1, `${await overflowX()}px`);
 
-// SaaS composer has NO execute toggle — it is read-only by design.
+// C4 parity: the SaaS composer now carries the same preview / run-for-real
+// toggle as the organization workspace — writes happen only through the
+// approval queue, never silently. (Previously asserted absent.)
 await page.setViewportSize({ width: 1440, height: 900 });
 await page.goto(`${BASE}/dev/ai-assistant?surface=saas`, { waitUntil: "networkidle" });
-ok("the saas composer has no run-for-real toggle", (await page.getByRole("button", { name: "Run for real" }).count()) === 0);
+ok(
+  "the saas composer has the run-for-real toggle (parity)",
+  (await page.getByRole("button", { name: "Run for real" }).count()) > 0,
+);
 await page.locator("textarea").fill("Which subscriptions need attention?");
 await page.screenshot({ timeout: 45000, path: `${SHOTS}/saas-composer-typed.png` });
 

@@ -208,6 +208,7 @@ export function AssistantWorkspace({
   userName,
   storageKey,
   submitAction,
+  approveAction,
   quickActions,
   chipGroups,
   grounding,
@@ -220,6 +221,13 @@ export function AssistantWorkspace({
   userName: string;
   storageKey: string;
   submitAction: (input: AssistantSubmitInput) => Promise<AssistantTurn>;
+  /**
+   * Decides a pending approval with the caller's authority. Present only
+   * when the surface's user may approve (org: `ai.manage_agents`; SaaS:
+   * super admin) — without it the approval box keeps its advisory text and
+   * offers no button, exactly like the embedded panel.
+   */
+  approveAction?: (approvalId: string) => Promise<{ ok: boolean; message?: string }>;
   quickActions: QuickAction[];
   chipGroups: ChipGroup[];
   grounding: ReactNode;
@@ -384,6 +392,45 @@ export function AssistantWorkspace({
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [instruction, attachments, mode, submitAction, pagePath],
+  );
+
+  /**
+   * "Approve and run for real": decide FIRST (server-side, authority
+   * checked), then re-run the very same instruction in execute mode with the
+   * approval id — the engine's claim step consumes it. A refusal becomes an
+   * honest error turn on the thread; a dropped connection keeps the same
+   * contract as any other send.
+   */
+  const approveVia = useCallback(
+    (approvalId: string, instruction: string) => {
+      if (!approveAction) return;
+      startTransition(async () => {
+        let decision: { ok: boolean; message?: string };
+        try {
+          decision = await approveAction(approvalId);
+        } catch {
+          decision = {
+            ok: false,
+            message: "The approval could not reach the server. Nothing was changed — try again.",
+          };
+        }
+        if (!decision.ok) {
+          setTurns((prev) => [
+            ...prev,
+            {
+              instruction,
+              reply: "",
+              strategy: "rules",
+              executed: [],
+              error: decision.message ?? "The approval was refused. Nothing was executed.",
+            },
+          ]);
+          return;
+        }
+        run(instruction, "execute", approvalId);
+      });
+    },
+    [approveAction, run],
   );
 
   /* ── Voice input (Web Speech API, feature-detected) ──────────────── */
@@ -681,7 +728,11 @@ export function AssistantWorkspace({
                   index={index}
                   speaking={speakingIndex === index}
                   onSpeak={() => speak(turn.reply, index)}
-                  onApprove={(approvalId) => run(turn.instruction, "execute", approvalId)}
+                  onApprove={
+                    approveAction
+                      ? (approvalId) => approveVia(approvalId, turn.instruction)
+                      : undefined
+                  }
                 />
               ))}
               {pending && (
