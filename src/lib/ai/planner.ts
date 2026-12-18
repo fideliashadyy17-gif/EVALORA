@@ -793,6 +793,26 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
       }
     }
     const fallback = rulePlan(instruction, deps.facts, deps.pending, deps.catalog);
+    // The model is unreachable and the instruction asks for an OPERATION the
+    // word router cannot plan: its fallback is a read at best — a different
+    // request. Live (run 50306372833), three planner calls timed out on
+    // « Publie maintenant l'examen « Examen Quorvenna » en statut ouvert » and
+    // the router answered "Found 1 examination(s)." — no approval, no
+    // publication, and no word that the request was not carried out. Say so
+    // instead. A fallback that plans the requested write, or asks about it,
+    // still runs; so does any read the teacher asked for.
+    const fallbackWrites = fallback.steps.some((s) => TOOLS.find((t) => t.name === s.tool)?.risk.writes);
+    const fallbackAsks = ("pending" in fallback && Boolean(fallback.pending)) || (!fallback.steps.length && isQuestion(fallback.refusal ?? ""));
+    if (!fallbackWrites && !fallbackAsks && asksForOperation(instruction)) {
+      return {
+        steps: [],
+        strategy: "rules",
+        refusal:
+          "I could not carry out this request: the AI model did not return a usable plan just now" +
+          (error instanceof CoreModelError ? ` (${error.message})` : "") +
+          ". Nothing was changed, and no other operation was run in its place. Send it again in a moment.",
+      };
+    }
     const blocked = fallback.steps.filter((s) => !allowedNames.has(s.tool));
     if (blocked.length) {
       const substituted = substituteBlockedRead(instruction, blocked[0].tool, fallback.steps, allowedNames, surface);
@@ -978,6 +998,25 @@ const CREATE_VERBS = new RegExp(
 /** "How many exams…", "Quels quiz…", "Show me the competitions": a question about data. */
 const DATA_QUESTION_START =
   /^(?:how|what|which|when|where|who|why|combien|quel(?:le)?s?|qu['’]est|quand|où|ou\b|qui|pourquoi|comment|list|liste[rz]?|show|montre[rz]?|affiche[rz]?|display|cu[áa]nt|qu[ée]\b|cu[áa]l|cu[áa]ndo|d[óo]nde|qui[ée]n|por qu[ée]|c[óo]mo|muestra|lista)/i;
+
+/** Platform operations on an institution (Super Admin): suspend, reactivate, archive, restore. */
+const PLATFORM_OPERATION_WORDS = new RegExp(
+  LB +
+    String.raw`(?:suspend(?:s|re|ez|ent|ed)?|r[ée]active[rsz]?|r[ée]activez|reactivate|archive[rsz]?|archivez|restore|r[ée]tabli[rst]?|r[ée]tablissez|suspende[rs]?|reactiva[rs]?)` +
+    LE,
+  "iu",
+);
+
+/**
+ * The instruction asks for an OPERATION — a change on Evalora — rather than
+ * information: an operation verb, and not phrased as a data question
+ * ("Quand publier… ?", "How many exams were published?").
+ */
+function asksForOperation(instruction: string): boolean {
+  const text = instruction.trim();
+  if (!OPERATION_WORDS.test(text) && !PLATFORM_OPERATION_WORDS.test(text)) return false;
+  return !DATA_QUESTION_START.test(text.replace(/^[¿¡\s]+/, "").replace(POLITE_PREFIX, ""));
+}
 
 /** The teacher asks to create something (not how to, not how many). */
 function asksToCreate(instruction: string): boolean {

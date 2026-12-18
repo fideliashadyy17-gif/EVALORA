@@ -450,6 +450,69 @@ await test("executeTool enforces the request identity before any write", async (
   ok(!log.some((c) => c.table === "competitions" && c.op === "insert"), "no write without a verified identity");
 });
 
+/* ── The model unreachable: an operation the router cannot plan is never
+      answered with a different one ───────────────────────────────────── */
+
+// Live run 50306372833: three planner calls timed out on this exact sentence
+// and the router answered "Found 1 examination(s)." — a read in place of the
+// publication, with no word that the request had not been carried out.
+await test("model down + « Publie l'examen « X » » (no id): says it was not done, runs nothing", async () => {
+  const log = [];
+  const run = await runInstruction("Publie maintenant l'examen « Examen Quorvenna » en statut ouvert (open).", {
+    admin: fakeClient(log), supabase: fakeClient(log), actor: ACTOR, scope: SCOPE,
+    settings, hasPermission: async () => true, env: ENV, containsStudentData: false,
+    modelTransport: transportFailing,
+  });
+  eq(run.plan.steps.length, 0, `no substitute step may be planned: ${JSON.stringify(run.plan.steps)}`);
+  eq(run.outcomes.length, 0, "nothing may execute");
+  ok(/could not carry out this request/i.test(run.plan.refusal ?? ""), `must say the request was not carried out: ${run.plan.refusal}`);
+  ok(/nothing was changed/i.test(run.plan.refusal ?? ""), "must say nothing changed");
+  ok(!/Found \d+ examination/i.test(run.plan.refusal ?? ""), "must not answer with a listing");
+  ok(!log.some((c) => c.table === "ai_executions" && c.op === "insert"), "no execution may be journalled");
+});
+
+await test("model down + a platform operation (« Suspends le Lycée Varnelle »): says it was not done", async () => {
+  const run = await planInstruction("Suspends le Lycée Varnelle.", {
+    admin: fakeClient([]), supabase: fakeClient([]), actor: ACTOR, scope: SCOPE,
+    settings, hasPermission: async () => true, env: ENV, containsStudentData: false,
+    modelTransport: transportFailing,
+  });
+  eq(run.steps.length, 0, `no substitute step: ${JSON.stringify(run.steps)}`);
+  ok(/could not carry out this request/i.test(run.refusal ?? ""), String(run.refusal));
+});
+
+await test("model down: a rule-planned WRITE still runs (« Crée une compétition appelée … »)", async () => {
+  const plan = await planInstruction("Crée une compétition appelée Maths Sprint", {
+    admin: fakeClient([]), supabase: fakeClient([]), actor: ACTOR, scope: SCOPE,
+    settings, hasPermission: async () => true, env: ENV, containsStudentData: false,
+    modelTransport: transportFailing,
+  });
+  eq(plan.steps[0]?.tool, "create_competition", "the guard must not block a write the router can plan");
+  ok(!plan.refusal || !/could not carry out/i.test(plan.refusal), String(plan.refusal));
+});
+
+await test("model down: a question about data is still answered by the router's read", async () => {
+  // How-to questions carry an operation verb: they are still questions.
+  for (const q of ["How many exams were published this term?", "Combien d'examens sont publiés ?", "Liste les examens", "How do I publish an exam?", "Quand dois-je publier l'examen ?", "Which institutions are suspended?"]) {
+    const plan = await planInstruction(q, {
+      admin: fakeClient([]), supabase: fakeClient([]), actor: ACTOR, scope: SCOPE,
+      settings, hasPermission: async () => true, env: ENV, containsStudentData: false,
+      modelTransport: transportFailing,
+    });
+    ok(!/could not carry out/i.test(plan.refusal ?? ""), `${q} → must not be refused as an operation: ${plan.refusal}`);
+  }
+});
+
+await test("model UP: a planned read for a publish request is not affected by the guard (catch path only)", async () => {
+  const plan = await planInstruction("Publie l'examen « Examen Quorvenna ».", {
+    admin: fakeClient([]), supabase: fakeClient([]), actor: ACTOR, scope: SCOPE,
+    settings, hasPermission: async () => true, env: ENV, containsStudentData: false,
+    modelTransport: transportReturning(modelPlanFor("list_examinations", {})),
+  });
+  eq(plan.strategy, "model");
+  eq(plan.steps[0]?.tool, "list_examinations");
+});
+
 Module._load = originalLoad;
 rmSync(outDir, { recursive: true, force: true });
 console.log(`\nAI instruction routing: ${n} checks passed.`);
