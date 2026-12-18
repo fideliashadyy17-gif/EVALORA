@@ -1,0 +1,8 @@
+# Real-format document fixtures (scripts/e2e-assistant-documents.mjs): byte-exact.
+# The scanned PDF is ASCII85-encoded, so git would otherwise treat it as text and
+# a CRLF checkout (core.autocrlf) would shift its xref offsets and corrupt it.
+scripts/fixtures/documents/*.pdf binary
+scripts/fixtures/documents/*.docx binary
+scripts/fixtures/documents/*.xlsx binary
+scripts/fixtures/documents/*.pptx binary
+scripts/fixtures/documents/*.png binary

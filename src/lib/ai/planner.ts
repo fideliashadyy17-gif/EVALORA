@@ -209,6 +209,17 @@ export async function permittedTools(deps: PlannerDeps) {
 
 /* ── Model planning ─────────────────────────────────────────────────── */
 
+/**
+ * Longest reply the assistant shows for an ANSWER (a document summary, an
+ * exercise solved, a product explanation). The planner prompt asks for
+ * Markdown headings, lists and tables, so answers are often longer than a
+ * sentence: a 500-character cap cut summaries mid-sentence — observed live on
+ * a PPTX analysis whose solution ("36") was the part cut off. Bounded so one
+ * reply cannot bloat the conversation state; pending-question state keeps
+ * its own short cap.
+ */
+const MAX_ANSWER_CHARS = 6000;
+
 function planSystemPrompt(
   allowed: { name: string; description: string; risk: { risk: string }; input: unknown }[],
   surface: "org" | "saas" = "org",
@@ -468,7 +479,7 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
         return {
           steps: [],
           strategy: "model",
-          refusal: refusalText.slice(0, 500),
+          refusal: refusalText.slice(0, MAX_ANSWER_CHARS),
           pending: pendingFromModel(parsed, instruction, deps.pending),
         };
       }
@@ -513,7 +524,7 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
         surface,
       );
       if (substitutedDecline) return substitutedDecline;
-      return { steps: [], strategy: "model", refusal: refusalText.slice(0, 500) };
+      return { steps: [], strategy: "model", refusal: refusalText.slice(0, MAX_ANSWER_CHARS) };
     }
     const { steps, dropped, needsInfo } = validateModelPlan(parsed, allowedNames);
 
@@ -808,7 +819,7 @@ async function answerFromAttachments(
     },
   );
   const answer = String(answered.text ?? "").trim();
-  return answer ? answer.slice(0, 500) : null;
+  return answer ? answer.slice(0, MAX_ANSWER_CHARS) : null;
 }
 
 
@@ -869,5 +880,5 @@ async function conversationalAnswer(
     },
   );
   const answer = String(answered.text ?? "").trim();
-  return answer ? answer.slice(0, 700) : null;
+  return answer ? answer.slice(0, MAX_ANSWER_CHARS) : null;
 }

@@ -718,7 +718,11 @@ async function createExamination(runtime: ToolRuntime, args: Record<string, unkn
         preferred: { provider: runtime.settings.preferredProvider, model: runtime.settings.preferredModel },
         transport: runtime.modelTransport,
       });
-      plan = drafted.plan;
+      // The teacher's explicit title is the record's name — the one they will
+      // use to find, publish or share it ("publie l'examen « Bilan T1 »").
+      // The author may only fill the title in when none was given.
+      const explicitTitle = optionalString(args.title, 160);
+      plan = explicitTitle ? { ...drafted.plan, title: explicitTitle } : drafted.plan;
       authoredBy = "model";
       modelNote = material
         ? `Questions authored from the attached file(s) (${sourceMaterialNames(material)}) by ${drafted.provider}/${drafted.model}; every answer was re-checked against the platform scorer.`

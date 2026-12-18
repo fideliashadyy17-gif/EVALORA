@@ -87,7 +87,7 @@ for (const must of ["lib/ai/sourceMaterial.js", "lib/ai/planner.js", "lib/ai/eng
 /* ── Seams: server-only + session + authoring services ─────────────────── */
 const ORG = "de000000-0000-4000-8000-0000000005a1";
 const USER = "de000000-0000-4000-8000-0000000005a2";
-const saved = { questions: [], quizzes: [] };
+const saved = { questions: [], quizzes: [], exams: [] };
 
 const authStub = {
   CREATOR_ROLES: ["owner", "admin", "teacher", "organizer"],
@@ -133,6 +133,15 @@ const quizActionStub = {
   },
 };
 
+// The examination row: only its title matters here (S13).
+const examinationCreationStub = {
+  createExaminationFromForm: async (formData) => {
+    const examId = crypto.randomUUID();
+    saved.exams.push({ id: examId, title: String(formData.get("title") ?? "") });
+    return { ok: true, examId, accessCode: "TEST-1" };
+  },
+};
+
 const repoRequire = createRequire(path.join(root, "package.json"));
 const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
@@ -142,6 +151,7 @@ Module._load = function (request, parent, isMain) {
   if (request === "../entitlements" || request === "@/lib/entitlements") return entitlementStub;
   if (request === "../services/questionAuthoring") return authoringStub;
   if (request === "../services/paperAuthoring") return authoringStub;
+  if (request === "../services/examinationCreation") return examinationCreationStub;
   if (request === "@/app/dashboard/questions/actions") return questionActionStub;
   if (request === "@/app/dashboard/quizzes/actions") return quizActionStub;
   if (request.startsWith("./") || request.startsWith("../")) return originalLoad.call(this, request, parent, isMain);
@@ -349,6 +359,7 @@ const baseDeps = (overrides) => ({
 const resetSaved = () => {
   saved.questions.length = 0;
   saved.quizzes.length = 0;
+  saved.exams.length = 0;
 };
 const outcomeOf = (planned, tool) => (planned.outcomes ?? []).find((o) => o.tool === tool);
 
@@ -580,6 +591,51 @@ const outcomeOf = (planned, tool) => (planned.outcomes ?? []).find((o) => o.tool
   const fOut = await f.run();
   const fApproval = f.admin.writes.find((w) => w.table === "ai_approvals");
   ok("S12f an unquoted title binds to the most specific match", fOut.code === "approval_required" && fApproval?.row.target_id === COPY, JSON.stringify(fApproval?.row ?? fOut));
+}
+
+/* ── S13: the teacher's explicit title names the record, not the author's ── */
+{
+  console.log("S13. an explicit examination title wins over the author's own title");
+  const examPlan = (title) =>
+    JSON.stringify({
+      steps: [
+        {
+          tool: "create_examination",
+          args: { instruction: "Examen de géographie sur le document", ...(title ? { title } : {}), subject: "Geography", grade_label: "Grade 6", question_count: 3, from_attachments: true },
+          why: "exam from the file",
+        },
+      ],
+      refusal: "",
+    });
+  // paperJson titles every paper "Quiz": a title the teacher never asked for.
+  const lesson = [{ name: "lecon.docx", kind: "document", text: LESSON, note: "document" }];
+  resetSaved();
+  const named = scripted({ plan: examPlan("Examen Quorvenna"), examiner: () => paperJson(3, "Quorvenna") });
+  const a = outcomeOf(await planner.runInstruction("Crée un examen intitulé « Examen Quorvenna » à partir de ce document.", baseDeps({ modelTransport: named.transport, attachments: lesson })), "create_examination");
+  ok("S13a the examination is saved under the teacher's title", a?.ok === true && saved.exams.length === 1 && saved.exams[0].title === "Examen Quorvenna", JSON.stringify({ outcome: a?.summary ?? a?.detail, exams: saved.exams }));
+  resetSaved();
+  const unnamed = scripted({ plan: examPlan(null), examiner: () => paperJson(3, "Quorvenna") });
+  const b = outcomeOf(await planner.runInstruction("Crée un examen à partir de ce document.", baseDeps({ modelTransport: unnamed.transport, attachments: lesson })), "create_examination");
+  ok("S13b without an explicit title the author's title is kept", b?.ok === true && saved.exams.length === 1 && saved.exams[0].title === "Quiz", JSON.stringify({ outcome: b?.summary ?? b?.detail, exams: saved.exams }));
+}
+
+/* ── S14: a long answer about a file is shown whole, never cut at 500 ──── */
+{
+  console.log("S14. long answers about a file are not truncated");
+  const deck = [{ name: "diaporama.pptx", kind: "document", text: "Bellamy Quorr a 48 melons-lune ; il en vend les 3/4 le matin.", note: "document" }];
+  // Live run 50257172777 (D5): a PPTX summary quoting the exercise ("… le
+  // matin ?") was cut at 500 characters — the solution was the part lost.
+  const withQuestion =
+    "## Résumé de la présentation\n" +
+    "- La situation : le marchand Bellamy Quorr possède 48 melons-lune au marché d'Ostrélia. ".repeat(8) +
+    "\n- L'exercice : « Combien de melons-lune Bellamy Quorr a-t-il vendus le matin ? »\n## Résolution\n3/4 × 48 = 36. Il a vendu **36 melons-lune**. FIN-DE-REPONSE";
+  const a = scripted({ plan: JSON.stringify({ steps: [], refusal: withQuestion }), examiner: () => "{}" });
+  const ranA = await planner.runInstruction("Résume cette présentation et résous l'exercice qu'elle propose.", baseDeps({ modelTransport: a.transport, attachments: deck }));
+  ok("S14a an answer quoting a question (> 500 chars) reaches the user whole", withQuestion.length > 800 && ranA.plan.refusal === withQuestion, `${ranA.plan.refusal?.length ?? 0}/${withQuestion.length} chars`);
+  const plain = "## Résumé\n" + "Le document présente une situation de partage au marché. ".repeat(14) + "Résultat : 36. FIN-DE-REPONSE";
+  const b = scripted({ plan: JSON.stringify({ steps: [], refusal: plain }), examiner: () => "{}" });
+  const ranB = await planner.runInstruction("Résume ce document.", baseDeps({ modelTransport: b.transport, attachments: deck }));
+  ok("S14b a long plain answer reaches the user whole", plain.length > 700 && ranB.plan.refusal === plain, `${ranB.plan.refusal?.length ?? 0}/${plain.length} chars; steps=${ranB.plan.steps.length}`);
 }
 
 console.log(`\ntest-ai-source-material: ${passed} checks passed.`);

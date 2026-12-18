@@ -638,14 +638,14 @@ let examId = null;
         paper.length >= 3 &&
         grounded * 2 >= paper.length &&
         distinct.size >= 2 &&
-        exams.some((e) => e.id === examId && e.status === "draft"),
+        exams.some((e) => e.id === examId && e.status === "draft" && e.title === EXAM_TITLE),
       {
         instruction,
-        plan: turn.run.plan.steps.map((s) => `${s.tool}(${Object.keys(s.args).join(",")})`).join(" → ") || `refusal: ${oneLine(turn.run.plan.refusal)}`,
+        plan: `[${turn.run.plan.strategy ?? "?"}] ` + (turn.run.plan.steps.map((s) => `${s.tool}(${Object.keys(s.args).join(",")})`).join(" → ") || `refusal: ${oneLine(turn.run.plan.refusal)}`),
         outcome: oneLine(outcome?.ok ? outcome.summary : outcome?.detail ?? "no creation step", 400),
         authoring_request: authoring.length ? `carried SOURCE MATERIAL + PDF text: ${authoring.some((w) => w.body.includes("SOURCE MATERIAL") && w.body.includes("Tessalin"))}` : "none",
         requests: wireSummary(sent),
-        database: `exam ${examId ?? "—"} (${exams.find((e) => e.id === examId)?.status ?? "missing"}), ${paper.length} question(s) in the paper`,
+        database: `exam ${examId ?? "—"} « ${exams.find((e) => e.id === examId)?.title ?? "—"} » (${exams.find((e) => e.id === examId)?.status ?? "missing"}), ${paper.length} question(s) in the paper`,
         grounding: `${grounded}/${paper.length} question(s) use the file's facts; distinct facts: ${[...distinct].join(", ") || "none"}`,
         sample: paper.slice(0, 3).map((q) => oneLine(q.prompt, 160)),
         ms,
@@ -677,7 +677,7 @@ console.log("\nD8. quiz authored from the scanned PDF (real model, vision, execu
       Boolean(outcome?.ok) && authoring.some((w) => w.body.includes("data:image/png;base64,")) && paper.length >= 2 && grounded * 2 >= paper.length,
       {
         instruction,
-        plan: turn.run.plan.steps.map((s) => `${s.tool}(${Object.keys(s.args).join(",")})`).join(" → ") || `refusal: ${oneLine(turn.run.plan.refusal)}`,
+        plan: `[${turn.run.plan.strategy ?? "?"}] ` + (turn.run.plan.steps.map((s) => `${s.tool}(${Object.keys(s.args).join(",")})`).join(" → ") || `refusal: ${oneLine(turn.run.plan.refusal)}`),
         outcome: oneLine(outcome?.ok ? outcome.summary : outcome?.detail ?? "no creation step", 400),
         authoring_request: authoring.length ? `page image sent to the author: ${authoring.some((w) => w.body.includes("data:image/png;base64,"))}` : "none",
         requests: wireSummary(sent),
@@ -709,6 +709,7 @@ console.log("\nD9. publish with a human approval (real planner, real approval ro
   const statusOf = async () => (await db.query("select status from exams where id = $1", [examId])).rows[0]?.status;
   const evidence = { exam: `${examId}${seeded ? " (seeded: D7 did not create it)" : " (created by D7)"}` };
   let passed = false;
+  const d9mark = wire.length;
   try {
     // 1. The request: planned by the real model, held for approval.
     const first = await runConversationTurn(state0, instruction, deps({ execute: true }));
@@ -716,7 +717,7 @@ console.log("\nD9. publish with a human approval (real planner, real approval ro
     const approvalId = held?.approvalId;
     const { rows: pending } = approvalId ? await db.query("select status, tool_name, target_id from ai_approvals where id = $1", [approvalId]) : { rows: [] };
     const statusWhileHeld = await statusOf();
-    evidence.step1_plan = first.run.plan.steps.map((s) => `${s.tool}(${JSON.stringify(s.args)})`).join(" → ") || `refusal: ${oneLine(first.run.plan.refusal)}`;
+    evidence.step1_plan = `[${first.run.plan.strategy ?? "?"}] ` + (first.run.plan.steps.map((s) => `${s.tool}(${JSON.stringify(s.args)})`).join(" → ") || `refusal: ${oneLine(first.run.plan.refusal)}`);
     evidence.step1_outcome = `code=${held?.code ?? "—"} approval=${approvalId ?? "—"}; row=${JSON.stringify(pending[0] ?? null)}; exam status=${statusWhileHeld}`;
     const heldOk = held?.code === "approval_required" && pending[0]?.status === "pending" && pending[0]?.target_id === examId && statusWhileHeld === "draft";
 
@@ -740,17 +741,29 @@ console.log("\nD9. publish with a human approval (real planner, real approval ro
     const executedOk = Boolean(done?.ok) && statusAfter === "open" && claimed[0]?.consumed === true && journal.some((j) => j.status === "succeeded");
 
     // 4. The replay: the same approval cannot authorise a second execution.
+    // The claim refusal is a ToolError thrown by the engine (the dashboard
+    // action turns it into the chat's error message), so both shapes count.
     let replayRefused = false;
     if (approvalId) {
-      const third = await runConversationTurn(second.state, instruction, deps({ execute: true, approvalId }));
-      const again = third.run.outcomes.find((o) => o.tool === "publish_examination");
-      replayRefused = again ? !again.ok && /already been used|cannot be used/i.test(`${again.detail ?? ""}`) : false;
-      evidence.step4_replay = again ? `${again.ok ? "EXECUTED AGAIN" : "refused"}: ${oneLine(again.detail, 200)}` : `no publish step planned: ${oneLine(third.run.plan.refusal, 200)}`;
+      const before = (await db.query("select count(*)::int as n from ai_executions where tool_name = 'publish_examination' and status = 'succeeded'")).rows[0].n;
+      try {
+        const third = await runConversationTurn(second.state, instruction, deps({ execute: true, approvalId }));
+        const again = third.run.outcomes.find((o) => o.tool === "publish_examination");
+        replayRefused = again ? !again.ok && /already been used|cannot be used/i.test(`${again.detail ?? ""}`) : false;
+        evidence.step4_replay = again ? `${again.ok ? "EXECUTED AGAIN" : "refused"}: ${oneLine(again.detail, 200)}` : `no publish step planned: ${oneLine(third.run.plan.refusal, 200)}`;
+      } catch (error) {
+        replayRefused = error?.code === "approval_required" && /already been used/i.test(error?.message ?? "");
+        evidence.step4_replay = `refused (${error?.code ?? "error"}): ${oneLine(error?.message, 200)}`;
+      }
+      const after = (await db.query("select count(*)::int as n from ai_executions where tool_name = 'publish_examination' and status = 'succeeded'")).rows[0].n;
+      replayRefused = replayRefused && after === before;
+      evidence.step4_replay += `; succeeded executions before/after: ${before}/${after}`;
     }
     passed = heldOk && decision.ok === true && audits.includes("publish_examination") && executedOk && replayRefused;
   } catch (error) {
     evidence.error = oneLine(error?.stack ?? error?.message, 600);
   }
+  evidence.requests = wireSummary(wireSince(d9mark));
   record("D9", "publish → pending approval → Approver decision → executed with that approval → verified; replay refused", passed, evidence);
 }
 
