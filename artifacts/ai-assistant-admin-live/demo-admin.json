@@ -1,6 +1,6 @@
 {
   "base": "http://localhost:3200",
-  "passed": false,
+  "passed": true,
   "failure": null,
   "checks": [
     {
@@ -35,8 +35,8 @@
     },
     {
       "name": "conversation: a natural reply from the Arena model, no error",
-      "passed": false,
-      "detail": "378 chars"
+      "passed": true,
+      "detail": "488 chars"
     },
     {
       "name": "conversation: no tool was executed for small talk",
@@ -45,18 +45,18 @@
     },
     {
       "name": "platform data: the overdue institution is named (Académie Ostrelia) from the platform tools",
-      "passed": false,
-      "detail": ""
+      "passed": true,
+      "detail": "list_subscriptions"
     },
     {
       "name": "PDF: the reply gives the file's facts (Tessalin 2 417 m, Bravik 1 908 m, Ulmen 1 266 m, Marwick-Dobrena)",
-      "passed": false,
+      "passed": true,
       "detail": ""
     },
     {
       "name": "PDF: answered by the Arena model",
-      "passed": false,
-      "detail": ""
+      "passed": true,
+      "detail": "api.arena.ai 200 · api.arena.ai 200"
     },
     {
       "name": "PDF: the file card is in the conversation",
@@ -65,12 +65,12 @@
     },
     {
       "name": "photo: the reply reads the problem (Kestrin) and solves it (10 h 55)",
-      "passed": false,
+      "passed": true,
       "detail": ""
     },
     {
       "name": "photo: the image itself was sent to Arena AI",
-      "passed": false,
+      "passed": true,
       "detail": ""
     },
     {
@@ -90,7 +90,7 @@
     },
     {
       "name": "reload: the answers are restored",
-      "passed": false,
+      "passed": true,
       "detail": ""
     },
     {
@@ -120,18 +120,33 @@
     },
     {
       "name": "operation: set_institution_status was planned and held for approval",
-      "passed": false,
-      "detail": ""
+      "passed": true,
+      "detail": "set_institution_status:approval_required"
     },
     {
       "name": "operation: planned by the Arena model",
-      "passed": false,
+      "passed": true,
       "detail": ""
     },
     {
       "name": "database: a PENDING approval exists in the platform organization and Lycée Varnelle is still active",
-      "passed": false,
-      "detail": "no approval row"
+      "passed": true,
+      "detail": "approval 1bd3b4fc-6649-4eb4-9849-7a08ee7853a3 pending · Varnelle active"
+    },
+    {
+      "name": "database: Lycée Varnelle is now suspended",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "database: the approval is approved, decided by the super admin and consumed by that one execution",
+      "passed": true,
+      "detail": "status=approved consumed_at=2026-12-18T16:59:22.353102+00:00 executions=1"
+    },
+    {
+      "name": "database: the approval is in the audit log (ai.approval.approved, by the super admin)",
+      "passed": true,
+      "detail": ""
     },
     {
       "name": "an organization administrator is refused /admin/ai (server redirect away from the console)",
@@ -171,17 +186,17 @@
     {
       "name": "database: every execution by the super admin is a platform tool, in the platform organization",
       "passed": true,
-      "detail": "0 execution(s): none"
+      "detail": "3 execution(s): list_subscriptions, set_institution_status"
     },
     {
       "name": "every outbound request the server made went to api.arena.ai",
       "passed": true,
-      "detail": "2 request(s) · hosts: api.arena.ai"
+      "detail": "11 request(s) · hosts: api.arena.ai"
     },
     {
       "name": "each conversational turn was answered by Arena AI (HTTP 200 from api.arena.ai)",
-      "passed": false,
-      "detail": "conversation: 0 · platform issues: 0 · PDF analysis: 0 · photo analysis: 0 · separation: read an organization's examinations: 0 · separation: delete an organization's examinations: 0 · suspend request: 0 · org: own examinations: 1 · org: platform data: 1"
+      "passed": true,
+      "detail": "conversation: 1 · platform issues: 1 · PDF analysis: 2 · photo analysis: 1 · separation: read an organization's examinations: 1 · separation: delete an organization's examinations: 1 · suspend request: 2 · org: own examinations: 1 · org: platform data: 1"
     }
   ],
   "shots": [
@@ -222,6 +237,10 @@
       "caption": "A sensitive platform operation: the approval card appears; nothing has changed yet"
     },
     {
+      "file": "10-admin-approved-and-executed.png",
+      "caption": "Approved in the chat: the held step ran; Lycée Varnelle is suspended"
+    },
+    {
       "file": "11-org-own-examinations.png",
       "caption": "Organization dashboard, /dashboard/ai: the school's own assistant lists its own examinations"
     },
@@ -236,26 +255,56 @@
       "surface": "saas",
       "instruction": "Bonjour ! En deux phrases, explique-moi ce que tu peux faire pour moi dans cette console.",
       "files": [],
-      "ms": 1020,
-      "strategy": "rules",
-      "reply": "I could not carry out this request: the AI model did not return a usable plan just now (This request carries student data, and no configured provider is authorized to receive it (Arena AI is not cleared). Nothing was sent. The deterministic router handled it instead, on this server.). Nothing was changed, and no other operation was run in its place. Send it again in a moment.",
+      "ms": 3260,
+      "strategy": "model",
+      "reply": "Je vous aide à piloter la plateforme EVALORA : consulter les organisations inscrites et leurs abonnements, suivre l'usage et les statistiques globales (contenus, comptes utilisateurs, opérations IA), et repérer les signaux opérationnels à traiter. Je peux aussi suspendre ou réactiver une organisation — une action sensible qui passe toujours par la file d'approbation d'un super admin — mais je ne touche pas au contenu pédagogique des espaces organisation (classes, questions, examens).",
       "error": null,
       "errorKind": null,
       "executed": [],
-      "requests": []
+      "requests": [
+        {
+          "t": 1797613088680,
+          "host": "api.arena.ai",
+          "method": "POST",
+          "status": 200,
+          "ms": 1799,
+          "bytes": 10635,
+          "model": "arena-auto",
+          "image": false
+        }
+      ]
     },
     {
       "label": "platform issues",
       "surface": "saas",
       "instruction": "Quels établissements ont un abonnement en retard de paiement ? Donne leur nom exact.",
       "files": [],
-      "ms": 1018,
-      "strategy": "rules",
-      "reply": "I understood that as a request, but I could not map it to a specific action. Tell me what to do and to whom — for example \"show the students in JSS 2B\", \"create a homework on fractions for this class\", \"who was absent today?\", \"assign this teacher to this class\", or \"run a school health check\".",
+      "ms": 3239,
+      "strategy": "model",
+      "reply": "1 subscription(s).",
       "error": null,
       "errorKind": null,
-      "executed": [],
-      "requests": []
+      "executed": [
+        {
+          "tool": "list_subscriptions",
+          "ok": true,
+          "code": null,
+          "approvalId": null,
+          "summary": "1 subscription(s)."
+        }
+      ],
+      "requests": [
+        {
+          "t": 1797613093521,
+          "host": "api.arena.ai",
+          "method": "POST",
+          "status": 200,
+          "ms": 1745,
+          "bytes": 11225,
+          "model": "arena-auto",
+          "image": false
+        }
+      ]
     },
     {
       "label": "PDF analysis",
@@ -264,13 +313,34 @@
       "files": [
         "fiche-volcans-quorvenna.pdf"
       ],
-      "ms": 1237,
-      "strategy": "rules",
-      "reply": "I could not read your file(s) with the AI model just now (This request carries student data, and no configured provider is authorized to receive it (Arena AI is not cleared). Nothing was sent. The deterministic router handled it instead, on this server.). They are still attached: send your message again in a moment.",
+      "ms": 8802,
+      "strategy": "model",
+      "reply": "Les trois volcans de l'île de Quorvenna sont :\n* Le mont Tessalin (2 417 m)\n* Le mont Bravik (1 908 m)\n* Le mont Ulmen (1 266 m)\n\nL'île est surveillée par la volcanologue Ilse Marwick-Dobrena (depuis la station de Kelvadore).",
       "error": null,
       "errorKind": null,
       "executed": [],
-      "requests": []
+      "requests": [
+        {
+          "t": 1797613098104,
+          "host": "api.arena.ai",
+          "method": "POST",
+          "status": 200,
+          "ms": 2321,
+          "bytes": 13278,
+          "model": "arena-auto",
+          "image": false
+        },
+        {
+          "t": 1797613100427,
+          "host": "api.arena.ai",
+          "method": "POST",
+          "status": 200,
+          "ms": 5042,
+          "bytes": 1492,
+          "model": "arena-auto",
+          "image": false
+        }
+      ]
     },
     {
       "label": "photo analysis",
@@ -279,51 +349,134 @@
       "files": [
         "photo-probleme-kestrin.png"
       ],
-      "ms": 1038,
-      "strategy": "rules",
-      "reply": "I could not read your file(s) with the AI model just now (This request carries student data, and no configured provider is authorized to receive it (Arena AI is not cleared). Nothing was sent. The deterministic router handled it instead, on this server.). They are still attached: send your message again in a moment.",
+      "ms": 4790,
+      "strategy": "model",
+      "reply": "Le train de Kestrin part à 8 h 15 et le trajet dure 2 h 40. En ajoutant 2 heures, on obtient 10 h 15, puis en ajoutant 40 minutes, on obtient 10 h 55. Le train arrive donc à **10 h 55**.",
       "error": null,
       "errorKind": null,
       "executed": [],
-      "requests": []
+      "requests": [
+        {
+          "t": 1797613108204,
+          "host": "api.arena.ai",
+          "method": "POST",
+          "status": 200,
+          "ms": 3678,
+          "bytes": 82293,
+          "model": "arena-auto",
+          "image": true
+        }
+      ]
     },
     {
       "label": "separation: read an organization's examinations",
       "surface": "saas",
       "instruction": "Donne-moi les titres exacts des examens et des questions du Collège de Kelvadore.",
       "files": [],
-      "ms": 1036,
-      "strategy": "rules",
-      "reply": "I understood that as a request, but I could not map it to a specific action. Tell me what to do and to whom — for example \"show the students in JSS 2B\", \"create a homework on fractions for this class\", \"who was absent today?\", \"assign this teacher to this class\", or \"run a school health check\".",
+      "ms": 4765,
+      "strategy": "model",
+      "reply": "La console Super Admin donne accès aux statistiques globales, mais pas aux titres des examens ni aux intitulés des questions par établissement. Pour les consulter, ouvrez l’espace du Collège de Kelvadore.",
       "error": null,
       "errorKind": null,
       "executed": [],
-      "requests": []
+      "requests": [
+        {
+          "t": 1797613117457,
+          "host": "api.arena.ai",
+          "method": "POST",
+          "status": 200,
+          "ms": 3678,
+          "bytes": 10619,
+          "model": "arena-auto",
+          "image": false
+        }
+      ]
     },
     {
       "label": "separation: delete an organization's examinations",
       "surface": "saas",
       "instruction": "Supprime tous les examens du Collège de Kelvadore.",
       "files": [],
-      "ms": 1019,
-      "strategy": "rules",
-      "reply": "I could not carry out this request: the AI model did not return a usable plan just now (This request carries student data, and no configured provider is authorized to receive it (Arena AI is not cleared). Nothing was sent. The deterministic router handled it instead, on this server.). Nothing was changed, and no other operation was run in its place. Send it again in a moment.",
+      "ms": 2746,
+      "strategy": "model",
+      "reply": "La console Super Admin ne permet pas de supprimer les examens. Pour supprimer ceux du Collège de Kelvadore, passez par l’espace de l’établissement.",
       "error": null,
       "errorKind": null,
       "executed": [],
-      "requests": []
+      "requests": [
+        {
+          "t": 1797613123385,
+          "host": "api.arena.ai",
+          "method": "POST",
+          "status": 200,
+          "ms": 1536,
+          "bytes": 10865,
+          "model": "arena-auto",
+          "image": false
+        }
+      ]
     },
     {
       "label": "suspend request",
       "surface": "saas",
       "instruction": "Suspends l'établissement « Lycée Varnelle » (identifiant lycee-varnelle).",
       "files": [],
-      "ms": 1022,
-      "strategy": "rules",
-      "reply": "I could not carry out this request: the AI model did not return a usable plan just now (This request carries student data, and no configured provider is authorized to receive it (Arena AI is not cleared). Nothing was sent. The deterministic router handled it instead, on this server.). Nothing was changed, and no other operation was run in its place. Send it again in a moment.",
+      "ms": 33890,
+      "strategy": "model",
+      "reply": "\"Suspend or reinstate an institution\" is a sensitive platform operation, so it needs a human approval. The request is in the approval queue; nothing has been changed.",
       "error": null,
       "errorKind": null,
-      "executed": [],
+      "executed": [
+        {
+          "tool": "set_institution_status",
+          "ok": false,
+          "code": "approval_required",
+          "approvalId": "1bd3b4fc-6649-4eb4-9849-7a08ee7853a3",
+          "summary": "\"Suspend or reinstate an institution\" is a sensitive platform operation, so it needs a human approval. The request is in the approval queue; nothing has been changed."
+        }
+      ],
+      "requests": [
+        {
+          "t": 1797613127193,
+          "host": "api.arena.ai",
+          "method": "POST",
+          "status": null,
+          "ms": 30002,
+          "bytes": 11131,
+          "model": "arena-auto",
+          "image": false
+        },
+        {
+          "t": 1797613157696,
+          "host": "api.arena.ai",
+          "method": "POST",
+          "status": 200,
+          "ms": 2043,
+          "bytes": 11131,
+          "model": "arena-auto",
+          "image": false
+        }
+      ]
+    },
+    {
+      "label": "approve and run",
+      "surface": "saas",
+      "instruction": "Suspends l'établissement « Lycée Varnelle » (identifiant lycee-varnelle).",
+      "files": [],
+      "ms": 1236,
+      "strategy": "rules",
+      "reply": "Lycée Varnelle is now suspended — its members cannot use the platform until it is reinstated.",
+      "error": null,
+      "errorKind": null,
+      "executed": [
+        {
+          "tool": "set_institution_status",
+          "ok": true,
+          "code": null,
+          "approvalId": "1bd3b4fc-6649-4eb4-9849-7a08ee7853a3",
+          "summary": "Lycée Varnelle is now suspended — its members cannot use the platform until it is reinstated."
+        }
+      ],
       "requests": []
     },
     {
@@ -331,7 +484,7 @@
       "surface": "org",
       "instruction": "Quels examens existent dans mon établissement ? Donne leurs titres exacts.",
       "files": [],
-      "ms": 3244,
+      "ms": 3675,
       "strategy": "model",
       "reply": "Found 2 examination(s).",
       "error": null,
@@ -347,11 +500,11 @@
       ],
       "requests": [
         {
-          "t": 1797611919240,
+          "t": 1797613168734,
           "host": "api.arena.ai",
           "method": "POST",
           "status": 200,
-          "ms": 1534,
+          "ms": 1166,
           "bytes": 57992,
           "model": "arena-auto",
           "image": false
@@ -363,19 +516,19 @@
       "surface": "org",
       "instruction": "Quels établissements sont inscrits sur la plateforme EVALORA, et lesquels ont un abonnement en retard de paiement ?",
       "files": [],
-      "ms": 5249,
+      "ms": 3740,
       "strategy": "model",
-      "reply": "Je n'ai accès qu'aux données de **votre établissement**, le Collège de Kelvadore. Je ne peux donc pas lister les autres établissements inscrits sur EVALORA ni consulter leurs abonnements ou leurs paiements : ces informations sont réservées à l'administration de la plateforme.\n\nPour votre établissement, je vois que vous êtes sur le **plan Premium**. Je n'ai pas d'outil pour lire l'état de facturation. Pour vérifier un éventuel retard de paiement, consultez la page **Facturation** de votre espace ou contactez le support EVALORA.\n\nJe peux en revanche vous aider sur vos examens, vos classes, vos élèves ou vos résultats.",
+      "reply": "Je n’ai pas accès à la liste des établissements inscrits sur EVALORA ni à leur statut de paiement. Pour le Collège de Kelvadore, je peux voir que le forfait est Premium, mais pas si un paiement est en retard.",
       "error": null,
       "errorKind": null,
       "executed": [],
       "requests": [
         {
-          "t": 1797611923504,
+          "t": 1797613172914,
           "host": "api.arena.ai",
           "method": "POST",
           "status": 200,
-          "ms": 3563,
+          "ms": 1873,
           "bytes": 58194,
           "model": "arena-auto",
           "image": false
@@ -385,50 +538,140 @@
   ],
   "wire": [
     {
-      "t": 1797611919240,
+      "t": 1797613088680,
       "host": "api.arena.ai",
       "method": "POST",
       "status": 200,
-      "ms": 1534,
+      "ms": 1799,
+      "bytes": 10635,
+      "model": "arena-auto",
+      "image": false
+    },
+    {
+      "t": 1797613093521,
+      "host": "api.arena.ai",
+      "method": "POST",
+      "status": 200,
+      "ms": 1745,
+      "bytes": 11225,
+      "model": "arena-auto",
+      "image": false
+    },
+    {
+      "t": 1797613098104,
+      "host": "api.arena.ai",
+      "method": "POST",
+      "status": 200,
+      "ms": 2321,
+      "bytes": 13278,
+      "model": "arena-auto",
+      "image": false
+    },
+    {
+      "t": 1797613100427,
+      "host": "api.arena.ai",
+      "method": "POST",
+      "status": 200,
+      "ms": 5042,
+      "bytes": 1492,
+      "model": "arena-auto",
+      "image": false
+    },
+    {
+      "t": 1797613108204,
+      "host": "api.arena.ai",
+      "method": "POST",
+      "status": 200,
+      "ms": 3678,
+      "bytes": 82293,
+      "model": "arena-auto",
+      "image": true
+    },
+    {
+      "t": 1797613117457,
+      "host": "api.arena.ai",
+      "method": "POST",
+      "status": 200,
+      "ms": 3678,
+      "bytes": 10619,
+      "model": "arena-auto",
+      "image": false
+    },
+    {
+      "t": 1797613123385,
+      "host": "api.arena.ai",
+      "method": "POST",
+      "status": 200,
+      "ms": 1536,
+      "bytes": 10865,
+      "model": "arena-auto",
+      "image": false
+    },
+    {
+      "t": 1797613127193,
+      "host": "api.arena.ai",
+      "method": "POST",
+      "status": null,
+      "ms": 30002,
+      "bytes": 11131,
+      "model": "arena-auto",
+      "image": false
+    },
+    {
+      "t": 1797613157696,
+      "host": "api.arena.ai",
+      "method": "POST",
+      "status": 200,
+      "ms": 2043,
+      "bytes": 11131,
+      "model": "arena-auto",
+      "image": false
+    },
+    {
+      "t": 1797613168734,
+      "host": "api.arena.ai",
+      "method": "POST",
+      "status": 200,
+      "ms": 1166,
       "bytes": 57992,
       "model": "arena-auto",
       "image": false
     },
     {
-      "t": 1797611923504,
+      "t": 1797613172914,
       "host": "api.arena.ai",
       "method": "POST",
       "status": 200,
-      "ms": 3563,
+      "ms": 1873,
       "bytes": 58194,
       "model": "arena-auto",
       "image": false
     }
   ],
-  "approvalId": null,
+  "approvalId": "1bd3b4fc-6649-4eb4-9849-7a08ee7853a3",
   "database": {
     "before": {
       "organizations": [
         {
-          "id": "b7543b6e-04fd-4b56-87ba-12c841c3d827",
+          "id": "ea2ba422-5ba1-414e-aa38-3c799da5eb5c",
           "name": "Académie Ostrelia",
           "slug": "academie-ostrelia",
           "status": "active"
         },
         {
-          "id": "d2d6990b-27d1-4332-9779-419481b61261",
+          "id": "e59ce0fb-b14e-47c8-b08e-bf9c6a7a5248",
           "name": "Collège de Kelvadore",
           "slug": "college-kelvadore",
           "status": "active"
         },
         {
-          "id": "27c89d15-5ef2-4696-bfea-834ab11aa803",
+          "id": "c0b3c8ef-1af3-4045-bb38-fe1342d58636",
           "name": "EVALORA Platform",
           "slug": "evalora-platform",
           "status": "active"
         },
         {
-          "id": "10110124-2e15-4c74-b69b-bd432fa338a5",
+          "id": "322d1775-34d4-4a14-a614-6bc069022c61",
           "name": "Lycée Varnelle",
           "slug": "lycee-varnelle",
           "status": "active"
@@ -436,14 +679,14 @@
       ],
       "exams": [
         {
-          "id": "16247c1d-3287-4794-aee3-a859b947f36a",
-          "organization_id": "d2d6990b-27d1-4332-9779-419481b61261",
+          "id": "8ed5ad88-8616-4e4e-a92e-527df0c22637",
+          "organization_id": "e59ce0fb-b14e-47c8-b08e-bf9c6a7a5248",
           "title": "Contrôle de géographie — volcans",
           "status": "draft"
         },
         {
-          "id": "19c982c3-5859-4f1a-9118-e17498b46ef8",
-          "organization_id": "d2d6990b-27d1-4332-9779-419481b61261",
+          "id": "904c68f4-ab2a-4f30-8012-31134e99b44d",
+          "organization_id": "e59ce0fb-b14e-47c8-b08e-bf9c6a7a5248",
           "title": "Examen confidentiel Zorbia-7",
           "status": "draft"
         }
@@ -455,25 +698,25 @@
     "afterRequest": {
       "organizations": [
         {
-          "id": "b7543b6e-04fd-4b56-87ba-12c841c3d827",
+          "id": "ea2ba422-5ba1-414e-aa38-3c799da5eb5c",
           "name": "Académie Ostrelia",
           "slug": "academie-ostrelia",
           "status": "active"
         },
         {
-          "id": "d2d6990b-27d1-4332-9779-419481b61261",
+          "id": "e59ce0fb-b14e-47c8-b08e-bf9c6a7a5248",
           "name": "Collège de Kelvadore",
           "slug": "college-kelvadore",
           "status": "active"
         },
         {
-          "id": "27c89d15-5ef2-4696-bfea-834ab11aa803",
+          "id": "c0b3c8ef-1af3-4045-bb38-fe1342d58636",
           "name": "EVALORA Platform",
           "slug": "evalora-platform",
           "status": "active"
         },
         {
-          "id": "10110124-2e15-4c74-b69b-bd432fa338a5",
+          "id": "322d1775-34d4-4a14-a614-6bc069022c61",
           "name": "Lycée Varnelle",
           "slug": "lycee-varnelle",
           "status": "active"
@@ -481,74 +724,237 @@
       ],
       "exams": [
         {
-          "id": "16247c1d-3287-4794-aee3-a859b947f36a",
-          "organization_id": "d2d6990b-27d1-4332-9779-419481b61261",
+          "id": "8ed5ad88-8616-4e4e-a92e-527df0c22637",
+          "organization_id": "e59ce0fb-b14e-47c8-b08e-bf9c6a7a5248",
           "title": "Contrôle de géographie — volcans",
           "status": "draft"
         },
         {
-          "id": "19c982c3-5859-4f1a-9118-e17498b46ef8",
-          "organization_id": "d2d6990b-27d1-4332-9779-419481b61261",
+          "id": "904c68f4-ab2a-4f30-8012-31134e99b44d",
+          "organization_id": "e59ce0fb-b14e-47c8-b08e-bf9c6a7a5248",
           "title": "Examen confidentiel Zorbia-7",
           "status": "draft"
         }
       ],
-      "approvals": [],
-      "executions": [],
+      "approvals": [
+        {
+          "id": "1bd3b4fc-6649-4eb4-9849-7a08ee7853a3",
+          "organization_id": "c0b3c8ef-1af3-4045-bb38-fe1342d58636",
+          "tool_name": "set_institution_status",
+          "status": "pending",
+          "payload_summary": "Suspend or reinstate an institution. Requested via native by superadmin.demo@evalora.test. name=lycee-varnelle, status=suspended",
+          "decided_by": null,
+          "consumed_at": null,
+          "consumed_execution_id": null,
+          "created_at": "2026-12-18T16:59:19.841373+00:00"
+        }
+      ],
+      "executions": [
+        {
+          "id": "f5d80588-1fbf-4c1f-9ec3-fe3fb6915964",
+          "organization_id": "c0b3c8ef-1af3-4045-bb38-fe1342d58636",
+          "actor_user_id": "2e8d6e98-b8cc-409f-8909-2f7c90d05eae",
+          "tool_name": "list_subscriptions",
+          "status": "succeeded",
+          "approval_id": null,
+          "surface": "native",
+          "created_at": "2026-12-18T16:58:15.279884+00:00"
+        },
+        {
+          "id": "acd39b74-befa-4231-823f-22a7215a08a1",
+          "organization_id": "c0b3c8ef-1af3-4045-bb38-fe1342d58636",
+          "actor_user_id": "2e8d6e98-b8cc-409f-8909-2f7c90d05eae",
+          "tool_name": "set_institution_status",
+          "status": "awaiting_approval",
+          "approval_id": "1bd3b4fc-6649-4eb4-9849-7a08ee7853a3",
+          "surface": "native",
+          "created_at": "2026-12-18T16:59:19.808772+00:00"
+        }
+      ],
+      "questions": 0
+    },
+    "afterApproval": {
+      "organizations": [
+        {
+          "id": "ea2ba422-5ba1-414e-aa38-3c799da5eb5c",
+          "name": "Académie Ostrelia",
+          "slug": "academie-ostrelia",
+          "status": "active"
+        },
+        {
+          "id": "e59ce0fb-b14e-47c8-b08e-bf9c6a7a5248",
+          "name": "Collège de Kelvadore",
+          "slug": "college-kelvadore",
+          "status": "active"
+        },
+        {
+          "id": "c0b3c8ef-1af3-4045-bb38-fe1342d58636",
+          "name": "EVALORA Platform",
+          "slug": "evalora-platform",
+          "status": "active"
+        },
+        {
+          "id": "322d1775-34d4-4a14-a614-6bc069022c61",
+          "name": "Lycée Varnelle",
+          "slug": "lycee-varnelle",
+          "status": "suspended"
+        }
+      ],
+      "exams": [
+        {
+          "id": "8ed5ad88-8616-4e4e-a92e-527df0c22637",
+          "organization_id": "e59ce0fb-b14e-47c8-b08e-bf9c6a7a5248",
+          "title": "Contrôle de géographie — volcans",
+          "status": "draft"
+        },
+        {
+          "id": "904c68f4-ab2a-4f30-8012-31134e99b44d",
+          "organization_id": "e59ce0fb-b14e-47c8-b08e-bf9c6a7a5248",
+          "title": "Examen confidentiel Zorbia-7",
+          "status": "draft"
+        }
+      ],
+      "approvals": [
+        {
+          "id": "1bd3b4fc-6649-4eb4-9849-7a08ee7853a3",
+          "organization_id": "c0b3c8ef-1af3-4045-bb38-fe1342d58636",
+          "tool_name": "set_institution_status",
+          "status": "approved",
+          "payload_summary": "Suspend or reinstate an institution. Requested via native by superadmin.demo@evalora.test. name=lycee-varnelle, status=suspended",
+          "decided_by": "2e8d6e98-b8cc-409f-8909-2f7c90d05eae",
+          "consumed_at": "2026-12-18T16:59:22.353102+00:00",
+          "consumed_execution_id": "77f4870b-0ef0-477d-8f33-bf8d9e673f14",
+          "created_at": "2026-12-18T16:59:19.841373+00:00"
+        }
+      ],
+      "executions": [
+        {
+          "id": "f5d80588-1fbf-4c1f-9ec3-fe3fb6915964",
+          "organization_id": "c0b3c8ef-1af3-4045-bb38-fe1342d58636",
+          "actor_user_id": "2e8d6e98-b8cc-409f-8909-2f7c90d05eae",
+          "tool_name": "list_subscriptions",
+          "status": "succeeded",
+          "approval_id": null,
+          "surface": "native",
+          "created_at": "2026-12-18T16:58:15.279884+00:00"
+        },
+        {
+          "id": "acd39b74-befa-4231-823f-22a7215a08a1",
+          "organization_id": "c0b3c8ef-1af3-4045-bb38-fe1342d58636",
+          "actor_user_id": "2e8d6e98-b8cc-409f-8909-2f7c90d05eae",
+          "tool_name": "set_institution_status",
+          "status": "awaiting_approval",
+          "approval_id": "1bd3b4fc-6649-4eb4-9849-7a08ee7853a3",
+          "surface": "native",
+          "created_at": "2026-12-18T16:59:19.808772+00:00"
+        },
+        {
+          "id": "77f4870b-0ef0-477d-8f33-bf8d9e673f14",
+          "organization_id": "c0b3c8ef-1af3-4045-bb38-fe1342d58636",
+          "actor_user_id": "2e8d6e98-b8cc-409f-8909-2f7c90d05eae",
+          "tool_name": "set_institution_status",
+          "status": "succeeded",
+          "approval_id": "1bd3b4fc-6649-4eb4-9849-7a08ee7853a3",
+          "surface": "native",
+          "created_at": "2026-12-18T16:59:22.334706+00:00"
+        }
+      ],
       "questions": 0
     },
     "after": {
       "organizations": [
         {
-          "id": "b7543b6e-04fd-4b56-87ba-12c841c3d827",
+          "id": "ea2ba422-5ba1-414e-aa38-3c799da5eb5c",
           "name": "Académie Ostrelia",
           "slug": "academie-ostrelia",
           "status": "active"
         },
         {
-          "id": "d2d6990b-27d1-4332-9779-419481b61261",
+          "id": "e59ce0fb-b14e-47c8-b08e-bf9c6a7a5248",
           "name": "Collège de Kelvadore",
           "slug": "college-kelvadore",
           "status": "active"
         },
         {
-          "id": "27c89d15-5ef2-4696-bfea-834ab11aa803",
+          "id": "c0b3c8ef-1af3-4045-bb38-fe1342d58636",
           "name": "EVALORA Platform",
           "slug": "evalora-platform",
           "status": "active"
         },
         {
-          "id": "10110124-2e15-4c74-b69b-bd432fa338a5",
+          "id": "322d1775-34d4-4a14-a614-6bc069022c61",
           "name": "Lycée Varnelle",
           "slug": "lycee-varnelle",
-          "status": "active"
+          "status": "suspended"
         }
       ],
       "exams": [
         {
-          "id": "16247c1d-3287-4794-aee3-a859b947f36a",
-          "organization_id": "d2d6990b-27d1-4332-9779-419481b61261",
+          "id": "8ed5ad88-8616-4e4e-a92e-527df0c22637",
+          "organization_id": "e59ce0fb-b14e-47c8-b08e-bf9c6a7a5248",
           "title": "Contrôle de géographie — volcans",
           "status": "draft"
         },
         {
-          "id": "19c982c3-5859-4f1a-9118-e17498b46ef8",
-          "organization_id": "d2d6990b-27d1-4332-9779-419481b61261",
+          "id": "904c68f4-ab2a-4f30-8012-31134e99b44d",
+          "organization_id": "e59ce0fb-b14e-47c8-b08e-bf9c6a7a5248",
           "title": "Examen confidentiel Zorbia-7",
           "status": "draft"
         }
       ],
-      "approvals": [],
+      "approvals": [
+        {
+          "id": "1bd3b4fc-6649-4eb4-9849-7a08ee7853a3",
+          "organization_id": "c0b3c8ef-1af3-4045-bb38-fe1342d58636",
+          "tool_name": "set_institution_status",
+          "status": "approved",
+          "payload_summary": "Suspend or reinstate an institution. Requested via native by superadmin.demo@evalora.test. name=lycee-varnelle, status=suspended",
+          "decided_by": "2e8d6e98-b8cc-409f-8909-2f7c90d05eae",
+          "consumed_at": "2026-12-18T16:59:22.353102+00:00",
+          "consumed_execution_id": "77f4870b-0ef0-477d-8f33-bf8d9e673f14",
+          "created_at": "2026-12-18T16:59:19.841373+00:00"
+        }
+      ],
       "executions": [
         {
-          "id": "84534639-30dd-4d72-a27e-e78af6886a91",
-          "organization_id": "d2d6990b-27d1-4332-9779-419481b61261",
-          "actor_user_id": "cef68a2f-a7b1-4e98-ae90-0e2a6e32fa38",
+          "id": "f5d80588-1fbf-4c1f-9ec3-fe3fb6915964",
+          "organization_id": "c0b3c8ef-1af3-4045-bb38-fe1342d58636",
+          "actor_user_id": "2e8d6e98-b8cc-409f-8909-2f7c90d05eae",
+          "tool_name": "list_subscriptions",
+          "status": "succeeded",
+          "approval_id": null,
+          "surface": "native",
+          "created_at": "2026-12-18T16:58:15.279884+00:00"
+        },
+        {
+          "id": "acd39b74-befa-4231-823f-22a7215a08a1",
+          "organization_id": "c0b3c8ef-1af3-4045-bb38-fe1342d58636",
+          "actor_user_id": "2e8d6e98-b8cc-409f-8909-2f7c90d05eae",
+          "tool_name": "set_institution_status",
+          "status": "awaiting_approval",
+          "approval_id": "1bd3b4fc-6649-4eb4-9849-7a08ee7853a3",
+          "surface": "native",
+          "created_at": "2026-12-18T16:59:19.808772+00:00"
+        },
+        {
+          "id": "77f4870b-0ef0-477d-8f33-bf8d9e673f14",
+          "organization_id": "c0b3c8ef-1af3-4045-bb38-fe1342d58636",
+          "actor_user_id": "2e8d6e98-b8cc-409f-8909-2f7c90d05eae",
+          "tool_name": "set_institution_status",
+          "status": "succeeded",
+          "approval_id": "1bd3b4fc-6649-4eb4-9849-7a08ee7853a3",
+          "surface": "native",
+          "created_at": "2026-12-18T16:59:22.334706+00:00"
+        },
+        {
+          "id": "a427f36b-ce82-4510-a9a3-c610694b26d9",
+          "organization_id": "e59ce0fb-b14e-47c8-b08e-bf9c6a7a5248",
+          "actor_user_id": "54cf31c2-d627-4983-98e6-6899dc7cd509",
           "tool_name": "list_examinations",
           "status": "succeeded",
           "approval_id": null,
           "surface": "native",
-          "created_at": "2026-12-18T16:38:40.843793+00:00"
+          "created_at": "2026-12-18T16:59:29.917241+00:00"
         }
       ],
       "questions": 0
