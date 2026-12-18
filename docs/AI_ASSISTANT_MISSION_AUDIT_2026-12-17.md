@@ -159,6 +159,19 @@ e2e-assistant-multimodal, live-provider-check local run (its main-branch CI run 
   49827190061 fails the browser leg — `Start recording` button timeout
   (live-class-browser.mjs:660). A hygiene fix will not green that workflow.
 
+**C6 outcome (verified 2026-12-17):** hygiene is now **97/97** — the job takes
+`environment: authenticated-validation` and a named `::error` gate refuses to run
+when `SUPABASE_SERVICE_ROLE_KEY` is empty (PHASE6_* deliberately ungated; the
+script falls back to the public fixture-credential view). Dispatch run
+50240953786 on this branch failed *at the gate* — and that is the truth, not a
+regression: the repository currently has **no** `SUPABASE_SERVICE_ROLE_KEY`
+configured anywhere (main-branch live-ai-verification run 49863076166, 1 day
+earlier, died with "the job holds no Supabase service-role key"; every
+live-class-acceptance run ever made has failed). The gate converts a 6-minute
+degraded run that leaves production residue un-torn-down into a 30-second
+refusal that names the missing credential. Operator action: add the key to the
+`authenticated-validation` environment; no code change can do that.
+
 ## 5. Corrector plan (Étape 2)
 
 | # | Task | Files (expected) | Mission ref |
