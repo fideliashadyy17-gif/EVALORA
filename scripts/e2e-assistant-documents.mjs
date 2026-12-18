@@ -301,6 +301,7 @@ const { runConversationTurn } = requireCompiled(path.join(outDir, "out/lib/ai/co
 const { newConversation } = requireCompiled(path.join(outDir, "out/lib/ai/conversation.js"));
 const { DEFAULT_AI_SETTINGS } = requireCompiled(path.join(outDir, "out/lib/ai/engine.js"));
 const { decideApprovalForAssistant } = requireCompiled(path.join(outDir, "out/lib/ai/approvals.js"));
+const { executeTool } = requireCompiled(path.join(outDir, "out/lib/ai/engine.js"));
 
 /* ── Bookkeeping ───────────────────────────────────────────────────────── */
 const results = [];
@@ -741,23 +742,50 @@ console.log("\nD9. publish with a human approval (real planner, real approval ro
     const executedOk = Boolean(done?.ok) && statusAfter === "open" && claimed[0]?.consumed === true && journal.some((j) => j.status === "succeeded");
 
     // 4. The replay: the same approval cannot authorise a second execution.
-    // The claim refusal is a ToolError thrown by the engine (the dashboard
-    // action turns it into the chat's error message), so both shapes count.
+    // (a) The teacher repeats the request with the same approval through the
+    //     real planner. Correct outcomes: the planner sees the exam is already
+    //     open and plans nothing, or the engine refuses the consumed approval.
+    //     Either way nothing may execute twice.
+    // (b) The guarantee itself, independent of what the model plans: the
+    //     engine is handed the consumed approval directly and must refuse it
+    //     (ai_claim_approval → already_used — the real SQL function).
     let replayRefused = false;
     if (approvalId) {
-      const before = (await db.query("select count(*)::int as n from ai_executions where tool_name = 'publish_examination' and status = 'succeeded'")).rows[0].n;
+      const succeeded = async () => (await db.query("select count(*)::int as n from ai_executions where tool_name = 'publish_examination' and status = 'succeeded'")).rows[0].n;
+      const before = await succeeded();
+      let plannerOk = false;
       try {
         const third = await runConversationTurn(second.state, instruction, deps({ execute: true, approvalId }));
         const again = third.run.outcomes.find((o) => o.tool === "publish_examination");
-        replayRefused = again ? !again.ok && /already been used|cannot be used/i.test(`${again.detail ?? ""}`) : false;
-        evidence.step4_replay = again ? `${again.ok ? "EXECUTED AGAIN" : "refused"}: ${oneLine(again.detail, 200)}` : `no publish step planned: ${oneLine(third.run.plan.refusal, 200)}`;
+        plannerOk = again ? !again.ok && /already been used|cannot be used/i.test(`${again.detail ?? ""}`) : true;
+        evidence.step4a_repeat = again
+          ? `${again.ok ? "EXECUTED AGAIN" : "refused"}: ${oneLine(again.detail, 200)}`
+          : `planner planned no second publish [${third.run.plan.strategy ?? "?"}]: ${oneLine(replyOf(third), 200)}`;
       } catch (error) {
-        replayRefused = error?.code === "approval_required" && /already been used/i.test(error?.message ?? "");
-        evidence.step4_replay = `refused (${error?.code ?? "error"}): ${oneLine(error?.message, 200)}`;
+        plannerOk = error?.code === "approval_required" && /already been used/i.test(error?.message ?? "");
+        evidence.step4a_repeat = `refused (${error?.code ?? "error"}): ${oneLine(error?.message, 200)}`;
       }
-      const after = (await db.query("select count(*)::int as n from ai_executions where tool_name = 'publish_examination' and status = 'succeeded'")).rows[0].n;
-      replayRefused = replayRefused && after === before;
-      evidence.step4_replay += `; succeeded executions before/after: ${before}/${after}`;
+      let engineOk = false;
+      try {
+        const direct = await executeTool(
+          {
+            tool: "publish_examination",
+            args: { examination_id: examId, status: "open", confirm: true },
+            actor: ACTOR,
+            scope: { surface: "native", organizationId: ORG, requestId: crypto.randomUUID() },
+            execute: true,
+            approvalId,
+          },
+          { admin: makeClient(), supabase: makeClient(), env: process.env, hasPermission: async () => true, subjectScope: async () => ({ allowed: true, label: "test" }) },
+        );
+        evidence.step4b_engine = `NOT refused: ${JSON.stringify({ ok: direct.ok, code: direct.code, detail: oneLine(direct.detail, 160) })}`;
+      } catch (error) {
+        engineOk = error?.code === "approval_required" && /already been used/i.test(error?.message ?? "");
+        evidence.step4b_engine = `refused (${error?.code ?? "error"}): ${oneLine(error?.message, 200)}`;
+      }
+      const after = await succeeded();
+      replayRefused = plannerOk && engineOk && after === before;
+      evidence.step4_executions = `succeeded publish executions before/after the replays: ${before}/${after}`;
     }
     passed = heldOk && decision.ok === true && audits.includes("publish_examination") && executedOk && replayRefused;
   } catch (error) {

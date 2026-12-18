@@ -1,5 +1,9 @@
 # Evalora AI Assistant — mission report (Étape 1 → correction plan executed)
 
+> **Round 2 (2026-12-18):** genuine Arena AI validation, real-document understanding, agentic
+> execution with approvals, defects found live and fixed, microphone arrangement and the Live
+> Class operator action — see `docs/AI_ASSISTANT_MISSION_REPORT_ROUND2_2026-12-18.md`.
+
 _Date: 2026-12-17 · branch `arena/af439d9d-evalora` (from `3a01405`) · all results below
 were physically executed in this environment unless explicitly marked otherwise._
 
