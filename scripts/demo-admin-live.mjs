@@ -555,8 +555,17 @@ function freshDatabaseNotes() {
   for (const r of refused) byMigration.set(r.migration, [...(byMigration.get(r.migration) ?? []), r]);
   const rows = [...byMigration.entries()];
   const SHOWN = 30;
+  const provided = stack.productionOnlyObjectsProvided ?? [];
+  const notNeeded = stack.productionOnlyObjectsNotNeeded ?? [];
   return [
     `- ${stack.migrations} migrations applied in version order${stack.skippedNonMigrations?.length ? ` (not migrations, not applied: ${stack.skippedNonMigrations.join(", ")})` : ""}. **Every schema command applied.**`,
+    ...(provided.length
+      ? [
+          `- **Repository drift (pre-existing, not introduced by this PR):** the migrations use ${provided.length + notNeeded.length} object(s) they never create — they exist only in the production database, so a database cannot be built from the repository's migrations alone. The demo stack (CI only, never a migration) provided:`,
+          ...provided.map((o) => `  - \`${o.object}\` before \`${o.before}\` (${o.needed}) — defined as ${o.definition}.`),
+          ...notNeeded.map((n) => `  - not needed on a fresh database: \`${n.split(" — ")[0]}\` — ${n.split(" — ").slice(1).join(" — ")}.`),
+        ]
+      : []),
     rows.length
       ? `- ${rows.length} migration(s) also load PRODUCTION records (the Oak school's papers, classes, competitions…). On an empty database those records — or the tenant they belong to — do not exist, so ${refused.length} data command(s) were refused; each such file was re-applied in one transaction with a savepoint per command (schema applied, only the refused data commands rolled back):`
       : "- Every migration applied as written.",

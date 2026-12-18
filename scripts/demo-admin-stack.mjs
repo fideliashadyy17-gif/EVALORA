@@ -33,6 +33,68 @@ const BIN = process.env.SUPABASE_BIN || "supabase";
 const DIR = process.env.DEMO_STACK_DIR || path.join(process.env.RUNNER_TEMP || os.tmpdir(), "evalora-admin-stack");
 const MIGRATIONS = path.join(root, "supabase", "migrations");
 
+/**
+ * Objects the migration chain USES but never CREATES — they exist only in the
+ * production database, created outside the migrations. A database built from
+ * the repository alone cannot apply the chain without them (pre-existing
+ * drift, found by this demo). The stack provides each one right before the
+ * first migration that needs it, only if absent, and discloses it. CI-only on
+ * purpose: shipped as a migration, a guessed definition would run against
+ * production on merge.
+ */
+export const PRODUCTION_ONLY_OBJECTS = [
+  {
+    object: "public.org_has_feature(uuid, text)",
+    before: "20261125220000_exam_disk_io_and_rls_hotpath_hardening.sql",
+    needed: "public.entitled_org_ids() is LANGUAGE sql: its body, which calls org_has_feature, is validated when it is created",
+    definition:
+      "the repository's own module-entitlement rule (access_module_enabled, 20261125121000) without its caller checks: the latest active/trialing subscription within its period → subscriptions.modules_override, then plans.modules; lapsed or none → the free plan; a key no plan mentions → true",
+    probe: "select to_regprocedure('public.org_has_feature(uuid,text)') is not null",
+    sql: `create function public.org_has_feature(p_org uuid, p_feature text)
+returns boolean
+language plpgsql stable security definer set search_path = public, pg_temp as $fn$
+declare
+  m jsonb;
+  ov jsonb;
+  v_status text;
+  v_end timestamptz;
+begin
+  select p.modules, s.modules_override, s.status,
+         case when s.status = 'trialing' then s.trial_ends_at else s.current_period_end end
+    into m, ov, v_status, v_end
+    from public.subscriptions s
+    join public.plans p on p.id = s.plan_id
+   where s.organization_id = p_org and s.status in ('active', 'trialing')
+   order by s.created_at desc
+   limit 1;
+  if v_status is null or (v_end is not null and v_end <= now()) then
+    select modules into m from public.plans where slug = 'free';
+    ov := null;
+  end if;
+  if jsonb_typeof(ov -> p_feature) = 'boolean' then return (ov ->> p_feature)::boolean; end if;
+  if jsonb_typeof(m -> p_feature) = 'boolean' then return (m ->> p_feature)::boolean; end if;
+  return true;
+end $fn$;
+comment on function public.org_has_feature(uuid, text) is
+  'CI demo stack only: production-only function, not created by the repository migrations.';`,
+  },
+  {
+    object: "public.regrade_myp_version_c (table)",
+    before: "20261201141000_harden_regrade_support_table.sql",
+    needed: "that migration REVOKEs privileges on it unconditionally",
+    definition: "an empty placeholder: production's regrade support table — its columns are not in the repository, and nothing reads it",
+    probe: "select to_regclass('public.regrade_myp_version_c') is not null",
+    sql: `create table public.regrade_myp_version_c (id bigint generated always as identity primary key);
+comment on table public.regrade_myp_version_c is
+  'CI demo stack only: placeholder for a production-only support table.';`,
+  },
+];
+
+/** Production-only objects the chain mentions that a fresh database never reaches (disclosed, not provided). */
+export const PRODUCTION_ONLY_NOT_NEEDED = [
+  "public.org_has_storage(uuid) — called only inside public.enforce_org_storage_quota(), whose storage.objects trigger is not in the migrations either",
+];
+
 /** A GitHub annotation carrying the tail of an output (newlines encoded). */
 export function annotate(title, text, lines = 25) {
   const tail = String(text ?? "")
@@ -203,9 +265,23 @@ async function start() {
   const psqlBase = [s.DB_URL, "-X", "-q", "-b", "-v", "VERBOSITY=verbose"];
   const tolerated = [];
   const retried = [];
+  const provided = [];
+  for (const o of PRODUCTION_ONLY_OBJECTS) {
+    if (!files.includes(o.before)) throw new Error(`${o.object}: its migration ${o.before} is not in supabase/migrations`);
+  }
   const t1 = Date.now();
   const explain = (e) => `line ${e.line}: ${describeRefusal(e)}\n${e.context}\nSTATEMENT: ${e.statement.slice(0, 300)}`;
   for (const [i, f] of files.entries()) {
+    for (const o of PRODUCTION_ONLY_OBJECTS.filter((x) => x.before === f)) {
+      const probe = must(`probe ${o.object}`, run("psql", [s.DB_URL, "-X", "-qtA", "-c", o.probe], { capture: true, env: pgEnv }));
+      if (probe.stdout.trim() === "t") continue;
+      must(
+        `provide ${o.object} before ${f}`,
+        run("psql", [...psqlBase, "-v", "ON_ERROR_STOP=1", "--single-transaction", "-c", o.sql], { capture: true, env: pgEnv }),
+      );
+      provided.push({ object: o.object, before: f, needed: o.needed, definition: o.definition });
+      console.log(`  provided ${o.object} before ${f} (production-only; not created by the migrations)`);
+    }
     const file = path.join(MIGRATIONS, f);
     const own = managesOwnTransaction(readFileSync(file, "utf8"));
     const tx = own ? [] : ["--single-transaction"];
@@ -240,7 +316,14 @@ async function start() {
   writeFileSync(
     path.join(root, "admin-demo", "stack.json"),
     JSON.stringify(
-      { migrations: files.length, skippedNonMigrations: skipped, reappliedWithSavepoints: retried, dataCommandsRefused: tolerated },
+      {
+        migrations: files.length,
+        skippedNonMigrations: skipped,
+        productionOnlyObjectsProvided: provided,
+        productionOnlyObjectsNotNeeded: PRODUCTION_ONLY_NOT_NEEDED,
+        reappliedWithSavepoints: retried,
+        dataCommandsRefused: tolerated,
+      },
       null,
       2,
     ),
