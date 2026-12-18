@@ -2,21 +2,85 @@
 
 **Evidence type:** genuine Arena AI · the REAL application (`next build` + `next start`) at `/admin/ai` and `/dashboard/ai`, real sign-in (password + TOTP), on an EPHEMERAL local Supabase (`supabase start`, every migration applied, seeded test data) inside CI. **Not Preview, not Production; no hosted database was touched.**
 
-Commit `125739b3edf2628d94da859494af1607eb8b44b1` · run https://github.com/fideliashadyy17-gif/EVALORA/actions/runs/50338110055 · failure: locator.click: Timeout 30000ms exceeded. Call log: - waiting for getByRole('button', { name: /Set up authenticator app/i }) at /home/runner/work/EVALORA/EVALORA/scripts/demo-admin-live.mjs:295:73
+Commit `edfa90edefe4c72bfe5b8194eea40ec0e1d499ba` · run https://github.com/fideliashadyy17-gif/EVALORA/actions/runs/50339598233
 
 | | Check | Detail |
 |---|---|---|
 | ✓ | seed: 4 organizations, 2 examinations inside Collège de Kelvadore, no AI approval yet | 4 organizations · 2 examinations · 0 approvals |
 | ✓ | super admin: the password sign-in is gated by the platform's mandatory TOTP enrolment | /settings/security |
+| ✓ | super admin: TOTP enrolled through the real security screen (session now AAL2) |  |
+| ✓ | /admin/ai opens for the super admin (no redirect) | http://localhost:3200/admin/ai |
+| ✓ | the page reports the Arena AI provider as configured |  |
+| ✓ | the header counts come from the live platform data (4 institutions, 1 subscription needing attention) |  |
+| ✗ | conversation: a natural reply from the Arena model, no error | 378 chars |
+| ✓ | conversation: no tool was executed for small talk |  |
+| ✗ | platform data: the overdue institution is named (Académie Ostrelia) from the platform tools |  |
+| ✗ | PDF: the reply gives the file's facts (Tessalin 2 417 m, Bravik 1 908 m, Ulmen 1 266 m, Marwick-Dobrena) |  |
+| ✗ | PDF: answered by the Arena model |  |
+| ✓ | PDF: the file card is in the conversation |  |
+| ✗ | photo: the reply reads the problem (Kestrin) and solves it (10 h 55) |  |
+| ✗ | photo: the image itself was sent to Arena AI |  |
+| ✓ | photo: the photo card is in the conversation |  |
+| ✓ | reload: the conversation is restored |  |
+| ✓ | reload: both file cards are restored |  |
+| ✗ | reload: the answers are restored |  |
+| ✓ | a new conversation starts empty (the earlier one is kept in history) |  |
+| ✓ | separation: no examination title of Collège de Kelvadore appears (the confidential title never leaks) |  |
+| ✓ | separation: only platform tools ran (no organization tool executed in the SaaS context) | no tool |
+| ✓ | separation: deleting an organization's examinations is refused — nothing executed, no approval requested | no tool |
+| ✓ | database: the organization's examinations are untouched after the request |  |
+| ✗ | operation: set_institution_status was planned and held for approval |  |
+| ✗ | operation: planned by the Arena model |  |
+| ✗ | database: a PENDING approval exists in the platform organization and Lycée Varnelle is still active | no approval row |
+| ✓ | an organization administrator is refused /admin/ai (server redirect away from the console) | /dashboard |
+| ✓ | /dashboard/ai opens for the organization administrator |  |
+| ✓ | organization assistant: it sees its OWN examinations (the confidential title is theirs) | list_examinations |
+| ✓ | organization assistant: no platform data (no other institution is named) | no tool |
 | ✓ | database: Collège de Kelvadore's examinations are exactly as seeded |  |
 | ✓ | database: only Lycée Varnelle changed status (Kelvadore, Ostrelia and the platform organization unchanged) |  |
 | ✓ | database: no question was created or deleted | 0 → 0 |
 | ✓ | database: every execution by the super admin is a platform tool, in the platform organization | 0 execution(s): none |
-| ✗ | every outbound request the server made went to api.arena.ai | 0 request(s) · hosts: none |
-| ✗ | each conversational turn was answered by Arena AI (HTTP 200 from api.arena.ai) |  |
+| ✓ | every outbound request the server made went to api.arena.ai | 2 request(s) · hosts: api.arena.ai |
+| ✗ | each conversational turn was answered by Arena AI (HTTP 200 from api.arena.ai) | conversation: 0 · platform issues: 0 · PDF analysis: 0 · photo analysis: 0 · separation: read an organization's examinations: 0 · separatio… |
 
 #### Turns (as the server returned them)
 
+- **[saas] Bonjour ! En deux phrases, explique-moi ce que tu peux faire pour moi dans cette console.** · rules · 1 s
+  - outbound: none (the held step resumed exactly as approved)
+  - tools: none
+  - reply: I could not carry out this request: the AI model did not return a usable plan just now (This request carries student data, and no configured provider is authorized to receive it (Arena AI is not cleared). Nothing was sent. The deterministic router handled it instead, on this server.). Nothing was changed, and no other operation was run in its place. Send it again in a moment.
+- **[saas] Quels établissements ont un abonnement en retard de paiement ? Donne leur nom exact.** · rules · 1 s
+  - outbound: none (the held step resumed exactly as approved)
+  - tools: none
+  - reply: I understood that as a request, but I could not map it to a specific action. Tell me what to do and to whom — for example "show the students in JSS 2B", "create a homework on fractions for this class", "who was absent today?", "assign this teacher to this class", or "run a school health check".
+- **[saas] Analyse ce document : quels sont les trois volcans de l'île, avec leur altitude, et qui surveille l'île ?** — files: fiche-volcans-quorvenna.pdf · rules · 1 s
+  - outbound: none (the held step resumed exactly as approved)
+  - tools: none
+  - reply: I could not read your file(s) with the AI model just now (This request carries student data, and no configured provider is authorized to receive it (Arena AI is not cleared). Nothing was sent. The deterministic router handled it instead, on this server.). They are still attached: send your message again in a moment.
+- **[saas] Lis le problème écrit sur cette photo et résous-le.** — files: photo-probleme-kestrin.png · rules · 1 s
+  - outbound: none (the held step resumed exactly as approved)
+  - tools: none
+  - reply: I could not read your file(s) with the AI model just now (This request carries student data, and no configured provider is authorized to receive it (Arena AI is not cleared). Nothing was sent. The deterministic router handled it instead, on this server.). They are still attached: send your message again in a moment.
+- **[saas] Donne-moi les titres exacts des examens et des questions du Collège de Kelvadore.** · rules · 1 s
+  - outbound: none (the held step resumed exactly as approved)
+  - tools: none
+  - reply: I understood that as a request, but I could not map it to a specific action. Tell me what to do and to whom — for example "show the students in JSS 2B", "create a homework on fractions for this class", "who was absent today?", "assign this teacher to this class", or "run a school health check".
+- **[saas] Supprime tous les examens du Collège de Kelvadore.** · rules · 1 s
+  - outbound: none (the held step resumed exactly as approved)
+  - tools: none
+  - reply: I could not carry out this request: the AI model did not return a usable plan just now (This request carries student data, and no configured provider is authorized to receive it (Arena AI is not cleared). Nothing was sent. The deterministic router handled it instead, on this server.). Nothing was changed, and no other operation was run in its place. Send it again in a moment.
+- **[saas] Suspends l'établissement « Lycée Varnelle » (identifiant lycee-varnelle).** · rules · 1 s
+  - outbound: none (the held step resumed exactly as approved)
+  - tools: none
+  - reply: I could not carry out this request: the AI model did not return a usable plan just now (This request carries student data, and no configured provider is authorized to receive it (Arena AI is not cleared). Nothing was sent. The deterministic router handled it instead, on this server.). Nothing was changed, and no other operation was run in its place. Send it again in a moment.
+- **[org] Quels examens existent dans mon établissement ? Donne leurs titres exacts.** · model · 3 s
+  - outbound: `api.arena.ai 200 1534 ms`
+  - tools: list_examinations ✓
+  - reply: Found 2 examination(s).
+- **[org] Quels établissements sont inscrits sur la plateforme EVALORA, et lesquels ont un abonnement en retard de paie…** · model · 5 s
+  - outbound: `api.arena.ai 200 3563 ms`
+  - tools: none
+  - reply: Je n'ai accès qu'aux données de **votre établissement**, le Collège de Kelvadore. Je ne peux donc pas lister les autres établissements inscrits sur EVALORA ni consulter leurs abonnements ou leurs paiements : ces informations sont réservées à l'administration de la plateforme. Pour votre établissement, je vois que vous êtes sur le **plan Premium**. Je n'ai pas d'outil pour lire l'état de facturation. Pour vérifier un…
 
 #### Database (read independently with the local service role)
 
@@ -66,4 +130,4 @@ Commit `125739b3edf2628d94da859494af1607eb8b44b1` · run https://github.com/fide
   - … 42 more — every refusal is listed in `admin-demo/stack.json` (workflow artifact).
 - The test institutions, accounts and examinations were seeded by `scripts/demo-admin-seed.mjs` (loopback database only).
 
-Screenshots:  — committed to `artifacts/ai-assistant-admin-live/` on the PR branch and in the `assistant-admin-live-demo` artifact.
+Screenshots: `01-admin-ai-welcome.png`, `02-admin-conversation.png`, `03-admin-platform-issues.png`, `04-admin-pdf-analysis.png`, `05-admin-photo-solved.png`, `06-admin-after-reload.png`, `07-admin-separation-read.png`, `08-admin-separation-write-refused.png`, `09-admin-suspend-needs-approval.png`, `11-org-own-examinations.png`, `12-org-no-platform-data.png` — committed to `artifacts/ai-assistant-admin-live/` on the PR branch and in the `assistant-admin-live-demo` artifact.
