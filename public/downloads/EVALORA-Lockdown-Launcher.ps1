@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
-$Version = '1.1.0'
+$Version = '1.1.3'
 $Artifact = "EVALORA-Secure-Browser-$Version-Setup.exe"
-$ReleaseUrl = "https://github.com/fideliashadyy17-gif/EVALORA/releases/latest/download/$Artifact"
+$ReleaseUrl = "https://github.com/fideliashadyy17-gif/EVALORA/releases/download/v$Version/$Artifact"
 $Installer = Join-Path $env:TEMP $Artifact
 $ChecksumFile = "$Installer.sha256"
 Write-Host "Downloading EVALORA Secure Exam Browser $Version..." -ForegroundColor Cyan
