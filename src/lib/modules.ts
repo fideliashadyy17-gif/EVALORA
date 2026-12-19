@@ -93,7 +93,7 @@ export const MODULE_CATALOG: readonly ModuleDef[] = [
     workspacePath: "Dashboard → Live Competitions",
     adminReferenceHref: "/admin/competitions",
     capability: "live_competitions",
-    surface: { kind: "nav", hrefs: ["/dashboard/competitions"] },
+    surface: { kind: "nav", hrefs: ["/dashboard/competitions", "/dashboard/certificates"] },
   },
   {
     key: "competition_config",

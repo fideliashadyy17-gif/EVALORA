@@ -34,6 +34,7 @@ import {
   Link2,
   ListChecks,
   LogOut,
+  Medal,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -142,6 +143,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/dashboard/competitions", label: "Live Competitions", labelKey: "nav.competitions", icon: Trophy, exact: true, audience: "operational" },
       { href: "/dashboard/competitions/areas-of-concentration", label: "Areas of Concentration", labelKey: "nav.areasOfConcentration", icon: Target, audience: "managers" },
       { href: "/dashboard/competitions/rankings", label: "Rankings & Results", labelKey: "nav.rankingsResults", icon: Trophy, audience: "operational" },
+      { href: "/dashboard/certificates", label: "Certificates", icon: Medal, audience: "operational" },
     ],
   },
   {
