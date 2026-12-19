@@ -194,10 +194,21 @@ async function main() {
     assert(res.ok(), `${label} → ${res.status()}: ${JSON.stringify(body).slice(0, 200)}`);
     return body;
   };
+  // Designer inspector labels wrap their control in a <label> whose text
+  // content also includes the <option> list, so getByLabel(exact) misses —
+  // select the control inside the label whose <span> is exactly the name.
+  const fieldCtl = (name, sel) =>
+    page.locator("label").filter({ has: page.locator(`span:text-is("${name}")`) }).locator(sel);
   const postJSON = async (url, data, label) => {
     const res = await req.post(abs(url), { data: data ?? {} });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok() && label) say(`note: ${label} → ${res.status()}`);
+    const text = await res.text();
+    let body = {};
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = {};
+    }
+    if (!res.ok() && label) say(`note: ${label} → ${res.status()} body=${text.slice(0, 400)}`);
     return { status: res.status(), body };
   };
   const pdfBytes = async (url, outName) => {
@@ -272,8 +283,8 @@ async function main() {
     const newRow = page.getByText("Text: New text").first();
     await newRow.waitFor({ state: "visible", timeout: 10000 });
     await newRow.click();
-    await page.getByLabel("Font", { exact: true }).selectOption("sans");
-    await page.getByLabel("Font size").fill("22");
+    await fieldCtl("Font", "select").selectOption("sans");
+    await fieldCtl("Font size", "input").fill("22");
     await page.getByPlaceholder("Add distinction…").fill(DISTINCTION_MARKER);
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await page.getByText(DISTINCTION_MARKER).first().waitFor({ state: "visible", timeout: 10000 });
@@ -284,8 +295,8 @@ async function main() {
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByText("Text: New text").first().waitFor({ state: "visible", timeout: 15000 });
     await page.getByText("Text: New text").first().click();
-    assert((await page.getByLabel("Font", { exact: true }).inputValue()) === "sans", "font family not persisted after reload");
-    assert((await page.getByLabel("Font size").inputValue()) === "22", "font size not persisted after reload");
+    assert((await fieldCtl("Font", "select").inputValue()) === "sans", "font family not persisted after reload");
+    assert((await fieldCtl("Font size", "input").inputValue()) === "22", "font size not persisted after reload");
     await page.getByText(DISTINCTION_MARKER).first().waitFor({ state: "visible", timeout: 10000 });
     pass("designer: edits + distinction survive reload (persisted in the database)");
 
@@ -299,6 +310,20 @@ async function main() {
     assert(source.finalized === true, "fixture source not marked finalized");
     say(`source: id=${source.id} label=${source.label} finalized=${source.finalized}`);
 
+    // Probe the tables loadFinalizedLeaderboard reads, through PostgREST with
+    // the public anon key — schema/column errors surface the same regardless of
+    // role, isolating a query-level failure behind the 500.
+    for (const [label, path] of [
+      ["quiz_sessions", `/quiz_sessions?select=id,organization_id,status,ended_at,updated_at&id=eq.${SESSION_ID}`],
+      ["live_ranking_snapshots", `/live_ranking_snapshots?select=entries,computed_at,is_final&session_id=eq.${SESSION_ID}&is_final=eq.true&order=question_index.desc&limit=1`],
+      ["session_participants", `/session_participants?select=id,display_name,user_id,participant_ref&session_id=eq.${SESSION_ID}`],
+      ["participant_answers", `/participant_answers?select=participant_id,response_ms&session_id=eq.${SESSION_ID}&limit=1`],
+      ["competition_registrations", `/competition_registrations?select=participant_id,student_id,full_name,class_id&organization_id=eq.${OIS_ORG}&limit=1`],
+    ]) {
+      const pr = await req.get(`${SUPA}/rest/v1${path}`, { headers: { apikey: ANON, Authorization: `Bearer ${ANON}` } });
+      const ptext = await pr.text();
+      say(`probe ${label} → ${pr.status()} ${ptext.slice(0, 300)}`);
+    }
     const leaderboard = (await postJSON("/api/certificates/leaderboard", { source_id: source.id }, "leaderboard"));
     assert(leaderboard.status === 200, `leaderboard → ${leaderboard.status}`);
     const entries = leaderboard.body?.leaderboard?.entries ?? [];
