@@ -151,11 +151,14 @@ async function main() {
     acceptDownloads: true,
   });
   const popups = [];
+  const page = await context.newPage();
+  // Only AUTO-CLOSE popups (the UI opens PDFs in new tabs) — never the main
+  // page itself: context.newPage() also emits the "page" event.
   context.on("page", (p) => {
+    if (p === page) return;
     popups.push(p);
     p.close().catch(() => undefined);
   });
-  const page = await context.newPage();
   page.on("dialog", (d) => d.accept().catch(() => undefined));
 
   const shot = async (name) => {
