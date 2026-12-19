@@ -395,6 +395,8 @@ async function main() {
     await shot("09-optionB-generated");
 
 
+    // Option B ran on the live page — return to Option A's pre-print screen.
+    await page.goto(`${BASE}/dashboard/certificates/pre-print`, { waitUntil: "domcontentloaded" });
     // Batch cards render newest-first (GET /batches orders created_at desc) and
     // this run's batch was just created — so the first card is ours even though
     // other members' batches are listed too.
