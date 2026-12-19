@@ -474,8 +474,11 @@ async function main() {
 
     await page.goto(`${BASE}/dashboard/certificates/registry`, { waitUntil: "domcontentloaded" });
     await page.getByPlaceholder(/Search number, student/).fill(RANK1);
-    const detailsBtn = page.getByRole("button", { name: "Details" }).first();
-    await detailsBtn.waitFor({ state: "visible", timeout: 20000 });
+    // Scope to the filtered row — the search input is debounced (300ms) and an
+    // unfiltered Details click would open whichever row happens to be first.
+    const rowA = page.locator("tr", { hasText: RANK1 }).first();
+    await rowA.waitFor({ state: "visible", timeout: 20000 });
+    const detailsBtn = rowA.getByRole("button", { name: "Details" });
     await detailsBtn.click();
     await page.getByText("Public download").first().waitFor({ state: "visible", timeout: 15000 });
     await page.getByText("Distinction").first().waitFor({ state: "visible", timeout: 5000 });
@@ -493,8 +496,9 @@ async function main() {
 
     // Print action records the printed lifecycle state.
     await page.getByPlaceholder(/Search number, student/).fill(RANK2);
-    const detailsBtn2 = page.getByRole("button", { name: "Details" }).first();
-    await detailsBtn2.waitFor({ state: "visible", timeout: 20000 });
+    const rowB = page.locator("tr", { hasText: RANK2 }).first();
+    await rowB.waitFor({ state: "visible", timeout: 20000 });
+    const detailsBtn2 = rowB.getByRole("button", { name: "Details" });
     await detailsBtn2.click();
     await page.getByRole("button", { name: /Print \(records status\)/ }).click();
     await page.getByText("Print recorded.").waitFor({ state: "visible", timeout: 20000 });
