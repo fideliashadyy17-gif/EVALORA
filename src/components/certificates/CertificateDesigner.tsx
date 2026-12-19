@@ -57,6 +57,10 @@ export function CertificateDesigner() {
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Omit<TemplateRow, "id" | "is_default"> | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Distinguishes "still loading" from "loaded and there are no templates yet"
+  // so a fresh organisation can create its first template instead of being
+  // stuck on the loading placeholder forever.
+  const [loaded, setLoaded] = useState(false);
   const [settings, setSettings] = useState<SettingsLike | null>(null);
   const [assetUrls, setAssetUrls] = useState<Record<string, string | null>>({});
   const [layer, setLayer] = useState<"complete" | "preprint" | "overlay">("complete");
@@ -100,6 +104,7 @@ export function CertificateDesigner() {
           }
         : null,
     );
+    setLoaded(true);
     return { rows, s };
   }, []);
 
@@ -360,7 +365,21 @@ export function CertificateDesigner() {
   if (!draft) {
     return (
       <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-        Loading the certificate designer…
+        {loaded ? (
+          <div className="space-y-3">
+            <p>No certificate templates yet — create the first one to start designing.</p>
+            <button
+              type="button"
+              onClick={createTemplate}
+              disabled={busy}
+              className="rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+            >
+              New
+            </button>
+          </div>
+        ) : (
+          "Loading the certificate designer…"
+        )}
       </div>
     );
   }
