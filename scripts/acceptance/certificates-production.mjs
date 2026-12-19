@@ -193,8 +193,8 @@ async function main() {
 
   /* ── UI login (real form) ── */
     await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
-    await page.getByLabel("Email address", { exact: true }).fill(OWNER_EMAIL);
-    await page.getByLabel("Password", { exact: true }).fill(OWNER_PASSWORD);
+    await page.locator('input[name="email"]').fill(OWNER_EMAIL);
+    await page.locator('input[name="password"]').fill(OWNER_PASSWORD);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.waitForURL(/\/dashboard/, { timeout: 30000 });
     pass("UI login: real sign-in form issues a working session");
@@ -497,8 +497,8 @@ async function main() {
     const outsiderPage = await outsiderCtx.newPage();
     try {
       await outsiderPage.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
-      await outsiderPage.getByLabel("Email address", { exact: true }).fill(OUTSIDER_EMAIL);
-      await outsiderPage.getByLabel("Password", { exact: true }).fill(OUTSIDER_PASSWORD);
+      await outsiderPage.locator('input[name="email"]').fill(OUTSIDER_EMAIL);
+      await outsiderPage.locator('input[name="password"]').fill(OUTSIDER_PASSWORD);
       await outsiderPage.getByRole("button", { name: "Sign in", exact: true }).click();
       await outsiderPage.waitForURL(/\/dashboard/, { timeout: 30000 });
       const cross = await outsiderCtx.request.get(`${BASE}/api/certificates/${aCert.id}`);
