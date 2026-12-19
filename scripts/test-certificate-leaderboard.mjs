@@ -95,7 +95,7 @@ const baseAnswers = [
 // ── Provisional sessions are rejected ────────────────────────────────────
 {
   const admin = fakeAdmin({
-    session: { id: SESSION, organization_id: ORG, status: "live", ended_at: null, updated_at: "x" },
+    session: { id: SESSION, organization_id: ORG, status: "live", ended_at: null, created_at: "x" },
     participants: baseParticipants,
     answers: baseAnswers,
   });
@@ -105,7 +105,7 @@ const baseAnswers = [
 
 {
   const admin = fakeAdmin({
-    session: { id: SESSION, organization_id: ORG, status: "lobby", ended_at: null, updated_at: "x" },
+    session: { id: SESSION, organization_id: ORG, status: "lobby", ended_at: null, created_at: "x" },
   });
   const result = await loadFinalizedLeaderboard(admin, SESSION, ORG);
   check("lobby session → not_finalized", !result.ok && result.error === "not_finalized");
@@ -114,7 +114,7 @@ const baseAnswers = [
 // ── Tenant isolation ─────────────────────────────────────────────────────
 {
   const admin = fakeAdmin({
-    session: { id: SESSION, organization_id: "99999999-9999-9999-9999-999999999999", status: "ended", ended_at: "t", updated_at: "t" },
+    session: { id: SESSION, organization_id: "99999999-9999-9999-9999-999999999999", status: "ended", ended_at: "t", created_at: "t" },
     participants: baseParticipants,
     answers: baseAnswers,
   });
@@ -130,7 +130,7 @@ const baseAnswers = [
     { participant_id: "p1", display_name: "Ama", avatar_key: "owl", score: 90, rank: 3 },
   ];
   const admin = fakeAdmin({
-    session: { id: SESSION, organization_id: ORG, status: "ended", ended_at: "2026-12-01T12:00:00Z", updated_at: "t" },
+    session: { id: SESSION, organization_id: ORG, status: "ended", ended_at: "2026-12-01T12:00:00Z", created_at: "t" },
     snapshots: [{ session_id: SESSION, question_index: 9, is_final: true, entries: snapshotEntries, computed_at: "2026-12-01T12:00:01Z" }],
     participants: baseParticipants,
     answers: baseAnswers,
@@ -156,7 +156,7 @@ const baseAnswers = [
 // ── Recomputation when no snapshot: official ranking rules ───────────────
 {
   const admin = fakeAdmin({
-    session: { id: SESSION, organization_id: ORG, status: "ended", ended_at: "2026-12-01T12:00:00Z", updated_at: "t" },
+    session: { id: SESSION, organization_id: ORG, status: "ended", ended_at: "2026-12-01T12:00:00Z", created_at: "t" },
     snapshots: [],
     participants: baseParticipants,
     answers: baseAnswers,
@@ -179,7 +179,7 @@ const baseAnswers = [
 // ── No participants after finalization ───────────────────────────────────
 {
   const admin = fakeAdmin({
-    session: { id: SESSION, organization_id: ORG, status: "ended", ended_at: "t", updated_at: "t" },
+    session: { id: SESSION, organization_id: ORG, status: "ended", ended_at: "t", created_at: "t" },
     snapshots: [],
     participants: [],
     answers: [],

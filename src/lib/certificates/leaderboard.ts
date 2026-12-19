@@ -49,7 +49,7 @@ export async function loadFinalizedLeaderboard(
 ): Promise<LeaderboardResult> {
   const { data: session, error: sessionError } = await admin
     .from("quiz_sessions")
-    .select("id, organization_id, status, ended_at, updated_at")
+    .select("id, organization_id, status, ended_at, created_at")
     .eq("id", sessionId)
     .maybeSingle();
 
@@ -96,7 +96,7 @@ export async function loadFinalizedLeaderboard(
     const ranked = rankedParticipants((participants ?? []) as RankableParticipant[], answers ?? []);
     entries = snapshotFromRanked(ranked);
     source = "recomputed";
-    finalizedAt = String(session.ended_at ?? session.updated_at ?? new Date().toISOString());
+    finalizedAt = String(session.ended_at ?? session.created_at ?? new Date().toISOString());
   }
 
   if (!entries.length) return { ok: false, error: "no_participants" };
