@@ -184,9 +184,11 @@ export function buildPrestigeElements() {
   els.push(text("director", "{{director}}", 70, 518, 170, 16, 12, { fontWeight: "bold" }));
   els.push(text("director-title", "{{director_title}}", 70, 534, 170, 14, 9.5, { color: PALETTE.greenMid }));
 
-  els.push(rect("rule-head", W - 282, 514, 170, 0.8, PALETTE.green));
-  els.push(text("head", "{{head}}", W - 282, 518, 170, 16, 12, { fontWeight: "bold" }));
-  els.push(text("head-title", "{{head_title}}", W - 282, 534, 170, 14, 9.5, { color: PALETTE.greenMid }));
+  // 190pt keeps "Mr. Moukoddim SADIKOU" on one line in DejaVu Serif Bold
+  // while still clearing the QR (ends x≈750, QR starts x=758).
+  els.push(rect("rule-head", W - 282, 514, 190, 0.8, PALETTE.green));
+  els.push(text("head", "{{head}}", W - 282, 518, 190, 16, 12, { fontWeight: "bold" }));
+  els.push(text("head-title", "{{head_title}}", W - 282, 534, 190, 14, 9.5, { color: PALETTE.greenMid }));
 
   // ── Footer: number, issuer, QR verification ───────────────────────────
   els.push(text("number", "{{certificate_number}}", 54, 550, 280, 14, 9, {

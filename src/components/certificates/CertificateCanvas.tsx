@@ -50,13 +50,15 @@ function useQrSvg(payload: string): string | null {
   return svg;
 }
 
-function QrBox({ payload, size }: { payload: string; size: number }) {
+function QrBox({ payload }: { payload: string }) {
   const svg = useQrSvg(payload);
+  // Fill the element box exactly (the parent carries el.w × el.h × scale)
+  // and clip the injected SVG — qrcode's markup ships its own intrinsic
+  // size, which otherwise paints past the A4 frame.
   if (!svg) {
     return (
       <div
-        className="flex items-center justify-center border border-dashed border-neutral-400 text-[9px] text-neutral-500"
-        style={{ width: size, height: size }}
+        className="flex h-full w-full items-center justify-center border border-dashed border-neutral-400 text-[9px] text-neutral-500"
       >
         QR
       </div>
@@ -64,8 +66,7 @@ function QrBox({ payload, size }: { payload: string; size: number }) {
   }
   return (
     <div
-      className="bg-white"
-      style={{ width: size, height: size }}
+      className="h-full w-full overflow-hidden bg-white [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
       dangerouslySetInnerHTML={{ __html: svg }}
     />
   );
@@ -273,7 +274,7 @@ export function CertificateCanvas({
                   style={common}
                   onPointerDown={(event) => beginDrag(event, el, "move")}
                 >
-                  <QrBox payload={qrPayload} size={Math.min(el.w, el.h)} />
+                  <QrBox payload={qrPayload} />
                   {selected && <ResizeHandle onPointerDown={(event) => beginDrag(event, el, "resize")} />}
                 </div>
               );
