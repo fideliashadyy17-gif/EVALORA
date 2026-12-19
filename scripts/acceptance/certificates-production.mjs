@@ -360,7 +360,16 @@ async function main() {
     // this run's batch was just created — so the first card is ours even though
     // other members' batches are listed too.
     await page.getByRole("button", { name: "Fill from finalized results" }).first().click();
-    await page.getByText(/Issued 1 certificate\(s\) from the official leaderboard/).waitFor({ state: "visible", timeout: 45000 });
+    try {
+      await page.getByText(/Issued 1 certificate\(s\) from the official leaderboard/).waitFor({ state: "visible", timeout: 45000 });
+    } catch (err) {
+      const state = await page.evaluate(() => ({
+        url: location.href,
+        notice: document.querySelector("div.rounded-lg.px-4")?.textContent ?? "",
+      }));
+      say(`complete state: url=${state.url} notice="${state.notice}"`);
+      throw err;
+    }
     pass("Option A: completed from the FINALIZED leaderboard through the UI (automatic matching)");
     await shot("06-optionA-completed");
 
