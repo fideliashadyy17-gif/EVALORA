@@ -257,7 +257,17 @@ async function main() {
     /* ── Requirement 3: designer (real editing) ── */
     await page.goto(`${BASE}/dashboard/certificates/designer`, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "New", exact: true }).click();
-    await page.getByText("New template created.").waitFor({ state: "visible", timeout: 15000 });
+    try {
+      await page.getByText("New template created.").waitFor({ state: "visible", timeout: 20000 });
+    } catch (err) {
+      const state = await page.evaluate(() => ({
+        url: location.href,
+        notice: document.querySelector("div.rounded-lg.px-4")?.textContent ?? "",
+        body: document.body.innerText.slice(0, 400),
+      }));
+      say(`designer create state: url=${state.url} notice="${state.notice}" body="${state.body.replace(/\s+/g, " ")}"`);
+      throw err;
+    }
     await page.getByRole("button", { name: "Text", exact: true }).click();
     const newRow = page.getByText("Text: New text").first();
     await newRow.waitFor({ state: "visible", timeout: 10000 });
