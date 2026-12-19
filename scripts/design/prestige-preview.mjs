@@ -95,39 +95,83 @@ async function main() {
     await uiLogin(page, OWNER_EMAIL, OWNER_PASSWORD);
     pass(`login as ${OWNER_EMAIL}`);
 
-    /* 1 ── Idempotent draft creation (delete our own draft only) ───────── */
+    /* 1 ── Save the corrected draft IN PLACE (id preserved) ────────────── */
+    const payload = {
+      name: DRAFT_NAME,
+      orientation: "landscape",
+      photo_enabled: true,
+      is_default: false,
+      elements: buildPrestigeElements(),
+      distinctions: DISTINCTIONS,
+    };
     const listRes = await apiJson("/api/certificates/templates");
     const templates = listRes.body?.templates || [];
     const existing = templates.find((t) => t.name === DRAFT_NAME);
+    let draftId;
     if (existing) {
-      const del = await apiJson(`/api/certificates/templates/${existing.id}`, { method: "DELETE" });
-      if (del.status >= 300) throw new Error(`could not remove previous draft: ${del.status}`);
-      say(`removed previous draft ${existing.id} for a clean re-run`);
+      const upd = await apiJson(`/api/certificates/templates/${existing.id}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (upd.status >= 300) {
+        throw new Error(`draft update failed: ${upd.status} ${JSON.stringify(upd.body).slice(0, 300)}`);
+      }
+      draftId = existing.id;
+      pass(`draft updated in place: ${draftId} (template id preserved)`);
+    } else {
+      const created = await apiJson("/api/certificates/templates", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (created.status !== 201) {
+        throw new Error(`draft create failed: ${created.status} ${JSON.stringify(created.body).slice(0, 300)}`);
+      }
+      draftId = created.body.template.id;
+      pass(`draft template created: ${draftId} (is_default=false)`);
     }
-    const created = await apiJson("/api/certificates/templates", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        name: DRAFT_NAME,
-        orientation: "landscape",
-        photo_enabled: true,
-        is_default: false,
-        elements: buildPrestigeElements(),
-        distinctions: DISTINCTIONS,
-      }),
-    });
-    if (created.status !== 201) {
-      throw new Error(`draft create failed: ${created.status} ${JSON.stringify(created.body).slice(0, 300)}`);
-    }
-    const draftRow = created.body.template;
-    pass(`draft template created: ${draftRow.id} (is_default=${draftRow.is_default})`);
 
+    // Persist the SAVED row exactly as the API returns it — the offline
+    // render consumes this file, so the PDF provably comes from the
+    // database template (not an independent build).
     const after = await apiJson("/api/certificates/templates");
     const afterList = after.body?.templates || [];
+    const saved = afterList.find((t) => t.id === draftId);
+    if (!saved) throw new Error("saved draft not found after save");
+    writeFileSync(
+      join(EVIDENCE, "template.json"),
+      JSON.stringify(
+        {
+          id: saved.id,
+          name: saved.name,
+          is_default: saved.is_default,
+          orientation: saved.orientation,
+          photo_enabled: saved.photo_enabled,
+          elements: saved.elements,
+          distinctions: saved.distinctions,
+        },
+        null,
+        1,
+      ),
+    );
+    pass(`saved template dump written: template.json (id=${saved.id}, ${saved.elements.length} elements)`);
+
+    const sigImages = (saved.elements || []).filter(
+      (e) => e.type === "image" && ["director_signature", "head_signature"].includes(e.source),
+    );
+    if (sigImages.length) fail(`saved template still has signature images: ${sigImages.map((e) => e.source).join(",")}`);
+    else pass("saved template contains no signature image elements (both spaces empty)");
+
     const stillDefault = afterList.find((t) => t.is_default);
-    if (stillDefault && stillDefault.id === draftRow.id) fail("draft became the default template");
+    if (stillDefault && stillDefault.id === draftId) fail("draft became the default template");
     else pass(`default template untouched (${stillDefault ? stillDefault.name : "none"})`);
     if (afterList.length < 2) fail("draft must not be the only template (no template replaced)");
+
+    // The organization must no longer carry a demonstration signature.
+    const st = await apiJson("/api/certificates/settings");
+    if (st.body?.settings?.director_signature_path) fail("director_signature_path still set (demo signature not cleared)");
+    else pass("organization has no director signature configured (demo signature removed)");
 
     /* 2 ── Designer: select draft, assert canvas content ──────────────── */
     await page.goto(`${BASE}/dashboard/certificates/designer`, { waitUntil: "domcontentloaded" });
@@ -148,6 +192,13 @@ async function main() {
     else fail("organization line missing on canvas");
     if (body.includes("Amara Chidinma Okafor") === false) pass("sample student name resolves (placeholder in editor)");
     if (/CHAMPION/i.test(body)) pass("distinction title present");
+    if (!body.includes("director_signature") && !body.includes("head_signature")) {
+      pass("canvas element list shows no signature-image elements");
+    } else {
+      fail("signature image elements still listed in the canvas");
+    }
+    if (!/G\.?\s*Mensah/i.test(body)) pass("no demonstration signature text anywhere on canvas");
+    else fail("demonstration signature text found on canvas");
 
     /* 3 ── Screenshots ─────────────────────────────────────────────────── */
     await page.screenshot({ path: join(EVIDENCE, "01-designer.png"), fullPage: true });
@@ -172,7 +223,10 @@ async function main() {
     pass("screenshots captured (designer, A4 canvas, inspector)");
 
     /* 4 ── Offline PDFs via the production render pipeline + PNGs ─────── */
-    await pExec("node", ["scripts/design/render-prestige-pdf.mjs"], { cwd: process.cwd() });
+    await pExec("node", ["scripts/design/render-prestige-pdf.mjs"], {
+      cwd: process.cwd(),
+      env: { ...process.env, TEMPLATE_SOURCE: join(EVIDENCE, "template.json") },
+    });
     pass("offline render OK: complete/preprint/overlay PDFs (layering asserts inside)");
 
     for (const name of ["complete", "preprint", "overlay"]) {
