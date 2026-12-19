@@ -356,7 +356,10 @@ async function main() {
     assert(!RANK1_SCORE_RE.test(pre.text), "preprint leaked the score before results");
     pass("Option A preprint PDF: static layer only (title + number, NO name, NO score)");
 
-    await page.getByRole("button", { name: "Fill from finalized results" }).click();
+    // Batch cards render newest-first (GET /batches orders created_at desc) and
+    // this run's batch was just created — so the first card is ours even though
+    // other members' batches are listed too.
+    await page.getByRole("button", { name: "Fill from finalized results" }).first().click();
     await page.getByText(/Issued 1 certificate\(s\) from the official leaderboard/).waitFor({ state: "visible", timeout: 45000 });
     pass("Option A: completed from the FINALIZED leaderboard through the UI (automatic matching)");
     await shot("06-optionA-completed");
