@@ -1,0 +1,15 @@
+PASS  login as cert-e2e-owner@evalora.test
+removed previous draft 7ed870e1-c8a6-4635-a8a8-2ba3dbeef5e2 for a clean re-run
+PASS  draft template created: 505b21a5-041f-450d-83f8-c369e27de588 (is_default=false)
+PASS  default template untouched (none)
+PASS  canvas contains NO "NEW TEST" text
+PASS  canvas shows the organization name
+PASS  mathematical watermark visible on canvas
+PASS  organization line renders uppercase on canvas
+PASS  sample student name resolves (placeholder in editor)
+PASS  distinction title present
+PASS  inspector shows element editing fields after selecting a watermark
+PASS  screenshots captured (designer, A4 canvas, inspector)
+PASS  offline render OK: complete/preprint/overlay PDFs (layering asserts inside)
+PASS  PDF → PNG conversions done (pdftoppm)
+ALL PASS — prestige design preview
