@@ -342,6 +342,18 @@ export async function listCertificateSources(
     });
   }
 
-  sources.sort((a, b) => Number(b.finalized) - Number(a.finalized) || a.label.localeCompare(b.label));
-  return sources;
+  // Business rule — competition certificates are Final-Quiz only. Elimination,
+  // preliminary (quarter-final), semi-final and tie-breaker phases must never
+  // be offered as certificate sources, so they can neither be prepared
+  // (Option A) nor issued (Option B). Standalone competitions that carry no
+  // phase remain eligible. Both the pickers and the prepare/issue endpoints
+  // resolve sources through this list, so this is the single enforcement
+  // point. The E2E fixture (a standalone competition) is unaffected.
+  const CERTIFICATE_PHASE_KEYS = new Set(["final", "grand_final"]);
+  const eligible = sources.filter(
+    (s) => s.kind === "competition" || CERTIFICATE_PHASE_KEYS.has(s.phase_key ?? ""),
+  );
+
+  eligible.sort((a, b) => Number(b.finalized) - Number(a.finalized) || a.label.localeCompare(b.label));
+  return eligible;
 }

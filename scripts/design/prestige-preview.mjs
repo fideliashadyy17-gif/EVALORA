@@ -4,13 +4,13 @@
  *
  * Run by .github/workflows/certificate-design-preview.yml (GitHub runner is
  * the only place with real HTTP + a browser for production). What it does:
- *   1. logs in as the fixture owner, creates (idempotently) the draft
- *      template "DRAFT v1 — Olympiad Prestige (Awaiting Approval)" with the
- *      full designed element set — is_default stays FALSE, no certificate is
- *      issued, no other template is touched;
- *   2. opens Certificates → Designer, selects the draft, asserts the canvas
- *      shows the Oak identity + mathematical watermark and contains NO
- *      "NEW TEST" text anywhere;
+ *   1. logs in as the fixture owner and saves the APPROVED template
+ *      "Olympiad Prestige (Approved)" (id f5003ad5…) IN PLACE with the full
+ *      approved element set and is_default=true — the id is preserved, no
+ *      certificate is issued, no other template is touched;
+ *   2. opens Certificates → Designer, selects the approved template, asserts
+ *      the canvas shows the Oak identity + mathematical watermark and
+ *      contains NO "NEW TEST" text anywhere;
  *   3. screenshots the Designer, the A4 canvas, and the element inspector;
  *   4. renders complete/preprint/overlay PDFs with the production render
  *      pipeline and converts them to PNGs (pdftoppm) for review.
@@ -28,7 +28,10 @@ const BASE = (process.env.BASE_URL || "https://evalora-edu.online").replace(/\/$
 const EVIDENCE = process.env.EVIDENCE_DIR || "/tmp/certificate-design-preview";
 const OWNER_EMAIL = "cert-e2e-owner@evalora.test";
 const OWNER_PASSWORD = "CertE2E-Owner!2026";
-const DRAFT_NAME = "DRAFT v1 — Olympiad Prestige (Awaiting Approval)";
+const DRAFT_NAME = "Olympiad Prestige (Approved)";
+// The approved production template this harness must never duplicate: match
+// by name, fall back to the fixed id so a rename can never cause a re-create.
+const APPROVED_ID = "f5003ad5-5c23-4680-9c61-b8361db3b6bb";
 
 const DISTINCTIONS = [
   "Champion",
@@ -95,18 +98,18 @@ async function main() {
     await uiLogin(page, OWNER_EMAIL, OWNER_PASSWORD);
     pass(`login as ${OWNER_EMAIL}`);
 
-    /* 1 ── Save the corrected draft IN PLACE (id preserved) ────────────── */
+    /* 1 ── Save the APPROVED template IN PLACE (id preserved + default) ── */
     const payload = {
       name: DRAFT_NAME,
       orientation: "landscape",
       photo_enabled: true,
-      is_default: false,
+      is_default: true,
       elements: buildPrestigeElements(),
       distinctions: DISTINCTIONS,
     };
     const listRes = await apiJson("/api/certificates/templates");
     const templates = listRes.body?.templates || [];
-    const existing = templates.find((t) => t.name === DRAFT_NAME);
+    const existing = templates.find((t) => t.name === DRAFT_NAME) || templates.find((t) => t.id === APPROVED_ID);
     let draftId;
     if (existing) {
       const upd = await apiJson(`/api/certificates/templates/${existing.id}`, {
@@ -118,7 +121,7 @@ async function main() {
         throw new Error(`draft update failed: ${upd.status} ${JSON.stringify(upd.body).slice(0, 300)}`);
       }
       draftId = existing.id;
-      pass(`draft updated in place: ${draftId} (template id preserved)`);
+      pass(`approved template updated in place: ${draftId} (template id preserved, is_default=true)`);
     } else {
       const created = await apiJson("/api/certificates/templates", {
         method: "POST",
@@ -126,10 +129,10 @@ async function main() {
         body: JSON.stringify(payload),
       });
       if (created.status !== 201) {
-        throw new Error(`draft create failed: ${created.status} ${JSON.stringify(created.body).slice(0, 300)}`);
+        throw new Error(`template create failed: ${created.status} ${JSON.stringify(created.body).slice(0, 300)}`);
       }
       draftId = created.body.template.id;
-      pass(`draft template created: ${draftId} (is_default=false)`);
+      pass(`approved template created: ${draftId} (is_default=true)`);
     }
 
     // Persist the SAVED row exactly as the API returns it — the offline
@@ -163,10 +166,13 @@ async function main() {
     if (sigImages.length) fail(`saved template still has signature images: ${sigImages.map((e) => e.source).join(",")}`);
     else pass("saved template contains no signature image elements (both spaces empty)");
 
-    const stillDefault = afterList.find((t) => t.is_default);
-    if (stillDefault && stillDefault.id === draftId) fail("draft became the default template");
-    else pass(`default template untouched (${stillDefault ? stillDefault.name : "none"})`);
-    if (afterList.length < 2) fail("draft must not be the only template (no template replaced)");
+    const defaults = afterList.filter((t) => t.is_default);
+    if (defaults.length !== 1) fail(`expected exactly 1 default template, found ${defaults.length}`);
+    else if (defaults[0].id !== draftId) fail(`default template is ${defaults[0].id}, expected the approved ${draftId}`);
+    else pass(`approved template is Oak's only active default (${defaults[0].name})`);
+    if (afterList[0]?.id !== draftId) fail(`approved template must sort first for picker preselection (got ${afterList[0]?.name ?? "none"})`);
+    else pass("approved template sorts first — every certificate picker preselects it");
+    if (afterList.length < 2) fail("approved template must not be the only template (no template replaced)");
 
     // The organization must no longer carry a demonstration signature.
     const st = await apiJson("/api/certificates/settings");
@@ -177,7 +183,7 @@ async function main() {
     await page.goto(`${BASE}/dashboard/certificates/designer`, { waitUntil: "domcontentloaded" });
     const picker = page.locator("select").filter({ hasText: "Prestige" }).first();
     await picker.waitFor({ state: "visible", timeout: 30000 });
-    await picker.selectOption({ label: DRAFT_NAME });
+    await picker.selectOption({ value: draftId });
     await page.getByTestId("cert-a4-surface").waitFor({ state: "visible", timeout: 20000 });
     await page.waitForTimeout(1500); // logo / signature images settle
 
