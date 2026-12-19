@@ -356,6 +356,45 @@ async function main() {
     assert(!RANK1_SCORE_RE.test(pre.text), "preprint leaked the score before results");
     pass("Option A preprint PDF: static layer only (title + number, NO name, NO score)");
 
+
+    /* ── Requirement 2: Option B ── */
+    await page.goto(`${BASE}/dashboard/certificates/live`, { waitUntil: "domcontentloaded" });
+    // The live page labels its source picker "Finalized competition"
+    // (PrePrintFlow is the one that says "Competition source").
+    await page.locator('label:has-text("Finalized competition") select').selectOption(source.id);
+    await page.locator('label:has-text("Template") select').selectOption(templateId);
+    const row = page.locator("tr", { hasText: RANK2 }).first();
+    await row.waitFor({ state: "visible", timeout: 20000 });
+    pass("Option B: finalized leaderboard table renders both ranked students");
+    await shot("07-optionB-leaderboard");
+
+    // Student photo: pick → crop modal → use crop (real client pipeline).
+    const photoFile = join(EVIDENCE, "photo-source.png");
+    await page.setContent('<div id="ph" style="width:600px;height:750px;background:linear-gradient(160deg,#123524,#c9a227);display:flex;align-items:center;justify-content:center;color:#fff;font:700 90px serif">IA</div>');
+    await page.locator("#ph").screenshot({ path: photoFile, type: "png" });
+    await page.goto(`${BASE}/dashboard/certificates/live`, { waitUntil: "domcontentloaded" });
+    // The live page labels its source picker "Finalized competition"
+    // (PrePrintFlow is the one that says "Competition source").
+    await page.locator('label:has-text("Finalized competition") select').selectOption(source.id);
+    await page.locator('label:has-text("Template") select').selectOption(templateId);
+    const row2 = page.locator("tr", { hasText: RANK2 }).first();
+    await row2.waitFor({ state: "visible", timeout: 20000 });
+    await row2.locator('input[type="file"]').setInputFiles(photoFile);
+    await page.getByText("Crop the photo").waitFor({ state: "visible", timeout: 15000 });
+    await page.getByRole("button", { name: /Use this crop/ }).click();
+    await page.getByText(/photo-source|IA\.png|📎/).first().waitFor({ state: "visible", timeout: 15000 });
+    pass("Option B: photo selected + cropped through the crop modal");
+    await shot("08-optionB-photo-crop");
+
+    await row2.getByRole("button", { name: /Generate & print/ }).click();
+    await page.getByText(/generated for/).waitFor({ state: "visible", timeout: 60000 });
+    pass("Option B: certificate generated for the ranked student through the UI");
+    // generate() opens the complete PDF for immediate printing.
+    const pdfPopup = popups.find((p) => p.url().includes("/api/certificates/") && p.url().endsWith("/pdf"));
+    pass("Option B: complete PDF opened for immediate printing", pdfPopup ? pdfPopup.url() : "popup closed after load");
+    await shot("09-optionB-generated");
+
+
     // Batch cards render newest-first (GET /batches orders created_at desc) and
     // this run's batch was just created — so the first card is ours even though
     // other members' batches are listed too.
@@ -413,43 +452,6 @@ async function main() {
     const cal = await pdfBytes(`/api/certificates/batches/${batchId}/overlay?calibration=1`, "evidence-overlay-calibration.pdf");
     assert(cal.bytes.length > overlay.bytes.length, "calibration page did not append");
     pass("Option A: overlay + calibration page generates");
-
-    /* ── Requirement 2: Option B ── */
-    await page.goto(`${BASE}/dashboard/certificates/live`, { waitUntil: "domcontentloaded" });
-    // The live page labels its source picker "Finalized competition"
-    // (PrePrintFlow is the one that says "Competition source").
-    await page.locator('label:has-text("Finalized competition") select').selectOption(source.id);
-    await page.locator('label:has-text("Template") select').selectOption(templateId);
-    const row = page.locator("tr", { hasText: RANK2 }).first();
-    await row.waitFor({ state: "visible", timeout: 20000 });
-    pass("Option B: finalized leaderboard table renders both ranked students");
-    await shot("07-optionB-leaderboard");
-
-    // Student photo: pick → crop modal → use crop (real client pipeline).
-    const photoFile = join(EVIDENCE, "photo-source.png");
-    await page.setContent('<div id="ph" style="width:600px;height:750px;background:linear-gradient(160deg,#123524,#c9a227);display:flex;align-items:center;justify-content:center;color:#fff;font:700 90px serif">IA</div>');
-    await page.locator("#ph").screenshot({ path: photoFile, type: "png" });
-    await page.goto(`${BASE}/dashboard/certificates/live`, { waitUntil: "domcontentloaded" });
-    // The live page labels its source picker "Finalized competition"
-    // (PrePrintFlow is the one that says "Competition source").
-    await page.locator('label:has-text("Finalized competition") select').selectOption(source.id);
-    await page.locator('label:has-text("Template") select').selectOption(templateId);
-    const row2 = page.locator("tr", { hasText: RANK2 }).first();
-    await row2.waitFor({ state: "visible", timeout: 20000 });
-    await row2.locator('input[type="file"]').setInputFiles(photoFile);
-    await page.getByText("Crop the photo").waitFor({ state: "visible", timeout: 15000 });
-    await page.getByRole("button", { name: /Use this crop/ }).click();
-    await page.getByText(/photo-source|IA\.png|📎/).first().waitFor({ state: "visible", timeout: 15000 });
-    pass("Option B: photo selected + cropped through the crop modal");
-    await shot("08-optionB-photo-crop");
-
-    await row2.getByRole("button", { name: /Generate & print/ }).click();
-    await page.getByText(/generated for/).waitFor({ state: "visible", timeout: 60000 });
-    pass("Option B: certificate generated for the ranked student through the UI");
-    // generate() opens the complete PDF for immediate printing.
-    const pdfPopup = popups.find((p) => p.url().includes("/api/certificates/") && p.url().endsWith("/pdf"));
-    pass("Option B: complete PDF opened for immediate printing", pdfPopup ? pdfPopup.url() : "popup closed after load");
-    await shot("09-optionB-generated");
 
     const reg2 = await getJSON("/api/certificates/registry", "registry#2");
     const bCert = reg2.certificates.find((c) => c.student_name === RANK2);
