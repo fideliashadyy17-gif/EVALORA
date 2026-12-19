@@ -1,0 +1,108 @@
+name: certificate acceptance (functional audit)
+
+# Functional acceptance audit of the Premium Competition Certificate Management
+# System against the LIVE production deployment (the sandbox has no egress to
+# production domains — the GitHub runner is the only place real HTTP + a real
+# browser can reach it).
+#
+# Flow:
+#   1. runs scripts/acceptance/certificates-production.mjs:
+#        provisions ephemeral E2E users (public repo → passwords generated at
+#        runtime, never stored), links ONE competition record to the real
+#        ended+finalized session, drives the real UI (login → settings →
+#        designer → Option A pre-print/fill → Option B photo/live → registry →
+#        public portal → isolation checks), asserts PDF text layers with
+#        pdftotext, then deletes every row it created (post-flight must be
+#        back at zero).
+#   2. publishes the full report as a comment on $GITHUB_SHA (the only run
+#      output channel readable from the sandbox).
+#   3. commits screenshots + PDFs + report.txt to the
+#      `evidence/certificate-acceptance` branch.
+#   4. uploads everything as a run artifact as well.
+
+run-name: certificate acceptance vs ${{ inputs.base_url }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Production base URL under test"
+        required: true
+        default: "https://evalora-edu.online"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: certificate-acceptance
+  cancel-in-progress: false
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install poppler (pdftotext — PDF text-layer assertions)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq poppler-utils
+
+      - name: Install Playwright + chromium
+        run: |
+          npm i --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+
+      - name: Run functional acceptance against production
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          SUPABASE_URL: https://nqxqisjtbfsratgztmch.supabase.co
+          SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          EVIDENCE_DIR: ${{ github.workspace }}/evidence/certificate-acceptance
+        run: |
+          set -o pipefail
+          node scripts/acceptance/certificates-production.mjs 2>&1 | tee /tmp/cert-acceptance.log
+
+      - name: Upload run artifact (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: certificate-acceptance-evidence
+          path: evidence/certificate-acceptance
+          if-no-files-found: warn
+
+      - name: Publish report as commit comment + push evidence branch (always)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_URL: ${{ inputs.base_url }}
+        run: |
+          set +e
+          REPORT="$(cat /tmp/cert-acceptance.log 2>/dev/null)"
+          if [ -z "$REPORT" ]; then REPORT="(the acceptance script produced no log — did the steps before it fail?)"; fi
+          {
+            printf '### Certificate functional acceptance report\n\n'
+            printf 'Dispatch ref: `%s` · target: `%s` · commit: `%s`\n\n' "$GITHUB_REF_NAME" "$BASE_URL" "$GITHUB_SHA"
+            printf 'Ephemeral E2E users + fixture link + all generated rows are deleted by the script (post-flight zeros).\n\n'
+            printf '```text\n%s\n```\n' "$REPORT"
+          } > /tmp/cert-acceptance-comment.md
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" -F body=@/tmp/cert-acceptance-comment.md
+          git config user.name "certificate-acceptance"
+          git config user.email "certificate-acceptance@users.noreply.github.com"
+          git switch -c evidence/certificate-acceptance
+          git add -f evidence/ || true
+          if git diff --cached --quiet; then
+            echo "No evidence files to commit"
+          else
+            git commit -m "evidence: certificate functional acceptance (${GITHUB_SHA})"
+            git push --force origin evidence/certificate-acceptance
+          fi
