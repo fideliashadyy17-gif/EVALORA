@@ -154,12 +154,14 @@ async function main() {
     const surface = page.getByTestId("cert-a4-surface");
     await surface.screenshot({ path: join(EVIDENCE, "02-canvas-a4.png") });
 
-    // Element inspector: select the watermark text element inside the canvas
-    // and verify the editing fields appear — proves the inspector is bound
-    // to real elements (not a decorative panel).
+    // Element inspector: select the watermark text element from the element
+    // list (canvas text sits under the frame layer, so the list is the
+    // deterministic path — same as the UI hint "click to select … in the
+    // list") and verify the editing fields appear — proves the inspector is
+    // bound to real elements, not a decorative panel.
     try {
-      const wmEl = page.getByTestId("cert-a4-surface").getByText("a² + b² = c²", { exact: false }).first();
-      await wmEl.click({ timeout: 5000 });
+      const row = page.locator("li button").filter({ hasText: "a² + b² = c²" }).first();
+      await row.click({ timeout: 5000 });
       await page.getByText("Wording (supports", { exact: false }).first().waitFor({ state: "visible", timeout: 5000 });
       pass("inspector shows element editing fields after selecting a watermark");
     } catch (err) {
