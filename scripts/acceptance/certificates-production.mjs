@@ -49,7 +49,10 @@ const pExec = promisify(execFile);
 
 const BASE = (process.env.BASE_URL || "https://evalora-edu.online").replace(/\/$/, "");
 const SUPA = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
-const ANON = process.env.SUPABASE_ANON_KEY || "";
+// The repo does not store a usable anon secret; the service key is a valid
+// apikey for GoTrue/PostgREST, and every RLS assertion below still runs under
+// the *caller's* JWT (Authorization header) — never as the service role.
+const ANON = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const EVIDENCE = process.env.EVIDENCE_DIR || "/tmp/certificate-acceptance";
 
@@ -66,6 +69,8 @@ const RANK1_SCORE_RE = /\b12,?400\b/;
 const OWNER_EMAIL = "cert-e2e-owner@evalora.test";
 const OUTSIDER_EMAIL = "cert-e2e-outsider@evalora.test";
 const DISTINCTION_MARKER = "E2E Podium Honour";
+
+try { mkdirSync(EVIDENCE, { recursive: true }); } catch { /* evidence dir must exist for report.txt */ }
 
 const report = [];
 let failures = 0;
@@ -210,7 +215,9 @@ async function pdftotext(file) {
 /* ── Main ─────────────────────────────────────────────────────────────── */
 
 async function main() {
-  assert(SUPA && ANON && SERVICE, "SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY must all be set");
+  assert(SUPA, "SUPABASE_URL missing");
+  assert(SERVICE, "SUPABASE_SERVICE_ROLE_KEY missing (GitHub secret not configured?)");
+  assert(ANON, "no Supabase apikey available");
   mkdirSync(EVIDENCE, { recursive: true });
 
   say(`# Certificate functional acceptance — ${new Date().toISOString()}`);
@@ -218,6 +225,8 @@ async function main() {
   await preflightCounts("PRE-FLIGHT (production baseline)");
   await sweepOrgData(); // idempotent pre-clean of any crashed run
 
+  let fatal = null;
+  try {
   /* ── Provision (service role; removed in cleanup) ── */
   const pw = `CertE2E!${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 6)}`;
   const ownerId = await createUser(OWNER_EMAIL, pw);
@@ -635,12 +644,13 @@ async function main() {
 
     /* ── Evidence: session-participants linkage sanity for the report ── */
     say(`fixtures: batch=${batchId} certA=${aCert.id}(${aCert.certificate_number}) certB=${bCert.id}(${bCert.certificate_number})`);
-  } catch (err) {
-    say(`ABORT: ${err instanceof Error ? err.message : String(err)}`);
-    throw err;
   } finally {
     await browser.close().catch(() => undefined);
-
+  }
+  } catch (err) {
+    fatal = err instanceof Error ? err.message : String(err);
+    say(`ABORT: ${fatal}`);
+  } finally {
     /* ── Cleanup: ALWAYS restore production to its exact prior state ── */
     say("cleanup: removing E2E users, fixture link and all generated rows…");
     try {
@@ -658,6 +668,7 @@ async function main() {
       fail("cleanup: PRODUCTION NOT RESTORED", cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr));
     }
   }
+  if (fatal) throw new Error(`ABORTED EARLY: ${fatal}`);
 }
 
 function basename(p) {
