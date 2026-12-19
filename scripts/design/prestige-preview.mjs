@@ -78,22 +78,33 @@ async function main() {
   context.on("page", (p) => { if (p !== page) p.close().catch(() => undefined); });
   page.on("dialog", (d) => d.accept().catch(() => undefined));
 
-  const api = (path, init) => context.request.fetch(`${BASE}${path}`, init);
+  // Browser-context API calls: same-origin fetch carries the session cookie
+  // and serializes JSON natively (Playwright's request API mangled the body).
+  const apiJson = async (path, init) =>
+    page.evaluate(
+      async ({ path, init }) => {
+        const r = await fetch(path, init ?? undefined);
+        let body = null;
+        try { body = await r.json(); } catch { /* non-JSON */ }
+        return { status: r.status, body };
+      },
+      { path, init },
+    );
 
   try {
     await uiLogin(page, OWNER_EMAIL, OWNER_PASSWORD);
     pass(`login as ${OWNER_EMAIL}`);
 
     /* 1 ── Idempotent draft creation (delete our own draft only) ───────── */
-    const listRes = await api("/api/certificates/templates");
-    const { templates } = await listRes.json();
-    const existing = (templates || []).find((t) => t.name === DRAFT_NAME);
+    const listRes = await apiJson("/api/certificates/templates");
+    const templates = listRes.body?.templates || [];
+    const existing = templates.find((t) => t.name === DRAFT_NAME);
     if (existing) {
-      const del = await api(`/api/certificates/templates/${existing.id}`, { method: "DELETE" });
-      if (!del.ok) throw new Error(`could not remove previous draft: ${del.status}`);
+      const del = await apiJson(`/api/certificates/templates/${existing.id}`, { method: "DELETE" });
+      if (del.status >= 300) throw new Error(`could not remove previous draft: ${del.status}`);
       say(`removed previous draft ${existing.id} for a clean re-run`);
     }
-    const createRes = await api("/api/certificates/templates", {
+    const created = await apiJson("/api/certificates/templates", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -105,15 +116,18 @@ async function main() {
         distinctions: DISTINCTIONS,
       }),
     });
-    if (createRes.status !== 201) throw new Error(`draft create failed: ${createRes.status} ${await createRes.text()}`);
-    const { template: draftRow } = await createRes.json();
+    if (created.status !== 201) {
+      throw new Error(`draft create failed: ${created.status} ${JSON.stringify(created.body).slice(0, 300)}`);
+    }
+    const draftRow = created.body.template;
     pass(`draft template created: ${draftRow.id} (is_default=${draftRow.is_default})`);
 
-    const after = await (await api("/api/certificates/templates")).json();
-    const stillDefault = (after.templates || []).find((t) => t.is_default);
+    const after = await apiJson("/api/certificates/templates");
+    const afterList = after.body?.templates || [];
+    const stillDefault = afterList.find((t) => t.is_default);
     if (stillDefault && stillDefault.id === draftRow.id) fail("draft became the default template");
     else pass(`default template untouched (${stillDefault ? stillDefault.name : "none"})`);
-    if ((after.templates || []).length < 2) fail("draft must not be the only template (no template replaced)");
+    if (afterList.length < 2) fail("draft must not be the only template (no template replaced)");
 
     /* 2 ── Designer: select draft, assert canvas content ──────────────── */
     await page.goto(`${BASE}/certificates/designer`, { waitUntil: "networkidle" });
