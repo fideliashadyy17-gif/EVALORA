@@ -512,7 +512,10 @@ async function main() {
     const pub = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const pubPage = await pub.newPage();
     try {
-      await pubPage.goto(`${BASE}/verify-certificate`, { waitUntil: "domcontentloaded" });
+      // Same hydration rule as uiLogin: wait for the client bundle before
+      // interacting, or the click submits the raw form and never runs verify().
+      await pubPage.goto(`${BASE}/verify-certificate`, { waitUntil: "networkidle" });
+      await pubPage.waitForTimeout(1200);
       await pubPage.getByLabel("Certificate number").fill(aCert.certificate_number);
       await pubPage.getByRole("button", { name: "Verify", exact: true }).click();
       await pubPage.getByText("Champion").first().waitFor({ state: "visible", timeout: 20000 });
@@ -557,7 +560,8 @@ async function main() {
       assert(!("pdf_path" in (vBody.certificate ?? {})), "verify leaked pdf_path");
       pass("portal: verification STILL WORKS after download (download_used=true, no pdf_path leak)");
 
-      await pubPage.reload({ waitUntil: "domcontentloaded" });
+      await pubPage.reload({ waitUntil: "networkidle" });
+      await pubPage.waitForTimeout(1200);
       await pubPage.getByLabel("Certificate number").fill(aCert.certificate_number);
       await pubPage.getByRole("button", { name: "Verify", exact: true }).click();
       await pubPage.getByText(/single public download has already been used/i).waitFor({ state: "visible", timeout: 20000 });
