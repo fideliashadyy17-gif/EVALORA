@@ -491,8 +491,22 @@ async function main() {
     assert((audit1.audit ?? []).some((a) => a.action === "reprint"), "reprint audit row missing");
     pass("registry: admin reprint recorded in the audit trail (counter untouched)");
 
-    // Close the drawer (backdrop click) before searching for the next row.
-    await page.locator("div.fixed.inset-0.z-50").first().click({ position: { x: 8, y: 8 } });
+    // Close the drawer before searching for the next row. The top-left corner
+    // can be covered by the action toast, so click lower on the backdrop and
+    // retry until the overlay is actually gone (it intercepts later clicks).
+    for (let i = 0; i < 5; i++) {
+      if ((await page.locator("div.fixed.inset-0.z-50").count()) === 0) break;
+      await page
+        .locator("div.fixed.inset-0.z-50")
+        .first()
+        .click({ position: { x: 8, y: 420 } })
+        .catch(() => undefined);
+      await page.waitForTimeout(400);
+    }
+    assert(
+      (await page.locator("div.fixed.inset-0.z-50").count()) === 0,
+      "registry drawer did not close",
+    );
 
     // Print action records the printed lifecycle state.
     await page.getByPlaceholder(/Search number, student/).fill(RANK2);

@@ -139,17 +139,27 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: message, reason: result.result ?? "denied" }, { status });
   }
 
-  const { data: blob, error } = await admin.storage.from(DOC_BUCKET).download(result.pdf_path);
-  if (error || !blob) {
-    return NextResponse.json({ error: "The certificate file is temporarily unavailable." }, { status: 500 });
-  }
+  try {
+    const { data: blob, error } = await admin.storage.from(DOC_BUCKET).download(result.pdf_path);
+    if (error || !blob) {
+      return NextResponse.json({ error: "The certificate file is temporarily unavailable." }, { status: 500 });
+    }
 
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  return new NextResponse(bytes as unknown as BodyInit, {
-    headers: {
-      "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="${result.number ?? number}.pdf"`,
-      "Cache-Control": "no-store",
-    },
-  });
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    return new NextResponse(bytes as unknown as BodyInit, {
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="${result.number ?? number}.pdf"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  } catch (err) {
+    // Surface the real failure as JSON instead of an empty opaque 500 — the
+    // allowance has already been consumed at this point, so the client (and
+    // the acceptance harness) must be able to see why the file never arrived.
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Certificate file unavailable." },
+      { status: 500 },
+    );
+  }
 }
