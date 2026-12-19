@@ -136,6 +136,7 @@ async function main() {
   say(`target: ${BASE}`);
   say("fixture: E2E users + memberships + RBAC roles + competition link were provisioned beforehand via Supabase admin (orchestrator); certificate tables start at 0");
 
+  let browser = null;
   let fatal = null;
   try {
   /* ── Fixture gate: pre-provisioned credentials must work ── */
@@ -144,7 +145,7 @@ async function main() {
   pass(`fixture: password grants OK for ${OWNER_EMAIL} / ${OUTSIDER_EMAIL}`);
 
   /* ── Browser ── */
-  const browser = await chromium.launch();
+  browser = await chromium.launch();
   const context = await browser.newContext({
     viewport: { width: 1440, height: 920 },
     acceptDownloads: true,
@@ -187,8 +188,7 @@ async function main() {
     return { file, bytes, text: await pdftotext(file) };
   };
 
-  try {
-    /* ── UI login (real form) ── */
+  /* ── UI login (real form) ── */
     await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
     await page.getByLabel("Email address", { exact: true }).fill(OWNER_EMAIL);
     await page.getByLabel("Password", { exact: true }).fill(OWNER_PASSWORD);
@@ -518,14 +518,11 @@ async function main() {
 
     /* ── Evidence: session-participants linkage sanity for the report ── */
     say(`fixtures: batch=${batchId} certA=${aCert.id}(${aCert.certificate_number}) certB=${bCert.id}(${bCert.certificate_number})`);
-  } finally {
-    await browser.close().catch(() => undefined);
-  }
   } catch (err) {
     fatal = err instanceof Error ? err.message : String(err);
     say(`ABORT: ${fatal}`);
   } finally {
-    await browser.close().catch(() => undefined);
+    if (browser) await browser.close().catch(() => undefined);
   }
   say("note: rows created by this run (fixture link stays, certs/templates/batches/settings/audits/storage are swept) are removed by the orchestrator via Supabase admin right after this report, which then re-verifies zero counts.");
   if (fatal) throw new Error(`ABORTED EARLY: ${fatal}`);
