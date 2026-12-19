@@ -1,7 +1,12 @@
 /**
  * Offline render of the "Olympiad Prestige" draft using the PRODUCTION
  * render pipeline (planCertificate + renderPdfFromPlans) — no database
- * writes, no certificates issued. Also locks the three-layer contract:
+ * writes, no certificates issued.
+ *
+ * Element source: TEMPLATE_SOURCE (a JSON dump of the SAVED database
+ * template row written by prestige-preview.mjs) when available, so the PDF
+ * provably comes from the stored template — otherwise the local builder
+ * (development fallback). Also locks the three-layer contract:
  *   complete = design + variable data
  *   preprint = design WITHOUT the student's name/score (static sheet)
  *   overlay  = variable data ONLY (no background, no watermarks)
@@ -11,11 +16,37 @@ await installTypeScriptLoader();
 
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { buildPrestigeElements, PALETTE } from "./prestige-elements.mjs";
 
 const { planCertificate, renderCertificatePdf } = await import("../../src/lib/certificates/render.ts");
 
-const elements = buildPrestigeElements();
+const templateSource = process.env.TEMPLATE_SOURCE || "evidence/certificate-design/template.json";
+let elements;
+let sourceLabel = "local builder (no template dump)";
+if (existsSync(templateSource)) {
+  const saved = JSON.parse(await readFile(templateSource, "utf8"));
+  assert(Array.isArray(saved.elements) && saved.elements.length > 0, "saved template must carry elements");
+  elements = saved.elements;
+  sourceLabel = `saved template ${saved.id} (${saved.elements.length} elements)`;
+  // No demonstration signature may exist anywhere in the saved template.
+  const sigImages = elements.filter(
+    (e) => e.type === "image" && ["director_signature", "head_signature"].includes(e.source),
+  );
+  assert.equal(sigImages.length, 0, "saved template must contain no signature image elements");
+  // The agreed signature layout must be present: visible lines (≥1.4pt) on
+  // both sides with names/titles below and no signature graphics.
+  for (const id of ["rule-director", "rule-head"]) {
+    const rule = elements.find((e) => e.id === id);
+    assert(rule && rule.type === "rect" && rule.h >= 1.4, `${id} must be a visible ≥1.4pt line`);
+  }
+  for (const id of ["sig-director-back", "sig-head-back", "director", "director-title", "head", "head-title"]) {
+    assert(elements.some((e) => e.id === id), `${id} missing from saved template`);
+  }
+} else {
+  elements = buildPrestigeElements();
+}
+console.log(`element source: ${sourceLabel}`);
 
 /** Design-preview sample only — fictional student, draft number, no real certificate. */
 const data = {
