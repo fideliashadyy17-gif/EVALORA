@@ -58,7 +58,12 @@ async function storageBytes(admin: SupabaseClient, bucket: string, path: string)
 
 async function urlBytes(url: string): Promise<Uint8Array | null> {
   try {
-    const res = await fetch(url, { cache: "no-store" });
+    // Root-relative organization assets (e.g. /brand/…logo.png) cannot be
+    // fetched by Node's URL-less fetch — prefix the site origin so the
+    // logo actually reaches the PDF instead of degrading to a dashed frame.
+    const siteBase = (process.env.NEXT_PUBLIC_APP_URL || "https://evalora-edu.online").replace(/\/$/, "");
+    const absolute = url.startsWith("/") ? `${siteBase}${url}` : url;
+    const res = await fetch(absolute, { cache: "no-store" });
     if (!res.ok) return null;
     return new Uint8Array(await res.arrayBuffer());
   } catch {
