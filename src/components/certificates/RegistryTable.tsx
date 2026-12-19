@@ -6,6 +6,7 @@
  * reprint audit, photo attach, revoke, audit history).
  */
 import { useCallback, useEffect, useState } from "react";
+import { PhotoCropModal } from "./PhotoCropModal";
 
 interface CertRecord {
   id: string;
@@ -71,6 +72,7 @@ export function RegistryTable() {
   const [audit, setAudit] = useState<AuditEvent[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+  const [cropping, setCropping] = useState<{ cert: CertRecord; file: File } | null>(null);
 
   const notify = (tone: "ok" | "err", text: string) => {
     setNotice({ tone, text });
@@ -361,7 +363,7 @@ export function RegistryTable() {
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     e.target.value = "";
-                    if (file) attachPhoto(selected, file);
+                    if (file) setCropping({ cert: selected, file });
                   }}
                 />
               </label>
@@ -392,6 +394,19 @@ export function RegistryTable() {
             </div>
           </div>
         </div>
+      )}
+
+      {cropping && (
+        <PhotoCropModal
+          file={cropping.file}
+          aspect={0.8}
+          onCancel={() => setCropping(null)}
+          onCropped={(file) => {
+            const cert = cropping.cert;
+            setCropping(null);
+            attachPhoto(cert, file);
+          }}
+        />
       )}
     </div>
   );

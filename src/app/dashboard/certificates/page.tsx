@@ -2,6 +2,8 @@ import { DashboardPageHeader, DashboardMetricStrip } from "@/components/dashboar
 import { Badge, ButtonLink, Card } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
+import { getCapabilities, requireModule } from "@/lib/capabilities";
+import { createClient } from "@/lib/supabase/server";
 import { Layers, Medal, Printer, Settings2, ShieldCheck, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -57,6 +59,12 @@ export default async function CertificatesHubPage() {
   const ctx = await requireUser();
   const org = activeOrg(ctx);
   if (!org) redirect("/onboarding/organization");
+
+  // Certificates are a competitions surface: the module entitlement gates the
+  // route server-side exactly like the competitions pages do.
+  const supabase = await createClient();
+  const { entitlement } = await getCapabilities(supabase, ctx, org.id);
+  requireModule(entitlement, "competitions", "/dashboard?e=module");
 
   const perms = await canOperateMany(ctx, org.id, {
     view: { permission: "certificates.view", module: "competitions" },

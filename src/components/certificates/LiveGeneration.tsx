@@ -7,6 +7,7 @@
  * spot, and the complete branded PDF is generated for immediate print.
  */
 import { useEffect, useRef, useState } from "react";
+import { PhotoCropModal } from "./PhotoCropModal";
 
 interface Source {
   id: string;
@@ -53,6 +54,7 @@ export function LiveGeneration() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [loadingBoard, setLoadingBoard] = useState(false);
   const [photos, setPhotos] = useState<Record<string, File>>({});
+  const [cropping, setCropping] = useState<{ participant_id: string; file: File } | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [lastCert, setLastCert] = useState<GeneratedCert | null>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
@@ -273,7 +275,7 @@ export function LiveGeneration() {
                         capture="user"
                         onChange={(e) => {
                           const chosen = e.target.files?.[0];
-                          if (chosen) setPhotos((prev) => ({ ...prev, [entry.participant_id]: chosen }));
+                          if (chosen) setCropping({ participant_id: entry.participant_id, file: chosen });
                           e.target.value = "";
                         }}
                       />
@@ -295,6 +297,18 @@ export function LiveGeneration() {
           </tbody>
         </table>
       </div>
+
+      {cropping && (
+        <PhotoCropModal
+          file={cropping.file}
+          aspect={0.8}
+          onCancel={() => setCropping(null)}
+          onCropped={(file) => {
+            setPhotos((prev) => ({ ...prev, [cropping.participant_id]: file }));
+            setCropping(null);
+          }}
+        />
+      )}
     </div>
   );
 }
