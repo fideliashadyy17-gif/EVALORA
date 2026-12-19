@@ -297,6 +297,11 @@ async function main() {
       say(`designer create state: url=${state.url} notice="${state.notice}" body="${state.body.replace(/\s+/g, " ")}"`);
       throw err;
     }
+    const createdTemplate = (await getJSON("/api/certificates/templates", "templates")).templates.find(
+      (t) => !templatesBeforeCreate.has(t.id),
+    );
+    assert(createdTemplate, "designer scratch template id captured after New");
+    say(`designer scratch template: id=${createdTemplate.id} name=${createdTemplate.name}`);
     await page.getByRole("button", { name: "Text", exact: true }).click();
     const newRow = page.getByText("Text: New text").first();
     await newRow.waitFor({ state: "visible", timeout: 10000 });
@@ -323,6 +328,12 @@ async function main() {
     pass("designer: element added, typography edited (font/size), custom distinction added, saved");
     await shot("04-designer");
     await page.reload({ waitUntil: "domcontentloaded" });
+    // The organization's default (approved) template preselects on load now —
+    // the scratch template must be chosen explicitly before asserting its
+    // contents survive the reload.
+    const scratchPicker = page.locator("select").filter({ hasText: createdTemplate.name }).first();
+    await scratchPicker.waitFor({ state: "visible", timeout: 15000 });
+    await scratchPicker.selectOption({ value: createdTemplate.id });
     await page.getByText("Text: New text").first().waitFor({ state: "visible", timeout: 15000 });
     await page.getByText("Text: New text").first().click();
     assert((await fieldCtl("Font", "select").inputValue()) === "sans", "font family not persisted after reload");
