@@ -290,7 +290,16 @@ async function main() {
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await page.getByText(DISTINCTION_MARKER).first().waitFor({ state: "visible", timeout: 10000 });
     await page.getByRole("button", { name: /Save template/ }).click();
-    await page.getByText("Template saved.").waitFor({ state: "visible", timeout: 15000 });
+    try {
+      await page.getByText("Template saved.").waitFor({ state: "visible", timeout: 15000 });
+    } catch (err) {
+      const state = await page.evaluate(() => ({
+        url: location.href,
+        notice: document.querySelector("div.rounded-lg.px-4")?.textContent ?? "",
+      }));
+      say(`save state: url=${state.url} notice="${state.notice}"`);
+      throw err;
+    }
     pass("designer: element added, typography edited (font/size), custom distinction added, saved");
     await shot("04-designer");
     await page.reload({ waitUntil: "domcontentloaded" });
