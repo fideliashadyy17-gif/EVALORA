@@ -39,9 +39,27 @@ concurrency:
 
 jobs:
   acceptance:
+    # Privileged credentials (SUPABASE_SERVICE_ROLE_KEY, anon key, project URL)
+    # live ONLY as secrets of this protected environment — the same one every
+    # other credential-holding workflow uses. No protection rules are attached,
+    # so a manual dispatch gets the secrets immediately.
+    environment:
+      name: authenticated-validation
+      url: https://evalora-edu.online
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+
+      - name: Verify environment credentials are present
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error title=Not configured::SUPABASE_SERVICE_ROLE_KEY is empty — the authenticated-validation environment did not provide the privileged key. Refusing to run the acceptance harness without it."
+            exit 1
+          fi
+          echo "environment secrets present (values not logged)"
 
       - uses: actions/setup-node@v4
         with:
