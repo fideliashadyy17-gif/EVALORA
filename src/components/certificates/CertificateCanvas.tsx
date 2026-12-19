@@ -173,9 +173,10 @@ export function CertificateCanvas({
 
   return (
     <div ref={wrapRef} className="w-full overflow-auto p-4">
-      <div
-        className="relative mx-auto bg-white shadow-[0_10px_40px_rgba(15,23,42,0.18)] ring-1 ring-slate-900/10"
-        style={{ width: dims.w * scale, height: dims.h * scale }}
+        <div
+          data-testid="cert-a4-surface"
+          className="relative mx-auto bg-white shadow-[0_10px_40px_rgba(15,23,42,0.18)] ring-1 ring-slate-900/10"
+          style={{ width: dims.w * scale, height: dims.h * scale }}
         onPointerDown={() => onSelect(null)}
         onPointerMove={onDragMove}
         onPointerUp={endDrag}

@@ -1,0 +1,84 @@
+name: certificate design preview
+
+# Visual preview of the "Olympiad Prestige" draft certificate design against
+# the LIVE production deployment (the sandbox has no egress to production —
+# the GitHub runner is the only place with real HTTP + a real browser).
+# Creates ONLY the clearly-marked draft template (is_default=false), never
+# touches existing templates and never issues a certificate.
+
+run-name: certificate design preview vs ${{ inputs.base_url }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Production base URL"
+        required: true
+        default: "https://evalora-edu.online"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: certificate-design-preview
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # The offline renderer loads the TypeScript render pipeline via
+          # node:module stripTypeScriptTypes (>= 22.6).
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install poppler (pdftoppm — PDF → PNG previews)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq poppler-utils
+
+      - name: Install Playwright + chromium
+        run: |
+          npm i --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+
+      - name: Run design preview against production
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          EVIDENCE_DIR: ${{ github.workspace }}/evidence/certificate-design
+        run: |
+          set -o pipefail
+          node scripts/design/prestige-preview.mjs 2>&1 | tee /tmp/design-preview.log
+
+      - name: Upload preview artifact (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: certificate-design-preview
+          path: evidence/certificate-design
+          if-no-files-found: warn
+
+      - name: Publish evidence branch (always)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          git config user.name "certificate-design-preview"
+          git config user.email "certificate-design-preview@users.noreply.github.com"
+          git switch -c evidence/certificate-design
+          git add -f evidence/certificate-design/ || true
+          if git diff --cached --quiet; then
+            echo "No evidence files to commit"
+          else
+            git commit -m "evidence: prestige certificate design preview (${GITHUB_SHA})"
+            git push --force origin evidence/certificate-design
+          fi

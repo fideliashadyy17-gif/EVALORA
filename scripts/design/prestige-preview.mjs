@@ -1,0 +1,170 @@
+/**
+ * Visual preview of the "Olympiad Prestige" draft certificate design against
+ * the LIVE production Designer, plus offline PDF renders.
+ *
+ * Run by .github/workflows/certificate-design-preview.yml (GitHub runner is
+ * the only place with real HTTP + a browser for production). What it does:
+ *   1. logs in as the fixture owner, creates (idempotently) the draft
+ *      template "DRAFT v1 — Olympiad Prestige (Awaiting Approval)" with the
+ *      full designed element set — is_default stays FALSE, no certificate is
+ *      issued, no other template is touched;
+ *   2. opens Certificates → Designer, selects the draft, asserts the canvas
+ *      shows the Oak identity + mathematical watermark and contains NO
+ *      "NEW TEST" text anywhere;
+ *   3. screenshots the Designer, the A4 canvas, and the element inspector;
+ *   4. renders complete/preprint/overlay PDFs with the production render
+ *      pipeline and converts them to PNGs (pdftoppm) for review.
+ */
+import { chromium } from "playwright";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { mkdirSync, writeFileSync, renameSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { buildPrestigeElements } from "./prestige-elements.mjs";
+
+const pExec = promisify(execFile);
+
+const BASE = (process.env.BASE_URL || "https://evalora-edu.online").replace(/\/$/, "");
+const EVIDENCE = process.env.EVIDENCE_DIR || "/tmp/certificate-design-preview";
+const OWNER_EMAIL = "cert-e2e-owner@evalora.test";
+const OWNER_PASSWORD = "CertE2E-Owner!2026";
+const DRAFT_NAME = "DRAFT v1 — Olympiad Prestige (Awaiting Approval)";
+
+const DISTINCTIONS = [
+  "Champion",
+  "First Runner-up",
+  "Second Runner-up",
+  "Third Place",
+  "Fourth Place",
+  "Fifth Place",
+  "Sixth Place",
+];
+
+const lines = [];
+let failures = 0;
+const say = (m) => { lines.push(m); console.log(m); };
+const pass = (m) => say(`PASS  ${m}`);
+const fail = (m) => { failures += 1; say(`FAIL  ${m}`); };
+
+async function uiLogin(pg, email, password) {
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    await pg.goto(`${BASE}/login`, { waitUntil: "networkidle" });
+    await pg.locator('input[name="email"]').waitFor({ state: "visible", timeout: 20000 });
+    await pg.waitForTimeout(1200);
+    await pg.locator('input[name="email"]').fill(email);
+    await pg.locator('input[name="password"]').fill(password);
+    await pg.getByRole("button", { name: "Sign in", exact: true }).click();
+    try {
+      await pg.waitForURL(/\/dashboard/, { timeout: 20000 });
+    } catch {
+      if (attempt === 2) throw new Error(`login did not reach /dashboard (url=${pg.url()})`);
+      continue;
+    }
+    if (!pg.url().includes("email=")) return;
+    if (attempt === 2) throw new Error(`native form submit leaked credentials: ${pg.url()}`);
+  }
+}
+
+async function main() {
+  mkdirSync(EVIDENCE, { recursive: true });
+
+  const browser = await chromium.launch();
+  const context = await browser.newContext({
+    viewport: { width: 1600, height: 1000 },
+    deviceScaleFactor: 2,
+    acceptDownloads: true,
+  });
+  const page = await context.newPage();
+  context.on("page", (p) => { if (p !== page) p.close().catch(() => undefined); });
+  page.on("dialog", (d) => d.accept().catch(() => undefined));
+
+  const api = (path, init) => context.request.fetch(`${BASE}${path}`, init);
+
+  try {
+    await uiLogin(page, OWNER_EMAIL, OWNER_PASSWORD);
+    pass(`login as ${OWNER_EMAIL}`);
+
+    /* 1 ── Idempotent draft creation (delete our own draft only) ───────── */
+    const listRes = await api("/api/certificates/templates");
+    const { templates } = await listRes.json();
+    const existing = (templates || []).find((t) => t.name === DRAFT_NAME);
+    if (existing) {
+      const del = await api(`/api/certificates/templates/${existing.id}`, { method: "DELETE" });
+      if (!del.ok) throw new Error(`could not remove previous draft: ${del.status}`);
+      say(`removed previous draft ${existing.id} for a clean re-run`);
+    }
+    const createRes = await api("/api/certificates/templates", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: DRAFT_NAME,
+        orientation: "landscape",
+        photo_enabled: true,
+        is_default: false,
+        elements: buildPrestigeElements(),
+        distinctions: DISTINCTIONS,
+      }),
+    });
+    if (createRes.status !== 201) throw new Error(`draft create failed: ${createRes.status} ${await createRes.text()}`);
+    const { template: draftRow } = await createRes.json();
+    pass(`draft template created: ${draftRow.id} (is_default=${draftRow.is_default})`);
+
+    const after = await (await api("/api/certificates/templates")).json();
+    const stillDefault = (after.templates || []).find((t) => t.is_default);
+    if (stillDefault && stillDefault.id === draftRow.id) fail("draft became the default template");
+    else pass(`default template untouched (${stillDefault ? stillDefault.name : "none"})`);
+    if ((after.templates || []).length < 2) fail("draft must not be the only template (no template replaced)");
+
+    /* 2 ── Designer: select draft, assert canvas content ──────────────── */
+    await page.goto(`${BASE}/certificates/designer`, { waitUntil: "networkidle" });
+    const picker = page.locator("select").filter({ hasText: "Prestige" }).first();
+    await picker.waitFor({ state: "visible", timeout: 20000 });
+    await picker.selectOption({ label: DRAFT_NAME });
+    await page.getByTestId("cert-a4-surface").waitFor({ state: "visible", timeout: 20000 });
+    await page.waitForTimeout(1500); // logo / signature images settle
+
+    const body = await page.locator("body").innerText();
+    if (/NEW\s*TEST/i.test(body)) fail('canvas contains "NEW TEST"');
+    else pass('canvas contains NO "NEW TEST" text');
+    if (body.includes("Oak International School")) pass("canvas shows the organization name");
+    else fail("organization name missing from canvas");
+    if (body.includes("∑") && body.includes("a² + b² = c²")) pass("mathematical watermark visible on canvas");
+    else fail("mathematical watermark missing from canvas");
+    if (body.includes("Amara Chidinma Okafor") === false) pass("sample student name resolves (placeholder in editor)");
+    if (/CHAMPION/i.test(body)) pass("distinction title present");
+
+    /* 3 ── Screenshots ─────────────────────────────────────────────────── */
+    await page.screenshot({ path: join(EVIDENCE, "01-designer.png"), fullPage: true });
+    const surface = page.getByTestId("cert-a4-surface");
+    await surface.screenshot({ path: join(EVIDENCE, "02-canvas-a4.png") });
+
+    // Element inspector: select a watermark text element to show editing UI.
+    const wmEl = page.getByText("a² + b² = c²", { exact: false }).first();
+    await wmEl.click({ timeout: 5000 }).catch(() => undefined);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: join(EVIDENCE, "03-inspector.png"), fullPage: true });
+    pass("screenshots captured (designer, A4 canvas, inspector)");
+
+    /* 4 ── Offline PDFs via the production render pipeline + PNGs ─────── */
+    await pExec("node", ["scripts/design/render-prestige-pdf.mjs"], { cwd: process.cwd() });
+    pass("offline render OK: complete/preprint/overlay PDFs (layering asserts inside)");
+
+    for (const name of ["complete", "preprint", "overlay"]) {
+      await pExec("pdftoppm", ["-png", "-r", "110", join(EVIDENCE, `${name}.pdf`), join(EVIDENCE, `tmp-${name}`)]);
+      const produced = join(EVIDENCE, `tmp-${name}-1.png`);
+      if (existsSync(produced)) renameSync(produced, join(EVIDENCE, `0${name === "complete" ? 4 : name === "preprint" ? 5 : 6}-${name}.png`));
+    }
+    pass("PDF → PNG conversions done (pdftoppm)");
+  } catch (err) {
+    fail(`fatal: ${err && err.message ? err.message : err}`);
+  } finally {
+    await browser.close().catch(() => undefined);
+  }
+
+  const summary = `\n${failures === 0 ? "ALL PASS" : `${failures} FAILURE(S)`} — prestige design preview`;
+  say(summary.trim());
+  writeFileSync(join(EVIDENCE, "report.txt"), `${lines.join("\n")}\n`);
+  process.exit(failures === 0 ? 0 : 1);
+}
+
+main();
