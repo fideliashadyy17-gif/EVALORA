@@ -219,10 +219,9 @@ export function CertificateCanvas({
             };
 
             if (el.type === "text") {
-              const text = resolveTokens(
-                el.uppercase ? el.text.toUpperCase() : el.text,
-                previewData,
-              );
+              // Resolve tokens first, then apply `uppercase` (see render.ts).
+              const resolved = resolveTokens(el.text, previewData);
+              const text = el.uppercase ? resolved.toUpperCase() : resolved;
               return (
                 <div
                   key={el.id}

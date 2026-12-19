@@ -91,10 +91,14 @@ export function planCertificate(input: PlanInput): DrawOp[] {
     if (el.type === "text") {
       if (mode === "preprint" && variable) continue;      // blank until results
       if (mode === "overlay" && !variable) continue;      // already printed
+      // Resolve tokens first, then apply `uppercase` — uppercasing the raw
+      // template would break the lookup ({{ORGANIZATION}}) and would leave a
+      // substituted value in its original case anyway.
+      const resolvedText = resolveTokens(el.text, data);
       ops.push({
         kind: "text",
         x: el.x, y: el.y, w: el.w, h: el.h,
-        text: resolveTokens(el.uppercase ? el.text.toUpperCase() : el.text, data),
+        text: el.uppercase ? resolvedText.toUpperCase() : resolvedText,
         fontSize: el.fontSize,
         fontFamily: el.fontFamily,
         fontWeight: el.fontWeight,
