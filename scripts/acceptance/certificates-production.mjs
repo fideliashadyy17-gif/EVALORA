@@ -310,6 +310,20 @@ async function main() {
     assert(source.finalized === true, "fixture source not marked finalized");
     say(`source: id=${source.id} label=${source.label} finalized=${source.finalized}`);
 
+    // Probe the tables loadFinalizedLeaderboard reads, through PostgREST with
+    // the public anon key — schema/column errors surface the same regardless of
+    // role, isolating a query-level failure behind the 500.
+    for (const [label, path] of [
+      ["quiz_sessions", `/quiz_sessions?select=id,organization_id,status,ended_at,updated_at&id=eq.${SESSION_ID}`],
+      ["live_ranking_snapshots", `/live_ranking_snapshots?select=entries,computed_at,is_final&session_id=eq.${SESSION_ID}&is_final=eq.true&order=question_index.desc&limit=1`],
+      ["session_participants", `/session_participants?select=id,display_name,user_id,participant_ref&session_id=eq.${SESSION_ID}`],
+      ["participant_answers", `/participant_answers?select=participant_id,response_ms&session_id=eq.${SESSION_ID}&limit=1`],
+      ["competition_registrations", `/competition_registrations?select=participant_id,student_id,full_name,class_id&organization_id=eq.${OIS_ORG}&limit=1`],
+    ]) {
+      const pr = await req.get(`${SUPA}/rest/v1${path}`, { headers: { apikey: ANON, Authorization: `Bearer ${ANON}` } });
+      const ptext = await pr.text();
+      say(`probe ${label} → ${pr.status()} ${ptext.slice(0, 300)}`);
+    }
     const leaderboard = (await postJSON("/api/certificates/leaderboard", { source_id: source.id }, "leaderboard"));
     assert(leaderboard.status === 200, `leaderboard → ${leaderboard.status}`);
     const entries = leaderboard.body?.leaderboard?.entries ?? [];
