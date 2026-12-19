@@ -4,11 +4,11 @@ name: Certificate public smoke — deployed routes
 # has no egress to the production domains, so this job is the place real HTTP
 # requests can be made against the live certificate surfaces.
 #
-# Every probe either only GETs a public page, or posts to the public
-# certificate endpoints with a fabricated number and NO credentials: those
-# paths must reject before any certificate row, download, or audit entry is
-# touched (the download route validates its payload before the consume RPC
-# runs, and the verify route requires a verify key before reading).
+# Every probe only GETs a public page or POSTs a malformed number ("x") with
+# no credentials: both public certificate routes reject malformed input
+# BEFORE any database read (anti-enumeration), so no certificate row, download
+# allowance or audit entry is ever touched. The result is published as a
+# commit comment because action logs are not readable from every client.
 
 on:
   workflow_dispatch:
@@ -19,7 +19,7 @@ on:
         default: "https://evalora-edu.online"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   smoke:
@@ -53,18 +53,34 @@ jobs:
             head -c 200 "$out"; echo; echo
             rm -f "$out"
           }
-          NUM="EVAL-SMK-2026-COMP-000001"
 
           probe "health" "^200$" GET "/api/health"
-          probe "verify page renders" "^200$" GET "/verify-certificate" "" "certificate number"
+          probe "verify page renders" "^200$" GET "/verify-certificate" "" "certificate number printed"
           probe "landing links to verification" "^200$" GET "/" "" "Verify your certificate"
           probe "dashboard certificates route exists (auth gate)" "^(30[1278]|401|403|200)$" GET "/dashboard/certificates"
-          probe "public verify rejects without key" "^(400|401|403|404|422)$" POST "/api/public/certificates/verify" \
-            "{\"certificate_number\":\"$NUM\"}"
-          probe "public download validates before consuming" "^(400|401|403|422)$" GET "/api/public/certificates/download?certificate_number=x"
+          probe "public verify rejects malformed numbers before any read" "^400$" POST "/api/public/certificates/verify" \
+            '{"number":"x"}' "does not look like a certificate number"
+          probe "public download rejects malformed numbers before consuming" "^400$" POST "/api/public/certificates/download" \
+            '{"number":"x"}' "does not look like a certificate number"
           probe "unknown-route sentinel is 404 (control)" "^404$" GET "/api/public/certificates/definitely-not-a-route"
 
           if [ "$fail" = 0 ]; then echo "== ALL CERTIFICATE SMOKE PROBES PASSED"; else echo "== FAILURES PRESENT"; exit 1; fi
+
+      - name: Publish as a commit comment
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ ! -f certificate-smoke.txt ]; then echo "no output" > certificate-smoke.txt; fi
+          {
+            printf '%s\n' "Certificate public smoke probe" '```'
+            cat certificate-smoke.txt
+            printf '%s\n' '```'
+          } | jq -Rs '{body: .}' > payload.json
+          curl -sS -X POST \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            --data-binary @payload.json | head -c 200
 
       - name: Upload results
         if: always()
