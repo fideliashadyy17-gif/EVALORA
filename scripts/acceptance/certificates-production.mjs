@@ -416,7 +416,9 @@ async function main() {
 
     /* ── Requirement 2: Option B ── */
     await page.goto(`${BASE}/dashboard/certificates/live`, { waitUntil: "domcontentloaded" });
-    await page.locator('label:has-text("Competition source") select').selectOption(source.id);
+    // The live page labels its source picker "Finalized competition"
+    // (PrePrintFlow is the one that says "Competition source").
+    await page.locator('label:has-text("Finalized competition") select').selectOption(source.id);
     await page.locator('label:has-text("Template") select').selectOption(templateId);
     const row = page.locator("tr", { hasText: RANK2 }).first();
     await row.waitFor({ state: "visible", timeout: 20000 });
@@ -428,7 +430,9 @@ async function main() {
     await page.setContent('<div id="ph" style="width:600px;height:750px;background:linear-gradient(160deg,#123524,#c9a227);display:flex;align-items:center;justify-content:center;color:#fff;font:700 90px serif">IA</div>');
     await page.locator("#ph").screenshot({ path: photoFile, type: "png" });
     await page.goto(`${BASE}/dashboard/certificates/live`, { waitUntil: "domcontentloaded" });
-    await page.locator('label:has-text("Competition source") select').selectOption(source.id);
+    // The live page labels its source picker "Finalized competition"
+    // (PrePrintFlow is the one that says "Competition source").
+    await page.locator('label:has-text("Finalized competition") select').selectOption(source.id);
     await page.locator('label:has-text("Template") select').selectOption(templateId);
     const row2 = page.locator("tr", { hasText: RANK2 }).first();
     await row2.waitFor({ state: "visible", timeout: 20000 });
