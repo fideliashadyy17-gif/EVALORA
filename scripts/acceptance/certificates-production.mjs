@@ -133,6 +133,23 @@ async function main() {
   say(`target: ${BASE}`);
   say(`fixture: E2E users + memberships + RBAC roles + competition link were provisioned beforehand via Supabase admin (orchestrator) — org ${OIS_ORG} (control org ${DEMO_ORG}), source link "${FIXTURE_TITLE}"; certificate tables start at 0`);
 
+  // Body-delivery sanity probe for the two public cert routes (malformed number
+  // yields 400 JSON with zero side effects): shows whether a route answers
+  // with a body at all, from plain fetch outside the browser context.
+  for (const path of ["/api/public/certificates/verify", "/api/public/certificates/download"]) {
+    try {
+      const r = await fetch(`${BASE}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ number: "NOT-A-NUM" }),
+      });
+      const t = await r.text();
+      say(`probe ${path}: status=${r.status} body=${JSON.stringify(t.slice(0, 300))}`);
+    } catch (e) {
+      say(`probe ${path}: FETCH THREW ${e && e.message ? e.message : e}`);
+    }
+  }
+
   let browser = null;
   let fatal = null;
   try {
@@ -289,8 +306,20 @@ async function main() {
     await page.getByPlaceholder("Add distinction…").fill(DISTINCTION_MARKER);
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await page.getByText(DISTINCTION_MARKER).first().waitFor({ state: "visible", timeout: 10000 });
+    // Enable the photo area so Option B's student photo is actually composed
+    // into the rendered PDF (photo_enabled gates the photo element at render).
+    await page.getByLabel("Photo area").check();
     await page.getByRole("button", { name: /Save template/ }).click();
-    await page.getByText("Template saved.").waitFor({ state: "visible", timeout: 15000 });
+    try {
+      await page.getByText("Template saved.").waitFor({ state: "visible", timeout: 15000 });
+    } catch (err) {
+      const state = await page.evaluate(() => ({
+        url: location.href,
+        notice: document.querySelector("div.rounded-lg.px-4")?.textContent ?? "",
+      }));
+      say(`save state: url=${state.url} notice="${state.notice}"`);
+      throw err;
+    }
     pass("designer: element added, typography edited (font/size), custom distinction added, saved");
     await shot("04-designer");
     await page.reload({ waitUntil: "domcontentloaded" });
