@@ -95,7 +95,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Download service is temporarily unavailable." }, { status: 500 });
   }
 
-  const result = (consumed ?? {}) as {
+  // consume_certificate_public_download RETURNS TABLE(...), so PostgREST
+  // answers with a one-row ARRAY. Reading `.result` off the array made every
+  // download fall into the default 404 branch — AFTER the RPC had already
+  // burned the one-time allowance (user got 404, counter incremented).
+  const raw = consumed ?? null;
+  const result = (Array.isArray(raw) ? raw[0] : raw ?? {}) as {
     result?: string;
     certificate_id?: string;
     organization_id?: string;

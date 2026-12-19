@@ -535,6 +535,7 @@ async function main() {
       const dl = await pub.request.post(`${BASE}/api/public/certificates/download`, {
         data: { number: aCert.certificate_number },
       });
+      if (!dl.ok()) say(`first download body: ${(await dl.text()).slice(0, 300)}`);
       assert(dl.ok(), `first public download → ${dl.status()}`);
       const dlBytes = Buffer.from(await dl.body());
       assert(dlBytes.subarray(0, 5).toString() === "%PDF-", "public download is not a PDF");
