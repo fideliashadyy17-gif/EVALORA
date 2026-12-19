@@ -1,0 +1,20 @@
+PASS  login as cert-e2e-owner@evalora.test
+PASS  approved template updated in place: f5003ad5-5c23-4680-9c61-b8361db3b6bb (template id preserved, is_default=true)
+PASS  saved template dump written: template.json (id=f5003ad5-5c23-4680-9c61-b8361db3b6bb, 72 elements)
+PASS  saved template contains no signature image elements (both spaces empty)
+PASS  approved template is Oak's only active default (Olympiad Prestige (Approved))
+PASS  approved template sorts first — every certificate picker preselects it
+PASS  organization has no director signature configured (demo signature removed)
+PASS  canvas contains NO "NEW TEST" text
+PASS  canvas shows the organization name
+PASS  mathematical watermark visible on canvas
+PASS  organization line renders uppercase on canvas
+PASS  sample student name resolves (placeholder in editor)
+PASS  distinction title present
+PASS  canvas element list shows no signature-image elements
+PASS  no demonstration signature text anywhere on canvas
+PASS  inspector shows element editing fields after selecting a watermark
+PASS  screenshots captured (designer, A4 canvas, inspector)
+PASS  offline render OK: complete/preprint/overlay PDFs (layering asserts inside)
+PASS  PDF → PNG conversions done (pdftoppm)
+ALL PASS — prestige design preview
