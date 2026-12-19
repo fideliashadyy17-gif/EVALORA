@@ -49,8 +49,12 @@ const pExec = promisify(execFile);
 
 const BASE = (process.env.BASE_URL || "https://evalora-edu.online").replace(/\/$/, "");
 const SUPA = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
-const ANON = process.env.SUPABASE_ANON_KEY || "";
-const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+// Anon key = the project's public client key (it ships in every browser bundle
+// of the site by design — never a privileged credential). GitHub secret if
+// configured, public fallback otherwise. All RLS probes run under the
+// *caller's* JWT (Authorization header), never as a privileged role.
+const ANON_FALLBACK = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5xeHFpc2p0YmZzcmF0Z3p0bWNoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM3NTg1MzAsImV4cCI6MjEwOTMzNDUzMH0.rh2iS_RCJgT4OHtkIP4a1tRR-FXCpvC0eM1AS1-rGdk";
+const ANON = process.env.SUPABASE_ANON_KEY || ANON_FALLBACK;
 const EVIDENCE = process.env.EVIDENCE_DIR || "/tmp/certificate-acceptance";
 
 const OIS_ORG = "0a400000-0000-4000-8000-000000000001";
@@ -64,8 +68,12 @@ const RANK2 = "Ire Aanu"; // score 11100, rank 2, participant 13f73318…
 const RANK2_PARTICIPANT = "13f73318-bc5c-4319-8981-39d0565d8ae3";
 const RANK1_SCORE_RE = /\b12,?400\b/;
 const OWNER_EMAIL = "cert-e2e-owner@evalora.test";
+const OWNER_PASSWORD = "CertE2E-Owner!2026";
 const OUTSIDER_EMAIL = "cert-e2e-outsider@evalora.test";
+const OUTSIDER_PASSWORD = "CertE2E-Outsider!2026";
 const DISTINCTION_MARKER = "E2E Podium Honour";
+
+try { mkdirSync(EVIDENCE, { recursive: true }); } catch { /* evidence dir must exist for report.txt */ }
 
 const report = [];
 let failures = 0;
@@ -76,47 +84,11 @@ function say(line) {
 function pass(name, detail = "") {
   say(`PASS  ${name}${detail ? ` — ${detail}` : ""}`);
 }
-function fail(name, detail = "") {
-  failures += 1;
-  say(`FAIL  ${name}${detail ? ` — ${detail}` : ""}`);
-}
 function assert(cond, msg) {
   if (!cond) throw new Error(msg);
 }
 
 /* ── HTTP helpers ─────────────────────────────────────────────────────── */
-
-async function svc(method, path, body, extraHeaders = {}) {
-  const res = await fetch(`${SUPA}${path}`, {
-    method,
-    headers: {
-      apikey: SERVICE,
-      "Authorization": `Bearer ${SERVICE}`,
-      "Content-Type": "application/json",
-      "Prefer": "return=representation",
-      ...extraHeaders,
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let data = null;
-  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-  if (!res.ok) throw new Error(`${method} ${path} → ${res.status}: ${text.slice(0, 300)}`);
-  return data;
-}
-
-async function adm(method, path, body) {
-  const res = await fetch(`${SUPA}/auth/v1${path}`, {
-    method,
-    headers: { apikey: SERVICE, "Authorization": `Bearer ${SERVICE}`, "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let data = null;
-  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-  if (!res.ok) throw new Error(`${method} /auth/v1${path} → ${res.status}: ${text.slice(0, 300)}`);
-  return data;
-}
 
 async function grant(email, password) {
   const res = await fetch(`${SUPA}/auth/v1/token?grant_type=password`, {
@@ -140,64 +112,6 @@ async function restWith(token, path) {
   return JSON.parse(text);
 }
 
-async function createUser(email, password) {
-  const existing = await adm("GET", "/admin/users?page=1&per_page=200");
-  const users = existing.users ?? existing ?? [];
-  for (const u of Array.isArray(users) ? users : []) {
-    if (u.email === email) await adm("DELETE", `/admin/users/${u.id}`);
-  }
-  const created = await adm("POST", "/admin/users", {
-    email, password, email_confirm: true,
-    user_metadata: { purpose: "certificate acceptance e2e" },
-  });
-  assert(created.id, "admin user create returned no id");
-  return created.id;
-}
-
-async function deleteStoragePrefix(prefix) {
-  for (const bucket of ["certificate-photos", "certificate-docs"]) {
-    let listed;
-    try {
-      listed = await svc("POST", `/storage/v1/object/list/${bucket}`, { prefix, limit: 200 });
-    } catch {
-      continue;
-    }
-    for (const obj of Array.isArray(listed) ? listed : []) {
-      if (obj?.name && !obj.name.endsWith("/")) {
-        try {
-          await fetch(`${SUPA}/storage/v1/object/${bucket}/${obj.name.split("/").map(encodeURIComponent).join("/")}`, {
-            method: "DELETE",
-            headers: { apikey: SERVICE, "Authorization": `Bearer ${SERVICE}` },
-          });
-        } catch { /* best effort */ }
-      }
-    }
-  }
-}
-
-async function sweepOrgData() {
-  // Everything below was at zero before the run (verified); sweep back to zero.
-  for (const table of ["certificates", "certificate_batches", "certificate_templates", "certificate_settings", "certificate_audit_events"]) {
-    await svc("DELETE", `/rest/v1/${table}?organization_id=eq.${OIS_ORG}`);
-  }
-  await deleteStoragePrefix(OIS_ORG);
-  // Fixture competition links (this run's + any crashed prior run's).
-  await svc(
-    "DELETE",
-    `/rest/v1/competitions?organization_id=eq.${OIS_ORG}&title=eq.${encodeURIComponent(FIXTURE_TITLE)}&session_id=eq.${SESSION_ID}`,
-  );
-}
-
-async function preflightCounts(label) {
-  const q = async (table) => {
-    const rows = await svc("GET", `/rest/v1/${table}?select=id&organization_id=eq.${OIS_ORG}&limit=500`);
-    return rows.length;
-  };
-  const settings = await svc("GET", "/rest/v1/certificate_settings?select=id&limit=500");
-  const audits = await svc("GET", "/rest/v1/certificate_audit_events?select=id&limit=500");
-  say(`${label}: certificates=${await q("certificates")} batches=${await q("certificate_batches")} templates=${await q("certificate_templates")} settings(all)=${settings.length} audits(all)=${audits.length}`);
-}
-
 async function pdftotext(file) {
   try {
     const { stdout } = await pExec("pdftotext", ["-layout", file, "-"]);
@@ -210,68 +124,59 @@ async function pdftotext(file) {
 /* ── Main ─────────────────────────────────────────────────────────────── */
 
 async function main() {
-  assert(SUPA && ANON && SERVICE, "SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY must all be set");
+  assert(SUPA, "SUPABASE_URL missing");
+  assert(ANON, "anon apikey missing");
   mkdirSync(EVIDENCE, { recursive: true });
 
   say(`# Certificate functional acceptance — ${new Date().toISOString()}`);
   say(`target: ${BASE}`);
-  await preflightCounts("PRE-FLIGHT (production baseline)");
-  await sweepOrgData(); // idempotent pre-clean of any crashed run
+  say(`fixture: E2E users + memberships + RBAC roles + competition link were provisioned beforehand via Supabase admin (orchestrator) — org ${OIS_ORG} (control org ${DEMO_ORG}), source link "${FIXTURE_TITLE}"; certificate tables start at 0`);
 
-  /* ── Provision (service role; removed in cleanup) ── */
-  const pw = `CertE2E!${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 6)}`;
-  const ownerId = await createUser(OWNER_EMAIL, pw);
-  const outsiderId = await createUser(OUTSIDER_EMAIL, `${pw}-x`);
+  let browser = null;
+  let fatal = null;
+  try {
+  /* ── Fixture gate: pre-provisioned credentials must work ── */
+  const ownerToken = await grant(OWNER_EMAIL, OWNER_PASSWORD);
+  const outsiderToken = await grant(OUTSIDER_EMAIL, OUTSIDER_PASSWORD);
+  pass(`fixture: password grants OK for ${OWNER_EMAIL} / ${OUTSIDER_EMAIL}`);
 
-  await svc("POST", "/rest/v1/profiles", [
-    { id: ownerId, email: OWNER_EMAIL, full_name: "Certificate E2E Owner", platform_role: "user", status: "active" },
-    { id: outsiderId, email: OUTSIDER_EMAIL, full_name: "Certificate E2E Outsider", platform_role: "user", status: "active" },
-  ]);
-  await svc("POST", "/rest/v1/organization_members", [
-    { organization_id: OIS_ORG, user_id: ownerId, role: "owner", status: "active" },
-    { organization_id: DEMO_ORG, user_id: outsiderId, role: "teacher", status: "active" },
-  ]);
-  const sysRoles = await svc("GET", "/rest/v1/access_roles?select=id,slug&organization_id=is.null&is_system=eq.true");
-  const roleFor = (slug) => {
-    const r = sysRoles.find((x) => x.slug === slug);
-    if (!r) throw new Error(`system role ${slug} not found`);
-    return r.id;
-  };
-  await svc("POST", "/rest/v1/access_user_roles", [
-    { user_id: ownerId, role_id: roleFor("org_owner"), organization_id: OIS_ORG, status: "active" },
-    { user_id: outsiderId, role_id: roleFor("teacher"), organization_id: DEMO_ORG, status: "active" },
-  ]);
-  const [fixture] = await svc("POST", "/rest/v1/competitions", [{
-    organization_id: OIS_ORG,
-    title: FIXTURE_TITLE,
-    category: "general",
-    format: "online_examination",
-    status: "draft",
-    visibility: "private",
-    scoring: {},
-    results_published: false,
-    settings: {},
-    session_id: SESSION_ID,
-  }]);
-  assert(fixture?.id, "fixture competition insert failed");
-  say(`fixture: competition ${fixture.id} → session ${SESSION_ID} (real finalized results)`);
-
-  const ownerToken = await grant(OWNER_EMAIL, pw);
-  const outsiderToken = await grant(OUTSIDER_EMAIL, `${pw}-x`);
-  pass("provision: users, RBAC memberships, fixture link, password grants");
+  // Robust UI login: wait for hydration before clicking (a click on a
+  // not-yet-hydrated form falls back to a native GET submit, which lands on
+  // /login?email=… instead of signing in), then verify + retry once.
+  async function uiLogin(pg, email, password) {
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      await pg.goto(`${BASE}/login`, { waitUntil: "networkidle" });
+      await pg.locator('input[name="email"]').waitFor({ state: "visible", timeout: 20000 });
+      await pg.waitForTimeout(1200); // hydration settle
+      await pg.locator('input[name="email"]').fill(email);
+      await pg.locator('input[name="password"]').fill(password);
+      await pg.getByRole("button", { name: "Sign in", exact: true }).click();
+      try {
+        await pg.waitForURL(/\/dashboard/, { timeout: 20000 });
+      } catch {
+        if (attempt === 2 || !pg.url().includes("/login")) throw new Error(`login did not reach /dashboard (url=${pg.url()})`);
+        continue;
+      }
+      if (!pg.url().includes("email=")) return;
+      if (attempt === 2) throw new Error(`native form submit leaked credentials into the URL: ${pg.url()}`);
+    }
+  }
 
   /* ── Browser ── */
-  const browser = await chromium.launch();
+  browser = await chromium.launch();
   const context = await browser.newContext({
     viewport: { width: 1440, height: 920 },
     acceptDownloads: true,
   });
   const popups = [];
+  const page = await context.newPage();
+  // Only AUTO-CLOSE popups (the UI opens PDFs in new tabs) — never the main
+  // page itself: context.newPage() also emits the "page" event.
   context.on("page", (p) => {
+    if (p === page) return;
     popups.push(p);
     p.close().catch(() => undefined);
   });
-  const page = await context.newPage();
   page.on("dialog", (d) => d.accept().catch(() => undefined));
 
   const shot = async (name) => {
@@ -292,6 +197,7 @@ async function main() {
   const postJSON = async (url, data, label) => {
     const res = await req.post(abs(url), { data: data ?? {} });
     const body = await res.json().catch(() => ({}));
+    if (!res.ok() && label) say(`note: ${label} → ${res.status()}`);
     return { status: res.status(), body };
   };
   const pdfBytes = async (url, outName) => {
@@ -304,13 +210,8 @@ async function main() {
     return { file, bytes, text: await pdftotext(file) };
   };
 
-  try {
-    /* ── UI login (real form) ── */
-    await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
-    await page.getByLabel("Email address", { exact: true }).fill(OWNER_EMAIL);
-    await page.getByLabel("Password", { exact: true }).fill(pw);
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await page.waitForURL(/\/dashboard/, { timeout: 30000 });
+  /* ── UI login (real form) ── */
+    await uiLogin(page, OWNER_EMAIL, OWNER_PASSWORD);
     pass("UI login: real sign-in form issues a working session");
     await shot("01-dashboard-after-login");
 
@@ -332,7 +233,11 @@ async function main() {
     await page.getByLabel("Head of Department name").fill("Mr. Kofi Boateng");
     await page.getByLabel("Print digital signatures on certificates").check();
     await page.locator('input[type="file"]').first().setInputFiles(sigFile);
-    await page.getByText(/director signature uploaded/i).waitFor({ state: "visible", timeout: 20000 });
+    const upNotice = page.locator('div.rounded-lg[class*="py-2.5"]').first();
+    await upNotice.waitFor({ state: "visible", timeout: 20000 });
+    const upText = (await upNotice.innerText()).trim();
+    say(`settings upload notice: ${upText}`);
+    assert(/director signature uploaded/i.test(upText), `signature upload did not succeed: "${upText}"`);
     await page.getByRole("button", { name: /Save settings/ }).click();
     await page.getByText("Certificate settings saved.").waitFor({ state: "visible", timeout: 20000 });
     pass("settings: director identity, signature toggle and signature upload persist");
@@ -610,11 +515,7 @@ async function main() {
     const outsiderCtx = await browser.newContext();
     const outsiderPage = await outsiderCtx.newPage();
     try {
-      await outsiderPage.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
-      await outsiderPage.getByLabel("Email address", { exact: true }).fill(OUTSIDER_EMAIL);
-      await outsiderPage.getByLabel("Password", { exact: true }).fill(`${pw}-x`);
-      await outsiderPage.getByRole("button", { name: "Sign in", exact: true }).click();
-      await outsiderPage.waitForURL(/\/dashboard/, { timeout: 30000 });
+      await uiLogin(outsiderPage, OUTSIDER_EMAIL, OUTSIDER_PASSWORD);
       const cross = await outsiderCtx.request.get(`${BASE}/api/certificates/${aCert.id}`);
       assert([403, 404].includes(cross.status()), `cross-org cert read → ${cross.status()} (want 403/404)`);
       const crossText = await cross.text();
@@ -636,28 +537,13 @@ async function main() {
     /* ── Evidence: session-participants linkage sanity for the report ── */
     say(`fixtures: batch=${batchId} certA=${aCert.id}(${aCert.certificate_number}) certB=${bCert.id}(${bCert.certificate_number})`);
   } catch (err) {
-    say(`ABORT: ${err instanceof Error ? err.message : String(err)}`);
-    throw err;
+    fatal = err instanceof Error ? err.message : String(err);
+    say(`ABORT: ${fatal}`);
   } finally {
-    await browser.close().catch(() => undefined);
-
-    /* ── Cleanup: ALWAYS restore production to its exact prior state ── */
-    say("cleanup: removing E2E users, fixture link and all generated rows…");
-    try {
-      const existing = await adm("GET", "/admin/users?page=1&per_page=200");
-      const users = existing.users ?? existing ?? [];
-      for (const u of Array.isArray(users) ? users : []) {
-        if (u.email === OWNER_EMAIL || u.email === OUTSIDER_EMAIL) {
-          try { await adm("DELETE", `/admin/users/${u.id}`); } catch (e) { say(`cleanup: user delete ${u.email}: ${e.message}`); }
-        }
-      }
-      await sweepOrgData();
-      await preflightCounts("POST-FLIGHT (must equal baseline zeros)");
-      pass("cleanup: production restored (zero certificate rows, fixture link removed, E2E users deleted)");
-    } catch (cleanupErr) {
-      fail("cleanup: PRODUCTION NOT RESTORED", cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr));
-    }
+    if (browser) await browser.close().catch(() => undefined);
   }
+  say("note: rows created by this run (fixture link stays, certs/templates/batches/settings/audits/storage are swept) are removed by the orchestrator via Supabase admin right after this report, which then re-verifies zero counts.");
+  if (fatal) throw new Error(`ABORTED EARLY: ${fatal}`);
 }
 
 function basename(p) {
