@@ -175,18 +175,28 @@ export function buildPrestigeElements() {
     source: "photo", customUrl: null, fit: "cover", radius: 4, opacity: 1, frame: true,
   });
 
-  // ── Signature areas ────────────────────────────────────────────────────
+  // ── Signature areas — one shared layout for both signatories ──────────
+  // [ clean signature space ] → [ clearly visible signature line ]
+  // → [ name ] → [ official title ]. The ivory backing keeps the space
+  // free of watermark text; both lines share one weight so the hierarchy
+  // reads identically on the left and right.
+  els.push(rect("sig-director-back", 70, 462, 170, 46, PALETTE.ivory));
   els.push({
     id: "sig-director", type: "image", x: 70, y: 462, w: 170, h: 46,
     source: "director_signature", customUrl: null, fit: "contain", radius: 0, opacity: 1, frame: false,
   });
-  els.push(rect("rule-director", 70, 514, 170, 0.8, PALETTE.green));
+  els.push(rect("rule-director", 70, 514, 170, 1.4, PALETTE.green));
   els.push(text("director", "{{director}}", 70, 518, 170, 16, 12, { fontWeight: "bold" }));
   els.push(text("director-title", "{{director_title}}", 70, 534, 170, 14, 9.5, { color: PALETTE.greenMid }));
 
   // 190pt keeps "Mr. Moukoddim SADIKOU" on one line in DejaVu Serif Bold
   // while still clearing the QR (ends x≈750, QR starts x=758).
-  els.push(rect("rule-head", W - 282, 514, 190, 0.8, PALETTE.green));
+  els.push(rect("sig-head-back", W - 282, 462, 190, 46, PALETTE.ivory));
+  els.push({
+    id: "sig-head", type: "image", x: W - 282, y: 462, w: 190, h: 46,
+    source: "head_signature", customUrl: null, fit: "contain", radius: 0, opacity: 1, frame: false,
+  });
+  els.push(rect("rule-head", W - 282, 514, 190, 1.4, PALETTE.green));
   els.push(text("head", "{{head}}", W - 282, 518, 190, 16, 12, { fontWeight: "bold" }));
   els.push(text("head-title", "{{head_title}}", W - 282, 534, 190, 14, 9.5, { color: PALETTE.greenMid }));
 
