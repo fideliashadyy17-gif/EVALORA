@@ -144,6 +144,28 @@ async function main() {
   const outsiderToken = await grant(OUTSIDER_EMAIL, OUTSIDER_PASSWORD);
   pass(`fixture: password grants OK for ${OWNER_EMAIL} / ${OUTSIDER_EMAIL}`);
 
+  // Robust UI login: wait for hydration before clicking (a click on a
+  // not-yet-hydrated form falls back to a native GET submit, which lands on
+  // /login?email=… instead of signing in), then verify + retry once.
+  async function uiLogin(pg, email, password) {
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      await pg.goto(`${BASE}/login`, { waitUntil: "networkidle" });
+      await pg.locator('input[name="email"]').waitFor({ state: "visible", timeout: 20000 });
+      await pg.waitForTimeout(1200); // hydration settle
+      await pg.locator('input[name="email"]').fill(email);
+      await pg.locator('input[name="password"]').fill(password);
+      await pg.getByRole("button", { name: "Sign in", exact: true }).click();
+      try {
+        await pg.waitForURL(/\/dashboard/, { timeout: 20000 });
+      } catch {
+        if (attempt === 2 || !pg.url().includes("/login")) throw new Error(`login did not reach /dashboard (url=${pg.url()})`);
+        continue;
+      }
+      if (!pg.url().includes("email=")) return;
+      if (attempt === 2) throw new Error(`native form submit leaked credentials into the URL: ${pg.url()}`);
+    }
+  }
+
   /* ── Browser ── */
   browser = await chromium.launch();
   const context = await browser.newContext({
@@ -192,11 +214,7 @@ async function main() {
   };
 
   /* ── UI login (real form) ── */
-    await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
-    await page.locator('input[name="email"]').fill(OWNER_EMAIL);
-    await page.locator('input[name="password"]').fill(OWNER_PASSWORD);
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await page.waitForURL(/\/dashboard/, { timeout: 30000 });
+    await uiLogin(page, OWNER_EMAIL, OWNER_PASSWORD);
     pass("UI login: real sign-in form issues a working session");
     await shot("01-dashboard-after-login");
 
@@ -500,11 +518,7 @@ async function main() {
     const outsiderCtx = await browser.newContext();
     const outsiderPage = await outsiderCtx.newPage();
     try {
-      await outsiderPage.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
-      await outsiderPage.locator('input[name="email"]').fill(OUTSIDER_EMAIL);
-      await outsiderPage.locator('input[name="password"]').fill(OUTSIDER_PASSWORD);
-      await outsiderPage.getByRole("button", { name: "Sign in", exact: true }).click();
-      await outsiderPage.waitForURL(/\/dashboard/, { timeout: 30000 });
+      await uiLogin(outsiderPage, OUTSIDER_EMAIL, OUTSIDER_PASSWORD);
       const cross = await outsiderCtx.request.get(`${BASE}/api/certificates/${aCert.id}`);
       assert([403, 404].includes(cross.status()), `cross-org cert read → ${cross.status()} (want 403/404)`);
       const crossText = await cross.text();
