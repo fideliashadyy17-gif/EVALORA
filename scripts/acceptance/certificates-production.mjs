@@ -69,6 +69,7 @@ const RANK2_PARTICIPANT = "13f73318-bc5c-4319-8981-39d0565d8ae3";
 const RANK1_SCORE_RE = /\b12,?400\b/;
 const OWNER_EMAIL = "cert-e2e-owner@evalora.test";
 const OWNER_PASSWORD = "CertE2E-Owner!2026";
+const OWNER_PROFILE_ID = "e2e00000-0000-4000-8000-000000000001";
 const OUTSIDER_EMAIL = "cert-e2e-outsider@evalora.test";
 const OUTSIDER_PASSWORD = "CertE2E-Outsider!2026";
 const DISTINCTION_MARKER = "E2E Podium Honour";
@@ -310,20 +311,6 @@ async function main() {
     assert(source.finalized === true, "fixture source not marked finalized");
     say(`source: id=${source.id} label=${source.label} finalized=${source.finalized}`);
 
-    // Probe the tables loadFinalizedLeaderboard reads, through PostgREST with
-    // the public anon key — schema/column errors surface the same regardless of
-    // role, isolating a query-level failure behind the 500.
-    for (const [label, path] of [
-      ["quiz_sessions", `/quiz_sessions?select=id,organization_id,status,ended_at,updated_at&id=eq.${SESSION_ID}`],
-      ["live_ranking_snapshots", `/live_ranking_snapshots?select=entries,computed_at,is_final&session_id=eq.${SESSION_ID}&is_final=eq.true&order=question_index.desc&limit=1`],
-      ["session_participants", `/session_participants?select=id,display_name,user_id,participant_ref&session_id=eq.${SESSION_ID}`],
-      ["participant_answers", `/participant_answers?select=participant_id,response_ms&session_id=eq.${SESSION_ID}&limit=1`],
-      ["competition_registrations", `/competition_registrations?select=participant_id,student_id,full_name,class_id&organization_id=eq.${OIS_ORG}&limit=1`],
-    ]) {
-      const pr = await req.get(`${SUPA}/rest/v1${path}`, { headers: { apikey: ANON, Authorization: `Bearer ${ANON}` } });
-      const ptext = await pr.text();
-      say(`probe ${label} → ${pr.status()} ${ptext.slice(0, 300)}`);
-    }
     const leaderboard = (await postJSON("/api/certificates/leaderboard", { source_id: source.id }, "leaderboard"));
     assert(leaderboard.status === 200, `leaderboard → ${leaderboard.status}`);
     const entries = leaderboard.body?.leaderboard?.entries ?? [];
@@ -338,15 +325,30 @@ async function main() {
     await page.locator('label:has-text("Template") select').selectOption(templateId);
     await page.locator('label:has-text("Positions") input').fill("1");
     await page.getByRole("button", { name: "Prepare batch" }).click();
-    await page.getByText(/Prepared 1 numbered positions/).waitFor({ state: "visible", timeout: 30000 });
+    try {
+      await page.getByText(/Prepared 1 numbered positions/).waitFor({ state: "visible", timeout: 30000 });
+    } catch (err) {
+      const state = await page.evaluate(() => ({
+        url: location.href,
+        notice: document.querySelector("div.rounded-lg.px-4")?.textContent ?? "",
+        body: document.body.innerText.slice(0, 300),
+      }));
+      say(`prepare state: url=${state.url} notice="${state.notice}" body="${state.body.replace(/\s+/g, " ")}"`);
+      throw err;
+    }
     pass("Option A: prepare created 1 up-front numbered position via the real UI");
     await shot("05-optionA-prepared");
 
     // Static pre-print sheet — before results exist, only the static layer.
     const batches1 = (await getJSON("/api/certificates/batches", "batches")).batches;
-    assert(batches1.length === 1, `expected 1 batch, got ${batches1.length}`);
-    const batchId = batches1[0].id;
-    assert(batches1[0].status === "prepared", `batch status ${batches1[0].status}`);
+    // Production is live: other org members (and earlier aborted runs) may have
+    // prepared batches too — scope everything to the batch this run created.
+    const myBatches = batches1
+      .filter((b) => b.prepared_by === OWNER_PROFILE_ID)
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    assert(myBatches.length >= 1, `expected >=1 e2e batch, got ${batches1.length} total`);
+    const batchId = myBatches[0].id;
+    assert(myBatches[0].status === "prepared", `batch status ${myBatches[0].status}`);
     const pre = await pdfBytes(`/api/certificates/batches/${batchId}/preprint`, "evidence-preprint-static.pdf");
     assert(pre.text.includes("Certificate of Achievement"), "preprint lost the static title");
     assert(pre.text.includes("EVAL-OIS-"), "preprint lost the up-front certificate number");
@@ -354,8 +356,30 @@ async function main() {
     assert(!RANK1_SCORE_RE.test(pre.text), "preprint leaked the score before results");
     pass("Option A preprint PDF: static layer only (title + number, NO name, NO score)");
 
-    await page.getByRole("button", { name: "Fill from finalized results" }).click();
-    await page.getByText(/Issued 1 certificate\(s\) from the official leaderboard/).waitFor({ state: "visible", timeout: 45000 });
+    // Batch cards render newest-first (GET /batches orders created_at desc) and
+    // this run's batch was just created — so the first card is ours even though
+    // other members' batches are listed too.
+    const completeResponses = [];
+    page.on("response", (r) => {
+      if (r.url().includes("/complete")) {
+        r
+          .text()
+          .then((t) => completeResponses.push(`${r.status()} ${t.slice(0, 300)}`))
+          .catch(() => completeResponses.push(`${r.status()} <unreadable>`));
+      }
+    });
+    await page.getByRole("button", { name: "Fill from finalized results" }).first().click();
+    try {
+      await page.getByText(/Issued 1 certificate\(s\) from the official leaderboard/).waitFor({ state: "visible", timeout: 45000 });
+    } catch (err) {
+      const state = await page.evaluate(() => ({
+        url: location.href,
+        notice: document.querySelector("div.rounded-lg.px-4")?.textContent ?? "",
+      }));
+      await page.waitForTimeout(500);
+      say(`complete state: url=${state.url} notice="${state.notice}" responses=[${completeResponses.join(" || ")}]`);
+      throw err;
+    }
     pass("Option A: completed from the FINALIZED leaderboard through the UI (automatic matching)");
     await shot("06-optionA-completed");
 
