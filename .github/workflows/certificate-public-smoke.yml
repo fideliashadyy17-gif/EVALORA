@@ -1,0 +1,74 @@
+name: Certificate public smoke — deployed routes
+
+# Read-only HTTP probes against the DEPLOYED application. The coding sandbox
+# has no egress to the production domains, so this job is the place real HTTP
+# requests can be made against the live certificate surfaces.
+#
+# Every probe either only GETs a public page, or posts to the public
+# certificate endpoints with a fabricated number and NO credentials: those
+# paths must reject before any certificate row, download, or audit entry is
+# touched (the download route validates its payload before the consume RPC
+# runs, and the verify route requires a verify key before reading).
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Deployment under test"
+        required: false
+        default: "https://evalora-edu.online"
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Probe the certificate surfaces
+        env:
+          BASE: ${{ inputs.base_url || 'https://evalora-edu.online' }}
+        run: |
+          exec > >(tee -a certificate-smoke.txt) 2>&1
+          set -uo pipefail
+          fail=0
+          probe() { # label, expected-status-regex, method, path, body, grep
+            local label="$1" want="$2" method="$3" path="$4" body="${5:-}" grep="${6:-}" out status
+            out=$(mktemp)
+            if [ -n "$body" ]; then
+              status=$(curl -sS -o "$out" -w '%{http_code}' -X "$method" "$BASE$path" \
+                -H 'Content-Type: application/json' --data-binary "$body" --max-time 30)
+            else
+              status=$(curl -sS -o "$out" -w '%{http_code}' -X "$method" "$BASE$path" --max-time 30)
+            fi
+            local ok=1
+            [[ "$status" =~ $want ]] || ok=0
+            if [ -n "$grep" ] && ! grep -qi "$grep" "$out"; then ok=0; fi
+            if [ "$ok" = 1 ]; then
+              echo "PASS  $label -> $status"
+            else
+              echo "FAIL  $label -> $status (wanted $want${grep:+ and body~/$grep/})"; fail=1
+            fi
+            head -c 200 "$out"; echo; echo
+            rm -f "$out"
+          }
+          NUM="EVAL-SMK-2026-COMP-000001"
+
+          probe "health" "^200$" GET "/api/health"
+          probe "verify page renders" "^200$" GET "/verify-certificate" "" "certificate number"
+          probe "landing links to verification" "^200$" GET "/" "" "Verify your certificate"
+          probe "dashboard certificates route exists (auth gate)" "^(30[1278]|401|403|200)$" GET "/dashboard/certificates"
+          probe "public verify rejects without key" "^(400|401|403|404|422)$" POST "/api/public/certificates/verify" \
+            "{\"certificate_number\":\"$NUM\"}"
+          probe "public download validates before consuming" "^(400|401|403|422)$" GET "/api/public/certificates/download?certificate_number=x"
+          probe "unknown-route sentinel is 404 (control)" "^404$" GET "/api/public/certificates/definitely-not-a-route"
+
+          if [ "$fail" = 0 ]; then echo "== ALL CERTIFICATE SMOKE PROBES PASSED"; else echo "== FAILURES PRESENT"; exit 1; fi
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: certificate-smoke
+          path: certificate-smoke.txt
