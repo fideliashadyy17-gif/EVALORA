@@ -15,6 +15,10 @@ export async function GET() {
     .from("certificate_templates")
     .select("*")
     .eq("organization_id", auth.value.org.id)
+    // The organization's default (approved) template always sorts first so
+    // every picker (Designer, Option A pre-print, Option B live) preselects it
+    // while still allowing manual selection of any other permitted template.
+    .order("is_default", { ascending: false })
     .order("updated_at", { ascending: false })
     .limit(200);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

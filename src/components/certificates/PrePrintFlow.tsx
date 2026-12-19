@@ -26,6 +26,7 @@ interface Source {
 interface TemplateRow {
   id: string;
   name: string;
+  is_default: boolean;
 }
 
 interface PreparedPosition {
@@ -227,6 +228,7 @@ export function PrePrintFlow() {
               {templates.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
+                  {t.is_default ? " (default)" : ""}
                 </option>
               ))}
             </select>

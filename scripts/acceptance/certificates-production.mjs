@@ -340,6 +340,20 @@ async function main() {
     assert(source.finalized === true, "fixture source not marked finalized");
     say(`source: id=${source.id} label=${source.label} finalized=${source.finalized}`);
 
+    /* ── Eligibility: competition certificates are Final-Quiz only ─────── */
+    const ineligible = sources.filter((s) => s.phase_key != null && !["final", "grand_final"].includes(s.phase_key));
+    assert(
+      ineligible.length === 0,
+      `no non-final phase offered as a certificate source (found: ${ineligible.map((s) => `${s.kind}:${s.phase_key}`).join(",") || "none"})`,
+    );
+    const semiProbe = await postJSON(
+      "/api/certificates/batches",
+      { source_id: "0a400000-0000-4000-8000-000000001200", template_id: templateId, positions: 1 },
+      "semi-final prepare probe",
+    );
+    assert(semiProbe.status === 404, `semi-final prepare rejected by the app (got ${semiProbe.status})`);
+    pass("eligibility: Final-Quiz-only rule enforced (semi-final/tie-breaker phases not certificate-eligible)");
+
     const leaderboard = (await postJSON("/api/certificates/leaderboard", { source_id: source.id }, "leaderboard"));
     assert(leaderboard.status === 200, `leaderboard → ${leaderboard.status}`);
     const entries = leaderboard.body?.leaderboard?.entries ?? [];
