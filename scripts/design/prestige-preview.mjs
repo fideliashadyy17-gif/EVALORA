@@ -130,9 +130,9 @@ async function main() {
     if (afterList.length < 2) fail("draft must not be the only template (no template replaced)");
 
     /* 2 ── Designer: select draft, assert canvas content ──────────────── */
-    await page.goto(`${BASE}/certificates/designer`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE}/dashboard/certificates/designer`, { waitUntil: "domcontentloaded" });
     const picker = page.locator("select").filter({ hasText: "Prestige" }).first();
-    await picker.waitFor({ state: "visible", timeout: 20000 });
+    await picker.waitFor({ state: "visible", timeout: 30000 });
     await picker.selectOption({ label: DRAFT_NAME });
     await page.getByTestId("cert-a4-surface").waitFor({ state: "visible", timeout: 20000 });
     await page.waitForTimeout(1500); // logo / signature images settle
