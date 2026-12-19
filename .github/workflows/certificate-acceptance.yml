@@ -6,14 +6,15 @@ name: certificate acceptance (functional audit)
 # browser can reach it).
 #
 # Flow:
-#   1. runs scripts/acceptance/certificates-production.mjs:
-#        provisions ephemeral E2E users (public repo → passwords generated at
-#        runtime, never stored), links ONE competition record to the real
-#        ended+finalized session, drives the real UI (login → settings →
-#        designer → Option A pre-print/fill → Option B photo/live → registry →
-#        public portal → isolation checks), asserts PDF text layers with
-#        pdftotext, then deletes every row it created (post-flight must be
-#        back at zero).
+#   1. runs scripts/acceptance/certificates-production.mjs against
+#        fixtures provisioned beforehand by the orchestrator via Supabase
+#        admin (two throwaway users + memberships + RBAC roles + ONE
+#        competition record linked to the real ended+finalized session):
+#        drives the real UI (login → settings → designer → Option A
+#        pre-print/fill → Option B photo/live → registry → public portal →
+#        isolation checks) and asserts PDF text layers with pdftotext.
+#        The orchestrator removes every fixture row right after the report
+#        and re-verifies zero counts.
 #   2. publishes the full report as a comment on $GITHUB_SHA (the only run
 #      output channel readable from the sandbox).
 #   3. commits screenshots + PDFs + report.txt to the
@@ -39,27 +40,14 @@ concurrency:
 
 jobs:
   acceptance:
-    # Privileged credentials (SUPABASE_SERVICE_ROLE_KEY, anon key, project URL)
-    # live ONLY as secrets of this protected environment — the same one every
-    # other credential-holding workflow uses. No protection rules are attached,
-    # so a manual dispatch gets the secrets immediately.
-    environment:
-      name: authenticated-validation
-      url: https://evalora-edu.online
+    # No privileged credentials: E2E users/memberships/fixture are provisioned
+    # by the orchestrator beforehand via Supabase admin, and removed again right
+    # after the report. The only key this workflow holds is the project's
+    # PUBLIC anon key (it ships in every browser bundle of the site by design).
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-
-      - name: Verify environment credentials are present
-        env:
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: |
-          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "::error title=Not configured::SUPABASE_SERVICE_ROLE_KEY is empty — the authenticated-validation environment did not provide the privileged key. Refusing to run the acceptance harness without it."
-            exit 1
-          fi
-          echo "environment secrets present (values not logged)"
 
       - uses: actions/setup-node@v4
         with:
@@ -83,8 +71,7 @@ jobs:
         env:
           BASE_URL: ${{ inputs.base_url }}
           SUPABASE_URL: https://nqxqisjtbfsratgztmch.supabase.co
-          SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5xeHFpc2p0YmZzcmF0Z3p0bWNoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM3NTg1MzAsImV4cCI6MjEwOTMzNDUzMH0.rh2iS_RCJgT4OHtkIP4a1tRR-FXCpvC0eM1AS1-rGdk' }}
           EVIDENCE_DIR: ${{ github.workspace }}/evidence/certificate-acceptance
         run: |
           set -o pipefail
