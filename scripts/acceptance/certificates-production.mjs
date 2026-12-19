@@ -69,6 +69,7 @@ const RANK2_PARTICIPANT = "13f73318-bc5c-4319-8981-39d0565d8ae3";
 const RANK1_SCORE_RE = /\b12,?400\b/;
 const OWNER_EMAIL = "cert-e2e-owner@evalora.test";
 const OWNER_PASSWORD = "CertE2E-Owner!2026";
+const OWNER_PROFILE_ID = "e2e00000-0000-4000-8000-000000000001";
 const OUTSIDER_EMAIL = "cert-e2e-outsider@evalora.test";
 const OUTSIDER_PASSWORD = "CertE2E-Outsider!2026";
 const DISTINCTION_MARKER = "E2E Podium Honour";
@@ -340,9 +341,14 @@ async function main() {
 
     // Static pre-print sheet — before results exist, only the static layer.
     const batches1 = (await getJSON("/api/certificates/batches", "batches")).batches;
-    assert(batches1.length === 1, `expected 1 batch, got ${batches1.length}`);
-    const batchId = batches1[0].id;
-    assert(batches1[0].status === "prepared", `batch status ${batches1[0].status}`);
+    // Production is live: other org members (and earlier aborted runs) may have
+    // prepared batches too — scope everything to the batch this run created.
+    const myBatches = batches1
+      .filter((b) => b.prepared_by === OWNER_PROFILE_ID)
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    assert(myBatches.length >= 1, `expected >=1 e2e batch, got ${batches1.length} total`);
+    const batchId = myBatches[0].id;
+    assert(myBatches[0].status === "prepared", `batch status ${myBatches[0].status}`);
     const pre = await pdfBytes(`/api/certificates/batches/${batchId}/preprint`, "evidence-preprint-static.pdf");
     assert(pre.text.includes("Certificate of Achievement"), "preprint lost the static title");
     assert(pre.text.includes("EVAL-OIS-"), "preprint lost the up-front certificate number");
