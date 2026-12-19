@@ -194,6 +194,11 @@ async function main() {
     assert(res.ok(), `${label} → ${res.status()}: ${JSON.stringify(body).slice(0, 200)}`);
     return body;
   };
+  // Designer inspector labels wrap their control in a <label> whose text
+  // content also includes the <option> list, so getByLabel(exact) misses —
+  // select the control inside the label whose <span> is exactly the name.
+  const fieldCtl = (name, sel) =>
+    page.locator("label").filter({ has: page.locator(`span:text-is("${name}")`) }).locator(sel);
   const postJSON = async (url, data, label) => {
     const res = await req.post(abs(url), { data: data ?? {} });
     const body = await res.json().catch(() => ({}));
@@ -272,8 +277,8 @@ async function main() {
     const newRow = page.getByText("Text: New text").first();
     await newRow.waitFor({ state: "visible", timeout: 10000 });
     await newRow.click();
-    await page.getByLabel("Font", { exact: true }).selectOption("sans");
-    await page.getByLabel("Font size").fill("22");
+    await fieldCtl("Font", "select").selectOption("sans");
+    await fieldCtl("Font size", "input").fill("22");
     await page.getByPlaceholder("Add distinction…").fill(DISTINCTION_MARKER);
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await page.getByText(DISTINCTION_MARKER).first().waitFor({ state: "visible", timeout: 10000 });
@@ -284,8 +289,8 @@ async function main() {
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByText("Text: New text").first().waitFor({ state: "visible", timeout: 15000 });
     await page.getByText("Text: New text").first().click();
-    assert((await page.getByLabel("Font", { exact: true }).inputValue()) === "sans", "font family not persisted after reload");
-    assert((await page.getByLabel("Font size").inputValue()) === "22", "font size not persisted after reload");
+    assert((await fieldCtl("Font", "select").inputValue()) === "sans", "font family not persisted after reload");
+    assert((await fieldCtl("Font size", "input").inputValue()) === "22", "font size not persisted after reload");
     await page.getByText(DISTINCTION_MARKER).first().waitFor({ state: "visible", timeout: 10000 });
     pass("designer: edits + distinction survive reload (persisted in the database)");
 
