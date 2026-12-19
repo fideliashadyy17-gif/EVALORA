@@ -285,6 +285,9 @@ async function main() {
 
     /* ── Requirement 3: designer (real editing) ── */
     await page.goto(`${BASE}/dashboard/certificates/designer`, { waitUntil: "domcontentloaded" });
+    const templatesBeforeCreate = new Set(
+      (await getJSON("/api/certificates/templates", "templates")).templates.map((t) => t.id),
+    );
     await page.getByRole("button", { name: "New", exact: true }).click();
     try {
       await page.getByText("New template created.").waitFor({ state: "visible", timeout: 20000 });
