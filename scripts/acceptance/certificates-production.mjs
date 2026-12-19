@@ -201,8 +201,14 @@ async function main() {
     page.locator("label").filter({ has: page.locator(`span:text-is("${name}")`) }).locator(sel);
   const postJSON = async (url, data, label) => {
     const res = await req.post(abs(url), { data: data ?? {} });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok() && label) say(`note: ${label} → ${res.status()}`);
+    const text = await res.text();
+    let body = {};
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = {};
+    }
+    if (!res.ok() && label) say(`note: ${label} → ${res.status()} body=${text.slice(0, 400)}`);
     return { status: res.status(), body };
   };
   const pdfBytes = async (url, outName) => {
