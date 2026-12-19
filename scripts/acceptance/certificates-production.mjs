@@ -238,6 +238,12 @@ async function main() {
     const upText = (await upNotice.innerText()).trim();
     say(`settings upload notice: ${upText}`);
     assert(/director signature uploaded/i.test(upText), `signature upload did not succeed: "${upText}"`);
+    // The upload response replaces local form state with the server's settings
+    // (any still-unsaved edits are dropped — noted as a minor UX gap in the
+    // audit), so enter the identity fields AFTER the upload and then save.
+    await page.getByLabel("Director name").fill("Dr. Grace Mensah");
+    await page.getByLabel("Head of Department name").fill("Mr. Kofi Boateng");
+    await page.getByLabel("Print digital signatures on certificates").check();
     await page.getByRole("button", { name: /Save settings/ }).click();
     await page.getByText("Certificate settings saved.").waitFor({ state: "visible", timeout: 20000 });
     pass("settings: director identity, signature toggle and signature upload persist");
