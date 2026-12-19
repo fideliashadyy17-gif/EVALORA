@@ -27,8 +27,16 @@ const { verifyCertificatePublic } = await import("../src/lib/certificates/store.
 // ── One-time download: server-side atomic gate ───────────────────────────
 check("download route calls the consume RPC", downloadRoute.includes("consume_certificate_public_download"));
 check(
-  "download route consumes BEFORE streaming the PDF (allow then serve)",
-  downloadRoute.indexOf("consume_certificate_public_download") < downloadRoute.indexOf("storage.from(DOC_BUCKET).download"),
+  "download route retrieves the PDF from storage BEFORE consuming the allowance",
+  downloadRoute.indexOf('storage.from(DOC_BUCKET).download') < downloadRoute.indexOf('admin.rpc("consume_certificate_public_download"'),
+);
+check(
+  "download route serves bytes only AFTER a successful consume",
+  downloadRoute.indexOf('admin.rpc("consume_certificate_public_download"') < downloadRoute.indexOf("new NextResponse(bytes"),
+);
+check(
+  "storage failures return a JSON error before any consume call",
+  downloadRoute.indexOf("The certificate file is temporarily unavailable") < downloadRoute.indexOf('admin.rpc("consume_certificate_public_download"'),
 );
 check(
   "download route never writes used_at itself (only Postgres flips it)",
@@ -41,10 +49,10 @@ check("denied attempts feed the distributed rate budgets", downloadRoute.include
 check("malformed numbers rejected before DB work", downloadRoute.includes("noteProtocolRejection") && downloadRoute.includes("normalizeCertificateNumber"));
 check("route is rate-limited via isThrottled", downloadRoute.includes("isThrottled"));
 check("rate limits are fail-closed (throttled → 429)", downloadRoute.includes("tooManyRequests"));
-check("successes are not counted as abuse (no recordAuthFailure on ok path)", (() => {
-  const okPath = downloadRoute.slice(downloadRoute.indexOf('result.result !== "ok"'));
-  const streamPath = okPath.slice(okPath.indexOf("const { data: blob"));
-  return !streamPath.includes("recordAuthFailure");
+check("successes are not counted as abuse (no recordAuthFailure between consume and serve)", (() => {
+  const consumeAt = downloadRoute.indexOf('admin.rpc("consume_certificate_public_download"');
+  const serveAt = downloadRoute.indexOf("new NextResponse(bytes");
+  return consumeAt >= 0 && serveAt > consumeAt && !downloadRoute.slice(consumeAt, serveAt).includes("recordAuthFailure");
 })());
 check("public download sets attachment disposition", downloadRoute.includes("attachment; filename"));
 check("public download response is no-store", downloadRoute.includes("no-store"));
@@ -157,6 +165,171 @@ check("client verify masks nothing locally (server masks)", !verifyClient.includ
 // ── Migration: counter semantics ─────────────────────────────────────────
 check("public_download_count only increments", /public_download_count\s*=\s*public_download_count\s*\+\s*1/i.test(migration));
 check("consume never decrements or resets the counter", !/public_download_count\s*=/i.test(migration.replace(/public_download_count\s*=\s*public_download_count\s*\+\s*1/gi, "")));
+
+
+// ── Behavioral: retrieve-before-consume against a stubbed Supabase ───────
+// The real route handlers run in-process; every network call is intercepted
+// so storage failures, successful downloads, second attempts, and two
+// simultaneous requests can be driven deterministically.
+process.env.NEXT_PUBLIC_SUPABASE_URL = "http://supabase.test";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test-key";
+
+{
+  const { registerHooks } = await import("node:module");
+  const stub = (code) => `data:text/javascript,${encodeURIComponent(code)}`;
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier === "next/server") {
+        return {
+          url: stub(
+            'export class NextResponse extends Response { static json(body, init = {}) { const headers = new Headers(init.headers); if (!headers.has("content-type")) headers.set("content-type", "application/json"); return new NextResponse(JSON.stringify(body), { ...init, headers }); } }',
+          ),
+          shortCircuit: true,
+        };
+      }
+      if (specifier === "next/headers") {
+        return { url: stub('export async function cookies() { throw new Error("cookies() unavailable in unit tests"); }'), shortCircuit: true };
+      }
+      return nextResolve(specifier, context);
+    },
+  });
+
+  const { POST: downloadPOST } = await import("../src/app/api/public/certificates/download/route.ts");
+  const { POST: verifyPOST } = await import("../src/app/api/public/certificates/verify/route.ts");
+
+  const NUM = "EVAL-OAK-2027-COMP-000001";
+  const ORG = "11111111-1111-1111-1111-111111111111";
+  const scenario = { used: false, storageFails: false, consumeCalls: 0, consumeOk: 0 };
+  const row = () => ({
+    id: "cert-1",
+    organization_id: ORG,
+    certificate_number: NUM,
+    student_name: "Ama Mensah",
+    competition_name: "Science Quiz",
+    phase_title: "Grand Final",
+    distinction: "Champion",
+    score: 92,
+    rank: 1,
+    issued_at: "2027-01-05T00:00:00Z",
+    status: scenario.used ? "publicly_downloaded" : "issued",
+    public_download_used_at: scenario.used ? "2027-01-06T00:00:00Z" : null,
+    pdf_path: "org/file.pdf",
+  });
+  const json = (data, status = 200) =>
+    new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
+  const objectMode = (init) =>
+    String(new Headers(init?.headers).get("accept") ?? "").includes("vnd.pgrst.object");
+
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes("/rpc/security_rate_limit")) return json({ code: "PGRST202", message: "not found" }, 404);
+    if (url.includes("/rpc/consume_certificate_public_download")) {
+      scenario.consumeCalls++;
+      if (scenario.used) {
+        return json([{ certificate_id: "cert-1", organization_id: ORG, number: NUM, result: "already_used", pdf_path: null }]);
+      }
+      scenario.used = true;
+      scenario.consumeOk++;
+      return json([{ certificate_id: "cert-1", organization_id: ORG, number: NUM, result: "ok", pdf_path: "org/file.pdf" }]);
+    }
+    if (url.includes("/rest/v1/certificates?")) {
+      const r = row();
+      if (objectMode(init)) return r ? json(r) : json({ message: "no rows" }, 406);
+      return json(r ? [r] : []);
+    }
+    if (url.includes("/rest/v1/certificate_settings?")) {
+      const s = { public_download_enabled: true };
+      return objectMode(init) ? json(s) : json([s]);
+    }
+    if (url.includes("/storage/v1/object/")) {
+      if (scenario.storageFails) return new Response("NoSuchKey", { status: 404 });
+      return new Response("%PDF-1.4 test-certificate", { status: 200 });
+    }
+    if (url.includes("/rest/v1/certificate_audit_events")) return json({}, 201);
+    return json({}, 200);
+  };
+
+  let ipCounter = 0;
+  const post = (handler, body) =>
+    handler(
+      new Request("http://local/api/x", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-real-ip": `203.0.113.${++ipCounter}` },
+        body: JSON.stringify(body),
+      }),
+    );
+
+  try {
+    // 1) Storage failure must NOT consume the allowance.
+    scenario.storageFails = true;
+    const failRes = await post(downloadPOST, { number: NUM });
+    const failBody = await failRes.json();
+    check(
+      "storage failure → JSON error with a message (never an empty 500)",
+      failRes.status === 500 && typeof failBody.error === "string" && failBody.error.length > 0,
+    );
+    check(
+      "storage failure does NOT consume the one-time allowance",
+      scenario.consumeCalls === 0 && scenario.used === false,
+    );
+    scenario.storageFails = false;
+
+    // 2) Successful download consumes the allowance exactly once.
+    const okRes = await post(downloadPOST, { number: NUM });
+    const okText = await okRes.text();
+    check("successful download → 200 with the actual PDF bytes", okRes.status === 200 && okText.startsWith("%PDF"));
+    check(
+      "successful download consumes the allowance exactly once",
+      scenario.consumeCalls === 1 && scenario.consumeOk === 1 && scenario.used === true,
+    );
+    check(
+      "PDF response carries attachment + no-store headers",
+      (okRes.headers.get("content-disposition") ?? "").includes("attachment") &&
+        (okRes.headers.get("cache-control") ?? "").includes("no-store") &&
+        (okRes.headers.get("content-type") ?? "").includes("application/pdf"),
+    );
+
+    // 3) Second download is rejected without re-consuming.
+    const again = await post(downloadPOST, { number: NUM });
+    const againBody = await again.json();
+    check("second download → 409 already_used", again.status === 409 && againBody.reason === "already_used");
+    check("second download does not re-consume", scenario.consumeCalls === 1);
+
+    // 4) Two simultaneous requests must not both succeed.
+    scenario.used = false;
+    scenario.consumeCalls = 0;
+    scenario.consumeOk = 0;
+    const [r1, r2] = await Promise.all([
+      post(downloadPOST, { number: NUM }),
+      post(downloadPOST, { number: NUM }),
+    ]);
+    const statuses = [r1.status, r2.status].sort((a, b) => a - b);
+    check(
+      "two simultaneous requests → exactly one 200 and one 409",
+      statuses[0] === 200 && statuses[1] === 409,
+    );
+    check(
+      "concurrent winner consumes the allowance exactly once",
+      scenario.consumeOk === 1 && scenario.consumeCalls >= 1 && scenario.consumeCalls <= 2,
+    );
+
+    // 5) Verification remains available after the allowance is consumed.
+    scenario.used = true;
+    const vRes = await post(verifyPOST, { number: NUM });
+    const vBody = await vRes.json();
+    check(
+      "verification still works after the allowance is consumed",
+      vRes.status === 200 && vBody.found === true,
+    );
+    check(
+      "verify after download reports download_used without leaking the storage path",
+      vBody.certificate?.download_used === true && !JSON.stringify(vBody).includes("org/file.pdf"),
+    );
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
 
 console.log(`certificates public portal: ${results.filter((r) => r.passed).length}/${results.length} checks passed`);
 for (const r of results.filter((r) => !r.passed)) console.error(`  ✗ ${r.name}`);
