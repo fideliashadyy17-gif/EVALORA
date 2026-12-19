@@ -134,7 +134,7 @@ export function buildPrestigeElements() {
   els.push(text("title-dia-l", "◆", 150, 162, 18, 18, 12, { color: PALETTE.gold }));
   els.push(text("title-dia-r", "◆", W - 168, 162, 18, 18, 12, { color: PALETTE.gold }));
   els.push(rect("title-rule-a", cx - 110, 198, 220, 1.4, PALETTE.gold));
-  els.push(rect("title-rule-b", cx - 55, 203.5, 110, 0.8, PALETTE.green));
+  els.push(rect("title-rule-b", cx - 55, 203.5, 110, 1, PALETTE.green));
 
   // ── The student — central visual focus ────────────────────────────────
   els.push(text("certify", "This is to certify that", cx - 300, 214, 600, 20, 14, {
@@ -143,7 +143,7 @@ export function buildPrestigeElements() {
   els.push(text("student", "{{student_name}}", cx - 320, 240, 640, 56, 46, {
     fontWeight: "bold", color: PALETTE.greenDeep, lineHeight: 1.15,
   }));
-  els.push(rect("name-rule", cx - 210, 300, 420, 0.8, PALETTE.green));
+  els.push(rect("name-rule", cx - 210, 300, 420, 1, PALETTE.green));
   els.push(text("awarded", "has been awarded the distinction of", cx - 300, 308, 600, 18, 13, {
     italic: true, color: PALETTE.greenMid,
   }));
