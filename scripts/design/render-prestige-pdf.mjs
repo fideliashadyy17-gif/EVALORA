@@ -70,7 +70,8 @@ assert(complete.some((o) => o.kind === "image" && o.asset === "logo"), "complete
 assert(complete.some((o) => o.kind === "qr"), "complete must print the verification QR");
 
 // Oak identity tokens present
-assert(completeText.includes("Oak International School"), "organization name present");
+assert(completeText.includes("Oak International School"), "organization name present (footer)");
+assert(completeText.includes("OAK INTERNATIONAL SCHOOL"), "organization line resolves through uppercase: true");
 assert(completeText.includes("CERTIFICATE OF ACHIEVEMENT") || completeText.includes("Certificate of Achievement"), "title present");
 assert(!/NEW TEST/i.test(completeText), "no NEW TEST text anywhere in the draft");
 
