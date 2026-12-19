@@ -218,7 +218,7 @@ async function main() {
     await page.getByLabel("Head of Department name").fill("Mr. Kofi Boateng");
     await page.getByLabel("Print digital signatures on certificates").check();
     await page.locator('input[type="file"]').first().setInputFiles(sigFile);
-    const upNotice = page.locator("div.rounded-lg.px-4.py-2\.5").first();
+    const upNotice = page.locator('div.rounded-lg[class*="py-2.5"]').first();
     await upNotice.waitFor({ state: "visible", timeout: 20000 });
     const upText = (await upNotice.innerText()).trim();
     say(`settings upload notice: ${upText}`);
