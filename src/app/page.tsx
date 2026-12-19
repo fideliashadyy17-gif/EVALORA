@@ -324,6 +324,9 @@ export default async function HomePage() {
                 <a href="/join" className="px-1 py-2 text-[0.86rem] font-semibold text-evergreen-100 underline decoration-gold-400/60 decoration-2 underline-offset-4 transition hover:text-white">
                   Join a live quiz →
                 </a>
+                <a href="/verify-certificate" className="px-1 py-2 text-[0.86rem] font-semibold text-gold-300 underline decoration-gold-400/60 decoration-2 underline-offset-4 transition hover:text-gold-200">
+                  Verify your certificate →
+                </a>
               </div>
 
               <dl className="lp-hero-proof mt-9 border-t border-white/12 pt-6">
@@ -967,6 +970,7 @@ export default async function HomePage() {
                   ["/join", "Join a live quiz"],
                   ["/exam-access", "Enter an examination"],
                   ["/download/secure-browser", "Secure Exam Browser"],
+                  ["/verify-certificate", "Verify your certificate"],
                 ],
               },
               {
