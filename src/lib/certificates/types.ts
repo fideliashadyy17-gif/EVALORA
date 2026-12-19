@@ -221,7 +221,10 @@ export function distinctionForRank(rank: number, distinctions: readonly string[]
 /** Replace {{token}} placeholders. Unknown tokens render empty. */
 export function resolveTokens(text: string, data: Partial<CertificateData>): string {
   return text.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_m, key: string) => {
-    const value = (data as Record<string, string | undefined>)[key];
+    // Callers may uppercase the template before resolving (element
+    // `uppercase: true`), so the captured key must be normalised before the
+    // lookup — otherwise {{ORGANIZATION}} silently resolves to "".
+    const value = (data as Record<string, string | undefined>)[key.toLowerCase()];
     return value == null ? "" : String(value);
   });
 }

@@ -75,22 +75,25 @@ export function buildPrestigeElements() {
   els.push(wm("e^(iπ) + 1 = 0", 62, 86, 170, 18, 12, PALETTE.wmGoldB));
   els.push(wm("∑ 1/k² = π²/6", 612, 66, 170, 18, 13, PALETTE.wmGreenA, "right"));
   els.push(wm("sin²θ + cos²θ = 1", 592, 86, 190, 18, 12, PALETTE.wmGoldB, "right"));
-  els.push(wm("∫ e^(-x²) dx = √π / 2", 58, 168, 210, 18, 12, PALETTE.wmGreenB));
-  els.push(wm("x = (-b ± √(b² - 4ac)) / 2a", 56, 344, 215, 18, 12, PALETTE.wmGoldB));
-  els.push(wm("θ = arctan(y / x)", 58, 372, 180, 17, 11, PALETTE.wmGreenA));
-  els.push(wm("π ≈ 3.14159", 58, 400, 150, 17, 11, PALETTE.wmGoldA));
-  els.push(wm("∇ · F = ∂F/∂x + ∂F/∂y", 612, 168, 190, 18, 12, PALETTE.wmGreenB, "right"));
-  els.push(wm("φ = (1 + √5) / 2", 622, 344, 160, 18, 12, PALETTE.wmGoldB, "right"));
-  els.push(wm("det(A − λI) = 0", 632, 372, 150, 17, 11, PALETTE.wmGreenA, "right"));
-  els.push(wm("a ≡ b (mod n)", 642, 400, 140, 17, 11, PALETTE.wmGoldA, "right"));
-  els.push(wm("lim(n→∞) (1 + 1/n)ⁿ = e", 62, 432, 215, 18, 12, PALETTE.wmGreenB));
-  els.push(wm("∑ k = n(n + 1) / 2", 592, 432, 190, 18, 12, PALETTE.wmGoldB, "right"));
-  els.push(wm("∀ε > 0  ∃δ > 0", 62, 460, 170, 17, 11, PALETTE.wmGoldA));
-  els.push(wm("C(n,k) = n! / (k!(n−k)!)", 568, 460, 214, 17, 11, PALETTE.wmGreenA, "right"));
-  els.push(wm("z = x + iy", 62, 488, 130, 17, 11, PALETTE.wmGreenA));
-  els.push(wm("∂²u/∂t² = c² ∇²u", 618, 488, 164, 17, 11, PALETTE.wmGoldB, "right"));
-  els.push(wm("x ∈ (−∞, ∞)", 62, 516, 140, 17, 11, PALETTE.wmGreenB));
-  els.push(wm("Γ(n) = (n − 1)!", 636, 516, 146, 17, 11, PALETTE.wmGreenB, "right"));
+  // Left column clear of the symbol stack (x ≥ 72), right column clear of
+  // the φλσμ stack (x + w ≤ 770), bottom rows sit in the gap between the
+  // signature blocks (x 255–555) so nothing collides with signatures/QR.
+  els.push(wm("∫ e^(-x²) dx = √π / 2", 72, 168, 210, 18, 12, PALETTE.wmGreenB));
+  els.push(wm("x = (-b ± √(b² - 4ac)) / 2a", 72, 344, 215, 18, 12, PALETTE.wmGoldB));
+  els.push(wm("θ = arctan(y / x)", 72, 372, 180, 17, 11, PALETTE.wmGreenA));
+  els.push(wm("π ≈ 3.14159", 72, 400, 150, 17, 11, PALETTE.wmGoldA));
+  els.push(wm("∇ · F = ∂F/∂x + ∂F/∂y", 612, 168, 158, 18, 12, PALETTE.wmGreenB, "right"));
+  els.push(wm("φ = (1 + √5) / 2", 622, 344, 148, 18, 12, PALETTE.wmGoldB, "right"));
+  els.push(wm("det(A − λI) = 0", 632, 372, 138, 17, 11, PALETTE.wmGreenA, "right"));
+  els.push(wm("a ≡ b (mod n)", 642, 400, 128, 17, 11, PALETTE.wmGoldA, "right"));
+  els.push(wm("lim(n→∞) (1 + 1/n)ⁿ = e", 72, 432, 215, 18, 12, PALETTE.wmGreenB));
+  els.push(wm("∑ k = n(n + 1) / 2", 592, 432, 178, 18, 12, PALETTE.wmGoldB, "right"));
+  els.push(wm("∀ε > 0  ∃δ > 0", 255, 460, 170, 17, 11, PALETTE.wmGoldA));
+  els.push(wm("C(n,k) = n! / (k!(n−k)!)", 568, 460, 204, 17, 11, PALETTE.wmGreenA, "right"));
+  els.push(wm("z = x + iy", 255, 488, 130, 17, 11, PALETTE.wmGreenA));
+  els.push(wm("∂²u/∂t² = c² ∇²u", 618, 488, 152, 17, 11, PALETTE.wmGoldB, "right"));
+  els.push(wm("x ∈ (−∞, ∞)", 420, 488, 130, 17, 11, PALETTE.wmGreenB));
+  els.push(wm("Γ(n) = (n − 1)!", 445, 460, 110, 17, 11, PALETTE.wmGreenB, "right"));
 
   // ── Engraved frame: deep green rule, gold rule, gold hairline ─────────
   els.push(rect("frame-green", 18, 18, W - 36, H - 36, null, PALETTE.green, 3));
@@ -181,9 +184,9 @@ export function buildPrestigeElements() {
   els.push(text("director", "{{director}}", 70, 518, 170, 16, 12, { fontWeight: "bold" }));
   els.push(text("director-title", "{{director_title}}", 70, 534, 170, 14, 9.5, { color: PALETTE.greenMid }));
 
-  els.push(rect("rule-head", W - 240, 514, 170, 0.8, PALETTE.green));
-  els.push(text("head", "{{head}}", W - 240, 518, 170, 16, 12, { fontWeight: "bold" }));
-  els.push(text("head-title", "{{head_title}}", W - 240, 534, 170, 14, 9.5, { color: PALETTE.greenMid }));
+  els.push(rect("rule-head", W - 282, 514, 170, 0.8, PALETTE.green));
+  els.push(text("head", "{{head}}", W - 282, 518, 170, 16, 12, { fontWeight: "bold" }));
+  els.push(text("head-title", "{{head_title}}", W - 282, 534, 170, 14, 9.5, { color: PALETTE.greenMid }));
 
   // ── Footer: number, issuer, QR verification ───────────────────────────
   els.push(text("number", "{{certificate_number}}", 54, 550, 280, 14, 9, {
