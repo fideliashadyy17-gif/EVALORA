@@ -289,6 +289,9 @@ async function main() {
     await page.getByPlaceholder("Add distinction…").fill(DISTINCTION_MARKER);
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await page.getByText(DISTINCTION_MARKER).first().waitFor({ state: "visible", timeout: 10000 });
+    // Enable the photo area so Option B's student photo is actually composed
+    // into the rendered PDF (photo_enabled gates the photo element at render).
+    await page.getByLabel("Photo area").check();
     await page.getByRole("button", { name: /Save template/ }).click();
     try {
       await page.getByText("Template saved.").waitFor({ state: "visible", timeout: 15000 });
