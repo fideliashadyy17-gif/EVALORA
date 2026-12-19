@@ -13,6 +13,13 @@ const ALLOWED = new Map([
   ["image/webp", ".webp"],
 ]);
 const KINDS = new Set(["director_signature", "head_signature", "stamp", "custom"]);
+// certificate_settings stores these under *_path columns (see migration
+// 20261218220000) — the upload kind is NOT the column name.
+const SETTINGS_COLUMN: Record<string, string> = {
+  director_signature: "director_signature_path",
+  head_signature: "head_signature_path",
+  stamp: "stamp_path",
+};
 
 /**
  * Upload a signature or stamp image for the organization's certificate
@@ -54,12 +61,14 @@ export async function POST(request: Request) {
   if (error) return NextResponse.json({ error: `Upload failed: ${error.message}` }, { status: 500 });
 
   if (kind !== "custom") {
+    const column = SETTINGS_COLUMN[kind];
+    if (!column) return NextResponse.json({ error: "Unknown asset kind." }, { status: 400 });
     const { error: updateError } = await admin
       .from("certificate_settings")
       .upsert(
         {
           organization_id: orgId,
-          [kind]: path,
+          [column]: path,
           updated_by: auth.value.ctx.profile.id,
           updated_at: new Date().toISOString(),
         },

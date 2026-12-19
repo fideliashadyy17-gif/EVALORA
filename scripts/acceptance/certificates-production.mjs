@@ -84,10 +84,6 @@ function say(line) {
 function pass(name, detail = "") {
   say(`PASS  ${name}${detail ? ` — ${detail}` : ""}`);
 }
-function fail(name, detail = "") {
-  failures += 1;
-  say(`FAIL  ${name}${detail ? ` — ${detail}` : ""}`);
-}
 function assert(cond, msg) {
   if (!cond) throw new Error(msg);
 }
@@ -134,7 +130,7 @@ async function main() {
 
   say(`# Certificate functional acceptance — ${new Date().toISOString()}`);
   say(`target: ${BASE}`);
-  say("fixture: E2E users + memberships + RBAC roles + competition link were provisioned beforehand via Supabase admin (orchestrator); certificate tables start at 0");
+  say(`fixture: E2E users + memberships + RBAC roles + competition link were provisioned beforehand via Supabase admin (orchestrator) — org ${OIS_ORG} (control org ${DEMO_ORG}), source link "${FIXTURE_TITLE}"; certificate tables start at 0`);
 
   let browser = null;
   let fatal = null;
@@ -201,6 +197,7 @@ async function main() {
   const postJSON = async (url, data, label) => {
     const res = await req.post(abs(url), { data: data ?? {} });
     const body = await res.json().catch(() => ({}));
+    if (!res.ok() && label) say(`note: ${label} → ${res.status()}`);
     return { status: res.status(), body };
   };
   const pdfBytes = async (url, outName) => {
