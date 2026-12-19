@@ -260,8 +260,10 @@ export function CertificateDesigner() {
     });
   };
 
-  const selectTemplate = (id: string) => {
-    const row = templates.find((t) => t.id === id);
+  const selectTemplate = (id: string, known?: TemplateRow) => {
+    // `known` carries the row straight from a create/duplicate response —
+    // the `templates` closure still holds the pre-update list at that point.
+    const row = known ?? templates.find((t) => t.id === id);
     if (!row) return;
     setTemplateId(row.id);
     setDraft({
@@ -300,7 +302,7 @@ export function CertificateDesigner() {
         body: JSON.stringify({ name: `Certificate ${templates.length + 1}`, orientation: "landscape" }),
       });
       setTemplates((prev) => [body.template, ...prev]);
-      selectTemplate(body.template.id);
+      selectTemplate(body.template.id, body.template);
       notify("ok", "New template created.");
     } catch (err) {
       notify("err", err instanceof Error ? err.message : "Could not create template.");
@@ -315,7 +317,7 @@ export function CertificateDesigner() {
     try {
       const body = await api<{ template: TemplateRow }>(`/api/certificates/templates/${templateId}/duplicate`, { method: "POST" });
       setTemplates((prev) => [body.template, ...prev]);
-      selectTemplate(body.template.id);
+      selectTemplate(body.template.id, body.template);
       notify("ok", "Template duplicated.");
     } catch (err) {
       notify("err", err instanceof Error ? err.message : "Duplicate failed.");
