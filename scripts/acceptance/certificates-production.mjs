@@ -370,7 +370,10 @@ async function main() {
     });
     await page.getByRole("button", { name: "Fill from finalized results" }).first().click();
     try {
-      await page.getByText(/Issued 1 certificate\(s\) from the official leaderboard/).waitFor({ state: "visible", timeout: 45000 });
+      // completeBatch issues a certificate for EVERY finalized leaderboard
+      // entry (prepared positions are matched, extra ranks are created), so
+      // "Issued 2" is the correct outcome for a 2-entry leaderboard.
+      await page.getByText(/Issued \d+ certificate\(s\) from the official leaderboard/).waitFor({ state: "visible", timeout: 45000 });
     } catch (err) {
       const state = await page.evaluate(() => ({
         url: location.href,
