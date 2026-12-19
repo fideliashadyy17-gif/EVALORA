@@ -67,6 +67,17 @@ jobs:
           npm i --no-save playwright@1.49.1
           npx playwright install --with-deps chromium
 
+      - name: Probe public cert routes (body delivery sanity)
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+        run: |
+          echo "== verify (malformed number) =="
+          curl -sS -o /tmp/v.out -w "status=%{http_code} bytes=%{size_download}\n" -X POST "$BASE_URL/api/public/certificates/verify" -H 'Content-Type: application/json' -d '{"number":"NOT-A-NUM"}' || true
+          head -c 400 /tmp/v.out; echo
+          echo "== download (malformed number) =="
+          curl -sS -o /tmp/d.out -w "status=%{http_code} bytes=%{size_download}\n" -X POST "$BASE_URL/api/public/certificates/download" -H 'Content-Type: application/json' -d '{"number":"NOT-A-NUM"}' || true
+          head -c 400 /tmp/d.out; echo
+
       - name: Run functional acceptance against production
         env:
           BASE_URL: ${{ inputs.base_url }}
