@@ -178,6 +178,9 @@ export interface CompleteBatchResult {
   generated: number;
   skipped: number;
   entries: number;
+  /** Per-position skip reasons (render/upload/update failures) so a silent
+   *  generated=0 run is diagnosable from the API response alone. */
+  reasons: string[];
 }
 
 /**
@@ -218,6 +221,7 @@ export async function completeBatch(input: {
 
   let generated = 0;
   let skipped = 0;
+  const reasons: string[] = [];
   const ordered = [...leaderboard.entries];
 
   for (let i = 0; i < ordered.length; i += 1) {
@@ -228,6 +232,7 @@ export async function completeBatch(input: {
     if (cert && cert.participant_id && cert.status !== "prepared" && cert.status !== "awaiting_results") {
       // Already issued for someone — never silently overwrite an issued record.
       if (cert.participant_id !== entry.participant_id) {
+        reasons.push(`occupied rank ${positionRank} by another participant`);
         skipped += 1;
         continue;
       }
@@ -265,6 +270,7 @@ export async function completeBatch(input: {
         .select("*")
         .single();
       if (error || !created) {
+        reasons.push(`insert rank ${positionRank}: ${error?.message ?? "no row"}`);
         skipped += 1;
         continue;
       }
@@ -303,7 +309,8 @@ export async function completeBatch(input: {
           overlayPdf,
         );
       }
-    } catch {
+    } catch (err) {
+      reasons.push(`render/upload rank ${positionRank}: ${err instanceof Error ? err.message : String(err)}`);
       skipped += 1;
       continue;
     }
@@ -326,6 +333,7 @@ export async function completeBatch(input: {
       .eq("id", String(cert.id))
       .eq("organization_id", organizationId);
     if (updateError) {
+      reasons.push(`update rank ${positionRank}: ${updateError.message}`);
       skipped += 1;
       continue;
     }
@@ -353,7 +361,7 @@ export async function completeBatch(input: {
     metadata: { generated },
   });
 
-  return { generated, skipped, entries: ordered.length };
+  return { generated, skipped, entries: ordered.length, reasons };
 }
 
 /** Option B — live certificate for one student, straight to print. */
