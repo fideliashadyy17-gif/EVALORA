@@ -8,6 +8,7 @@
  */
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { useFormatting } from "@/components/formatting/FormattingProvider";
 
 interface VerifyResult {
   number: string;
@@ -35,6 +36,7 @@ async function postJson<T>(url: string, payload: unknown): Promise<T> {
 }
 
 export function VerifyCertificateClient() {
+  const { date: fmtDate } = useFormatting();
   const params = useSearchParams();
   const [number, setNumber] = useState("");
   const [checking, setChecking] = useState(false);
@@ -200,7 +202,7 @@ export function VerifyCertificateClient() {
               <div>
                 <dt className="text-[11px] uppercase tracking-wide text-slate-400">Issued</dt>
                 <dd className="font-medium text-slate-800">
-                  {result.issued_at ? new Date(result.issued_at).toLocaleDateString() : "—"}
+                  {result.issued_at ? fmtDate(result.issued_at) : "—"}
                 </dd>
               </div>
               <div>

@@ -6,6 +6,7 @@
  * reprint audit, photo attach, revoke, audit history).
  */
 import { useCallback, useEffect, useState } from "react";
+import { useFormatting } from "@/components/formatting/FormattingProvider";
 import { PhotoCropModal } from "./PhotoCropModal";
 
 interface CertRecord {
@@ -64,6 +65,7 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export function RegistryTable() {
+  const { date: fmtDate, dateTime: fmtDateTime } = useFormatting();
   const [rows, setRows] = useState<CertRecord[]>([]);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
@@ -258,14 +260,14 @@ export function RegistryTable() {
                 <td className="px-4 py-2.5">{cert.kind === "preprint" ? "Option A" : "Live"}</td>
                 <td className="px-4 py-2.5">
                   {cert.public_download_used_at ? (
-                    <span className="text-emerald-700" title={new Date(cert.public_download_used_at).toLocaleString()}>
+                    <span className="text-emerald-700" title={fmtDateTime(cert.public_download_used_at)}>
                       used ✓
                     </span>
                   ) : (
                     <span className="text-slate-400">unused</span>
                   )}
                 </td>
-                <td className="px-4 py-2.5">{cert.printed_at ? new Date(cert.printed_at).toLocaleDateString() : "—"}</td>
+                <td className="px-4 py-2.5">{cert.printed_at ? fmtDate(cert.printed_at) : "—"}</td>
                 <td className="px-4 py-2.5">
                   <div className="flex flex-wrap gap-1">
                     <button
@@ -314,10 +316,10 @@ export function RegistryTable() {
                 ["Score", selected.score != null ? String(selected.score) : "—"],
                 ["Rank", selected.rank != null ? String(selected.rank) : "—"],
                 ["Status", selected.status.replace(/_/g, " ")],
-                ["Issued", selected.issued_at ? new Date(selected.issued_at).toLocaleString() : "—"],
-                ["Printed", selected.printed_at ? new Date(selected.printed_at).toLocaleString() : "—"],
-                ["Public download", selected.public_download_used_at ? `used ${new Date(selected.public_download_used_at).toLocaleString()}` : "not used yet"],
-                ["Revoked", selected.revoked_at ? new Date(selected.revoked_at).toLocaleString() : "—"],
+                ["Issued", selected.issued_at ? fmtDateTime(selected.issued_at) : "—"],
+                ["Printed", selected.printed_at ? fmtDateTime(selected.printed_at) : "—"],
+                ["Public download", selected.public_download_used_at ? `used ${fmtDateTime(selected.public_download_used_at)}` : "not used yet"],
+                ["Revoked", selected.revoked_at ? fmtDateTime(selected.revoked_at) : "—"],
               ].map(([label, value]) => (
                 <div key={label}>
                   <dt className="text-[10px] uppercase tracking-wide text-slate-400">{label}</dt>
@@ -386,7 +388,7 @@ export function RegistryTable() {
                   <li key={event.id} className="rounded-lg bg-slate-50 px-3 py-2 text-xs">
                     <span className="font-medium text-slate-800">{event.action.replace(/_/g, " ")}</span>
                     <span className="text-slate-500"> · {event.actor}</span>
-                    <div className="text-[11px] text-slate-400">{new Date(event.created_at).toLocaleString()}</div>
+                    <div className="text-[11px] text-slate-400">{fmtDateTime(event.created_at)}</div>
                   </li>
                 ))}
                 {!audit.length && <li className="text-xs text-slate-400">No audit events.</li>}

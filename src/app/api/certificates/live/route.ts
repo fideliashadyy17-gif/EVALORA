@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 import { createAdminClient } from "@/lib/supabase/server";
 import { requireCertificateAccess } from "@/lib/certificates/apiAuth";
 import { listCertificateSources, loadFinalizedLeaderboard } from "@/lib/certificates/leaderboard";
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 const Body = z.object({
   source_id: z.string().min(3).max(64),
-  template_id: z.string().uuid(),
+  template_id: uuidSchema,
   participant_id: z.string().min(3).max(64),
   photo_path: z.string().max(300).nullable().optional(),
   photo_transform: z.record(z.string(), z.unknown()).nullable().optional(),

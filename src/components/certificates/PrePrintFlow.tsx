@@ -9,6 +9,7 @@
  *    calibration page) — the background is never printed twice.
  */
 import { useCallback, useEffect, useState } from "react";
+import { useFormatting } from "@/components/formatting/FormattingProvider";
 
 interface Source {
   id: string;
@@ -68,6 +69,7 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export function PrePrintFlow() {
+  const { date: fmtDate } = useFormatting();
   const [sources, setSources] = useState<Source[]>([]);
   const [templates, setTemplates] = useState<TemplateRow[]>([]);
   const [batches, setBatches] = useState<BatchRow[]>([]);
@@ -289,7 +291,7 @@ export function PrePrintFlow() {
                       >
                         {batch.status}
                       </span>{" "}
-                      · prepared {new Date(batch.created_at).toLocaleDateString()}
+                      · prepared {fmtDate(batch.created_at)}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2 text-xs">

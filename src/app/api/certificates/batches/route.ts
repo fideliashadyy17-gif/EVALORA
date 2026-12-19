@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { uuidSchema } from "@/lib/ids";
 import { createAdminClient } from "@/lib/supabase/server";
 import { requireCertificateAccess } from "@/lib/certificates/apiAuth";
 import { listCertificateSources } from "@/lib/certificates/leaderboard";
@@ -10,7 +11,7 @@ import { prepareBatch } from "@/lib/certificates/issue";
 export const dynamic = "force-dynamic";
 
 const PrepareBody = z.object({
-  template_id: z.string().uuid(),
+  template_id: uuidSchema,
   source_id: z.string().min(3).max(64),
   positions: z.number().int().min(1).max(100),
 });

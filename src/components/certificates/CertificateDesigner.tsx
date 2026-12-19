@@ -15,6 +15,7 @@ import {
   type Orientation,
 } from "@/lib/certificates/types";
 import { CertificateCanvas } from "./CertificateCanvas";
+import { useFormatting } from "@/components/formatting/FormattingProvider";
 
 interface TemplateRow {
   id: string;
@@ -51,6 +52,7 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export function CertificateDesigner() {
+  const { date: fmtDate } = useFormatting();
   const [templates, setTemplates] = useState<TemplateRow[]>([]);
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Omit<TemplateRow, "id" | "is_default"> | null>(null);
@@ -147,9 +149,9 @@ export function CertificateDesigner() {
       director_title: settings?.director_title ?? "Director",
       head: settings?.head_name ?? "Head of Department",
       head_title: settings?.head_title ?? "Head of Department",
-      date: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }),
+      date: fmtDate(new Date()),
     }),
-    [draft?.distinctions, settings],
+    [draft?.distinctions, settings, fmtDate],
   );
 
   const selected = draft?.elements.find((el) => el.id === selectedId) ?? null;

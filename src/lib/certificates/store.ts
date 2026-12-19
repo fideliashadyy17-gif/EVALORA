@@ -133,6 +133,14 @@ export interface SourceContext {
   class_name: string | null;
 }
 
+/**
+ * Build the token payload for a certificate render.
+ *
+ * The date below is a print artifact: it is pinned to a fixed English long
+ * format so a regenerated certificate PDF never reflows against the copy that
+ * was already printed — the same reasoning as the pinned print layouts in
+ * src/lib/mypPdf.ts.
+ */
 export function buildCertificateData(
   settings: ResolvedCertificateSettings,
   source: SourceContext,
