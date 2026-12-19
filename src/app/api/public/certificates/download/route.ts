@@ -38,10 +38,10 @@ const LIMITS = {
 /** Shared denial response: budget + audit + mapped status, never consumes. */
 async function denyDownload(
   admin: ReturnType<typeof createAdminClient>,
-  ctx: { route: string; ip: string; scope: string; userAgent: string },
+  ctx: Parameters<typeof recordAuthFailure>[1],
   opts: {
     number: string;
-    organizationId: string | null;
+    organizationId: string;
     certificateId: string | null;
     result: string;
     message: string;
