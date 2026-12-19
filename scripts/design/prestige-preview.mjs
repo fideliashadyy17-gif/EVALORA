@@ -144,6 +144,8 @@ async function main() {
     else fail("organization name missing from canvas");
     if (body.includes("∑") && body.includes("a² + b² = c²")) pass("mathematical watermark visible on canvas");
     else fail("mathematical watermark missing from canvas");
+    if (body.includes("OAK INTERNATIONAL SCHOOL")) pass("organization line renders uppercase on canvas");
+    else fail("organization line missing on canvas");
     if (body.includes("Amara Chidinma Okafor") === false) pass("sample student name resolves (placeholder in editor)");
     if (/CHAMPION/i.test(body)) pass("distinction title present");
 
@@ -152,10 +154,18 @@ async function main() {
     const surface = page.getByTestId("cert-a4-surface");
     await surface.screenshot({ path: join(EVIDENCE, "02-canvas-a4.png") });
 
-    // Element inspector: select a watermark text element to show editing UI.
-    const wmEl = page.getByText("a² + b² = c²", { exact: false }).first();
-    await wmEl.click({ timeout: 5000 }).catch(() => undefined);
-    await page.waitForTimeout(400);
+    // Element inspector: select the watermark text element inside the canvas
+    // and verify the editing fields appear — proves the inspector is bound
+    // to real elements (not a decorative panel).
+    try {
+      const wmEl = page.getByTestId("cert-a4-surface").getByText("a² + b² = c²", { exact: false }).first();
+      await wmEl.click({ timeout: 5000 });
+      await page.getByText("Wording (supports", { exact: false }).first().waitFor({ state: "visible", timeout: 5000 });
+      pass("inspector shows element editing fields after selecting a watermark");
+    } catch (err) {
+      fail(`inspector not bound after click: ${err && err.message ? err.message : err}`);
+    }
+    await page.waitForTimeout(300);
     await page.screenshot({ path: join(EVIDENCE, "03-inspector.png"), fullPage: true });
     pass("screenshots captured (designer, A4 canvas, inspector)");
 
