@@ -1,0 +1,98 @@
+name: KG competition phases — convert to genuine examinations
+
+# Converts the three EXAMINATION phases of the production "Abacus Mental
+# Math Competition KG" (Elimination, Quarter-Final, Tie-Breaker) from
+# quiz-only slots into genuine Evalora Examinations: an `exams` engine row
+# per phase (access code, 60-minute duration, paper link, settings) attached
+# to the existing competition_phase_classes slot — the same architecture the
+# Abacus Grade 1/2/3 and Grade 9 competitions use. The existing quizzes stay
+# as the exam PAPERS (exams.quiz_id == slot.quiz_id — the platform's
+# immutable-paper invariant); every question, option and diagram stays put.
+#
+# Semi-Final and Final (live_competition phases) are never touched: their
+# slots stay quiz-only.
+#
+# Everything ends draft — papers are transiently published only for the
+# duration of each examination INSERT (the database refuses an examination
+# whose paper is unpublished) and immediately reverted. Nothing is published,
+# launched, or registered to students.
+#
+# Manual only: this writes to production content, so it never runs on push.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print the production baseline only, change nothing"
+        type: boolean
+        # Safe by default: a dispatcher must explicitly say `false` to write
+        # to production.
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kg-phase-exams
+  cancel-in-progress: false
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUPABASE_URL: https://nqxqisjtbfsratgztmch.supabase.co
+      SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5xeHFpc2p0YmZzcmF0Z3p0bWNoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM3NTg1MzAsImV4cCI6MjEwOTMzNDUzMH0.rh2iS_RCJgT4OHtkIP4a1tRR-FXCpvC0eM1AS1-rGdk' }}
+      OWNER_EMAIL: ${{ secrets.E2E_OWNER_EMAIL || 'cert-e2e-owner@evalora.test' }}
+      OWNER_PASSWORD: ${{ secrets.E2E_OWNER_PASSWORD || 'CertE2E-Owner!2026' }}
+      BASE_URL: https://evalora-edu.online
+    steps:
+      - name: Report the mode (never prints credentials)
+        run: echo "dry_run=${{ inputs.dry_run }}"
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Baseline — phases, slots, papers, reference examination
+        run: |
+          mkdir -p evidence/kg-phase-exams
+          python3 scripts/kg/convert_phase_exams.py --inspect 2>&1 | tee evidence/kg-phase-exams/baseline.txt
+
+      - name: Convert the three examination phases (idempotent) + verify
+        if: ${{ !inputs.dry_run }}
+        run: |
+          python3 scripts/kg/convert_phase_exams.py --all 2>&1 | tee evidence/kg-phase-exams/convert-verify.txt
+
+      - name: Engine UI proof (owner session, live production)
+        if: ${{ !inputs.dry_run }}
+        run: |
+          set -o pipefail
+          node scripts/kg/kg-engine-ui.mjs 2>&1 | tee evidence/kg-phase-exams/ui-proof.txt
+
+      - name: Upload screenshots (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kg-phase-exams
+          path: evidence/kg-phase-exams
+          if-no-files-found: warn
+
+      - name: Publish evidence branch (always)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          git config user.name "kg-phase-exams"
+          git config user.email "kg-phase-exams@users.noreply.github.com"
+          git switch -c evidence/kg-phase-exams
+          git add -f evidence/kg-phase-exams/ || true
+          if git diff --cached --quiet; then
+            echo "No evidence files to commit"
+          else
+            git commit -m "evidence: KG phases converted to examinations (${GITHUB_SHA})"
+            git push --force origin evidence/kg-phase-exams
+          fi
