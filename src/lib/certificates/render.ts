@@ -134,10 +134,9 @@ export function planCertificate(input: PlanInput): DrawOp[] {
     if (el.source === "photo") {
       if (!input.photoEnabled) continue;
       if (mode === "preprint") {
-        // Reserve the area: frame only, no student pixels before results.
-        if (el.frame) {
-          ops.push({ kind: "image", x: el.x, y: el.y, w: el.w, h: el.h, asset: "photo", fit: el.fit, opacity: 1, frameOnly: true, radius: el.radius });
-        }
+        // Option A preprint = static design only. No student-specific pixels,
+        // and no photo frame/placeholder/rectangle/label either: the photo
+        // area only exists on the completed (overlay-populated) certificate.
         continue;
       }
       ops.push({ kind: "image", x: el.x, y: el.y, w: el.w, h: el.h, asset, fit: el.fit, opacity: el.opacity, radius: el.radius });

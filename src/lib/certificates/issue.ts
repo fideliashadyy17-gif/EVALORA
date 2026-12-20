@@ -11,7 +11,13 @@ import {
   type CertificateData,
 } from "./types";
 import type { ResolvedCertificateSettings } from "./settings";
-import { loadFinalizedLeaderboard, type FinalizedLeaderboard, type ResolvedLeaderboardEntry } from "./leaderboard";
+import {
+  editionYearFromAcademicYear,
+  loadFinalizedLeaderboard,
+  seasonToYear,
+  type FinalizedLeaderboard,
+  type ResolvedLeaderboardEntry,
+} from "./leaderboard";
 import {
   auditEvent,
   buildCertificateData,
@@ -20,17 +26,73 @@ import {
   publicVerifyUrl,
   renderModes,
   renderPdfFromPlans,
+  templateNeedsLogo,
   uploadCertificatePdf,
   type SourceContext,
   type TemplateRow,
 } from "./store";
 
-async function nextNumber(admin: SupabaseClient, organizationId: string): Promise<string> {
-  const { data, error } = await admin.rpc("next_certificate_number", { p_org: organizationId });
+/**
+ * Allocate the next certificate number. `editionYear` is the competition's
+ * official edition year stored in Evalora (never the server date) and is
+ * embedded in the number; when no official edition exists the Postgres
+ * function falls back to the current year exactly as before.
+ */
+async function nextNumber(
+  admin: SupabaseClient,
+  organizationId: string,
+  editionYear: number | null = null,
+): Promise<string> {
+  const { data, error } = await admin.rpc("next_certificate_number", {
+    p_org: organizationId,
+    p_year: editionYear,
+  });
   if (error || typeof data !== "string" || !data) {
     throw new Error(error?.message || "Certificate numbering failed.");
   }
   return data;
+}
+
+/**
+ * The official edition for a stored batch, resolved only from Evalora data:
+ * event settings.season → event academic year → class academic year.
+ * Falls back to the snapshot on the batch (written at prepare time from the
+ * same rules) when no linkage exists. Never reads the server clock.
+ */
+async function officialBatchSeason(
+  admin: SupabaseClient,
+  batch: Record<string, unknown>,
+): Promise<string | null> {
+  const eventId = typeof batch.event_id === "string" ? batch.event_id : null;
+  if (eventId) {
+    const { data: ev } = await admin
+      .from("competition_events")
+      .select("settings, academic_year:academic_years(name)")
+      .eq("id", eventId)
+      .maybeSingle();
+    if (ev) {
+      const settings = (ev.settings ?? {}) as Record<string, unknown>;
+      const explicit = typeof settings.season === "string" ? settings.season.trim() : "";
+      if (explicit) return explicit;
+      const fromYear = editionYearFromAcademicYear(
+        (ev.academic_year as { name?: string | null } | null)?.name ?? null,
+      );
+      if (fromYear) return fromYear;
+    }
+  }
+  const classId = typeof batch.class_id === "string" ? batch.class_id : null;
+  if (classId) {
+    const { data: cls } = await admin
+      .from("classes")
+      .select("academic_year:academic_years(name)")
+      .eq("id", classId)
+      .maybeSingle();
+    const fromYear = editionYearFromAcademicYear(
+      (cls?.academic_year as { name?: string | null } | null)?.name ?? null,
+    );
+    if (fromYear) return fromYear;
+  }
+  return typeof batch.season === "string" && batch.season ? batch.season : null;
 }
 
 export interface PrepareBatchInput {
@@ -84,8 +146,9 @@ export async function prepareBatch(input: PrepareBatchInput): Promise<PreparedBa
   if (batchError || !batch) throw new Error(batchError?.message || "Batch creation failed.");
 
   const prepared: PreparedBatch["positions"] = [];
+  const editionYear = seasonToYear(source.season);
   for (let rank = 1; rank <= positions; rank += 1) {
-    const number = await nextNumber(admin, organizationId);
+    const number = await nextNumber(admin, organizationId, editionYear);
     const distinction = distinctionForRank(rank, template.distinctions);
     const { data: cert, error } = await admin
       .from("certificates")
@@ -144,11 +207,12 @@ export async function renderBatchPreprint(
   const source: SourceContext = {
     competition_name: String(batch.competition_name ?? "Competition"),
     phase_title: (batch.phase_title as string | null) ?? null,
-    season: (batch.season as string | null) ?? null,
+    season: (await officialBatchSeason(admin, batch)) ?? (batch.season as string | null) ?? null,
     class_name: (batch.class_name as string | null) ?? null,
   };
   const assets = await loadRenderAssets(admin, settings, {
     customUrls: customUrlsFromElements(template.elements),
+    requireLogo: templateNeedsLogo(template.elements),
   });
 
   const positions = (Array.isArray(batch.positions) ? batch.positions : []) as Array<{
@@ -202,7 +266,7 @@ export async function completeBatch(input: {
   const source: SourceContext = {
     competition_name: String(batch.competition_name ?? "Competition"),
     phase_title: (batch.phase_title as string | null) ?? null,
-    season: (batch.season as string | null) ?? null,
+    season: (await officialBatchSeason(admin, batch)) ?? (batch.season as string | null) ?? null,
     class_name: (batch.class_name as string | null) ?? null,
   };
 
@@ -217,6 +281,7 @@ export async function completeBatch(input: {
 
   const assets = await loadRenderAssets(admin, settings, {
     customUrls: customUrlsFromElements(template.elements),
+    requireLogo: templateNeedsLogo(template.elements),
   });
 
   let generated = 0;
@@ -243,7 +308,7 @@ export async function completeBatch(input: {
       : distinctionForRank(positionRank, template.distinctions);
 
     if (!cert) {
-      const number = await nextNumber(admin, organizationId);
+      const number = await nextNumber(admin, organizationId, seasonToYear(source.season));
       const { data: created, error } = await admin
         .from("certificates")
         .insert({
@@ -385,7 +450,7 @@ export async function generateLiveCertificate(input: {
   const { admin, organizationId, template, settings, source, entry } = input;
 
   const distinction = distinctionForRank(entry.rank, template.distinctions);
-  const number = await nextNumber(admin, organizationId);
+  const number = await nextNumber(admin, organizationId, seasonToYear(source.season));
 
   const { data: cert, error } = await admin
     .from("certificates")
@@ -436,6 +501,7 @@ export async function generateLiveCertificate(input: {
   const assets = await loadRenderAssets(admin, settings, {
     photoPath: input.photoPath ?? null,
     customUrls: customUrlsFromElements(template.elements),
+    requireLogo: templateNeedsLogo(template.elements),
   });
   const completePlan = renderModes({ template, settings, source, assets }, data, "complete", {
     qrPayload: publicVerifyUrl(number),
@@ -482,6 +548,7 @@ export async function regenerateCertificatePdfs(input: {
   const assets = await loadRenderAssets(admin, settings, {
     photoPath: input.photoPath ?? (cert.photo_path as string | null),
     customUrls: customUrlsFromElements(template.elements),
+    requireLogo: templateNeedsLogo(template.elements),
   });
   const number = String(cert.certificate_number);
   const completePlan = renderModes({ template, settings, source, assets }, data, "complete", {
