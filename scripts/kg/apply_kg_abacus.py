@@ -370,4 +370,17 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # Surface any failure as a GitHub ::error:: annotation — step logs are not
+    # always retrievable from this sandbox, annotations are.
+    try:
+        _code = main()
+    except SystemExit as _exc:  # raised by supabase_login with a message
+        if isinstance(_exc.code, str):
+            print(f"::error::KG apply failed: {_exc.code}")
+            _code = 1
+        else:
+            _code = int(_exc.code or 0)
+    except Exception as _exc:  # noqa: BLE001 - reported, never hidden
+        print(f"::error::KG apply failed: {type(_exc).__name__}: {_exc}")
+        _code = 1
+    sys.exit(_code)
