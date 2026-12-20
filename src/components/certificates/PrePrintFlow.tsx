@@ -103,20 +103,22 @@ export function PrePrintFlow({ canDelete = false }: { canDelete?: boolean }) {
   useEffect(() => {
     (async () => {
       try {
-        const [src, tpl] = await Promise.all([
+        // All three loads run in parallel — the batch list used to wait for
+        // sources + templates first, doubling the visible load time.
+        const [src, tpl, bat] = await Promise.all([
           api<{ sources: Source[] }>("/api/certificates/sources"),
           api<{ templates: TemplateRow[] }>("/api/certificates/templates"),
+          api<{ batches: BatchRow[] }>("/api/certificates/batches"),
         ]);
         setSources(src.sources);
         setTemplates(tpl.templates);
+        setBatches(bat.batches);
         setSourceId(src.sources[0]?.id ?? "");
         setTemplateId(tpl.templates[0]?.id ?? "");
-        await refreshBatches();
       } catch (err) {
         notify("err", err instanceof Error ? err.message : "Failed to load.");
       }
     })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const source = sources.find((s) => s.id === sourceId) ?? null;

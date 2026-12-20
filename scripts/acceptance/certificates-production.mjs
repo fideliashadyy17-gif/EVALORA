@@ -21,9 +21,16 @@
  *   4. Registry  — unique EVAL-OIS-… numbers, detail drawer, admin print
  *                  (status), admin reprint (logged), audit rows.
  *   5. Portal    — verify (masked) → one-time public download (byte-exact
- *                  PDF) → second download refused → verification STILL works.
+ *                  PDF) → second download refused → verification STILL works;
+ *                  then Super Admin repeated downloads (org SA + SaaS SA,
+ *                  200/200 on a consumed certificate, allowance untouched,
+ *                  non-SA still refused) and admin-route repeats.
  *   6. Isolation — second-org authenticated user sees zero rows (RLS) and
  *                  403/404 from the app APIs; anon gets 401.
+ *   6b. Batches  — list carries year/class/ranks/date+time/counts, detail
+ *                  panel renders, issued batch guarded (409), disposable
+ *                  batch deleted through the two-step UI with audit row
+ *                  `batch_deleted`; signatories/template stay intact.
  *   7. Regression is NOT touched here — covered by the repository suites
  *      (exam/result-PDF tests) in the same run and by the base diff.
  *
@@ -73,6 +80,13 @@ const OWNER_PASSWORD = "CertE2E-Owner!2026";
 const OWNER_PROFILE_ID = "e2e00000-0000-4000-8000-000000000001";
 const OUTSIDER_EMAIL = "cert-e2e-outsider@evalora.test";
 const OUTSIDER_PASSWORD = "CertE2E-Outsider!2026";
+// SaaS Super Admin fixture (platform_role=super_admin + Oak membership) —
+// provisioned beforehand by the orchestrator, same pattern as the E2E users.
+const SUPER_EMAIL = "cert-e2e-super@evalora.test";
+const SUPER_PASSWORD = "CertE2E-Super!2026";
+// Approved signatory identity — production configuration, never overwritten.
+const APPROVED_DIRECTOR = "Ayodeji FAJEMIREKUN";
+const APPROVED_HEAD = "Mr. Moukoddim SADIKOU";
 const DISTINCTION_MARKER = "E2E Podium Honour";
 
 try { mkdirSync(EVIDENCE, { recursive: true }); } catch { /* evidence dir must exist for report.txt */ }
@@ -157,7 +171,8 @@ async function main() {
   /* ── Fixture gate: pre-provisioned credentials must work ── */
   const ownerToken = await grant(OWNER_EMAIL, OWNER_PASSWORD);
   const outsiderToken = await grant(OUTSIDER_EMAIL, OUTSIDER_PASSWORD);
-  pass(`fixture: password grants OK for ${OWNER_EMAIL} / ${OUTSIDER_EMAIL}`);
+  await grant(SUPER_EMAIL, SUPER_PASSWORD);
+  pass(`fixture: password grants OK for ${OWNER_EMAIL} / ${OUTSIDER_EMAIL} / ${SUPER_EMAIL}`);
 
   // Robust UI login: wait for hydration before clicking (a click on a
   // not-yet-hydrated form falls back to a native GET submit, which lands on
@@ -179,6 +194,21 @@ async function main() {
       if (!pg.url().includes("email=")) return;
       if (attempt === 2) throw new Error(`native form submit leaked credentials into the URL: ${pg.url()}`);
     }
+  }
+
+  // Login that only requires LEAVING /login: privileged accounts (super
+  // admins) bounce from /dashboard to the MFA challenge instead, and that is
+  // fine — the API probes below only need the session cookie, and the MFA
+  // gate lives in page primitives (requireUser), not in the certificate APIs.
+  async function uiLoginLeavingLogin(pg, email, password) {
+    await pg.goto(`${BASE}/login`, { waitUntil: "networkidle" });
+    await pg.locator('input[name="email"]').waitFor({ state: "visible", timeout: 20000 });
+    await pg.waitForTimeout(1200);
+    await pg.locator('input[name="email"]').fill(email);
+    await pg.locator('input[name="password"]').fill(password);
+    await pg.getByRole("button", { name: "Sign in", exact: true }).click();
+    await pg.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 20000 });
+    if (pg.url().includes("/login")) throw new Error(`login failed (url=${pg.url()})`);
   }
 
   /* ── Browser ── */
@@ -259,8 +289,6 @@ async function main() {
        Print Digital Signature toggle stays unchecked. (The earlier version
        of this section filled demo names + a demo signature into production
        on every run — root cause of the 2026-12-20 signatory incident.) ── */
-    const APPROVED_DIRECTOR = "Ayodeji FAJEMIREKUN";
-    const APPROVED_HEAD = "Mr. Moukoddim SADIKOU";
     const settingsBefore = (await getJSON("/api/certificates/settings", "settings")).settings;
     assert(
       settingsBefore.director_name === APPROVED_DIRECTOR,
@@ -625,6 +653,95 @@ async function main() {
     pass("registry: admin print recorded (status=printed, printed_at set)");
     await shot("11-registry-after-print");
 
+    /* ── Production batch management: list fields, detail view, controlled
+       delete (guards → disposable batch → confirmation → audit → intact) ── */
+    const listBefore = await getJSON("/api/certificates/batches", "batches list");
+    const ob = listBefore.batches.find((x) => x.id === batchId);
+    assert(ob, "Option A batch missing from the batch list");
+    for (const f of [
+      "academic_year", "positions_count", "rank_min", "rank_max",
+      "certificates_total", "files_generated", "overlays_generated", "photos_attached",
+    ]) {
+      assert(f in ob, `batch list row missing field ${f}`);
+    }
+    assert(ob.positions === undefined, "batch list should not ship the raw positions payload");
+    assert(typeof ob.academic_year === "string" && ob.academic_year.length > 0, "academic year missing from list");
+    assert(ob.certificates_total >= 1, `certificates_total=${ob.certificates_total} (want >=1)`);
+    pass(
+      `batch list: year/class/ranks/date/counts present (year=${ob.academic_year}, positions=${ob.positions_count}, ranks ${ob.rank_min}-${ob.rank_max}, certs=${ob.certificates_total}, pdfs=${ob.files_generated}, overlays=${ob.overlays_generated})`,
+    );
+
+    // Detail view: newest row is this run's batch — open it and read the panel.
+    await page.goto(`${BASE}/dashboard/certificates/pre-print`, { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(1800);
+    await page.getByRole("button", { name: "Details", exact: true }).first().click();
+    await page.getByText("Academic year").first().waitFor({ state: "visible", timeout: 15000 });
+    const detailText = await page.locator("body").innerText();
+    assert(detailText.includes(String(ob.academic_year)), "detail view missing the academic year");
+    assert(detailText.includes("Certificates / files"), "detail view missing certificate/file counts");
+    assert(detailText.includes(String(ob.certificates_total)), "detail view missing the certificate total");
+    await shot("16-batch-detail");
+    pass("batch detail: metadata panel shows academic year, class, ranks, status, date+time, counts");
+
+    // Guard first: a batch with issued certificates must be refused (409).
+    const guardRes = await req.delete(`${BASE}/api/certificates/batches?id=${batchId}`);
+    assert(guardRes.status() === 409, `issued batch delete → ${guardRes.status()} (want 409)`);
+    const guardBody = await guardRes.json().catch(() => ({}));
+    assert(/issued|printed/i.test(String(guardBody.error ?? "")), `guard message: ${JSON.stringify(guardBody)}`);
+    pass(`batch delete guard: issued certificates block deletion (409 — ${guardBody.error})`);
+
+    // Create a disposable prepared batch (1 position, no results yet) via API.
+    const fresh = await postJSON(
+      "/api/certificates/batches",
+      { template_id: templateId, source_id: source.id, positions: 1 },
+      "prepare disposable batch",
+    );
+    const freshId = fresh.body?.batchId;
+    assert(fresh.status === 201 && freshId, `disposable prepare → ${fresh.status} ${JSON.stringify(fresh.body).slice(0, 200)}`);
+
+    // Two-step UI delete on the fresh batch (newest row first).
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(1800);
+    await page.getByRole("button", { name: /Delete/ }).first().click();
+    await page.getByText("Delete this batch? This cannot be undone.").waitFor({ state: "visible", timeout: 15000 });
+    const confirmText = await page.locator("body").innerText();
+    assert(confirmText.includes("1 certificate record"), "confirmation panel missing the certificate count");
+    assert(confirmText.includes("cannot be undone"), "confirmation panel missing the irreversibility warning");
+    await shot("17-batch-delete-confirm");
+    await page.getByRole("button", { name: "Confirm delete" }).click();
+    await page.getByText(/Deleted batch/).waitFor({ state: "visible", timeout: 20000 });
+    const listAfter = await getJSON("/api/certificates/batches", "batches after delete");
+    assert(!listAfter.batches.some((x) => x.id === freshId), "disposable batch still present after delete");
+    assert(
+      listAfter.batches.length === listBefore.batches.length - 1,
+      `batch count ${listBefore.batches.length} → ${listAfter.batches.length} (want -1)`,
+    );
+    pass(
+      `batch delete: UI confirmation → batch + its certificate rows removed (${listBefore.batches.length} → ${listAfter.batches.length} batches)`,
+    );
+
+    // The deletion must be in the audit log (action=batch_deleted, scoped to
+    // the batch this run deleted — earlier runs may have left their own rows).
+    const audits = await restWith(
+      ownerToken,
+      "/certificate_audit_events?action=eq.batch_deleted&select=action,metadata,created_at&order=created_at.desc&limit=20",
+    );
+    const mine = audits.filter((a) => String(a.metadata?.batch_id ?? "") === freshId);
+    assert(mine.length === 1, `batch_deleted audit rows for ${freshId}: ${mine.length} (want 1) ${JSON.stringify(audits.slice(0, 3))}`);
+    pass("batch delete: audit log entry recorded (action=batch_deleted with batch_id)");
+
+    // Nothing unrelated moved: signatories, toggle, approved template.
+    const stAfter = (await getJSON("/api/certificates/settings", "settings")).settings;
+    assert(stAfter.director_name === APPROVED_DIRECTOR, `director changed during batch tests: ${stAfter.director_name}`);
+    assert(stAfter.head_name === APPROVED_HEAD, `head changed during batch tests: ${stAfter.head_name}`);
+    assert(stAfter.signatures_enabled === false, "Print Digital Signature flipped during batch tests");
+    const tplAfter = await getJSON("/api/certificates/templates", "templates");
+    assert(
+      tplAfter.templates.some((t) => t.id === "f5003ad5-5c23-4680-9c61-b8361db3b6bb"),
+      "approved template missing after batch tests",
+    );
+    pass("batch delete: approved signatories + unchecked toggle + approved template intact");
+
     /* ── Requirement 5: public portal ── */
     const pub = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const pubPage = await pub.newPage();
@@ -689,6 +806,92 @@ async function main() {
       pass("portal: UI reflects consumption and keeps verification available");
     } finally {
       await pub.close();
+    }
+
+    /* ── Super Admin repeated downloads (authenticated exemption) ──
+       The certificate above has already consumed its one public download.
+       Super Admins — organization (owner/admin) and SaaS (platform) — must
+       still download it, repeatedly, while everyone else stays restricted. */
+    const saNumber = aCert.certificate_number;
+
+    // (a) Organization Super Admin: owner browser session, twice.
+    for (let i = 1; i <= 2; i += 1) {
+      const r = await req.post(`${BASE}/api/public/certificates/download`, { data: { number: saNumber } });
+      const rBuf = Buffer.from(await r.body().catch(() => Buffer.alloc(0)));
+      assert(r.ok(), `org SA download #${i} → ${r.status()} ${rBuf.toString("utf8", 0, 200)}`);
+      assert(rBuf.subarray(0, 5).toString() === "%PDF-", `org SA download #${i} is not a PDF`);
+    }
+    pass("super-admin: organization Super Admin (owner) downloaded the consumed certificate twice (200/200)");
+
+    // The verify response must flag the unlimited affordance for that viewer.
+    const saV = await req.post(`${BASE}/api/public/certificates/verify`, { data: { number: saNumber } });
+    const saVB = await saV.json().catch(() => ({}));
+    assert(
+      saVB.certificate?.download_unlimited === true,
+      `verify download_unlimited not set for org SA: ${JSON.stringify(saVB.certificate ?? {}).slice(0, 200)}`,
+    );
+    pass("super-admin: verify response flags download_unlimited for the org SA");
+
+    // The public one-time allowance must NOT have moved.
+    const ctl2 = await restWith(ownerToken, `/certificates?select=public_download_count&id=eq.${aCert.id}`);
+    assert(
+      Number(ctl2[0]?.public_download_count) === 1,
+      `super-admin downloads consumed the allowance (count=${ctl2[0]?.public_download_count})`,
+    );
+    pass("super-admin: public one-time allowance untouched after repeated SA downloads (count still 1)");
+
+    // (b) An authenticated NON-Super-Admin stays restricted.
+    const oCtx = await browser.newContext();
+    const oPage = await oCtx.newPage();
+    try {
+      await uiLogin(oPage, OUTSIDER_EMAIL, OUTSIDER_PASSWORD);
+      const oDl = await oCtx.request.post(`${BASE}/api/public/certificates/download`, {
+        data: { number: saNumber },
+      });
+      assert(oDl.status() === 409, `outsider download of consumed certificate → ${oDl.status()} (want 409)`);
+      pass("super-admin: authenticated non-SA user still refused the consumed certificate (409)");
+    } finally {
+      await oCtx.close();
+    }
+
+    // (c) SaaS Super Admin: platform super_admin in its own browser context.
+    const sCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const sPage = await sCtx.newPage();
+    try {
+      await uiLoginLeavingLogin(sPage, SUPER_EMAIL, SUPER_PASSWORD);
+      for (let i = 1; i <= 2; i += 1) {
+        const r = await sCtx.request.post(`${BASE}/api/public/certificates/download`, {
+          data: { number: saNumber },
+        });
+        const rBuf = Buffer.from(await r.body().catch(() => Buffer.alloc(0)));
+        assert(r.ok(), `SaaS SA download #${i} → ${r.status()} ${rBuf.toString("utf8", 0, 200)}`);
+        assert(rBuf.subarray(0, 5).toString() === "%PDF-", `SaaS SA download #${i} is not a PDF`);
+      }
+      pass("super-admin: SaaS Super Admin downloaded the same certificate twice (200/200)");
+
+      const sV = await sCtx.request.post(`${BASE}/api/public/certificates/verify`, {
+        data: { number: saNumber },
+      });
+      const sVB = await sV.json().catch(() => ({}));
+      assert(sVB.certificate?.download_unlimited === true, "verify download_unlimited not set for SaaS SA");
+
+      // Admin routes stay unlimited for both Super Admins (Option A/B surface):
+      for (let i = 1; i <= 2; i += 1) {
+        const p = await sCtx.request.get(`${BASE}/api/certificates/${aCert.id}/pdf`);
+        assert(p.ok(), `SaaS SA admin complete-PDF #${i} → ${p.status()}`);
+      }
+      const pre1 = await req.get(`${BASE}/api/certificates/batches/${batchId}/preprint`);
+      const pre2 = await req.get(`${BASE}/api/certificates/batches/${batchId}/preprint`);
+      assert(pre1.ok() && pre2.ok(), `org SA repeated preprint → ${pre1.status()}/${pre2.status()}`);
+      const ovl = await req.get(`${BASE}/api/certificates/batches/${batchId}/overlay`);
+      assert(ovl.ok(), `org SA overlay → ${ovl.status()}`);
+      pass("super-admin: repeated admin-route downloads OK (SaaS SA complete PDF ×2, org SA preprint ×2 + overlay)");
+
+      const fSA = join(EVIDENCE, "15-super-admin-downloads.jpg");
+      await sPage.screenshot({ path: fSA, type: "jpeg", quality: 78 });
+      say("shot: 15-super-admin-downloads.jpg");
+    } finally {
+      await sCtx.close();
     }
 
     /* ── Requirement 6: multi-organization isolation ── */

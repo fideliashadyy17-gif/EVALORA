@@ -6,6 +6,8 @@
  * `certificate-photos`. The public portal can only reach a PDF through the
  * atomic one-time download RPC — never through a storage URL.
  */
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { type CertificateData, type CertElement } from "./types";
 import { planCertificate, renderCertificatePdf, type RenderAssets, type RenderMode } from "./render";
@@ -89,30 +91,51 @@ export function detectImageFormat(bytes: Uint8Array): "png" | "jpeg" | "webp" | 
  * Fetch the organization logo with a precise failure reason instead of the
  * previous silent `null` (which degraded the PDF to a dashed frame).
  * Returns `bytes: null` plus `reason` when the asset cannot be used.
+ *
+ * Site-local assets (`/brand/…` etc.) are read straight from `public/` — the
+ * exact file the HTTP route serves — removing a self-HTTP round trip (with
+ * `cache: "no-store"`) from EVERY render. The fs read always sees the current
+ * bytes, so nothing can go stale; if the file is not on disk (serverless
+ * layouts that serve `public/` outside the function bundle), it falls back to
+ * the original HTTP fetch unchanged.
  */
 async function fetchLogo(url: string): Promise<{ bytes: Uint8Array | null; reason: string | null }> {
   const siteBase = (process.env.NEXT_PUBLIC_APP_URL || "https://evalora-edu.online").replace(/\/$/, "");
   const absolute = url.startsWith("/") ? `${siteBase}${url}` : url;
-  let res: Response;
-  try {
-    res = await fetch(absolute, { cache: "no-store" });
-  } catch (err) {
-    return { bytes: null, reason: `GET ${absolute} failed (${err instanceof Error ? err.message : String(err)})` };
+
+  let bytes: Uint8Array | null = null;
+  let source = absolute;
+  if (url.startsWith("/")) {
+    const rel = path.normalize(url.slice(1)).replace(/^(\.\.[/\\])+/, "");
+    try {
+      bytes = new Uint8Array(await readFile(path.join(process.cwd(), "public", rel)));
+      source = `public/${rel}`;
+    } catch {
+      bytes = null; // not on disk here — fall through to the HTTP fetch
+    }
   }
-  if (!res.ok) {
-    return { bytes: null, reason: `GET ${absolute} responded ${res.status} ${res.statusText}` };
+  if (!bytes) {
+    let res: Response;
+    try {
+      res = await fetch(absolute, { cache: "no-store" });
+    } catch (err) {
+      return { bytes: null, reason: `GET ${absolute} failed (${err instanceof Error ? err.message : String(err)})` };
+    }
+    if (!res.ok) {
+      return { bytes: null, reason: `GET ${absolute} responded ${res.status} ${res.statusText}` };
+    }
+    try {
+      bytes = new Uint8Array(await res.arrayBuffer());
+    } catch (err) {
+      return { bytes: null, reason: `reading the response body of ${absolute} failed (${err instanceof Error ? err.message : String(err)})` };
+    }
   }
-  let bytes: Uint8Array;
-  try {
-    bytes = new Uint8Array(await res.arrayBuffer());
-  } catch (err) {
-    return { bytes: null, reason: `reading the response body of ${absolute} failed (${err instanceof Error ? err.message : String(err)})` };
-  }
+
   const format = detectImageFormat(bytes);
   if (format !== "png" && format !== "jpeg") {
     return {
       bytes: null,
-      reason: `the asset at ${absolute} is ${format === "unknown" ? "not a recognizable image" : format.toUpperCase()}, but the PDF renderer embeds PNG or JPEG only`,
+      reason: `the asset at ${source} is ${format === "unknown" ? "not a recognizable image" : format.toUpperCase()}, but the PDF renderer embeds PNG or JPEG only`,
     };
   }
   return { bytes, reason: null };
