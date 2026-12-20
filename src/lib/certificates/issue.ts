@@ -109,6 +109,8 @@ export interface PrepareBatchInput {
     session_id?: string | null;
   };
   positions: number;
+  /** Selected first position (leaderboard rank) the batch starts at — defaults to 1. */
+  startRank?: number;
 }
 
 export interface PreparedBatch {
@@ -120,6 +122,9 @@ export interface PreparedBatch {
 export async function prepareBatch(input: PrepareBatchInput): Promise<PreparedBatch> {
   const { admin, organizationId, template, source } = input;
   const positions = Math.min(100, Math.max(1, Math.trunc(input.positions)));
+  // The selected position is carried through verbatim — never defaulted to
+  // rank 1 — so a batch prepared "for position 2" reserves rank 2, not Champion.
+  const startRank = Math.min(1000, Math.max(1, Math.trunc(input.startRank ?? 1)));
 
   const { data: batch, error: batchError } = await admin
     .from("certificate_batches")
@@ -147,7 +152,7 @@ export async function prepareBatch(input: PrepareBatchInput): Promise<PreparedBa
 
   const prepared: PreparedBatch["positions"] = [];
   const editionYear = seasonToYear(source.season);
-  for (let rank = 1; rank <= positions; rank += 1) {
+  for (let rank = startRank; rank < startRank + positions; rank += 1) {
     const number = await nextNumber(admin, organizationId, editionYear);
     const distinction = distinctionForRank(rank, template.distinctions);
     const { data: cert, error } = await admin
@@ -191,7 +196,7 @@ export async function prepareBatch(input: PrepareBatchInput): Promise<PreparedBa
     batchId: batch.id,
     action: "batch_prepared",
     actorUserId: input.actorUserId,
-    metadata: { positions, competition: source.competition_name },
+    metadata: { positions, start_rank: startRank, competition: source.competition_name },
   });
 
   return { batchId: batch.id, positions: prepared };
