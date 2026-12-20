@@ -66,11 +66,29 @@ jobs:
         run: |
           python3 scripts/kg/convert_phase_exams.py --all 2>&1 | tee evidence/kg-phase-exams/convert-verify.txt
 
+      - uses: actions/setup-node@v4
+        if: ${{ !inputs.dry_run }}
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: ${{ !inputs.dry_run }}
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Playwright + chromium
+        if: ${{ !inputs.dry_run }}
+        run: |
+          npm i --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+
       - name: Engine UI proof (owner session, live production)
         if: ${{ !inputs.dry_run }}
         run: |
           set -o pipefail
           node scripts/kg/kg-engine-ui.mjs 2>&1 | tee evidence/kg-phase-exams/ui-proof.txt
+        env:
+          EVIDENCE_DIR: ${{ github.workspace }}/evidence/kg-phase-exams
 
       - name: Upload screenshots (always)
         if: always()
