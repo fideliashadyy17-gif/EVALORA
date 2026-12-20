@@ -22,6 +22,8 @@ interface VerifyResult {
   status: string;
   download_used: boolean;
   download_enabled: boolean;
+  /** Present for Super Admin viewers: repeated downloads are allowed. */
+  download_unlimited?: boolean;
 }
 
 async function postJson<T>(url: string, payload: unknown): Promise<T> {
@@ -105,8 +107,13 @@ export function VerifyCertificateClient() {
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(url);
-      setResult({ ...result, download_used: true });
-      setDownloadNote("Downloaded — this certificate's one public download has now been used. It remains verifiable forever.");
+      if (result.download_unlimited) {
+        setResult({ ...result });
+        setDownloadNote("Downloaded — Super Admin downloads are unlimited. The public one-time allowance was not consumed.");
+      } else {
+        setResult({ ...result, download_used: true });
+        setDownloadNote("Downloaded — this certificate's one public download has now been used. It remains verifiable forever.");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Download failed.");
     } finally {
@@ -208,7 +215,13 @@ export function VerifyCertificateClient() {
               <div>
                 <dt className="text-[11px] uppercase tracking-wide text-slate-400">Public download</dt>
                 <dd className="font-medium text-slate-800">
-                  {result.download_used ? "already used" : result.download_enabled ? "available once" : "not offered"}
+                  {result.download_unlimited
+                    ? "unlimited (Super Admin)"
+                    : result.download_used
+                      ? "already used"
+                      : result.download_enabled
+                        ? "available once"
+                        : "not offered"}
                 </dd>
               </div>
             </dl>
@@ -217,7 +230,7 @@ export function VerifyCertificateClient() {
               <p className="mt-4 rounded bg-white px-3 py-2 text-xs text-red-700">
                 This certificate was revoked by the issuing organization and must not be accepted.
               </p>
-            ) : result.download_enabled && !result.download_used ? (
+            ) : result.download_enabled && (!result.download_used || result.download_unlimited) ? (
               <div className="mt-4">
                 <button
                   type="button"
@@ -225,10 +238,16 @@ export function VerifyCertificateClient() {
                   disabled={downloading}
                   className="w-full rounded-lg bg-slate-900 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-60"
                 >
-                  {downloading ? "Preparing your copy…" : "Download certificate PDF (one-time)"}
+                  {downloading
+                    ? "Preparing your copy…"
+                    : result.download_unlimited
+                      ? "Download certificate PDF"
+                      : "Download certificate PDF (one-time)"}
                 </button>
                 <p className="mt-1.5 text-center text-[11px] text-slate-500">
-                  Verification stays available after downloading. This download can be used exactly once.
+                  {result.download_unlimited
+                    ? "Verification stays available after downloading. Super Admin downloads are unlimited."
+                    : "Verification stays available after downloading. This download can be used exactly once."}
                 </p>
               </div>
             ) : result.download_used ? (

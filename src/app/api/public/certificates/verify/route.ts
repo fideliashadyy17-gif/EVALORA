@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
+import { hasSuperAdminDownloadAccess } from "@/lib/certificates/apiAuth";
+import { getSessionContext } from "@/lib/auth";
 import { verifyCertificatePublic } from "@/lib/certificates/store";
 import { normalizeCertificateNumber } from "@/lib/certificates/numbering";
 import {
@@ -61,7 +63,17 @@ export async function POST(request: Request) {
   if (pre.throttled) return tooManyRequests(pre.retryAfter);
 
   try {
-    const result = await verifyCertificatePublic(admin, number);
+    // Super Admin viewers (same session rules as the download route) get the
+    // `download_unlimited` affordance; anonymous/public payloads are unchanged.
+    const session = await getSessionContext().catch(() => null);
+    const maybePrivileged =
+      !!session &&
+      session.profile.status === "active" &&
+      (session.profile.platform_role === "super_admin" ||
+        session.memberships.some((m) => m.role === "owner" || m.role === "admin"));
+    const result = await verifyCertificatePublic(admin, number, {
+      includeOrganizationId: !!maybePrivileged,
+    });
     if (!result.found) {
       await recordAuthFailure(admin, ctx, LIMITS);
       return NextResponse.json({
@@ -70,7 +82,11 @@ export async function POST(request: Request) {
         error: "No certificate matches that number. Check every character — numbers look like EVAL-OAK-2027-COMP-000001.",
       });
     }
-    return NextResponse.json({ ok: true, found: true, certificate: result });
+    const certificate =
+      maybePrivileged && hasSuperAdminDownloadAccess(session, result.organization_id)
+        ? { ...result, download_unlimited: true }
+        : result;
+    return NextResponse.json({ ok: true, found: true, certificate });
   } catch {
     return NextResponse.json({ error: "Verification is temporarily unavailable." }, { status: 500 });
   }

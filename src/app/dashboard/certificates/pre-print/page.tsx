@@ -1,7 +1,7 @@
 import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
 import { Badge, ButtonLink } from "@/components/ui";
 import { PrePrintFlow } from "@/components/certificates/PrePrintFlow";
-import { activeOrg, requireUser } from "@/lib/auth";
+import { activeOrg, can, MANAGER_ROLES, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -36,7 +36,7 @@ export default async function PrePrintPage() {
           </>
         }
       />
-      <PrePrintFlow />
+      <PrePrintFlow canDelete={can(ctx, org.id, MANAGER_ROLES)} />
     </div>
   );
 }
