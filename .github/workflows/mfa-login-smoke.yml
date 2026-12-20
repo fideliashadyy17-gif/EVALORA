@@ -20,6 +20,9 @@ on:
         default: "https://evalora-edu.online"
         type: string
 
+permissions:
+  contents: write
+
 concurrency:
   group: mfa-login-smoke-production
   cancel-in-progress: false
@@ -71,4 +74,30 @@ jobs:
       - name: Run the login smoke (fatal checks must all pass)
         env:
           BASE_URL: ${{ inputs.base_url || 'https://evalora-edu.online' }}
-        run: node scripts/auth/login-smoke.mjs
+        run: |
+          mkdir -p logs
+          set +e
+          node scripts/auth/login-smoke.mjs > logs/login-smoke.log 2>&1
+          rc=$?
+          cat logs/login-smoke.log
+          echo "exit=$rc"
+          exit $rc
+
+      # The run log lives on a storage host some operators cannot reach;
+      # publish the evidence as a commit comment instead (api.github.com).
+      - name: Publish the smoke log as a commit comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f logs/login-smoke.log ]; then
+            {
+              echo "### MFA login smoke — run ${{ github.run_id }} on \`${GITHUB_SHA:0:12}\`"
+              echo '```'
+              tail -n 250 logs/login-smoke.log
+              echo '```'
+            } > logs/comment.md
+            gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -f body="$(cat logs/comment.md)" --jq '.html_url'
+          else
+            echo "no log produced"
+          fi
