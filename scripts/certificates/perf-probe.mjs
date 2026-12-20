@@ -76,8 +76,11 @@ try {
   // Prefer a finalized source with a session — the leaderboard endpoint
   // answers 409 for live sessions and the timing would be meaningless.
   const sourceId = (sources.find((s) => s.finalized && s.session_id) ?? sources[0])?.id ?? null;
+  // Complete-render needs a certificate that actually has a PDF: prepared /
+  // awaiting rows 404 by design.
+  const certId =
+    (registry.find((c) => ["generated", "issued", "printed"].includes(c.status)) ?? registry[0])?.id ?? null;
   const batchId = batches[0]?.id ?? null;
-  const certId = registry[0]?.id ?? null;
   if (!sourceId || !batchId || !certId) {
     throw new Error(`fixture missing (source=${sourceId} batch=${batchId} cert=${certId})`);
   }
