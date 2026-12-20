@@ -209,14 +209,50 @@ export interface CertificateSource {
   finalized: boolean;
 }
 
-function seasonFromEvent(event: { name?: string | null; settings?: unknown } | null): string | null {
+/**
+ * The competition edition year stored in Evalora: an academic year name such
+ * as "2026/2027" or "2026–2027" resolves to its concluding year ("2027") —
+ * the year the edition is named after. A bare year resolves to itself.
+ * Never reads the server clock.
+ */
+export function editionYearFromAcademicYear(name: string | null | undefined): string | null {
+  if (!name) return null;
+  const pair = name.match(/\b(\d{4})\s*[/–—-]\s*(\d{4})\b/);
+  if (pair) return pair[2];
+  const shortPair = name.match(/\b(\d{4})\s*[/–—-]\s*(\d{2})\b/);
+  if (shortPair) return String(2000 + Number(shortPair[2]));
+  const single = name.match(/\b(19|20)\d{2}\b/);
+  return single ? single[0] : null;
+}
+
+/** Parse a stored season/edition string into a four-digit year when possible. */
+export function seasonToYear(season: string | null | undefined): number | null {
+  const year = season ? editionYearFromAcademicYear(season) : null;
+  return year ? Number(year) : null;
+}
+
+/**
+ * The edition displayed on a certificate, resolved only from data stored in
+ * Evalora: an explicit `settings.season`, then the event's linked academic
+ * year, then a year embedded in the event name. Returns null when no official
+ * edition exists — the issue-time date is only a last resort in
+ * `buildCertificateData`, never used while an official edition is present.
+ */
+export function seasonFromEvent(
+  event: {
+    name?: string | null;
+    settings?: unknown;
+    academic_year?: { name: string | null } | null;
+  } | null,
+): string | null {
   if (!event) return null;
   const settings = (event.settings ?? {}) as Record<string, unknown>;
   const explicit = typeof settings.season === "string" ? settings.season.trim() : "";
   if (explicit) return explicit;
-  const year = new Date().getFullYear();
-  const match = String(event.name ?? "").match(/\b(20\d{2})\b/);
-  return match ? match[0] : String(year);
+  const fromAcademicYear = editionYearFromAcademicYear(event.academic_year?.name ?? null);
+  if (fromAcademicYear) return fromAcademicYear;
+  const match = String(event.name ?? "").match(/\b(19|20)\d{2}\b/);
+  return match ? match[0] : null;
 }
 
 /** List every certificate-capable competition source in an organization. */
@@ -231,9 +267,9 @@ export async function listCertificateSources(
         id, class_id, session_id, competition_id,
         phase:competition_event_phases!inner(
           id, phase_key, title, sort,
-          event:competition_events!inner(id, name, settings, organization_id)
+          event:competition_events!inner(id, name, settings, organization_id, academic_year:academic_years(name))
         ),
-        class:classes(id, name, organization_id)
+        class:classes(id, name, organization_id, academic_year:academic_years(name))
       `)
       .eq("phase.event.organization_id", organizationId)
       .limit(500),
@@ -258,9 +294,20 @@ export async function listCertificateSources(
       phase_key: string;
       title: string;
       sort: number;
-      event: { id: string; name: string; settings: unknown; organization_id: string };
+      event: {
+        id: string;
+        name: string;
+        settings: unknown;
+        organization_id: string;
+        academic_year?: { name: string | null } | null;
+      };
     } | null;
-    class: { id: string; name: string; organization_id: string } | null;
+    class: {
+      id: string;
+      name: string;
+      organization_id: string;
+      academic_year?: { name: string | null } | null;
+    } | null;
   };
 
   const phaseTyped = (phaseRows ?? []) as unknown as PhaseRow[];
@@ -290,7 +337,11 @@ export async function listCertificateSources(
     if (!row.phase?.event || row.phase.event.organization_id !== organizationId) continue;
     if (row.class && row.class.organization_id !== organizationId) continue;
     const status = row.session_id ? statusBySession.get(row.session_id) ?? null : null;
-    const season = seasonFromEvent(row.phase.event);
+    // Official edition: event settings → event academic year → year in name →
+    // class academic year. Server date is never consulted here.
+    const season =
+      seasonFromEvent(row.phase.event) ??
+      editionYearFromAcademicYear(row.class?.academic_year?.name ?? null);
     const parts = [row.phase.event.name, row.phase.title, row.class?.name].filter(Boolean);
     sources.push({
       id: `pc:${row.id}`,
@@ -311,18 +362,34 @@ export async function listCertificateSources(
     });
   }
 
-  for (const comp of ((compRows ?? []) as Array<{
+  const compList = ((compRows ?? []) as Array<{
     id: string;
     title: string;
     session_id: string | null;
     event_id: string | null;
     status: string;
     organization_id: string;
-  }>)) {
-    if (comp.organization_id !== organizationId || !comp.session_id) continue;
+  }>).filter((comp) => comp.organization_id === organizationId && comp.session_id);
+
+  // Resolve the stored edition for competition rows through their event too.
+  const compEventIds = [...new Set(compList.map((c) => c.event_id).filter((v): v is string => !!v))];
+  const compEventsById = new Map<string, { name: string; settings: unknown; academic_year?: { name: string | null } | null }>();
+  if (compEventIds.length) {
+    const { data: evRows } = await admin
+      .from("competition_events")
+      .select("id, name, settings, academic_year:academic_years(name)")
+      .in("id", compEventIds)
+      .limit(500);
+    for (const ev of ((evRows ?? []) as unknown as Array<{ id: string; name: string; settings: unknown; academic_year?: { name: string | null } | null }>)) {
+      compEventsById.set(ev.id, ev);
+    }
+  }
+
+  for (const comp of compList) {
     // Avoid duplicating a competition already represented by a phase class row.
     if (sources.some((s) => s.competition_id === comp.id)) continue;
-    const status = statusBySession.get(comp.session_id) ?? null;
+    const status = statusBySession.get(comp.session_id!) ?? null;
+    const season = comp.event_id ? seasonFromEvent(compEventsById.get(comp.event_id) ?? null) : null;
     sources.push({
       id: `c:${comp.id}`,
       kind: "competition",
@@ -330,7 +397,7 @@ export async function listCertificateSources(
       competition_name: comp.title,
       phase_title: null,
       phase_key: null,
-      season: null,
+      season,
       class_id: null,
       class_name: null,
       session_id: comp.session_id,

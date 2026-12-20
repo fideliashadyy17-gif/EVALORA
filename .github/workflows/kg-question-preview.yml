@@ -1,0 +1,76 @@
+name: KG question rendering preview
+
+# Drives the LIVE production question bank UI as the super-admin owner and
+# captures the KG Abacus diagrams as actually rendered (RichContent →
+# assessDiagramBlock → AssessDiagram SVG — the same renderer the exam /
+# competition delivery uses). Read-only UI navigation; no writes.
+
+run-name: KG question rendering preview vs ${{ inputs.base_url }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Production base URL"
+        required: true
+        default: "https://evalora-edu.online"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kg-question-preview
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright + chromium
+        run: |
+          npm i --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+
+      - name: Capture KG question rendering against production
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          EVIDENCE_DIR: ${{ github.workspace }}/evidence/kg-questions
+        run: |
+          set -o pipefail
+          node scripts/kg/kg-question-preview.mjs 2>&1 | tee /tmp/kg-preview.log
+
+      - name: Upload screenshots (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kg-question-preview
+          path: evidence/kg-questions
+          if-no-files-found: warn
+
+      - name: Publish evidence branch (always)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          git config user.name "kg-question-preview"
+          git config user.email "kg-question-preview@users.noreply.github.com"
+          git switch -c evidence/kg-questions
+          git add -f evidence/kg-questions/ || true
+          if git diff --cached --quiet; then
+            echo "No evidence files to commit"
+          else
+            git commit -m "evidence: KG Abacus question rendering (${GITHUB_SHA})"
+            git push --force origin evidence/kg-questions
+          fi

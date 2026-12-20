@@ -71,14 +71,91 @@ async function urlBytes(url: string): Promise<Uint8Array | null> {
   }
 }
 
-/** Resolve every asset a render needs (best-effort; missing art degrades to frames). */
+/** Identify an image payload by magic bytes (the PDF renderer only embeds PNG/JPEG). */
+export function detectImageFormat(bytes: Uint8Array): "png" | "jpeg" | "webp" | "gif" | "unknown" {
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "png";
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpeg";
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && // "RIFF"
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50 // "WEBP"
+  ) return "webp";
+  if (bytes.length >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return "gif";
+  return "unknown";
+}
+
+/**
+ * Fetch the organization logo with a precise failure reason instead of the
+ * previous silent `null` (which degraded the PDF to a dashed frame).
+ * Returns `bytes: null` plus `reason` when the asset cannot be used.
+ */
+async function fetchLogo(url: string): Promise<{ bytes: Uint8Array | null; reason: string | null }> {
+  const siteBase = (process.env.NEXT_PUBLIC_APP_URL || "https://evalora-edu.online").replace(/\/$/, "");
+  const absolute = url.startsWith("/") ? `${siteBase}${url}` : url;
+  let res: Response;
+  try {
+    res = await fetch(absolute, { cache: "no-store" });
+  } catch (err) {
+    return { bytes: null, reason: `GET ${absolute} failed (${err instanceof Error ? err.message : String(err)})` };
+  }
+  if (!res.ok) {
+    return { bytes: null, reason: `GET ${absolute} responded ${res.status} ${res.statusText}` };
+  }
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(await res.arrayBuffer());
+  } catch (err) {
+    return { bytes: null, reason: `reading the response body of ${absolute} failed (${err instanceof Error ? err.message : String(err)})` };
+  }
+  const format = detectImageFormat(bytes);
+  if (format !== "png" && format !== "jpeg") {
+    return {
+      bytes: null,
+      reason: `the asset at ${absolute} is ${format === "unknown" ? "not a recognizable image" : format.toUpperCase()}, but the PDF renderer embeds PNG or JPEG only`,
+    };
+  }
+  return { bytes, reason: null };
+}
+
+/** True when the template actually prints the organization logo. */
+export function templateNeedsLogo(elements: CertElement[]): boolean {
+  return elements.some((el) => el.type === "image" && el.source === "logo");
+}
+
+export interface LoadRenderAssetsOptions {
+  photoPath?: string | null;
+  customUrls?: string[];
+  /**
+   * When true, a missing/unfetchable/unsupported organization logo throws a
+   * precise error instead of rendering the certificate without its logo.
+   * Set by every certificate render entry point whose template prints a logo.
+   */
+  requireLogo?: boolean;
+}
+
+/**
+ * Resolve every asset a render needs. Signatures/stamp/photo stay best-effort
+ * (their absence is part of the design: blank signing space, empty photo
+ * frame). The organization logo is mandatory whenever the template prints it.
+ */
 export async function loadRenderAssets(
   admin: SupabaseClient,
   settings: ResolvedCertificateSettings,
-  options: { photoPath?: string | null; customUrls?: string[] } = {},
+  options: LoadRenderAssetsOptions = {},
 ): Promise<RenderAssets> {
-  const [logo, directorSig, headSig, stamp, photo] = await Promise.all([
-    settings.logo_url ? urlBytes(settings.logo_url) : Promise.resolve(null),
+  const logoUrl = settings.logo_url;
+  if (options.requireLogo && !logoUrl) {
+    throw new Error(
+      "Certificate logo unavailable: the organization has no logo configured (organizations.logo_url is empty).",
+    );
+  }
+  const logoResult = logoUrl ? await fetchLogo(logoUrl) : { bytes: null as Uint8Array | null, reason: null as string | null };
+  if (options.requireLogo && !logoResult.bytes) {
+    throw new Error(`Certificate logo unavailable: ${logoResult.reason ?? "no logo asset"}`);
+  }
+  const logo = logoResult.bytes;
+
+  const [directorSig, headSig, stamp, photo] = await Promise.all([
     settings.director_signature_path
       ? storageBytes(admin, PHOTO_BUCKET, settings.director_signature_path)
       : Promise.resolve(null),
@@ -166,6 +243,9 @@ export function buildCertificateData(
     distinction: fields.distinction,
     competition: source.competition_name,
     phase: source.phase_title || "Final Round",
+    // Last resort only: `source.season` is resolved from stored edition data
+    // (settings.season / academic year / event name) upstream, and the server
+    // date is consulted solely when the competition has no official edition.
     season: source.season || String(date.getFullYear()),
     class: source.class_name || "",
     certificate_number: fields.certificate_number,

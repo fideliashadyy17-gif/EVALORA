@@ -1,0 +1,98 @@
+name: preprint regeneration vs production
+
+# Regenerates the FRESH Option A preprint for the CI Final example batch
+# (6a26e68a) with the deployed code against the live database and proves:
+#   * officialBatchSeason resolves 2027 from stored academic-year data;
+#   * the preprint plan prints 2027, never 2026, with no photo/frame op;
+#   * the actual PDF embeds the Oak logo (≥2 image objects: logo + QR).
+# READ-ONLY against the database — it renders, it never issues or writes.
+# The sandbox has no egress to production, so the GitHub runner is the only
+# place with real HTTP (logo fetch) + the deployed code.
+
+run-name: preprint regeneration vs ${{ inputs.base_url }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Production base URL"
+        required: true
+        default: "https://evalora-edu.online"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: preprint-regeneration
+  cancel-in-progress: false
+
+jobs:
+  regenerate:
+    environment:
+      name: production-writes
+      url: https://evalora-edu.online
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install poppler (pdftoppm — PDF → PNG preview)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq poppler-utils
+
+      - name: Require the protected service-role key
+        run: |
+          if [ -z "${SUPABASE_SERVICE_ROLE_KEY:-}" ]; then
+            echo "::error::SUPABASE_SERVICE_ROLE_KEY is empty (protected environment 'production-writes' not approved for this run)."
+            exit 1
+          fi
+          echo "Service-role key present (length ${#SUPABASE_SERVICE_ROLE_KEY}, value never printed)."
+
+      - name: Regenerate fresh preprint and assert the three fixes
+        env:
+          SUPABASE_URL: https://nqxqisjtbfsratgztmch.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEXT_PUBLIC_APP_URL: ${{ inputs.base_url }}
+        run: |
+          set -o pipefail
+          node scripts/certificates/regenerate-preprint.mjs 2>&1 | tee /tmp/preprint-regen.log
+
+      - name: Rasterize the fresh preprint (visual evidence)
+        run: |
+          pdftoppm -png -r 110 evidence/certificate-preprint/prod-fresh-ci-final-preprint.pdf evidence/certificate-preprint/tmp-prod-preprint
+          mv evidence/certificate-preprint/tmp-prod-preprint-1.png evidence/certificate-preprint/prod-fresh-ci-final-preprint.png
+          ls -la evidence/certificate-preprint/
+
+      - name: Upload artifact (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: preprint-regeneration
+          path: evidence/certificate-preprint
+          if-no-files-found: warn
+
+      - name: Publish evidence branch (always)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          git config user.name "preprint-regeneration"
+          git config user.email "preprint-regeneration@users.noreply.github.com"
+          git switch -c evidence/certificate-preprint
+          git add -f evidence/certificate-preprint/ || true
+          if git diff --cached --quiet; then
+            echo "No evidence files to commit"
+          else
+            git commit -m "evidence: fresh CI Final preprint regeneration (${GITHUB_SHA})"
+            git push --force origin evidence/certificate-preprint
+          fi
