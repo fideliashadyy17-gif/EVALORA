@@ -4,7 +4,6 @@ import { createClient } from "./supabase/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OrgRole } from "./brand";
 import { getTenantSlugFromHost } from "./tenant";
-import { checkPrivilegedMfa, isMfaBlocked, privilegedDelegationAllowedForUser, sessionIsPrivileged } from "./security/privilegedMfaServer";
 
 /** Cookie that puts the Super Admin inside a chosen organization workspace. */
 export const ADMIN_ORG_COOKIE = "evalora_admin_org";
@@ -221,14 +220,10 @@ export async function requireUserForSecuritySettings() {
 }
 
 export async function requireUser() {
-  const ctx = await requireUserForSecuritySettings();
-  // Mandatory TOTP/AAL2 for active super_admins and organization owners.
-  // Server actions mutate through the service-role client (which bypasses
-  // RLS), so the gate belongs in this authorization primitive, not only in
-  // layouts. Non-privileged users short-circuit with zero extra queries.
-  const gate = await checkPrivilegedMfa(ctx);
-  if (isMfaBlocked(gate)) redirect(gate.redirectTo);
-  return ctx;
+  // Privileged-MFA gating removed (operator decision 2026-12-20): every
+  // active session passes straight through — no TOTP interstitial, no
+  // security-page redirect. Auth, status and role checks are unchanged.
+  return requireUserForSecuritySettings();
 }
 
 export async function requireSuperAdmin() {
@@ -287,16 +282,8 @@ export async function sessionContextForUser(
       .maybeSingle(),
   ]);
   if (!profile || !membership) return null;
-  // Rule 4: an external agent cannot answer an interactive AAL2 challenge.
-  // Refuse to build a service-role session for a privileged human who has
-  // neither a verified TOTP factor nor an active initial grace window.
-  const probeCtx = {
-    profile: profile as unknown as SessionContext["profile"],
-    memberships: [membership as unknown as SessionContext["memberships"][number]],
-  } as SessionContext;
-  if (sessionIsPrivileged(probeCtx) && !(await privilegedDelegationAllowedForUser(supabase, userId))) {
-    return null;
-  }
+  // Agent delegation is never refused for MFA reasons (mandatory privileged
+  // MFA removed 2026-12-20): only profile + membership decide here.
   const row = membership as unknown as SessionContext["memberships"][number];
   return {
     user: { id: profile.id as string, email: (profile.email as string) ?? "" },

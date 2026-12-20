@@ -1,6 +1,5 @@
 import { activeOrg, ADMIN_ORG_COOKIE, MEMBER_ORG_COOKIE, getSessionContext } from "@/lib/auth";
 import { postAuthDestination } from "@/lib/roleRouting";
-import { checkPrivilegedMfa } from "@/lib/security/privilegedMfaServer";
 import { NextResponse } from "next/server";
 
 /** Resolve a verified profile and membership after authentication. */
@@ -19,11 +18,8 @@ export async function GET(request: Request) {
       tenantDenied: ctx.tenantDenied,
       needsSelection: (ctx.memberships.length > 1 && !ctx.workspaceSelected) || (ctx.memberships.length > 0 && !org && !ctx.tenantDenied),
     }, url.searchParams.get("next"));
-    // Covers EVERY sign-in path (password, SSO callback, session restore):
-    // a privileged account that must enrol TOTP or step up to AAL2 is sent to
-    // the security interstitial before any workspace destination.
-    const gate = await checkPrivilegedMfa(ctx);
-    if (!gate.allow) destination = gate.redirectTo;
+    // Mandatory privileged MFA removed (operator decision 2026-12-20): no
+    // sign-in path is ever sent to the security interstitial any more.
   }
   const res = NextResponse.redirect(new URL(destination, url.origin), { headers: { "Cache-Control": "private, no-store" } });
   if (ctx?.profile.platform_role === "super_admin" && !url.searchParams.get("next")?.startsWith("/dashboard")) {

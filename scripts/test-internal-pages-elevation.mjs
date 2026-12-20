@@ -158,6 +158,14 @@ const APPROVED_MIGRATIONS = [
   // sharing one version silently drop one of them on apply, so it was reissued
   // as 20261213160000 (after every migration it depends on, before nothing).
   "supabase/migrations/20261213160000_abacus_grade10_diagrams.sql",
+  // 2026-12-20: mandatory privileged MFA REMOVED by operator decision —
+  // flips platform_settings security_privileged_mfa.enabled to false (the
+  // policy's Rule-0 break-glass) and drops every RESTRICTIVE
+  // mfa_privileged_* write policy created by 20261213120000. Configuration
+  // flag + policies only: no user, profile, membership, organization, exam
+  // or audit row is read or written; passwords, roles and permissions are
+  // untouched; the voluntary MFA management functions stay in place.
+  "supabase/migrations/20261221100000_security_privileged_mfa_disabled.sql",
 ];
 
 check("Zero undeclared database migrations introduced", () => {
