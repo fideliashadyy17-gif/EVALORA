@@ -1,0 +1,23 @@
+PASS  login as cert-e2e-owner@evalora.test
+PASS  list shows examination "Abacus Mental Math Competition KG — Elimination"
+PASS  list shows access code KGELIM-*
+PASS  list shows examination "Abacus Mental Math Competition KG — Quarter-Final"
+PASS  list shows access code KGQFIN-*
+PASS  list shows examination "Abacus Mental Math Competition KG — Tie-Breaker"
+PASS  list shows access code KGTIEB-*
+PASS  live-competition quiz "Abacus Mental Math Competition KG — Semi-Final" absent from the examinations engine
+PASS  live-competition quiz "Abacus Mental Math Competition KG — Final" absent from the examinations engine
+info  examinations list rows rendered: 3 (expected 3)
+PASS  detail elimination: title rendered
+PASS  detail elimination: access code rendered
+PASS  detail elimination: draft status rendered
+PASS  detail elimination: 60-minute duration rendered
+PASS  detail quarter_final: title rendered
+PASS  detail quarter_final: access code rendered
+PASS  detail quarter_final: draft status rendered
+PASS  detail quarter_final: 60-minute duration rendered
+PASS  detail tie_breaker: title rendered
+PASS  detail tie_breaker: access code rendered
+PASS  detail tie_breaker: draft status rendered
+PASS  detail tie_breaker: 60-minute duration rendered
+KG ENGINE UI PROOF — ALL CHECKS PASSED

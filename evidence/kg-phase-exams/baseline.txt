@@ -1,0 +1,11 @@
+signed in as cert-e2e-owner@evalora.test (owner session, anon key)
+── production baseline (KG event) ─────────────────────────────────
+  [1] elimination    type=examination      status=draft  max_q=20 slot.status=draft  quiz='Abacus Mental Math Competition KG — Eliminat' quiz.status=draft     exam_id=acf80892-da86-71b2-8baf-1546d10b4339
+  [2] quarter_final  type=examination      status=draft  max_q=20 slot.status=draft  quiz='Abacus Mental Math Competition KG — Quarter-' quiz.status=draft     exam_id=f0ce3b7b-bfc5-f13a-d30a-040eb245230f
+  [3] semi_final     type=live_competition status=draft  max_q=20 slot.status=draft  quiz='Abacus Mental Math Competition KG — Semi-Fin' quiz.status=draft     exam_id=—
+  [4] final          type=live_competition status=draft  max_q=20 slot.status=draft  quiz='Abacus Mental Math Competition KG — Final' quiz.status=draft     exam_id=—
+  [5] tie_breaker    type=examination      status=draft  max_q=20 slot.status=draft  quiz='Abacus Mental Math Competition KG — Tie-Brea' quiz.status=draft     exam_id=b0c7ae50-8e2a-f308-5fe7-6df06c55788d
+  exams rows on event: 3  |  org exams total: 90
+  quizzes statuses: ['draft', 'draft', 'draft', 'draft', 'draft']
+  reference exam for settings: 26b2a0ed-81f2-4783-43b1-1f6ee3d74e74 (draft) duration=8 stage=tie_breaker
+  (inspect only — nothing written)
