@@ -42,7 +42,9 @@ import {
   type TopicKey,
 } from "./generator";
 import { loadOrganizationContext, type AiOrganizationContext } from "./context";
-import { normalizeDeclaredArgs } from "./intent";
+import { normalizeDeclaredArgs, UUID_RE } from "./intent";
+import { reviewQuestion, type QuestionIssue, type ReviewableQuestion } from "./questionReview";
+import { transcribeAudio, TranscriptionError } from "./transcription";
 import { getTool } from "./tools";
 import { materializeExam, MaterializeError } from "./examBuilder";
 import { materialForCall, sourceMaterialNames, type SourceMaterial } from "./sourceMaterial";
@@ -1511,6 +1513,208 @@ async function generateQuestion(runtime: ToolRuntime, args: Record<string, unkno
 }
 
 /* ─────────────────────────── quizzes ─────────────────────────── */
+
+/**
+ * Review stored questions for CONFIRMED structural errors. Read-only and
+ * tenant-scoped: it reports only what the row itself proves (missing answer
+ * key, duplicate options, no numeric key, …) so every finding is actionable
+ * with update_question. It never guesses and never changes anything.
+ */
+async function reviewQuestions(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const ids = Array.isArray(args.question_ids)
+    ? args.question_ids
+        .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+        .map((x) => x.trim())
+        .slice(0, 20)
+    : [];
+  const limit = optionalNumber(args.limit, "limit", 1, 50) ?? 20;
+  let query = runtime.admin
+    .from("questions")
+    .select("id, type, prompt, points, config, status, created_at, options:question_options(label, is_correct, position)")
+    .eq("organization_id", runtime.scope.organizationId)
+    .order("created_at", { ascending: false });
+  if (ids.length) {
+    query = query.in("id", ids).limit(20);
+  } else {
+    const type = optionalString(args.type, 40);
+    if (type) query = query.eq("type", type);
+    const status = optionalString(args.status, 20);
+    if (status) query = query.eq("status", status);
+    if (typeof args.query === "string" && args.query.trim()) query = query.ilike("prompt", `%${args.query.trim()}%`);
+    query = query.limit(limit);
+  }
+  const { data, error } = await query;
+  if (error) throw new ToolError("internal", "The questions could not be read.");
+  type Row = ReviewableQuestion & {
+    status: string;
+    options?: { label: string; is_correct: boolean; position: number | null }[] | null;
+  };
+  const rows = (data ?? []) as Row[];
+  const problems: { question_id: string; type: string; status: string; prompt: string; issues: QuestionIssue[] }[] = [];
+  for (const row of rows) {
+    const options = (row.options ?? [])
+      .slice()
+      .sort((a, b) => Number(a.position ?? 0) - Number(b.position ?? 0))
+      .map((o) => ({ label: String(o.label ?? ""), is_correct: o.is_correct === true }));
+    const issues = reviewQuestion(row, options);
+    if (issues.length) {
+      problems.push({
+        question_id: row.id,
+        type: String(row.type),
+        status: String(row.status),
+        prompt: truncate(String(row.prompt ?? ""), 160),
+        issues,
+      });
+    }
+  }
+  const summary = problems.length
+    ? `Reviewed ${rows.length} question(s): ${problems.length} have confirmed errors. Fix them with update_question — ids and positions stay intact.`
+    : `Reviewed ${rows.length} question(s): no confirmed structural errors.`;
+  return {
+    ok: true,
+    data: { reviewed: rows.length, flagged: problems.length, problems },
+    summary,
+    preview: {
+      kind: "questions",
+      title: "Question review",
+      sections: problems.length
+        ? [
+            {
+              heading: "Confirmed errors",
+              rows: problems.map((p) => ({
+                label: p.prompt,
+                value: p.issues.map((i) => i.code).join(", "),
+              })),
+            },
+          ]
+        : [{ heading: "Confirmed errors", paragraphs: [`No confirmed structural errors in ${rows.length} question(s).`] }],
+    },
+  };
+}
+
+/**
+ * Update ONE existing question in place. The row keeps its id — and with it
+ * its position and every quiz/exam link — and only the fields the caller
+ * passed are rewritten. Options keep their ids whenever the labels and keys
+ * do not change (saveQuestionForActor skips the rewrite). Publication status
+ * is passed through untouched: status changes stay on the question bank page
+ * where the publish checks and filters live, so nothing is published here.
+ */
+async function updateQuestion(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const questionId = typeof args.question_id === "string" ? args.question_id.trim() : "";
+  if (!UUID_RE.test(questionId)) {
+    throw new ToolError("invalid_arguments", "\"question_id\" must be the id of an existing question.");
+  }
+  const { data: row, error } = await runtime.admin
+    .from("questions")
+    .select("*")
+    .eq("id", questionId)
+    .eq("organization_id", runtime.scope.organizationId)
+    .maybeSingle();
+  if (error) throw new ToolError("internal", `The question could not be loaded: ${error.message}`);
+  if (!row) {
+    return {
+      ok: false,
+      error: { code: "not_found", message: "No question with that id exists in this organization." },
+      data: {},
+      summary: "No question with that id exists in this organization.",
+    };
+  }
+  const { data: optRows, error: optError } = await runtime.admin
+    .from("question_options")
+    .select("label, is_correct, position")
+    .eq("question_id", questionId)
+    .order("position", { ascending: true });
+  if (optError) throw new ToolError("internal", `The question's options could not be loaded: ${optError.message}`);
+  const existingOptions = ((optRows ?? []) as { label: string; is_correct: boolean }[]).map((o) => ({
+    label: String(o.label ?? ""),
+    is_correct: o.is_correct === true,
+  }));
+
+  const has = (key: string) => args[key] !== undefined && args[key] !== null;
+  const prompt = has("prompt") ? boundedString(args.prompt, "prompt", 8000) : String(row.prompt ?? "");
+  const explanation = has("explanation")
+    ? boundedString(args.explanation, "explanation", 4000, 0)
+    : ((row.explanation as string | null) ?? undefined);
+  const points = has("points") ? finiteNumber(args.points, "points", 0, 1000) : Number(row.points ?? 0);
+  const difficulty = has("difficulty") ? String(args.difficulty) : String(row.difficulty ?? "medium");
+  if (!["easy", "medium", "hard", "competition"].includes(difficulty)) {
+    throw new ToolError("invalid_arguments", "\"difficulty\" must be easy, medium, hard or competition.");
+  }
+  const topic = has("topic") ? (optionalString(args.topic, 120) ?? "") : ((row.topic as string | null) ?? undefined);
+
+  let options = existingOptions;
+  if (Array.isArray(args.options)) {
+    options = (args.options as { label?: unknown; is_correct?: unknown }[])
+      .filter((o) => typeof o?.label === "string" && o.label.trim())
+      .slice(0, 12)
+      .map((o) => ({ label: String(o.label).slice(0, 2000), is_correct: o.is_correct === true }));
+  }
+
+  const config: Record<string, unknown> =
+    row.config && typeof row.config === "object" && !Array.isArray(row.config)
+      ? { ...(row.config as Record<string, unknown>) }
+      : {};
+  if (has("numeric_answer")) {
+    if (!Number.isFinite(Number(args.numeric_answer))) {
+      throw new ToolError("invalid_arguments", "\"numeric_answer\" must be a number.");
+    }
+    config.numeric_answer = Number(args.numeric_answer);
+  }
+  if (has("tolerance")) config.tolerance = optionalNumber(args.tolerance, "tolerance", 0, 1000) ?? 0;
+  if (has("marking_criteria")) config.marking_criteria = boundedString(args.marking_criteria, "marking_criteria", 4000, 0);
+
+  let subjectId = (row.subject_id as string | null) ?? null;
+  if (has("subject")) {
+    const subjectName = optionalString(args.subject, 120);
+    if (subjectName) {
+      const { resolveSubjectIdByName } = await import("@/lib/subjects");
+      try {
+        subjectId = await resolveSubjectIdByName(runtime.admin, runtime.scope.organizationId, subjectName);
+      } catch (subjectError) {
+        throw new ToolError("internal", subjectError instanceof Error ? subjectError.message : "The subject could not be resolved.");
+      }
+    } else {
+      subjectId = null;
+    }
+  }
+
+  const creationMethod = ["manual", "imported", "ai_generated"].includes(String(row.creation_method))
+    ? (row.creation_method as "manual" | "imported" | "ai_generated")
+    : undefined;
+
+  const { saveQuestion } = await import("@/app/dashboard/questions/actions");
+  const saved = await saveQuestion({
+    id: questionId,
+    type: row.type as never,
+    prompt,
+    explanation,
+    points,
+    difficulty: difficulty as never,
+    topic: topic as string | undefined,
+    status: row.status as never,
+    category_id: (row.category_id as string | null) ?? null,
+    class_id: (row.class_id as string | null) ?? null,
+    subject_id: subjectId,
+    curriculum: (row.curriculum as string | null) ?? null,
+    curriculum_course: (row.curriculum_course as string | null) ?? null,
+    subtopic: (row.subtopic as string | null) ?? null,
+    source_reference: (row.source_reference as string | null) ?? null,
+    source_url: row.source_url ? String(row.source_url) : null,
+    creation_method: creationMethod,
+    config,
+    options,
+  });
+  if (!("ok" in saved) || !saved.ok) {
+    throw new ToolError("internal", ("error" in saved && saved.error) || "The question could not be saved.");
+  }
+  return {
+    ok: true,
+    data: { question_id: questionId, options_rewritten: Array.isArray(args.options) },
+    summary: `Updated question ${questionId} in place — its id, position and links are unchanged.`,
+    links: [{ label: "Open the question", href: `/dashboard/questions/${questionId}` }],
+  };
+}
 
 async function listQuizzes(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
   const limit = optionalNumber(args.limit, "limit", 1, 50) ?? 20;
@@ -4270,6 +4474,207 @@ async function getCompetition(runtime: ToolRuntime, args: Record<string, unknown
   };
 }
 
+/**
+ * Content edits for a DRAFT competition. The field rules mirror the
+ * platform's own creation rules (format vocabulary, visibility vocabulary,
+ * ISO dates, participant bounds); only supplied non-empty fields change, and
+ * phases/questions are never touched. Once published, content editing stops —
+ * states belong to set_competition_status, later edits to the Competitions
+ * pages.
+ */
+async function updateCompetition(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const competitionId = typeof args.competition_id === "string" ? args.competition_id.trim() : "";
+  if (!UUID_RE.test(competitionId)) {
+    throw new ToolError("invalid_arguments", "\"competition_id\" must be a competition id.");
+  }
+  const { data: row, error } = await runtime.admin
+    .from("competitions")
+    .select("*")
+    .eq("id", competitionId)
+    .eq("organization_id", runtime.scope.organizationId)
+    .maybeSingle();
+  if (error) throw new ToolError("internal", `The competition could not be loaded: ${error.message}`);
+  if (!row) {
+    return {
+      ok: false,
+      error: { code: "not_found", message: "No competition with that id exists in this organization." },
+      data: {},
+      summary: "No competition with that id exists in this organization.",
+    };
+  }
+  if (String(row.status) !== "draft") {
+    return {
+      ok: false,
+      error: {
+        code: "conflict",
+        message: `«${String(row.title)}» is ${String(row.status)}, so its content cannot be edited here. Use set_competition_status to change its state; published-content edits stay on the Competitions pages.`,
+      },
+      data: { competition_id: competitionId, status: row.status },
+      summary: `Only draft competitions can be edited; this one is ${String(row.status)}.`,
+    };
+  }
+
+  const has = (key: string) => args[key] !== undefined && args[key] !== null && String(args[key]).trim() !== "";
+  const patch: Record<string, unknown> = {};
+  if (has("title")) patch.title = boundedString(args.title, "title", 160, 2);
+  if (has("description")) patch.description = boundedString(args.description, "description", 1000, 0);
+  if (has("category")) patch.category = boundedString(args.category, "category", 40).toLowerCase();
+  if (has("education_level")) patch.education_level = boundedString(args.education_level, "education_level", 40);
+  if (has("format")) {
+    const format = boundedString(args.format, "format", 40);
+    if (
+      !["live_synchronous", "scheduled_individual", "online_examination", "school_vs_school", "individual_ranking", "team"].includes(format)
+    ) {
+      throw new ToolError("invalid_arguments", `Unknown competition format «${format}».`);
+    }
+    patch.format = format;
+  }
+  if (has("visibility")) {
+    const visibility = boundedString(args.visibility, "visibility", 20);
+    if (!["private", "unlisted", "public"].includes(visibility)) {
+      throw new ToolError("invalid_arguments", `«${visibility}» is not a visibility I can set (private, unlisted or public).`);
+    }
+    patch.visibility = visibility;
+  }
+  if (has("starts_at")) {
+    const value = boundedString(args.starts_at, "starts_at", 40);
+    if (Number.isNaN(Date.parse(value))) {
+      throw new ToolError("invalid_arguments", "\"starts_at\" must be an ISO 8601 date or time, e.g. 2026-03-01T09:00:00Z.");
+    }
+    patch.starts_at = value;
+  }
+  if (has("ends_at")) {
+    const value = boundedString(args.ends_at, "ends_at", 40);
+    if (Number.isNaN(Date.parse(value))) {
+      throw new ToolError("invalid_arguments", "\"ends_at\" must be an ISO 8601 date or time, e.g. 2026-03-01T15:00:00Z.");
+    }
+    patch.ends_at = value;
+  }
+  const startsAt = (patch.starts_at as string | undefined) ?? (row.starts_at as string | null) ?? null;
+  const endsAt = (patch.ends_at as string | undefined) ?? (row.ends_at as string | null) ?? null;
+  if (startsAt && endsAt && new Date(endsAt) < new Date(startsAt)) {
+    throw new ToolError("invalid_arguments", "The competition cannot end before it starts.");
+  }
+  if (args.max_participants !== undefined && args.max_participants !== null) {
+    patch.max_participants = finiteNumber(args.max_participants, "max_participants", 1, 100000);
+  }
+
+  const fields = Object.keys(patch);
+  if (!fields.length) {
+    return {
+      ok: true,
+      data: { competition_id: competitionId, updated_fields: [] },
+      summary: "Nothing to change — no editable fields were supplied.",
+    };
+  }
+  patch.updated_at = new Date().toISOString();
+  const { error: updateError } = await runtime.admin
+    .from("competitions")
+    .update(patch)
+    .eq("id", competitionId)
+    .eq("organization_id", runtime.scope.organizationId);
+  if (updateError) throw new ToolError("internal", `The competition could not be updated: ${updateError.message}`);
+
+  const { audit } = await import("../admin");
+  await audit(
+    { user: { id: runtime.actor.userId } } as never,
+    "competition.updated",
+    "competitions",
+    competitionId,
+    runtime.scope.organizationId,
+    { fields, via: "assistant" },
+  );
+
+  return {
+    ok: true,
+    data: { competition_id: competitionId, updated_fields: fields },
+    summary: `Updated ${fields.length} field(s) on draft competition «${String(row.title)}» (${fields.join(", ")}).`,
+    links: [{ label: "Open competitions", href: "/dashboard/competitions" }],
+  };
+}
+
+/**
+ * The Competitions page's own state machine, exposed as a SENSITIVE tool so
+ * the engine demands human approval before it runs — nothing publishes
+ * silently. Same permitted states, same session-closing side effect, same
+ * org scoping as `setOrgCompetitionStatus`; live/paused transitions stay in
+ * the host console.
+ */
+async function setCompetitionStatus(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const competitionId = typeof args.competition_id === "string" ? args.competition_id.trim() : "";
+  if (!UUID_RE.test(competitionId)) {
+    throw new ToolError("invalid_arguments", "\"competition_id\" must be a competition id.");
+  }
+  const status = String(args.status ?? "").trim();
+  const allowed = ["draft", "published", "scheduled", "ended", "cancelled", "archived"];
+  if (!allowed.includes(status)) {
+    throw new ToolError("invalid_arguments", `«${status}» is not a permitted competition state. Use one of: ${allowed.join(", ")}.`);
+  }
+  const { data: row, error } = await runtime.admin
+    .from("competitions")
+    .select("id, title, status, session_id")
+    .eq("id", competitionId)
+    .eq("organization_id", runtime.scope.organizationId)
+    .maybeSingle();
+  if (error) throw new ToolError("internal", `The competition could not be loaded: ${error.message}`);
+  if (!row) {
+    return {
+      ok: false,
+      error: { code: "not_found", message: "No competition with that id exists in this organization." },
+      data: {},
+      summary: "No competition with that id exists in this organization.",
+    };
+  }
+  if (String(row.status) === status) {
+    return {
+      ok: true,
+      data: { competition_id: competitionId, status, changed: false },
+      summary: `«${String(row.title)}» is already ${status}; nothing changed.`,
+    };
+  }
+
+  // Ending, cancelling or archiving also closes the live session — exactly
+  // like the Competitions page — and never touches an unrelated session.
+  if (row.session_id && ["ended", "cancelled", "archived"].includes(status)) {
+    const { error: sessionError } = await runtime.admin
+      .from("quiz_sessions")
+      .update({
+        status: "ended",
+        phase: "completed",
+        phase_started_at: new Date().toISOString(),
+        question_deadline_at: null,
+        ended_at: new Date().toISOString(),
+      })
+      .eq("id", row.session_id)
+      .neq("status", "ended");
+    if (sessionError) throw new ToolError("internal", `The live session could not be closed: ${sessionError.message}`);
+  }
+
+  const { error: updateError } = await runtime.admin
+    .from("competitions")
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq("id", competitionId)
+    .eq("organization_id", runtime.scope.organizationId);
+  if (updateError) throw new ToolError("internal", `The competition state could not be changed: ${updateError.message}`);
+
+  const { audit } = await import("../admin");
+  await audit(
+    { user: { id: runtime.actor.userId } } as never,
+    `competition.status_${status}`,
+    "competitions",
+    competitionId,
+    runtime.scope.organizationId,
+    { via: "assistant" },
+  );
+
+  return {
+    ok: true,
+    data: { competition_id: competitionId, status, changed: true },
+    summary: `Competition «${String(row.title)}» is now ${status}.`,
+    links: [{ label: "Open competitions", href: "/dashboard/competitions" }],
+  };
+}
+
 /* ─── Live Class ──────────────────────────────────────────────────────── */
 
 /**
@@ -4461,6 +4866,50 @@ async function listProctoringReviews(runtime: ToolRuntime, args: Record<string, 
   };
 }
 
+/**
+ * Audio → text through the deployment's configured transcription service
+ * (server-side only; the key never reaches the browser). Every refusal is a
+ * typed, user-safe sentence: not configured, not attested, unsupported type,
+ * too large, rate-limited or provider failure — never a stack, never a key.
+ */
+async function transcribeAudioTool(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const dataBase64 = typeof args.audio_base64 === "string" ? args.audio_base64 : "";
+  if (!dataBase64.trim()) {
+    throw new ToolError("invalid_arguments", "\"audio_base64\" is required — pass the recording as base64.");
+  }
+  const mime = optionalString(args.mime, 80);
+  if (!mime) {
+    throw new ToolError("invalid_arguments", "\"mime\" is required — the audio MIME type, e.g. audio/mpeg.");
+  }
+  const fileName = optionalString(args.file_name, 120);
+  try {
+    const result = await transcribeAudio({ dataBase64, mime, fileName });
+    return {
+      ok: true,
+      data: { transcript: result.text, characters: result.text.length, model: result.model },
+      summary: `Transcribed ${fileName ?? "the recording"} (${result.text.length} characters): ${truncate(
+        result.text.replace(/\s+/g, " "),
+        240,
+      )}`,
+    };
+  } catch (error) {
+    if (error instanceof TranscriptionError) {
+      const code =
+        error.code === "not_configured"
+          ? "unconfigured"
+          : error.code === "attestation_required"
+            ? "permission_denied"
+            : error.code === "rate_limited"
+              ? "rate_limited"
+              : error.code === "unsupported" || error.code === "too_large"
+                ? "invalid_arguments"
+                : "internal";
+      throw new ToolError(code, error.message);
+    }
+    throw error;
+  }
+}
+
 const HANDLERS: Record<string, (runtime: ToolRuntime, args: Record<string, unknown>) => Promise<ToolResult>> = {
   get_org_context: (r) => getOrgContext(r),
   list_examinations: listExaminations,
@@ -4472,7 +4921,9 @@ const HANDLERS: Record<string, (runtime: ToolRuntime, args: Record<string, unkno
   publish_examination: publishExamination,
   compare_examinations: compareExaminations,
   get_question_bank: getQuestionBank,
+  review_questions: reviewQuestions,
   create_question: createQuestion,
+  update_question: updateQuestion,
   generate_question: generateQuestion,
   list_quizzes: listQuizzes,
   get_quiz: getQuiz,
@@ -4507,11 +4958,14 @@ const HANDLERS: Record<string, (runtime: ToolRuntime, args: Record<string, unkno
   create_competition: createCompetition,
   list_competitions: listCompetitions,
   get_competition: getCompetition,
+  update_competition: updateCompetition,
+  set_competition_status: setCompetitionStatus,
   list_live_classes: listLiveClasses,
   get_live_class: getLiveClass,
   create_live_class: createLiveClassTool,
   invite_live_class_participant: inviteLiveClassParticipant,
   list_proctoring_reviews: listProctoringReviews,
+  transcribe_audio: transcribeAudioTool,
   record_assessment_scores: recordAssessmentScores,
   read_attendance_register: readAttendanceRegister,
   record_attendance: recordAttendance,

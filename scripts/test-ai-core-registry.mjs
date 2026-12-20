@@ -90,6 +90,7 @@ await test('sensitive tools are exactly the described set, and all write', async
       'publish_examination',
       'publish_results',
       'revoke_ai_agent',
+      'set_competition_status',
       'set_institution_status',
     ].sort(),
   );
