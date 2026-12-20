@@ -51,6 +51,16 @@ if (signInErr || !signIn.session) {
 }
 console.log(`signed in as ${ownerEmail} (owner session, anon key)`);
 
+// Surface any failure as a GitHub ::error:: annotation — step logs are not
+// retrievable from the sandbox, annotations are.
+const annotate = (kind) => (err) => {
+  const msg = String(err?.stack || err || err).replace(/\s*\n\s*/g, " | ");
+  console.error(`::error::preprint regeneration failed (${kind}): ${msg}`);
+  process.exit(1);
+};
+process.on("uncaughtException", annotate("exception"));
+process.on("unhandledRejection", annotate("rejection"));
+
 const store = await import("../../src/lib/certificates/store.ts");
 const settingsMod = await import("../../src/lib/certificates/settings.ts");
 const issue = await import("../../src/lib/certificates/issue.ts");
@@ -84,6 +94,18 @@ assert.ok(
 );
 
 const settings = await settingsMod.loadCertificateSettings(admin, ORG_ID);
+// loadCertificateSettings resolves name/logo through
+// resolveOrganizationIdentity(), which builds a SERVICE-ROLE client — that key
+// does not exist in this read-only CI job. Read the same organizations row
+// through the owner session instead (identical source data, owner RLS).
+const { data: orgRow, error: orgErr } = await admin
+  .from("organizations")
+  .select("name, logo_url")
+  .eq("id", ORG_ID)
+  .maybeSingle();
+assert.ok(!orgErr && orgRow, `organizations row not readable: ${orgErr?.message}`);
+settings.organization_name = orgRow.name;
+settings.logo_url = orgRow.logo_url;
 assert.equal(settings.organization_name, "Oak International School");
 assert.ok(settings.logo_url, `organizations.logo_url must be set (got ${settings.logo_url})`);
 
