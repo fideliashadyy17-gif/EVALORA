@@ -15,6 +15,8 @@ const PrepareBody = z.object({
   template_id: uuidSchema,
   source_id: z.string().min(3).max(64),
   positions: z.number().int().min(1).max(100),
+  /** Selected first position (leaderboard rank) — defaults to 1. */
+  start_rank: z.number().int().min(1).max(1000).optional().default(1),
 });
 
 /** Option A — prepare a numbered production batch for a competition/phase/grade. */
@@ -69,6 +71,7 @@ export async function POST(request: Request) {
         session_id: source.session_id,
       },
       positions: parsed.data.positions,
+      startRank: parsed.data.start_rank,
     });
     return NextResponse.json(prepared, { status: 201 });
   } catch (err) {

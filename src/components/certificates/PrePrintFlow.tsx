@@ -78,6 +78,7 @@ export function PrePrintFlow({ canDelete = false }: { canDelete?: boolean }) {
   const [sourceId, setSourceId] = useState("");
   const [templateId, setTemplateId] = useState("");
   const [positions, setPositions] = useState(10);
+  const [startRank, setStartRank] = useState(1);
   const [openBatch, setOpenBatch] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [batchCerts, setBatchCerts] = useState<CertRow[]>([]);
@@ -128,11 +129,14 @@ export function PrePrintFlow({ canDelete = false }: { canDelete?: boolean }) {
     try {
       const body = await api<{ batchId: string }>("/api/certificates/batches", {
         method: "POST",
-        body: JSON.stringify({ source_id: sourceId, template_id: templateId, positions }),
+        body: JSON.stringify({ source_id: sourceId, template_id: templateId, positions, start_rank: startRank }),
       });
       await refreshBatches();
       await loadBatch(body.batchId);
-      notify("ok", `Prepared ${positions} numbered positions. Print the pre-print PDF next.`);
+      notify(
+        "ok",
+        `Prepared ${positions} position(s) from rank ${startRank}. Print the pre-print PDF next.`,
+      );
     } catch (err) {
       notify("err", err instanceof Error ? err.message : "Preparation failed.");
     } finally {
@@ -226,7 +230,7 @@ export function PrePrintFlow({ canDelete = false }: { canDelete?: boolean }) {
           Pick the competition (event → phase → grade), a saved template and how many ranked positions to prepare.
           Each position receives its unique certificate number up-front so it can be printed before results exist.
         </p>
-        <div className="mt-3 grid gap-3 md:grid-cols-4">
+        <div className="mt-3 grid gap-3 md:grid-cols-5">
           <label className="text-xs font-medium text-slate-600">
             Competition source
             <select
@@ -259,7 +263,18 @@ export function PrePrintFlow({ canDelete = false }: { canDelete?: boolean }) {
             </select>
           </label>
           <label className="text-xs font-medium text-slate-600">
-            Positions (top N)
+            First position (rank)
+            <input
+              type="number"
+              min={1}
+              max={1000}
+              className="mt-1 w-full rounded-md border border-slate-300 px-2 py-2 text-sm"
+              value={startRank}
+              onChange={(e) => setStartRank(Math.max(1, Math.min(1000, Number(e.target.value) || 1)))}
+            />
+          </label>
+          <label className="text-xs font-medium text-slate-600">
+            Number of positions
             <input
               type="number"
               min={1}
