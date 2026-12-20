@@ -59,7 +59,7 @@ async function nextNumber(
  * Falls back to the snapshot on the batch (written at prepare time from the
  * same rules) when no linkage exists. Never reads the server clock.
  */
-async function officialBatchSeason(
+export async function officialBatchSeason(
   admin: SupabaseClient,
   batch: Record<string, unknown>,
 ): Promise<string | null> {
