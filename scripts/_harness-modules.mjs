@@ -131,6 +131,16 @@ export async function installTypeScriptLoader() {
       if (specifier === "server-only") {
         return { url: "data:text/javascript,export%20default%20%7B%7D%3B", shortCircuit: true };
       }
+      // `next/headers` is a real file inside the next package but Node's bare
+      // specifier resolution needs the extension (and package exports can hide
+      // it); server libraries import it at module scope and only call
+      // headers()/cookies() inside a request, which suites never do.
+      if (specifier === "next/headers") {
+        const target = path.join(root, "node_modules", "next", "headers.js");
+        if (existsSync(target)) {
+          return { url: new URL(`file://${target}`).href, shortCircuit: true };
+        }
+      }
       if (specifier.startsWith("@/") || (specifier.startsWith(".") && context.parentURL?.includes("/src/"))) {
         const base = specifier.startsWith("@/")
           ? path.join(root, "src", specifier.slice(2))
