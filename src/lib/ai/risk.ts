@@ -21,6 +21,9 @@ import type { RiskClass } from "./types";
 export const SENSITIVE_TOOLS = new Set<string>([
   "publish_examination",
   "publish_results",
+  // Competition publication states — same human-anchor rule as publishing an
+  // examination: nothing goes live without an approval.
+  "set_competition_status",
 
   "apply_grade_adjustment",
   "mark_responses",
@@ -42,6 +45,12 @@ export const READ_ONLY_TOOLS = new Set<string>([
   "validate_examination",
   "list_quizzes",
   "get_quiz",
+  // Structural question review: reads rows, writes nothing, never appears in
+  // the approval queue.
+  "review_questions",
+  // Speech-to-text on caller-supplied audio: processes the input and returns
+  // text; no platform row is touched.
+  "transcribe_audio",
 ]);
 
 export function riskOf(tool: string): RiskClass {

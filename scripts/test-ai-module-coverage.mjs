@@ -341,20 +341,22 @@ const runModel = (instruction, planJson, overrides = {}) =>
 
 /* ═══ 1. SINGLE SOURCE OF TRUTH ═══════════════════════════════════════ */
 
-// 55 organization tools + 10 SaaS platform tools (the Super Admin assistant's
+// 60 organization tools + 10 SaaS platform tools (the Super Admin assistant's
 // registry: the six read-only platform reads, plus platform users, content
 // statistics and AI-operations monitoring, plus the approval-gated
 // set_institution_status write — context-gated in the engine, see
-// test-ai-multimodal D1–D5 and H6–H7).
-await test("registry: 65 tools, every one with a model hint and a schema", () => {
-  eq(TOOLS.length, 65);
+// test-ai-multimodal D1–D5 and H6–H7). The organization count includes the
+// operational additions: review_questions, update_question,
+// update_competition, set_competition_status and transcribe_audio.
+await test("registry: 70 tools, every one with a model hint and a schema", () => {
+  eq(TOOLS.length, 70);
   for (const t of TOOLS) {
     ok(t.modelHint && t.modelHint.length > 10, `${t.name} must carry a modelHint`);
     ok(getTool(t.name) === t, `${t.name} must resolve from the index`);
     ok(t.input, `${t.name} must declare an input schema`);
     ok(typeof t.risk.permission === "string" && t.risk.permission.includes("."), `${t.name} must declare a permission key`);
   }
-  eq(toolsForPermissions(() => true).length, 65, "a permitted caller must see all tools");
+  eq(toolsForPermissions(() => true).length, 70, "a permitted caller must see all tools");
 });
 
 /* ═══ 2. LIVE CLASS — real service, real DDL ══════════════════════════ */
