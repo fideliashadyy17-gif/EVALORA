@@ -1,0 +1,91 @@
+signed in as cert-e2e-owner@evalora.test (owner session, anon key)
+── production baseline (KG event) ─────────────────────────────────
+  [1] elimination    type=examination      status=draft  max_q=20 slot.status=draft  quiz='Abacus Mental Math Competition KG — Eliminat' quiz.status=draft     exam_id=acf80892-da86-71b2-8baf-1546d10b4339
+  [2] quarter_final  type=examination      status=draft  max_q=20 slot.status=draft  quiz='Abacus Mental Math Competition KG — Quarter-' quiz.status=draft     exam_id=f0ce3b7b-bfc5-f13a-d30a-040eb245230f
+  [3] semi_final     type=live_competition status=draft  max_q=20 slot.status=draft  quiz='Abacus Mental Math Competition KG — Semi-Fin' quiz.status=draft     exam_id=—
+  [4] final          type=live_competition status=draft  max_q=20 slot.status=draft  quiz='Abacus Mental Math Competition KG — Final' quiz.status=draft     exam_id=—
+  [5] tie_breaker    type=examination      status=draft  max_q=20 slot.status=draft  quiz='Abacus Mental Math Competition KG — Tie-Brea' quiz.status=draft     exam_id=b0c7ae50-8e2a-f308-5fe7-6df06c55788d
+  exams rows on event: 3  |  org exams total: 90
+  quizzes statuses: ['draft', 'draft', 'draft', 'draft', 'draft']
+  reference exam for settings: 26b2a0ed-81f2-4783-43b1-1f6ee3d74e74 (draft) duration=8 stage=tie_breaker
+  (inspect only — nothing written)
+  elimination: already converted — skipping
+  quarter_final: already converted — skipping
+  tie_breaker: already converted — skipping
+  all five papers are draft — conversion complete
+PASS  elimination: phase_type = examination (expected examination)
+PASS  elimination: phase status draft
+PASS  elimination: max_questions = 20
+PASS  quarter_final: phase_type = examination (expected examination)
+PASS  quarter_final: phase status draft
+PASS  quarter_final: max_questions = 20
+PASS  semi_final: phase_type = live_competition (expected live_competition)
+PASS  semi_final: phase status draft
+PASS  semi_final: max_questions = 20
+PASS  final: phase_type = live_competition (expected live_competition)
+PASS  final: phase status draft
+PASS  final: max_questions = 20
+PASS  tie_breaker: phase_type = examination (expected examination)
+PASS  tie_breaker: phase status draft
+PASS  tie_breaker: max_questions = 20
+PASS  event carries exactly 3 examinations (got 3)
+PASS  elimination: slot has an exam_id
+PASS  elimination: slot exam_id = acf80892-da86-71b2-8baf-1546d10b4339 (want acf80892-da86-71b2-8baf-1546d10b4339)
+PASS  elimination: examination row exists on the event
+PASS  elimination: exams.quiz_id == slot.quiz_id (paper invariant)
+PASS  elimination: examination status draft
+PASS  elimination: examination on the KG class
+PASS  elimination: examination in Oak org
+PASS  elimination: access code KGELIM-9A89C5
+PASS  elimination: duration 60 min
+PASS  elimination: settings.stage = elimination
+PASS  elimination: abacus block grade/stage/questions/minutes
+PASS  elimination: randomize_questions/options disabled
+PASS  elimination: paper quiz still draft
+PASS  elimination: paper title matches phase title
+PASS  quarter_final: slot has an exam_id
+PASS  quarter_final: slot exam_id = f0ce3b7b-bfc5-f13a-d30a-040eb245230f (want f0ce3b7b-bfc5-f13a-d30a-040eb245230f)
+PASS  quarter_final: examination row exists on the event
+PASS  quarter_final: exams.quiz_id == slot.quiz_id (paper invariant)
+PASS  quarter_final: examination status draft
+PASS  quarter_final: examination on the KG class
+PASS  quarter_final: examination in Oak org
+PASS  quarter_final: access code KGQFIN-3E5C2E
+PASS  quarter_final: duration 60 min
+PASS  quarter_final: settings.stage = quarter_final
+PASS  quarter_final: abacus block grade/stage/questions/minutes
+PASS  quarter_final: randomize_questions/options disabled
+PASS  quarter_final: paper quiz still draft
+PASS  quarter_final: paper title matches phase title
+PASS  tie_breaker: slot has an exam_id
+PASS  tie_breaker: slot exam_id = b0c7ae50-8e2a-f308-5fe7-6df06c55788d (want b0c7ae50-8e2a-f308-5fe7-6df06c55788d)
+PASS  tie_breaker: examination row exists on the event
+PASS  tie_breaker: exams.quiz_id == slot.quiz_id (paper invariant)
+PASS  tie_breaker: examination status draft
+PASS  tie_breaker: examination on the KG class
+PASS  tie_breaker: examination in Oak org
+PASS  tie_breaker: access code KGTIEB-B6FA51
+PASS  tie_breaker: duration 60 min
+PASS  tie_breaker: settings.stage = tie_breaker
+PASS  tie_breaker: abacus block grade/stage/questions/minutes
+PASS  tie_breaker: randomize_questions/options disabled
+PASS  tie_breaker: paper quiz still draft
+PASS  tie_breaker: paper title matches phase title
+PASS  semi_final: slot stays quiz-only (exam_id null)
+PASS  semi_final: no competition session attached
+PASS  semi_final: quiz status draft (untouched)
+PASS  final: slot stays quiz-only (exam_id null)
+PASS  final: no competition session attached
+PASS  final: quiz status draft (untouched)
+PASS  five distinct paper quizzes across the five phases
+PASS  five distinct phase class slots (no duplicated phase rows)
+PASS  three examinations, three distinct papers
+PASS  competition event unpublished (draft)
+PASS  quiz 07c8c20e-9da0-b067-86f7-6b51f9d2d803 draft
+PASS  quiz 742eed68-19bd-add6-1b35-4f8a7c9ffce3 draft
+PASS  quiz f33aa14b-7db1-2aae-a393-d2144fe26de7 draft
+PASS  quiz 3fd7bba2-9aef-3d0b-fbb1-21c382f57436 draft
+PASS  quiz 013c0a85-768b-fcf7-d378-f05b23f35935 draft
+PASS  70 diagram questions intact (got 70)
+verify OK — event draft with academic year 2026/2027; 5 draft phases (elimination→tie_breaker, 20 questions each); 5 draft quizzes; 100 draft questions (50 EN + 50 FR, 10+10 per stage), 70 diagrams; 400 options with exactly one correct each; 100 quiz links with EN/odd–FR/even interleaving
+ALL VERIFICATION CHECKS PASSED — 3 genuine examinations, 2 quizzes untouched
