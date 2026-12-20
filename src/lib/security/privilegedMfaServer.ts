@@ -4,29 +4,33 @@ import { safeLocalPath } from "../roleRouting";
 import { isPrivilegedAccount, type MfaAction } from "./privilegedMfaPolicy";
 
 /**
- * Server-side enforcement of mandatory TOTP/AAL2 for privileged accounts.
+ * Server-side guards for privileged-account TOTP/AAL2 — OBLIGATION REMOVED.
  *
- * Why this exists in addition to the 306 restrictive RLS policies:
- * EVALORA's Super Admin server actions authenticate with `requireSuperAdmin()`
- * and then mutate through the **service-role** client (`createAdminClient()`),
- * which legitimately bypasses RLS. Database policies alone therefore cannot
- * gate those mutations — the authorization primitive itself must refuse a
- * privileged session that has not enrolled TOTP / reached AAL2.
+ * Operator decision of 2026-12-20: mandatory TOTP/AAL2 for privileged
+ * accounts is abolished. Normal email + password sign-in is restored for the
+ * SaaS Super Admin, organization administrators and organization owners.
+ * As of this decision every guard in this module is a no-op by construction:
+ *  - `checkPrivilegedMfa` always allows (no RPC round-trip, no redirect to
+ *    `/settings/security`);
+ *  - `decidePrivilegedMfaGate` never returns a blocked branch, including
+ *    when the MFA status RPC is unavailable;
+ *  - `privilegedMfaApiRefusal` always returns `null` (no API is refused);
+ *  - `privilegedDelegationAllowedForUser` always returns `true`.
+ * The session refresh, password, role and permission checks elsewhere in
+ * `src/lib/auth.ts` are untouched; only the MFA obligation is gone.
  *
- * Trust model:
- *  - `supabase.auth.getUser()` (already called by `getSessionContext`) proves
- *    the session with GoTrue;
- *  - `security_my_mfa_status()` executes under that same signed user JWT in
- *    PostgREST, so `auth.uid()` and `auth.jwt()->>'aal'` cannot be forged by
- *    the caller, and the database is the single source of truth for grace
- *    windows, grant timestamps and verified factors.
- *  - Ordinary users short-circuit locally: zero extra round-trip for them.
+ * What remains here is deliberately inert infrastructure: the status reader
+ * and strict parser (used by the voluntary `/settings/security` page), the
+ * open-redirect-safe interstitial URL builder, and the single-use recovery
+ * code contract — kept so existing imports and the offline test suite keep
+ * compiling without a broader refactor.
  *
- * Failure policy:
- *  - RPC missing (migration not applied yet)  -> allow, because no privileged
- *    MFA policy exists in the database either (coordinated rollout).
- *  - RPC present but failing / malformed      -> FAIL CLOSED for privileged
- *    accounts. A broken policy read must never silently grant admin writes.
+ * Historical context (why this existed): EVALORA's Super Admin server actions
+ * authenticate with `requireSuperAdmin()` and mutate through the
+ * service-role client, which bypasses RLS, so the gate had to live in the
+ * authorization primitive itself. That gate has been removed by the same
+ * decision; the database side was disabled in migration
+ * `20261221100000_security_privileged_mfa_disabled.sql`.
  */
 
 export const MFA_SETTINGS_PATH = "/settings/security";
@@ -155,24 +159,11 @@ export function isMfaBlocked(gate: MfaGate): gate is MfaBlockedGate {
 }
 
 export function decidePrivilegedMfaGate(privileged: boolean, read: MfaReadResult): MfaGate {
-  if (!privileged) return { allow: true, status: null };
-  if (read.kind === "uninstalled") return { allow: true, status: null };
-  if (read.kind !== "ok") {
-    return {
-      allow: false,
-      reason: "mfa_unavailable",
-      redirectTo: `${MFA_SETTINGS_PATH}?e=mfa_unavailable`,
-      status: null,
-    };
-  }
-  const { status } = read;
-  if (!status.enabled || !status.isPrivileged || status.mfaSatisfied) return { allow: true, status };
-  return {
-    allow: false,
-    reason: "mfa_required",
-    redirectTo: buildMfaUrl(status.action === "challenge" ? "challenge" : "enroll"),
-    status,
-  };
+  // Obligation removed (2026-12-20): the gate never blocks — including when
+  // the status RPC errors or is absent. `status` is only passed through for
+  // display on the voluntary security page.
+  const status = privileged && read.kind === "ok" ? read.status : null;
+  return { allow: true, status };
 }
 
 export function sessionIsPrivileged(ctx: SessionContext): boolean {
@@ -180,65 +171,38 @@ export function sessionIsPrivileged(ctx: SessionContext): boolean {
 }
 
 /**
- * Decision for pages and Server Actions. Deliberately free of `next/navigation`:
- * `requireUser()` owns `redirect()` (already imported and mockable there), so
- * this module stays a pure policy + data-access boundary. Never consulted on
- * the MFA settings page itself (`requireUserForSecuritySettings`).
+ * Decision for pages and Server Actions — NEVER BLOCKS since 2026-12-20
+ * (mandatory privileged MFA removed). `requireUser()` keeps owning
+ * `redirect()`; this module stays a pure policy + data-access boundary.
  */
 export async function checkPrivilegedMfa(
   ctx: SessionContext,
   readStatus: () => Promise<MfaReadResult> = readSessionMfaStatus,
 ): Promise<MfaGate> {
-  if (!sessionIsPrivileged(ctx)) return { allow: true, status: null };
-  return decidePrivilegedMfaGate(true, await readStatus());
+  void ctx;
+  void readStatus;
+  return { allow: true, status: null };
 }
 
-/** JSON equivalent for Route Handlers (no NEXT_REDIRECT inside an API). */
+/** JSON equivalent for Route Handlers — NEVER REFUSES since 2026-12-20. */
 export async function privilegedMfaApiRefusal(
   ctx: SessionContext,
 ): Promise<{ status: number; body: Record<string, unknown> } | null> {
-  if (!sessionIsPrivileged(ctx)) return null;
-  const gate = decidePrivilegedMfaGate(true, await readSessionMfaStatus());
-  if (!isMfaBlocked(gate)) return null;
-  if (gate.reason === "mfa_unavailable") {
-    return {
-      status: 503,
-      body: { error: "mfa_status_unavailable", message: "Privileged MFA policy could not be verified; refusing the operation fail-closed." },
-    };
-  }
-  return {
-    status: 423,
-    body: {
-      error: "mfa_required",
-      action: gate.status?.action ?? "enroll",
-      enrollment_url: gate.redirectTo,
-      message: "Complete your authenticator enrolment or AAL2 challenge before performing this operation.",
-    },
-  };
+  void ctx;
+  return null;
 }
 
 /**
- * Rule 4 — external AI/MCP agents act through the service role with a delegated
- * user id and can never complete an interactive AAL2 challenge. Delegation to
- * a privileged human is allowed only while that human holds a verified TOTP
- * factor or is still inside the one-time initial grace window.
+ * External AI/MCP agents act through the service role with a delegated user
+ * id — always allowed since 2026-12-20 (mandatory privileged MFA removed).
  */
 export async function privilegedDelegationAllowedForUser(
   admin: SupabaseClient,
   userId: string,
 ): Promise<boolean> {
-  try {
-    const { data, error } = await admin.rpc("security_mfa_status", { p_user: userId, p_aal: "delegated" });
-    if (error) {
-      if (isMfaSchemaMissing(error)) return true;
-      return false;
-    }
-    const status = parseSessionMfaStatus(data);
-    if (!status) return false;
-    return status.delegationAllowed;
-  } catch {
-    return false;
-  }
+  void admin;
+  void userId;
+  return true;
 }
 
 // ── Single-use recovery code endpoint contract ─────────────────────────────

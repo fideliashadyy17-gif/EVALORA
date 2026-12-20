@@ -1,14 +1,16 @@
 // test-privileged-mfa.mjs
 //
-// Offline proof of the mandatory privileged TOTP/AAL2 policy:
-//   1. the pure state machine (src/lib/security/privilegedMfaPolicy.ts), which
-//      mirrors public.security_mfa_status in SQL;
-//   2. the fail-closed server guard, open-redirect-safe URLs, the committed
-//      recovery-refusal contract and input normalisation;
-//   3. static wiring gates so a future refactor cannot silently bypass the
-//      authorization primitive, the Edge session-refresh path, the security
-//      interstitial, or the SQL invariants found during transactional
-//      production rehearsal (clock_timestamp, committed lockout, varchar cast).
+// Offline proof that the privileged TOTP/AAL2 obligation is REMOVED
+// (operator decision 2026-12-20) and can never creep back:
+//   1. the pure state machine (src/lib/security/privilegedMfaPolicy.ts) is
+//      always satisfied for every input and delegation is always allowed;
+//   2. every server guard is a no-op (gate allows, API never refuses, agent
+//      delegation never blocked), while open-redirect-safe URLs, the committed
+//      recovery-refusal contract and input normalisation stay intact;
+//   3. static wiring gates so a future refactor cannot silently reintroduce a
+//      gate in requireUser() or /auth/resolve, plus the SQL invariants of the
+//      original migration and of the new disable migration (break-glass flag
+//      flipped, RESTRICTIVE mfa_privileged_* policies dropped).
 
 import { installTypeScriptLoader } from "./_harness-modules.mjs";
 await installTypeScriptLoader();
@@ -22,6 +24,9 @@ const {
   parseSessionMfaStatus,
   isMfaSchemaMissing,
   decidePrivilegedMfaGate,
+  checkPrivilegedMfa,
+  privilegedMfaApiRefusal,
+  privilegedDelegationAllowedForUser,
   buildMfaUrl,
   normalizeRecoveryCodeInput,
   translateRecoveryResult,
@@ -52,37 +57,37 @@ const base = {
 }
 {
   const s = computePrivilegedMfaStatus(base);
-  assert(s.inGrace && s.mfaSatisfied && !s.enrollmentRequired && s.action === "enroll");
-  assert.equal(s.secondsOfGraceRemaining, 6 * 86400);
-  assert(privilegedDelegationAllowed(base));
-  pass("pre-existing privileged account (since == enforcedAt) gets the one-time 7-day grace and may delegate");
+  assert(s.mfaSatisfied && !s.inGrace && !s.enrollmentRequired && s.action === "none");
+  assert.equal(s.secondsOfGraceRemaining, 0);
+  assert(privilegedDelegationAllowed());
+  pass("obligation removed: a pre-existing privileged account is satisfied immediately, no grace needed, delegation allowed");
 }
 {
   const s = computePrivilegedMfaStatus({ ...base, hasVerifiedTotp: true });
-  assert(!s.mfaSatisfied && s.aal2Required && s.action === "challenge");
-  assert(privilegedDelegationAllowed({ ...base, hasVerifiedTotp: true }));
+  assert(s.mfaSatisfied && !s.aal2Required && s.action === "none");
+  assert(privilegedDelegationAllowed());
   const ok = computePrivilegedMfaStatus({ ...base, hasVerifiedTotp: true, currentAal: "aal2" });
   assert(ok.mfaSatisfied && ok.action === "none");
-  pass("verified TOTP forces AAL2 immediately even inside grace; AAL2 satisfies");
+  pass("verified TOTP no longer forces an AAL2 challenge; every state is satisfied");
 }
 {
   const atBoundary = computePrivilegedMfaStatus({ ...base, now: GRACE_END });
-  assert(!atBoundary.inGrace && !atBoundary.mfaSatisfied && atBoundary.enrollmentRequired);
-  assert(!privilegedDelegationAllowed({ ...base, now: GRACE_END }));
+  assert(atBoundary.mfaSatisfied && atBoundary.action === "none" && !atBoundary.enrollmentRequired);
+  assert(privilegedDelegationAllowed());
   const after = computePrivilegedMfaStatus({ ...base, now: "2026-12-21T00:00:00.000Z" });
-  assert(!after.mfaSatisfied && after.action === "enroll");
-  pass("grace ends strictly at graceEndsAt (no off-by-one second) and then blocks + forbids delegation");
+  assert(after.mfaSatisfied && after.action === "none");
+  pass("past the old grace boundary nothing blocks any more and delegation stays allowed");
 }
 {
-  // Rehearsal finding F1/F3/F4: an account promoted AFTER activation must get
-  // ZERO grace even while the global grace window is still open.
+  // Formerly: an account promoted AFTER activation got zero grace and was
+  // blocked until enrolment. Now nothing imposes anything.
   const promoted = { ...base, privilegedSince: "2026-12-14T00:00:00.000Z" };
   const s = computePrivilegedMfaStatus(promoted);
-  assert(!s.inGrace && !s.mfaSatisfied && s.enrollmentRequired);
-  assert(!privilegedDelegationAllowed(promoted));
+  assert(s.mfaSatisfied && s.action === "none" && !s.enrollmentRequired);
+  assert(privilegedDelegationAllowed());
   const noGrant = computePrivilegedMfaStatus({ ...base, privilegedSince: null });
-  assert(!noGrant.inGrace && !noGrant.mfaSatisfied);
-  pass("post-activation promotion and missing grant timestamp both fail safe with zero grace");
+  assert(noGrant.mfaSatisfied && noGrant.action === "none");
+  pass("post-activation promotion and missing grant timestamp are satisfied too — no obligation remains");
 }
 {
   assert(isPrivilegedAccount({ platform_role: "super_admin", status: "active" }, []));
@@ -131,20 +136,21 @@ const rpcPayload = {
   assert(decidePrivilegedMfaGate(false, { kind: "error", message: "down" }).allow);
   assert(decidePrivilegedMfaGate(true, { kind: "uninstalled" }).allow);
   const down = decidePrivilegedMfaGate(true, { kind: "error", message: "down" });
-  assert(!down.allow && down.reason === "mfa_unavailable");
-  const blocked = decidePrivilegedMfaGate(true, { kind: "ok", status: parseSessionMfaStatus(rpcPayload) });
-  assert(!blocked.allow && blocked.redirectTo === "/settings/security?mode=enroll");
+  assert(down.allow && down.status === null, "MFA-status outage must never block");
+  const notSatisfied = decidePrivilegedMfaGate(true, { kind: "ok", status: parseSessionMfaStatus(rpcPayload) });
+  assert(notSatisfied.allow && notSatisfied.status?.mfaSatisfied === false, "an unsatisfied RPC payload must never block");
   const challenge = decidePrivilegedMfaGate(true, {
     kind: "ok",
     status: parseSessionMfaStatus({ ...rpcPayload, has_verified_totp: true, enrollment_required: false, aal2_required: true, action: "challenge" }),
   });
-  assert(challenge.redirectTo === "/settings/security?mode=challenge");
-  const grace = decidePrivilegedMfaGate(true, {
-    kind: "ok",
-    status: parseSessionMfaStatus({ ...rpcPayload, in_grace: true, enrollment_required: false, mfa_satisfied: true }),
-  });
-  assert(grace.allow);
-  pass("privileged gate: non-privileged bypass, fail-closed on outage, enroll/challenge routing, grace allowed");
+  assert(challenge.allow, "a challenge payload must never block");
+  pass("privileged gate never blocks: outage, unsatisfied payload and challenge all allow");
+}
+{
+  assert((await checkPrivilegedMfa({})).allow);
+  assert.equal(await privilegedMfaApiRefusal({}), null);
+  assert.equal(await privilegedDelegationAllowedForUser({}, "any-user"), true);
+  pass("requireUser/API/agent guards are no-ops: always allow, null refusal, delegation allowed");
 }
 {
   assert.equal(buildMfaUrl("enroll", "https://evil.example"), "/settings/security?mode=enroll");
@@ -175,13 +181,12 @@ const rpcPayload = {
 
 // ── 3. Wiring & SQL invariants (regression gates) ──────────────────────────
 const auth = readFileSync("src/lib/auth.ts", "utf8");
-const requireUserBody = auth.slice(auth.indexOf("export async function requireUser()"));
-assert(/checkPrivilegedMfa\(ctx\)/.test(requireUserBody.split("export async function requireSuperAdmin")[0]));
-assert(/if \(isMfaBlocked\(gate\)\) redirect\(gate\.redirectTo\)/.test(requireUserBody));
+const requireUserBody = auth.slice(auth.indexOf("export async function requireUser()")).split("export async function requireSuperAdmin")[0];
+assert(!/checkPrivilegedMfa|isMfaBlocked|settings\/security/.test(requireUserBody), "requireUser must not contain any MFA gate or redirect");
 const securityOnly = auth.slice(auth.indexOf("export async function requireUserForSecuritySettings()"), auth.indexOf("export async function requireUser()"));
 assert(!/checkPrivilegedMfa|enforcePrivilegedMfa/.test(securityOnly));
-assert(/privilegedDelegationAllowedForUser\(supabase, userId\)/.test(auth));
-pass("requireUser enforces MFA (service-role server actions), security escape hatch does not, agent delegation gated");
+assert(!/privilegedDelegationAllowedForUser|sessionIsPrivileged/.test(auth), "agent delegation must not consult MFA");
+pass("requireUser never gates on MFA, the security escape hatch stays intact, agent delegation has no MFA refusal");
 
 const securityPage = readFileSync("src/app/settings/security/page.tsx", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 assert(/requireUserForSecuritySettings\(\)/.test(securityPage));
@@ -190,11 +195,15 @@ assert(/import \{ requireUserForSecuritySettings \} from "@\/lib\/auth"/.test(se
 const middleware = readFileSync("src/middleware.ts", "utf8");
 assert(/const PRIVATE = \[[^\]]*"\/settings"/.test(middleware));
 const resolveRoute = readFileSync("src/app/auth/resolve/route.ts", "utf8");
-assert(/checkPrivilegedMfa/.test(resolveRoute));
-pass("security interstitial cannot deadlock, Edge refreshes /settings sessions, /auth/resolve gates every sign-in");
+assert(!/checkPrivilegedMfa|settings\/security/.test(resolveRoute), "/auth/resolve must never send a sign-in to the MFA interstitial");
+pass("security page stays reachable, Edge refreshes /settings sessions, /auth/resolve never gates a sign-in");
 
 const registry = readFileSync("scripts/test-internal-pages-elevation.mjs", "utf8");
 assert(registry.includes('"supabase/migrations/20261213120000_security_privileged_mfa_totp.sql"'));
+assert(registry.includes('"supabase/migrations/20261221100000_security_privileged_mfa_disabled.sql"'), "disable migration must be declared in the approved registry");
+const disableSql = readFileSync("supabase/migrations/20261221100000_security_privileged_mfa_disabled.sql", "utf8");
+assert(/key = 'security_privileged_mfa'/.test(disableSql) && /'false'::jsonb/.test(disableSql), "break-glass flag must be flipped to false");
+assert(/DROP POLICY IF EXISTS/.test(disableSql) && /mfa\\_privileged\\_%/.test(disableSql), "every RESTRICTIVE mfa_privileged_* policy must be dropped");
 const sql = readFileSync("supabase/migrations/20261213120000_security_privileged_mfa_totp.sql", "utf8");
 assert(/v_now timestamptz := clock_timestamp\(\)/.test(sql));
 assert(/privileged_since timestamptz NOT NULL DEFAULT clock_timestamp\(\)/.test(sql));

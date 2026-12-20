@@ -1,0 +1,74 @@
+name: MFA obligation removal — production login smoke
+
+# Operator-dispatched ONLY. Real Chromium sign-ins against the deployed
+# production site proving that administrative accounts (SaaS platform Super
+# Admin, a Super Admin carrying an UNVERIFIED TOTP factor, and an
+# organization owner) sign in with plain email + password and are NEVER
+# bounced to /settings/security nor shown a TOTP input. Companion evidence
+# for the removal of mandatory privileged MFA (operator decision 2026-12-20).
+#
+# No credential is a workflow input and no secret is read: the browser uses
+# the site's own login form, and the fixture passwords are the synthetic
+# e2e credentials already committed in scripts/acceptance/*.mjs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Deployed production origin (public domain, never an SSO preview)"
+        required: false
+        default: "https://evalora-edu.online"
+        type: string
+
+concurrency:
+  group: mfa-login-smoke-production
+  cancel-in-progress: false
+
+jobs:
+  login-smoke:
+    name: Production login smoke — no TOTP obligation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies and Chromium
+        run: |
+          npm ci --no-audit --no-fund
+          npm i --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+          node --check scripts/auth/login-smoke.mjs
+
+      - name: Wait for a stable production deployment (no mid-run Vercel cutover)
+        env:
+          BASE_URL: ${{ inputs.base_url || 'https://evalora-edu.online' }}
+        run: |
+          # Same rule as privileged-mfa-acceptance: three identical healthy
+          # /api/health reads 10s apart, preferring THIS run's exact commit.
+          want="${GITHUB_SHA:0:12}"; last=""; stable=0
+          for i in $(seq 1 48); do
+            body=$(curl -fsS --max-time 15 "$BASE_URL/api/health?t=$i" || true)
+            commit=$(printf '%s' "$body" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);console.log(j.ok?String(j.build?.commit||""):"")}catch{console.log("")}})')
+            if [ -n "$commit" ] && [ "$commit" = "$want" ]; then
+              echo "production serves this run's commit $commit"
+              exit 0
+            fi
+            if [ -n "$commit" ] && [ "$commit" = "$last" ]; then stable=$((stable+1)); else stable=0; fi
+            last="$commit"
+            echo "health poll $i: commit=${commit:-unavailable} want=$want stable=$stable/2"
+            if [ "$i" -ge 36 ] && [ "$stable" -ge 2 ]; then
+              echo "::warning::production serves $commit (not $want) but is stable; proceeding"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::production /api/health never stabilised; refusing to run logins during a deploy"
+          exit 1
+
+      - name: Run the login smoke (fatal checks must all pass)
+        env:
+          BASE_URL: ${{ inputs.base_url || 'https://evalora-edu.online' }}
+        run: node scripts/auth/login-smoke.mjs

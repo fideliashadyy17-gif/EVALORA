@@ -1,34 +1,29 @@
 /**
- * Single policy definition for mandatory TOTP MFA on privileged EVALORA
- * accounts (active `super_admin` profiles and active organization `owner`s).
+ * Single policy definition for privileged-account TOTP MFA on EVALORA.
  *
- * This pure function is the executable specification. The SQL source of truth
- * (`public.security_mfa_status` in migration
- * `20261213120000_security_privileged_mfa_totp.sql`) implements the SAME state
- * machine so that Next.js guards, PostgREST RLS, SECURITY DEFINER RPCs and the
- * browser acceptance suite can never disagree.
+ * OBLIGATION REMOVED — operator decision of 2026-12-20: mandatory TOTP/AAL2
+ * for privileged accounts (active `super_admin` profiles and active
+ * organization `owner`s) is abolished. Every administrative account signs in
+ * with the usual email + password; nothing may gate, redirect or refuse a
+ * session because of MFA, and machine-agent delegation is always allowed.
+ * Passwords, roles, permissions and session protection are untouched.
  *
- * Rules (deliberate, in priority order):
- *  0. Policy disabled in platform_settings → nobody is gated (break-glass
- *     switch, itself writable only by an AAL2 super admin).
- *  1. Ordinary users (teachers, supervisors, students, org admins, founders…)
- *     are NEVER gated: `mfaSatisfied` is always true for them.
- *  2. A privileged user WITH a verified TOTP factor must hold an `aal2`
- *     session — immediately, even during the grace window. A stolen password
- *     (aal1) never suffices once MFA exists.
- *  3. A privileged user WITHOUT verified TOTP must enrol (`action: "enroll"`),
- *     EXCEPT accounts that were already privileged when enforcement was
- *     activated: they get a 7-day grace window (`inGrace`) so no existing
- *     administrator is locked out. Users promoted AFTER activation receive no
- *     grace. During grace the UI shows a countdown banner; after it, every
- *     privileged page, server action, API and database write is refused until
- *     enrolment completes. Enrolment, challenge and recovery routes always
- *     stay reachable, so enforcement can never deadlock.
- *  4. Machine-agent delegation (`sessionContextForUser`) cannot perform an
- *     interactive AAL2 challenge: a privileged human may only be delegated to
- *     when they hold a verified TOTP factor (or are still inside their initial
- *     grace window). An unenrolled owner therefore cannot use the agent path
- *     to bypass mandatory enrolment.
+ * The pure functions below are the executable specification of that terminal
+ * state, so Next.js guards, the JSON API guard, the agent-delegation path and
+ * the offline test suite can never disagree again:
+ *  - `computePrivilegedMfaStatus` always reports `mfaSatisfied: true` and
+ *    `action: "none"` for every input (grace windows, verified factors and
+ *    AAL levels no longer impose anything);
+ *  - `privilegedDelegationAllowed` is always `true`;
+ *  - `isPrivilegedAccount` still reports WHO is privileged — informational
+ *    only, it no longer implies any obligation.
+ *
+ * The database side mirrors this decision in migration
+ * `20261221100000_security_privileged_mfa_disabled.sql`: platform_settings
+ * `security_privileged_mfa.enabled = false` (the policy's own Rule-0
+ * break-glass) and the RESTRICTIVE `mfa_privileged_*` write policies are
+ * dropped, so `public.security_mfa_status` returns `mfa_satisfied = true`
+ * for everybody and privileged SECURITY DEFINER RPCs pass their guard.
  */
 
 export type MfaAction = "none" | "enroll" | "challenge";
@@ -63,62 +58,26 @@ export interface PrivilegedMfaStatus {
 }
 
 export function computePrivilegedMfaStatus(input: PrivilegedMfaInput): PrivilegedMfaStatus {
-  const base = {
+  // Obligation removed (2026-12-20): the state machine always terminates in
+  // the satisfied state — no enrolment, no AAL2 challenge, no grace window.
+  return {
     enabled: input.enabled !== false,
     isPrivileged: input.isPrivileged,
     hasVerifiedTotp: input.hasVerifiedTotp,
     currentAal: input.currentAal,
-    graceEndsAt: input.isPrivileged ? input.graceEndsAt : null,
-  };
-  const satisfied: PrivilegedMfaStatus = {
-    ...base,
     inGrace: false,
     enrollmentRequired: false,
     aal2Required: false,
     mfaSatisfied: true,
     action: "none",
+    graceEndsAt: input.isPrivileged ? input.graceEndsAt : null,
     secondsOfGraceRemaining: 0,
-  };
-  if (input.enabled === false || !input.isPrivileged) return satisfied;
-
-  const nowMs = Date.parse(input.now);
-  const enforcedMs = Date.parse(input.enforcedAt);
-  const graceEndMs = Date.parse(input.graceEndsAt);
-  const sinceMs = input.privilegedSince ? Date.parse(input.privilegedSince) : Number.NaN;
-  // A privileged account with NO recorded grant date is treated as newly
-  // promoted (fail-safe: no grace) rather than as grandfathered.
-  const preExisting = Number.isFinite(sinceMs) && Number.isFinite(enforcedMs) && sinceMs <= enforcedMs;
-  const inGrace = preExisting && Number.isFinite(graceEndMs) && nowMs < graceEndMs;
-
-  if (input.hasVerifiedTotp) {
-    const aal2Required = input.currentAal !== "aal2";
-    return {
-      ...base,
-      inGrace,
-      enrollmentRequired: false,
-      aal2Required,
-      mfaSatisfied: !aal2Required,
-      action: aal2Required ? "challenge" : "none",
-      secondsOfGraceRemaining: inGrace ? Math.max(0, Math.floor((graceEndMs - nowMs) / 1000)) : 0,
-    };
-  }
-
-  return {
-    ...base,
-    inGrace,
-    enrollmentRequired: !inGrace,
-    aal2Required: false,
-    mfaSatisfied: inGrace,
-    action: "enroll",
-    secondsOfGraceRemaining: inGrace ? Math.max(0, Math.floor((graceEndMs - nowMs) / 1000)) : 0,
   };
 }
 
-/** Rule 4 — external agent / machine delegation of a privileged human. */
-export function privilegedDelegationAllowed(input: PrivilegedMfaInput): boolean {
-  if (input.enabled === false || !input.isPrivileged) return true;
-  const status = computePrivilegedMfaStatus({ ...input, currentAal: "delegated" });
-  return status.hasVerifiedTotp || status.inGrace;
+/** Machine-agent delegation of a privileged human is always allowed. */
+export function privilegedDelegationAllowed(): boolean {
+  return true;
 }
 
 /** True when a profile + active memberships make the account privileged. */
