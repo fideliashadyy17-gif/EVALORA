@@ -26,7 +26,8 @@ export interface AuditInput {
   action:
     | "settings_updated" | "template_saved" | "template_deleted" | "batch_prepared"
     | "batch_completed" | "certificates_generated" | "photo_attached" | "issued"
-    | "printed" | "reprint" | "revoke" | "reissue" | "public_download" | "public_download_denied";
+    | "printed" | "reprint" | "revoke" | "reissue" | "public_download" | "public_download_denied"
+    | "batch_deleted";
   actorUserId?: string | null;
   actorKind?: "admin" | "public" | "system";
   metadata?: Record<string, unknown>;
@@ -389,12 +390,17 @@ export interface PublicVerifyResult {
   status?: string;
   download_used?: boolean;
   download_enabled?: boolean;
+  /** Only populated when requested (super-admin download affordance). */
+  organization_id?: string;
+  /** Set for Super Admin viewers: repeated downloads allowed. */
+  download_unlimited?: boolean;
 }
 
 /** Parent-facing verification: authenticity + download status, minimal PII. */
 export async function verifyCertificatePublic(
   admin: SupabaseClient,
   normalizedNumber: string,
+  opts?: { includeOrganizationId?: boolean },
 ): Promise<PublicVerifyResult> {
   const { data } = await admin
     .from("certificates")
@@ -434,5 +440,6 @@ export async function verifyCertificatePublic(
     download_used: !!data.public_download_used_at,
     download_enabled: Boolean((settings?.data as { public_download_enabled?: boolean } | null)?.public_download_enabled) && !!data.pdf_path && data.status !== "revoked",
     revoced: data.status === "revoked",
+    ...(opts?.includeOrganizationId ? { organization_id: data.organization_id as string } : {}),
   };
 }

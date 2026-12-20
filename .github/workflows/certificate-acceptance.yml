@@ -67,6 +67,27 @@ jobs:
           npm i --no-save playwright@1.49.1
           npx playwright install --with-deps chromium
 
+      # The 2026-12-20 incident: earlier runs of this harness uploaded a demo
+      # "G. Mensah" signature into production storage. The harness no longer
+      # uploads anything (it verifies the approved identity instead), and this
+      # step removes the historical object so no demonstration signature image
+      # remains in production. Tolerates 404 (already gone).
+      - name: Remove E2E demo signature object (storage hygiene)
+        env:
+          SUPABASE_URL: https://nqxqisjtbfsratgztmch.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::warning::SUPABASE_SERVICE_ROLE_KEY not configured — skipping demo signature object cleanup"
+            exit 0
+          fi
+          CODE=$(curl -sS -o /tmp/sig-del.out -w '%{http_code}' -X DELETE \
+            "$SUPABASE_URL/storage/v1/object/certificate-photos/0a400000-0000-4000-8000-000000000001/director_signature.png" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" || true)
+          echo "storage DELETE director_signature.png → HTTP $CODE"
+          cat /tmp/sig-del.out 2>/dev/null; echo
+
       - name: Probe public cert routes (body delivery sanity)
         env:
           BASE_URL: ${{ inputs.base_url }}

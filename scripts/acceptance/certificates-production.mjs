@@ -15,8 +15,9 @@
  *   2. Option B  — photo upload (crop modal) → live generation for a ranked
  *                  student → complete PDF opened for immediate printing.
  *   3. Designer  — create template, add/edit element typography, distinctions,
- *                  save + reload persistence; settings: director identity,
- *                  signature toggle + signature upload.
+ *                  save + reload persistence; settings: APPROVED signatory
+ *                  identity is asserted, never overwritten, and the Print
+ *                  Digital Signature toggle must stay unchecked.
  *   4. Registry  — unique EVAL-OIS-… numbers, detail drawer, admin print
  *                  (status), admin reprint (logged), audit rows.
  *   5. Portal    — verify (masked) → one-time public download (byte-exact
@@ -252,35 +253,60 @@ async function main() {
     pass("hub: all five certificate destinations render");
     await shot("02-certificates-hub");
 
-    /* ── Requirement 3: settings (org identity + signatures) ── */
-    // Real signature asset through the same upload route the UI uses.
-    const sigFile = join(EVIDENCE, "sig-source.png");
-    await page.setContent('<div id="sig" style="width:480px;height:160px;background:#ffffff;border:2px solid #123524;font:italic 700 64px serif;color:#123524;display:flex;align-items:center;justify-content:center">G. Mensah</div>');
-    await page.locator("#sig").screenshot({ path: sigFile, type: "png" });
+    /* ── Requirement 3: settings — the approved identity is VERIFIED, never
+       overwritten. Production carries the approved signatories; this run
+       only exercises the save path with unchanged values and asserts the
+       Print Digital Signature toggle stays unchecked. (The earlier version
+       of this section filled demo names + a demo signature into production
+       on every run — root cause of the 2026-12-20 signatory incident.) ── */
+    const APPROVED_DIRECTOR = "Ayodeji FAJEMIREKUN";
+    const APPROVED_HEAD = "Mr. Moukoddim SADIKOU";
+    const settingsBefore = (await getJSON("/api/certificates/settings", "settings")).settings;
+    assert(
+      settingsBefore.director_name === APPROVED_DIRECTOR,
+      `approved director missing before UI (got "${settingsBefore.director_name}")`,
+    );
+    assert(
+      settingsBefore.head_name === APPROVED_HEAD,
+      `approved head missing before UI (got "${settingsBefore.head_name}")`,
+    );
+    assert(settingsBefore.director_title === "Director General", `director title wrong: "${settingsBefore.director_title}"`);
+    assert(settingsBefore.head_title === "Head of Department", `head title wrong: "${settingsBefore.head_title}"`);
+    assert(settingsBefore.signatures_enabled === false, "Print Digital Signature must be unchecked");
+    pass(
+      `settings: approved signatories present before UI (${settingsBefore.director_name} / ${settingsBefore.head_name}), signature toggle off`,
+    );
+
     await page.goto(`${BASE}/dashboard/certificates/settings`, { waitUntil: "domcontentloaded" });
-    await page.getByLabel("Director name").fill("Dr. Grace Mensah");
-    await page.getByLabel("Head of Department name").fill("Mr. Kofi Boateng");
-    await page.getByLabel("Print digital signatures on certificates").check();
-    await page.locator('input[type="file"]').first().setInputFiles(sigFile);
-    const upNotice = page.locator('div.rounded-lg[class*="py-2.5"]').first();
-    await upNotice.waitFor({ state: "visible", timeout: 20000 });
-    const upText = (await upNotice.innerText()).trim();
-    say(`settings upload notice: ${upText}`);
-    assert(/director signature uploaded/i.test(upText), `signature upload did not succeed: "${upText}"`);
-    // The upload response replaces local form state with the server's settings
-    // (any still-unsaved edits are dropped — noted as a minor UX gap in the
-    // audit), so enter the identity fields AFTER the upload and then save.
-    await page.getByLabel("Director name").fill("Dr. Grace Mensah");
-    await page.getByLabel("Head of Department name").fill("Mr. Kofi Boateng");
-    await page.getByLabel("Print digital signatures on certificates").check();
+    assert(
+      (await page.getByLabel("Director name").inputValue()) === APPROVED_DIRECTOR,
+      `settings UI shows wrong director: "${await page.getByLabel("Director name").inputValue()}"`,
+    );
+    assert(
+      (await page.getByLabel("Head of Department name").inputValue()) === APPROVED_HEAD,
+      `settings UI shows wrong head: "${await page.getByLabel("Head of Department name").inputValue()}"`,
+    );
+    assert(
+      !(await page.getByLabel("Print digital signatures on certificates").isChecked()),
+      "Print Digital Signature must render unchecked",
+    );
+    // Exercise the save path WITHOUT changing any value: persistence only.
     await page.getByRole("button", { name: /Save settings/ }).click();
     await page.getByText("Certificate settings saved.").waitFor({ state: "visible", timeout: 20000 });
-    pass("settings: director identity, signature toggle and signature upload persist");
     await page.reload({ waitUntil: "domcontentloaded" });
-    const dirVal = await page.getByLabel("Director name").inputValue();
-    assert(dirVal === "Dr. Grace Mensah", `director name not persisted (got "${dirVal}")`);
-    assert(await page.getByLabel("Print digital signatures on certificates").isChecked(), "signature toggle not persisted");
-    pass("settings: reload persistence verified");
+    assert(
+      (await page.getByLabel("Director name").inputValue()) === APPROVED_DIRECTOR,
+      "approved director did not survive save+reload",
+    );
+    assert(
+      (await page.getByLabel("Head of Department name").inputValue()) === APPROVED_HEAD,
+      "approved head did not survive save+reload",
+    );
+    assert(
+      !(await page.getByLabel("Print digital signatures on certificates").isChecked()),
+      "signature toggle must stay unchecked after save+reload",
+    );
+    pass("settings: approved identity + unchecked signature persist through save/reload (no overwrite)");
     await shot("03-settings");
 
     /* ── Requirement 3: designer (real editing) ── */
@@ -512,8 +538,12 @@ async function main() {
     assert(complete.text.includes("Certificate of Achievement"), "complete PDF lost the title");
     assert(complete.text.includes(RANK1), "complete PDF lost the student name");
     assert(complete.text.includes("EVAL-OIS-"), "complete PDF lost the number");
-    assert(complete.text.includes("Dr. Grace Mensah"), "complete PDF lost the configured director");
-    pass("Option A complete PDF: title + name + number + configured director");
+    const configuredDirector = (await getJSON("/api/certificates/settings", "settings")).settings.director_name;
+    assert(
+      complete.text.includes(configuredDirector),
+      `complete PDF lost the configured director ("${configuredDirector}")`,
+    );
+    pass(`Option A complete PDF: title + name + number + configured director (${configuredDirector})`);
 
     const overlay = await pdfBytes(`/api/certificates/batches/${batchId}/overlay`, "evidence-overlay-variable.pdf");
     assert(overlay.text.includes(RANK1), "overlay lost the student name");

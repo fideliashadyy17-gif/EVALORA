@@ -41,3 +41,26 @@ export async function requireCertificateAccess(
   }
   return { ok: true, value: { ctx, org } };
 }
+
+/**
+ * Super Admins get unlimited successful certificate downloads: organization
+ * Super Admins (owner/admin membership on the certificate's org) and the
+ * SaaS Super Admin (platform super_admin), regardless of the one-time
+ * public-download rule that governs everyone else.
+ *
+ * Used by the public download route (repeated downloads) and by the verify
+ * response (download affordance). Public verification itself — number
+ * checks, revocation, enable-gate and tenant isolation — stays intact for
+ * every other caller.
+ */
+export function hasSuperAdminDownloadAccess(
+  ctx: SessionContext | null,
+  organizationId: string | null | undefined,
+): boolean {
+  if (!ctx || !organizationId) return false;
+  if (ctx.profile.status !== "active") return false;
+  if (ctx.profile.platform_role === "super_admin") return true;
+  return ctx.memberships.some(
+    (m) => m.organization_id === organizationId && (m.role === "owner" || m.role === "admin"),
+  );
+}
