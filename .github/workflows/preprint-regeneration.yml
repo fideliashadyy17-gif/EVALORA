@@ -49,7 +49,7 @@ jobs:
       - name: Regenerate fresh preprint and assert the three fixes
         env:
           SUPABASE_URL: https://nqxqisjtbfsratgztmch.supabase.co
-          SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYXNlIiwicmVmIjoibnF4cWlzamR0YmZzcmF0Z3ptY2giLCJyb2xlIjoiYW5vbiIsImlhdCI6MTc5Mzc1ODUzMCwiZXhwIjoyMTA5MzM0NTMwMH0.rh2iS_RCJgT4OHtkIP4a1tRR-FXCpvC0eM1AS1-rGdk' }}
+          SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5xeHFpc2p0YmZzcmF0Z3p0bWNoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM3NTg1MzAsImV4cCI6MjEwOTMzNDUzMH0.rh2iS_RCJgT4OHtkIP4a1tRR-FXCpvC0eM1AS1-rGdk' }}
           OWNER_EMAIL: ${{ secrets.E2E_OWNER_EMAIL || 'cert-e2e-owner@evalora.test' }}
           OWNER_PASSWORD: ${{ secrets.E2E_OWNER_PASSWORD || 'CertE2E-Owner!2026' }}
           NEXT_PUBLIC_APP_URL: ${{ inputs.base_url }}
