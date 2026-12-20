@@ -15,7 +15,7 @@ import path from "node:path";
 const BASE = (process.env.BASE_URL || "https://evalora-edu.online").replace(/\/$/, "");
 const OWNER_EMAIL = process.env.OWNER_EMAIL || "cert-e2e-owner@evalora.test";
 const OWNER_PASSWORD = process.env.OWNER_PASSWORD || "CertE2E-Owner!2026";
-const SOURCE_ID = "c:e2000000-0000-4000-8000-000000000010"; // fixture link (acceptance report)
+const SOURCE_ID = "c:e2e00000-0000-4000-8000-000000000010"; // fixture link (acceptance report)
 const TEMPLATE_ID = "f5003ad5-5c23-4680-9c61-b8361db3b6bb"; // approved Oak template
 const OUT = process.env.EVIDENCE_DIR || path.join(process.cwd(), "evidence/prepare-probe");
 
