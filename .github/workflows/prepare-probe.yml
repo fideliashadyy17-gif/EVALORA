@@ -1,0 +1,50 @@
+name: prepare probe vs production
+
+# Performs the exact Option A prepare POST through a real owner session and
+# reports the API response as an annotation (diagnoses prepare failures the
+# acceptance suite only sees as an expired toast). Creates at most one
+# disposable prepared batch (no student data) when it succeeds.
+
+run-name: prepare probe vs ${{ inputs.base_url }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Production base URL"
+        required: true
+        default: "https://evalora-edu.online"
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Playwright + chromium
+        run: |
+          npm i --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+      - name: Run the prepare probe
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          EVIDENCE_DIR: ${{ github.workspace }}/evidence/prepare-probe
+        run: |
+          set -o pipefail
+          node scripts/certificates/prepare-probe.mjs 2>&1 | tee /tmp/prepare-probe.log
+      - name: Upload response evidence (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prepare-probe
+          path: evidence/prepare-probe
+          if-no-files-found: warn

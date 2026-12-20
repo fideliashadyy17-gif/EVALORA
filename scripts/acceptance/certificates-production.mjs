@@ -377,6 +377,21 @@ async function main() {
     pass("leaderboard API: finalized entries with real names + scores (12400 / 11100)");
 
     /* ── Requirement 1: Option A ── */
+    // Keep the prepare API response: the success toast auto-dismisses long
+    // before a timeout is declared, and the response body is the only place
+    // the server's reason lives.
+    const prepareApiCalls = [];
+    page.on("response", async (r) => {
+      if (r.request().method() === "POST" && r.url().includes("/api/certificates/batches")) {
+        let body = "";
+        try {
+          body = (await r.text()).slice(0, 400);
+        } catch {
+          body = "<unreadable>";
+        }
+        prepareApiCalls.push(`HTTP ${r.status()} ${body}`);
+      }
+    });
     await page.goto(`${BASE}/dashboard/certificates/pre-print`, { waitUntil: "domcontentloaded" });
     await page.locator('label:has-text("Competition source") select').selectOption(source.id);
     await page.locator('label:has-text("Template") select').selectOption(templateId);
@@ -390,7 +405,8 @@ async function main() {
         notice: document.querySelector("div.rounded-lg.px-4")?.textContent ?? "",
         body: document.body.innerText.slice(0, 300),
       }));
-      say(`prepare state: url=${state.url} notice="${state.notice}" body="${state.body.replace(/\s+/g, " ")}"`);
+      say(`prepare state: url=${state.url} notice="${state.notice}" body="${state.body.replace(/\s+/g, " ")}`);
+      say(`prepare api: ${prepareApiCalls.join(" || ") || "<no POST observed>"}`);
       throw err;
     }
     pass("Option A: prepare created 1 up-front numbered position via the real UI");
