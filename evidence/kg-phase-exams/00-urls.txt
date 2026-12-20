@@ -1,0 +1,4 @@
+list: https://evalora-edu.online/dashboard/exams?q=Abacus%20Mental%20Math%20Competition%20KG
+detail elimination: https://evalora-edu.online/dashboard/exams/acf80892-da86-71b2-8baf-1546d10b4339
+detail quarter_final: https://evalora-edu.online/dashboard/exams/f0ce3b7b-bfc5-f13a-d30a-040eb245230f
+detail tie_breaker: https://evalora-edu.online/dashboard/exams/b0c7ae50-8e2a-f308-5fe7-6df06c55788d
