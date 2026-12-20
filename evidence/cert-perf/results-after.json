@@ -1,0 +1,162 @@
+{
+  "label": "after",
+  "base": "https://evalora-edu.online",
+  "when": "2026-12-20T17:37:26.366Z",
+  "samples": 3,
+  "endpoints": [
+    {
+      "endpoint": "GET /dashboard/certificates (hub HTML)",
+      "status": 200,
+      "bytes": 127711,
+      "min": 414,
+      "median": 931,
+      "max": 1209,
+      "failure": null,
+      "raw_ms": [
+        1209,
+        931,
+        414
+      ]
+    },
+    {
+      "endpoint": "GET /dashboard/certificates/pre-print (HTML)",
+      "status": 200,
+      "bytes": 110006,
+      "min": 399,
+      "median": 406,
+      "max": 612,
+      "failure": null,
+      "raw_ms": [
+        406,
+        399,
+        612
+      ]
+    },
+    {
+      "endpoint": "GET /api/certificates/sources",
+      "status": 200,
+      "bytes": 16299,
+      "min": 444,
+      "median": 446,
+      "max": 495,
+      "failure": null,
+      "raw_ms": [
+        495,
+        446,
+        444
+      ]
+    },
+    {
+      "endpoint": "GET /api/certificates/templates",
+      "status": 200,
+      "bytes": 154885,
+      "min": 382,
+      "median": 393,
+      "max": 542,
+      "failure": null,
+      "raw_ms": [
+        542,
+        393,
+        382
+      ]
+    },
+    {
+      "endpoint": "GET /api/certificates/settings",
+      "status": 200,
+      "bytes": 688,
+      "min": 354,
+      "median": 362,
+      "max": 392,
+      "failure": null,
+      "raw_ms": [
+        392,
+        354,
+        362
+      ]
+    },
+    {
+      "endpoint": "GET /api/certificates/batches",
+      "status": 200,
+      "bytes": 7654,
+      "min": 373,
+      "median": 394,
+      "max": 398,
+      "failure": null,
+      "raw_ms": [
+        394,
+        398,
+        373
+      ]
+    },
+    {
+      "endpoint": "GET /api/certificates/batches/{id}",
+      "status": 200,
+      "bytes": 1148,
+      "min": 371,
+      "median": 373,
+      "max": 654,
+      "failure": null,
+      "raw_ms": [
+        654,
+        373,
+        371
+      ]
+    },
+    {
+      "endpoint": "GET /api/certificates/registry",
+      "status": 200,
+      "bytes": 10665,
+      "min": 339,
+      "median": 350,
+      "max": 524,
+      "failure": null,
+      "raw_ms": [
+        339,
+        350,
+        524
+      ]
+    },
+    {
+      "endpoint": "POST /api/certificates/leaderboard",
+      "status": 200,
+      "bytes": 1023,
+      "min": 473,
+      "median": 496,
+      "max": 538,
+      "failure": null,
+      "raw_ms": [
+        538,
+        496,
+        473
+      ]
+    },
+    {
+      "endpoint": "GET /api/certificates/batches/{id}/preprint (PDF render)",
+      "status": 200,
+      "bytes": 85191,
+      "min": 853,
+      "median": 1079,
+      "max": 1134,
+      "failure": null,
+      "raw_ms": [
+        1134,
+        1079,
+        853
+      ]
+    },
+    {
+      "endpoint": "GET /api/certificates/{id}/pdf (complete render)",
+      "status": 200,
+      "bytes": 102514,
+      "min": 543,
+      "median": 557,
+      "max": 1051,
+      "failure": null,
+      "raw_ms": [
+        543,
+        557,
+        1051
+      ]
+    }
+  ]
+}
