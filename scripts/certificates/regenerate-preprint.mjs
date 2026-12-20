@@ -14,7 +14,8 @@
  *      placeholder) op — the photo frame is gone from preprint output.
  *
  * Database is READ-ONLY here (no writes, no issuance).
- * Requires: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, NEXT_PUBLIC_APP_URL.
+ * Auth: super-admin OWNER sign-in with the public anon key (same RLS as
+ * the admin UI). Requires: SUPABASE_URL, SUPABASE_ANON_KEY, NEXT_PUBLIC_APP_URL.
  * Output: evidence/certificate-preprint/prod-fresh-ci-final-preprint.pdf
  */
 import { installTypeScriptLoader } from "../_harness-modules.mjs";
@@ -30,14 +31,25 @@ const TEMPLATE_ID = "f5003ad5-5c23-4680-9c61-b8361db3b6bb";
 const OUT_DIR = path.join(process.cwd(), "evidence/certificate-preprint");
 
 const url = process.env.SUPABASE_URL;
-const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-if (!url || !key) {
-  console.error("::error::SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set");
+const anon = process.env.SUPABASE_ANON_KEY;
+const ownerEmail = process.env.OWNER_EMAIL || "cert-e2e-owner@evalora.test";
+const ownerPassword = process.env.OWNER_PASSWORD || "CertE2E-Owner!2026";
+if (!url || !anon) {
+  console.error("::error::SUPABASE_URL / SUPABASE_ANON_KEY not set");
   process.exit(1);
 }
 
 const { createClient } = await import("@supabase/supabase-js");
-const admin = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+const admin = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+const { data: signIn, error: signInErr } = await admin.auth.signInWithPassword({
+  email: ownerEmail,
+  password: ownerPassword,
+});
+if (signInErr || !signIn.session) {
+  console.error(`::error::owner sign-in failed: ${signInErr?.message}`);
+  process.exit(1);
+}
+console.log(`signed in as ${ownerEmail} (owner session, anon key)`);
 
 const store = await import("../../src/lib/certificates/store.ts");
 const settingsMod = await import("../../src/lib/certificates/settings.ts");

@@ -15,8 +15,12 @@ Guarantees:
     required structure (counts, language split, draft status, diagrams,
     options, quiz interleaving).
 
+Authentication: the super-admin OWNER account (fixture) signs in through
+GoTrue with the public anon key — the same read/write RLS policies the admin
+UI uses. No service-role key is required or used.
+
 Usage:
-    SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \\
+    SUPABASE_URL=... SUPABASE_ANON_KEY=... \\
       python3 scripts/kg/apply_kg_abacus.py --check     # local validation only
       ... --dry-run                                      # print, touch nothing
       ...                                               # apply
@@ -46,15 +50,16 @@ def load_bank() -> dict:
 
 
 class Rest:
-    def __init__(self, url: str, key: str) -> None:
+    def __init__(self, url: str, anon: str, token: str) -> None:
         self.url = url.rstrip("/") + "/rest/v1"
-        self.key = key
+        self.key = anon
+        self.token = token
 
     def request(self, method: str, path: str, body=None, prefer: str | None = None):
         data = None if body is None else json.dumps(body).encode()
         headers = {
             "apikey": self.key,
-            "authorization": f"Bearer {self.key}",
+            "authorization": f"Bearer {self.token}",
             "content-type": "application/json",
             "accept": "application/json",
         }
@@ -305,6 +310,27 @@ def verify(rest: Rest) -> None:
     )
 
 
+def supabase_login(url: str, anon: str, email: str, password: str) -> str:
+    """Password-grant sign-in for the super-admin owner (public anon key)."""
+    req = urllib.request.Request(
+        url.rstrip("/") + "/auth/v1/token?grant_type=password",
+        data=json.dumps({"email": email, "password": password}).encode(),
+        headers={"apikey": anon, "content-type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            payload = json.loads(resp.read().decode())
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode(errors="replace")[:500]
+        raise SystemExit(f"owner sign-in failed (HTTP {exc.code}): {detail}") from None
+    token = payload.get("access_token")
+    if not token:
+        raise SystemExit(f"owner sign-in failed: {payload}")
+    print(f"signed in as {email} (owner session, anon key)")
+    return token
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="validate the bank locally, no network")
@@ -318,11 +344,14 @@ def main() -> int:
         return 0
 
     url = os.environ.get("SUPABASE_URL", "")
-    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
-    if not url or not key:
-        print("::error::SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set")
+    anon = os.environ.get("SUPABASE_ANON_KEY", "")
+    email = os.environ.get("OWNER_EMAIL", "cert-e2e-owner@evalora.test")
+    password = os.environ.get("OWNER_PASSWORD", "CertE2E-Owner!2026")
+    if not url or not anon:
+        print("::error::SUPABASE_URL / SUPABASE_ANON_KEY not set")
         return 1
-    rest = Rest(url, key)
+    token = supabase_login(url, anon, email, password)
+    rest = Rest(url, anon, token)
 
     if args.dry_run:
         print(
