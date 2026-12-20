@@ -97,7 +97,7 @@ check("preprint keeps the certificate number", preprint.some((op) => op.kind ===
 check("preprint includes the static QR (number known up-front)", preprint.some((op) => op.kind === "qr"));
 check("preprint has no signature pixels", !preprint.some((op) => op.kind === "image" && (op.asset === "director_signature" || op.asset === "head_signature")));
 check("preprint has no photo pixels", !preprint.some((op) => op.kind === "image" && op.asset === "photo" && !op.frameOnly));
-check("preprint reserves the photo frame", preprint.some((op) => op.kind === "image" && op.asset === "photo" && op.frameOnly));
+check("preprint contains no photo frame at all", !preprint.some((op) => op.kind === "image" && op.asset === "photo"));
 check("preprint keeps logo artwork", preprint.some((op) => op.kind === "image" && op.asset === "logo"));
 check("preprint keeps borders/rules", preprint.some((op) => op.kind === "rect") && preprint.some((op) => op.kind === "line"));
 
