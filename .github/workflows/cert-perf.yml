@@ -1,0 +1,101 @@
+name: certificate perf probe
+
+# Before/after timing evidence for the certificate performance work.
+# Measures the real production endpoints (dashboard, list APIs, leaderboard
+# recompute, both PDF render paths) through a real owner session and commits
+# the JSON results to the `evidence/cert-perf` branch — the sandbox cannot
+# reach production, so the GitHub runner is the only measuring point.
+#
+# Dispatch twice: once BEFORE merging optimizations (label=before) and once
+# AFTER the optimized deploy lands (label=after).
+
+run-name: certificate perf probe (${{ inputs.label }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Production base URL under test"
+        required: false
+        default: "https://evalora-edu.online"
+      label:
+        description: "Timing label (before / after)"
+        required: true
+        default: "manual"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: certificate-perf
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright + chromium
+        run: |
+          npm i --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+
+      - name: Run perf probe against production
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          LABEL: ${{ inputs.label }}
+          EVIDENCE_DIR: ${{ github.workspace }}/evidence/cert-perf
+        run: |
+          set -o pipefail
+          node scripts/certificates/perf-probe.mjs 2>&1 | tee /tmp/cert-perf.log
+
+      - name: Upload run artifact (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cert-perf-${{ inputs.label }}
+          path: evidence/cert-perf
+          if-no-files-found: warn
+
+      - name: Publish summary + push evidence branch (always)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          REPORT="$(cat /tmp/cert-perf.log 2>/dev/null)"
+          if [ -z "$REPORT" ]; then REPORT="(the perf probe produced no log — did an earlier step fail?)"; fi
+          {
+            printf '### Certificate perf probe — %s\n\n' "${{ inputs.label }}"
+            printf 'Target: `%s` · commit: `%s`\n\n' "${{ inputs.base_url }}" "$GITHUB_SHA"
+            printf '```text\n%s\n```' "$REPORT"
+          } >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" -F body=@- <<EOF || true
+          ### Certificate perf probe — ${{ inputs.label }}
+
+          Target: \`${{ inputs.base_url }}\` · commit: \`$GITHUB_SHA\`
+
+          \`\`\`text
+          $REPORT
+          \`\`\`
+          EOF
+          git config user.name "cert-perf"
+          git config user.email "cert-perf@users.noreply.github.com"
+          git switch -c evidence/cert-perf || git switch evidence/cert-perf
+          git add -f evidence/cert-perf/ || true
+          if git diff --cached --quiet; then
+            echo "No evidence files to commit"
+          else
+            git commit -m "evidence: cert-perf ${{ inputs.label }} ($GITHUB_SHA)"
+            git push --force origin evidence/cert-perf
+          fi
