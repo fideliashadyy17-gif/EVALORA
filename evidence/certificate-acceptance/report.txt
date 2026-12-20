@@ -1,0 +1,62 @@
+# Certificate functional acceptance — 2026-12-20T07:11:07.841Z
+target: https://evalora-edu.online
+fixture: E2E users + memberships + RBAC roles + competition link were provisioned beforehand via Supabase admin (orchestrator) — org 0a400000-0000-4000-8000-000000000001 (control org de000000-0000-4000-8000-000000000001), source link "Abacus Mental Math Competition — Grade 1 (CI) — Tie-Breaker"; certificate tables start at 0
+probe /api/public/certificates/verify: status=200 body="{\"ok\":true,\"found\":false,\"error\":\"No certificate matches that number. Check every character — numbers look like EVAL-OAK-2027-COMP-000001.\"}"
+probe /api/public/certificates/download: status=404 body="{\"error\":\"No certificate matches that number.\"}"
+PASS  fixture: password grants OK for cert-e2e-owner@evalora.test / cert-e2e-outsider@evalora.test
+PASS  UI login: real sign-in form issues a working session
+shot: 01-dashboard-after-login.jpg
+PASS  hub: all five certificate destinations render
+shot: 02-certificates-hub.jpg
+settings upload notice: director signature uploaded.
+PASS  settings: director identity, signature toggle and signature upload persist
+PASS  settings: reload persistence verified
+shot: 03-settings.jpg
+designer scratch template: id=a75610a7-08aa-4b8f-a79c-f8b7adcf3bb7 name=Certificate 28
+PASS  designer: element added, typography edited (font/size), custom distinction added, saved
+shot: 04-designer.jpg
+PASS  designer: edits + distinction survive reload (persisted in the database)
+source: id=c:e2e00000-0000-4000-8000-000000000010 label=Abacus Mental Math Competition — Grade 1 (CI) — Tie-Breaker finalized=true
+note: semi-final prepare probe → 404 body={"error":"Competition source not found."}
+PASS  eligibility: Final-Quiz-only rule enforced (semi-final/tie-breaker phases not certificate-eligible)
+PASS  leaderboard API: finalized entries with real names + scores (12400 / 11100)
+PASS  Option A: prepare created 1 up-front numbered position via the real UI
+shot: 05-optionA-prepared.jpg
+PASS  Option A preprint PDF: static layer only (title + number, NO name, NO score)
+PASS  Option B: finalized leaderboard table renders both ranked students
+shot: 07-optionB-leaderboard.jpg
+PASS  Option B: photo selected + cropped through the crop modal
+shot: 08-optionB-photo-crop.jpg
+PASS  Option B: certificate generated for the ranked student through the UI
+PASS  Option B: complete PDF opened for immediate printing — popup closed after load
+shot: 09-optionB-generated.jpg
+PASS  Option A: completed from the FINALIZED leaderboard through the UI (automatic matching)
+shot: 06-optionA-completed.jpg
+PASS  Option A: name+score+rank populated, number EVAL-OIS-2026-COMP-000003, status issued
+PASS  Option A complete PDF: title + name + number + configured director
+PASS  Option A overlay PDF: variable data ONLY (name+score), no title/number — 15355B vs complete 87109B
+PASS  Option A: overlay + calibration page generates
+PASS  Option B: photo stored, PDF rendered with photo (102514B > 87109B), rank/score populated
+PASS  registry: 16 unique conforming numbers (EVAL-OIS-2026-COMP-000005, EVAL-OIS-2026-COMP-000004, EVAL-OIS-2026-COMP-000003, EVAL-OIS-2026-COMP-000002, EVAL-OIS-2027-COMP-000001, EVAL-OIS-2026-COMP-000067, EVAL-OIS-2026-COMP-000066, EVAL-OIS-2026-COMP-000065, EVAL-OIS-2026-COMP-000064, EVAL-OIS-2026-COMP-000063, EVAL-OIS-2026-COMP-000062, EVAL-OIS-2026-COMP-000061, EVAL-OIS-2026-COMP-000060, EVAL-OIS-2026-COMP-000059, EVAL-OIS-2026-COMP-000058, EVAL-OIS-2026-COMP-000001)
+PASS  registry: detail drawer shows full lifecycle (issued/printed/public download/audit)
+shot: 10-registry-drawer.jpg
+PASS  registry: admin reprint recorded in the audit trail (counter untouched)
+PASS  registry: admin print recorded (status=printed, printed_at set)
+shot: 11-registry-after-print.jpg
+PASS  portal: verification returns authenticity + masked name + distinction (no full name)
+shot: 12-verify-result.jpg
+PASS  portal: one-time public download served a valid PDF (87109B)
+PASS  portal: second download refused (409 {"error":"This certificate's single public download has already been used. You can still verify it above, or request ano)
+PASS  portal: verification STILL WORKS after download (download_used=true, no pdf_path leak)
+shot: 13-verify-after-download.jpg
+PASS  portal: UI reflects consumption and keeps verification available
+PASS  isolation: second-org user's PostgREST query returns 0 certificate rows (RLS)
+PASS  one-time download counter = exactly 1 (reprint/print did not alter it)
+PASS  isolation: issuing org's own session sees all 16 rows (control)
+PASS  isolation: anonymous request to the registry is 401
+PASS  isolation: authenticated second-org user denied by the app (cert 403, registry 403, pdf 403) — no data leaked
+shot: 14-outsider-denied.jpg
+fixtures: batch=6c5e9f72-9093-446a-a5bc-0f1388bcd4aa certA=6cafe216-417d-488d-a191-f53bb51a68d7(EVAL-OIS-2026-COMP-000003) certB=98fc2588-6aa7-4a9d-8764-45951b867443(EVAL-OIS-2026-COMP-000004)
+note: rows created by this run (fixture link stays, certs/templates/batches/settings/audits/storage are swept) are removed by the orchestrator via Supabase admin right after this report, which then re-verifies zero counts.
+
+== ALL CERTIFICATE ACCEPTANCE CHECKS PASSED
