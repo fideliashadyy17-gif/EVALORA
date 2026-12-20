@@ -335,6 +335,19 @@ async function main() {
       "signature toggle must stay unchecked after save+reload",
     );
     pass("settings: approved identity + unchecked signature persist through save/reload (no overwrite)");
+
+    // Remove the historical demo signature object (uploaded by earlier runs of
+    // this harness) with the org manager's own session — the storage RLS
+    // policy `certphotos_delete` authorises can_manage_org holders, so no
+    // privileged credential is involved. 404 = already gone.
+    const sigDel = await fetch(`${SUPA}/storage/v1/object/certificate-photos/${OIS_ORG}/director_signature.png`, {
+      method: "DELETE",
+      headers: { apikey: ANON, Authorization: `Bearer ${ownerToken}` },
+    });
+    const sigDelText = await sigDel.text().catch(() => "");
+    say(`demo signature object cleanup → HTTP ${sigDel.status} ${sigDelText.slice(0, 160)}`);
+    assert([200, 404].includes(sigDel.status), `signature object delete → ${sigDel.status} ${sigDelText.slice(0, 160)}`);
+    pass("signatories: historical demo signature object removed from storage (or already absent)");
     await shot("03-settings");
 
     /* ── Requirement 3: designer (real editing) ── */
