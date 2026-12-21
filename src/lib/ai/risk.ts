@@ -42,6 +42,10 @@ export const READ_ONLY_TOOLS = new Set<string>([
   "get_exam_results",
   "get_class_statistics",
   "analyze_exam_performance",
+  // Cycle-6 operations intelligence: standings and certificate eligibility
+  // are pure reads — they never prepare, issue or change anything.
+  "get_competition_rankings",
+  "get_certificate_eligibility",
   "validate_examination",
   "list_quizzes",
   "get_quiz",

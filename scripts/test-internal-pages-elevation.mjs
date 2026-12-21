@@ -166,6 +166,15 @@ const APPROVED_MIGRATIONS = [
   // or audit row is read or written; passwords, roles and permissions are
   // untouched; the voluntary MFA management functions stay in place.
   "supabase/migrations/20261221100000_security_privileged_mfa_disabled.sql",
+  // 2026-12-20: cycle-6 verification caught a real defect in
+  // next_certificate_number: the settings UPDATE's `returning ... into` leaves
+  // every target NULL when the organization has no certificate_settings row
+  // yet, so the fresh-settings INSERT wrote number_year = NULL and the first
+  // issuance for any new organization failed. Production never hit it (its
+  // settings row already existed). Replaces the function with a byte-identical
+  // body except the INSERT's year, which now comes from the arguments — same
+  // number format, same privileges, no table or row touched.
+  "supabase/migrations/20261220230001_certificate_number_fresh_settings_fix.sql",
 ];
 
 check("Zero undeclared database migrations introduced", () => {

@@ -1042,6 +1042,8 @@ const VERIFY_OPERATIONS: Record<
       : null,
   produce_document: (d) => (typeof d?.id === "string" ? { table: "ai_deliverables", id: d.id } : null),
   produce_platform_report: (d) => (typeof d?.id === "string" ? { table: "ai_deliverables", id: d.id } : null),
+  prepare_competition_certificates: (d) =>
+    typeof d?.batch_id === "string" ? { table: "certificate_batches", id: d.batch_id } : null,
 };
 
 async function verifyStepOutcome(

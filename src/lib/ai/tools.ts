@@ -483,6 +483,46 @@ export const TOOLS: ToolDefinition[] = [
     modelHint:
       "Use when the user explicitly asks to publish, schedule, end, cancel or archive a competition. Requires human approval. Never use it to publish something the user did not name, and never as a side effect of editing content (that is update_competition).",
   },
+
+  /* ─── Competition rankings & certificates ────────────────────────────── */
+  {
+    name: "get_competition_rankings",
+    title: "Get final competition rankings",
+    description:
+      "Return the official final standings of ONE competition from its finalized live leaderboard: rank, participant, score, plus whether the standings come from the organizer's final snapshot or were recomputed with the live ranking rules. Read-only; a competition without a live session, a session that has not ended, or a session with no participants is reported honestly instead of guessed.",
+    risk: ordinary("competitions.view", "competitions"),
+    input: emptySchema({ competition_id: uuid("The competition id.") }, ["competition_id"]),
+    modelHint:
+      "Use when the user asks for final rankings, standings, classement or podium of a specific competition. Never invent standings for a session that has not ended.",
+  },
+  {
+    name: "get_certificate_eligibility",
+    title: "Check certificate eligibility",
+    description:
+      "Report whether one competition's results are eligible for certificates, using the platform's own rules: resolve the competition through the official certificate source list (Final-Quiz phases and standalone competitions only), read its finalized leaderboard, and show the ranks with their distinctions under the chosen template. Read-only — it never prepares or issues anything.",
+    risk: ordinary("certificates.view", "competitions"),
+    input: emptySchema({
+      competition_id: uuid("The competition id."),
+      template_id: uuid("Optional certificate template id; lists available templates when omitted."),
+    }, ["competition_id"]),
+    modelHint:
+      "Use before preparing certificates, or when the user asks who is eligible for certificates from a competition's final results.",
+  },
+  {
+    name: "prepare_competition_certificates",
+    title: "Prepare competition certificates",
+    description:
+      "Prepare a numbered certificate batch for rank positions of an eligible competition source — the same prepare step the Certificates page runs (batch + pre-print certificates with the organization's numbering sequence and rank distinctions, audited as batch_prepared). Requires certificates.issue. Refuses rank ranges that overlap an existing batch for the same source, so a retry can never duplicate certificates; results are consumed from the finalized leaderboard only at completion.",
+    risk: ordinaryWrite("certificates.issue", "competitions"),
+    input: emptySchema({
+      competition_id: uuid("The competition id."),
+      template_id: uuid("The certificate template id (from get_certificate_eligibility)."),
+      positions: int("How many rank positions to prepare (1–100).", { minimum: 1, maximum: 100 }),
+      start_rank: int("First rank position to prepare (1–1000, default 1).", { minimum: 1, maximum: 1000 }),
+    }, ["competition_id", "template_id", "positions"]),
+    modelHint:
+      "Use only when the user explicitly asks to prepare certificates for a competition's results. Never prepare overlapping rank ranges twice; report the batch id and certificate numbers it created.",
+  },
   {
     name: "update_quiz",
     title: "Update a quiz or paper",

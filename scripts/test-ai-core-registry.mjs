@@ -119,11 +119,14 @@ await test('no tool silently writes without a permission covering a write verb',
     if (!tool.risk.writes) continue;
     // `manage_members` is included deliberately: teaching assignments are
     // written under the same permission that already gates the teacher
-    // directory and the assignment admin surface, and it is a manage verb. The
-    // rule this enforces is "never .view", not a fixed list of suffixes.
+    // directory and the assignment admin surface, and it is a manage verb.
+    // `issue` is included for the same reason: certificate preparation writes
+    // under `certificates.issue` — the exact permission the Certificates page
+    // gates the prepare action with. The rule this enforces is "never .view",
+    // not a fixed list of suffixes.
     assert.match(
       tool.risk.permission,
-      /\.(create|edit|delete|publish|validate|manage|manage_agents|manage_members)$/,
+      /\.(create|edit|delete|publish|validate|manage|manage_agents|manage_members|issue)$/,
       `${tool.name} writes but its permission is "${tool.risk.permission}"`,
     );
   }
