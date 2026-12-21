@@ -14,6 +14,7 @@
  */
 
 import type { DocumentSpec } from "./authoring";
+import { pinServerPdfjsWorker } from "../../pdfjsWorkerPin";
 
 export interface QcProblem {
   problem: string;
@@ -83,18 +84,27 @@ interface PdfDocumentLike {
 }
 
 export async function loadPdfjs(): Promise<PdfjsModule> {
+  // Every branch pins the matching worker module before returning: on the
+  // server the fake-worker handler must come from `globalThis.pdfjsWorker`
+  // (set by the statically traced worker import), never from pdf.js's
+  // runtime resolution of the relative `workerSrc` default, which cannot be
+  // traced into a Vercel lambda. See src/lib/pdfjsWorkerPin.ts for the
+  // reproduced root cause.
   try {
     const mod = (await import("pdfjs-dist/legacy/build/pdf.mjs")) as unknown as PdfjsModule;
+    await pinServerPdfjsWorker("legacy");
     return mod;
   } catch {
     // The CJS test compile turns `import()` into `require()`, which refuses
     // ESM in older shapes: fall back to a genuine dynamic import.
     try {
       const mod = (await import("pdfjs-dist")) as unknown as PdfjsModule;
+      await pinServerPdfjsWorker("standard");
       return mod;
     } catch {
       const dynImport = new Function("s", "return import(s)") as (s: string) => Promise<unknown>;
       const mod = (await dynImport("pdfjs-dist/legacy/build/pdf.mjs")) as PdfjsModule;
+      await pinServerPdfjsWorker("legacy");
       return mod;
     }
   }

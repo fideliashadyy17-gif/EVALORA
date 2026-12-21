@@ -16,6 +16,7 @@ const file = path.resolve('scripts/__extract_test.cjs');
 const original = Module._load;
 Module._load = function(request, parent) {
   if(parent?.filename===file && request==='./csv') return csv;
+  if(parent?.filename===file && request==='./pdfjsWorkerPin') return compile('src/lib/pdfjsWorkerPin.ts', 'scripts/__pdfjsWorkerPin_test.cjs');
   return original.apply(this,arguments);
 };
 const {extractStudentRows} = compile('src/lib/extractServer.ts', file);

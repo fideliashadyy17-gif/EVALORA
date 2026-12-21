@@ -1081,6 +1081,160 @@ await test("PPTX format plumbing: content type, filename and tool hints", async 
   }
 });
 
+/* ═══ 9. The user-reported production case: Grade 7 fractions worksheet ══ */
+
+const WORKSHEET_SPEC = {
+  title: "Grade 7 Mathematics — Fractions Worksheet",
+  subtitle: "Unit 3 · Equivalent fractions, ordering and operations",
+  cover: true,
+  sections: [
+    {
+      heading: "Instructions",
+      blocks: [
+        {
+          kind: "paragraph",
+          text: "This worksheet covers the Grade 7 fractions unit end to end: simplifying a fraction to lowest terms, building equivalent fractions with a common denominator, comparing and ordering fractions on the number line, and adding or subtracting fractions with unlike denominators. Work each exercise in the space provided, show every step of the common-denominator procedure, and check your answers against the answer key on the last page before handing in the sheet.",
+        },
+        {
+          kind: "bullets",
+          items: [
+            "Write every fraction in lowest terms unless the exercise says otherwise.",
+            "Show the common denominator you chose for each addition or subtraction.",
+            "Use the number line sketches to justify the order you give for comparing fractions.",
+            "Challenge problems are optional but earn an extra mark toward the weekly quiz.",
+          ],
+        },
+      ],
+    },
+    {
+      heading: "Exercises",
+      blocks: [
+        {
+          kind: "paragraph",
+          text: "Simplify each fraction, then order the group from least to greatest. For the addition and subtraction items, find the least common denominator first, rewrite each fraction, and simplify the final result completely.",
+        },
+        {
+          kind: "numbered",
+          items: [
+            "Simplify 18/24 to lowest terms and state the greatest common divisor you used.",
+            "Build two fractions equivalent to 3/5 with denominators 15 and 40.",
+            "Order 5/6, 7/10 and 2/3 from least to greatest using common denominators.",
+            "Compute 3/4 + 2/9 and simplify the result.",
+            "Compute 7/8 - 5/12 and simplify the result.",
+            "A recipe needs 2/3 cup of sugar; you have 3/4 cup. How much sugar do you have left?",
+            "Compare 4/9 and 5/12 with the <, > or = symbol and justify your choice.",
+            "Express 0.625 as a fraction in lowest terms, then rename it with denominator 40.",
+          ],
+        },
+      ],
+    },
+    {
+      heading: "Challenge Problems",
+      blocks: [
+        {
+          kind: "paragraph",
+          text: "These two problems combine several skills from the unit. Attempt them after the exercises are complete; write a full explanation, not only the final number, because the reasoning is worth half of the marks on this section of the sheet.",
+        },
+        {
+          kind: "numbered",
+          items: [
+            "A water tank is 5/8 full. After adding 7/20 of its capacity, what fraction of the tank is now full? Give the answer in lowest terms.",
+            "Find two unit fractions whose sum is 5/6 and explain how you found them using a common denominator of 30.",
+          ],
+        },
+      ],
+    },
+    {
+      heading: "Answer Key",
+      blocks: [
+        {
+          kind: "paragraph",
+          text: "Answers for the exercises and the challenge problems are listed below. Mark your own work after you have completed the whole sheet: a correct final answer with no working earns half credit, and an incorrect final answer with correct method earns half credit as well.",
+        },
+        {
+          kind: "bullets",
+          items: [
+            "1. 18/24 = 3/4, greatest common divisor 6.",
+            "2. Equivalents of 3/5 include 9/15 and 24/40.",
+            "3. Order: 7/10 < 2/3 < 5/6.",
+            "4. 3/4 + 2/9 = 35/36.",
+            "5. 7/8 - 5/12 = 11/24.",
+            "6. 3/4 - 2/3 = 1/12 of a cup left.",
+            "7. 4/9 < 5/12 because 48/108 < 45/108 is false: 4/9 = 48/108 and 5/12 = 45/108, so 5/12 is smaller — recheck with denominator 36.",
+            "8. 0.625 = 5/8 = 25/40.",
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+await test("Grade 7 fractions worksheet: produced, reopened, QC-inspected, stored, downloadable", async () => {
+  const transport = transportOf(WORKSHEET_SPEC);
+  const outcome = await runTool(
+    "produce_document",
+    {
+      ...DOC_ARGS,
+      title: WORKSHEET_SPEC.title,
+      brief:
+        "Grade 7 worksheet on fractions: simplify, build equivalents, compare and order fractions, add and subtract with unlike denominators, plus challenge problems and a full answer key.",
+      document_type: "worksheet",
+      language: "en",
+      audience: "Grade 7 class",
+    },
+    { modelTransport: transport },
+  );
+  ok(!outcome.error, `unexpected error: ${outcome.error?.message ?? ""}`);
+  eq(outcome.value.ok, true, JSON.stringify(outcome.value));
+  ok(/Inspection:/.test(outcome.value.summary ?? ""), `visual/layout QC must have run: ${outcome.value.summary}`);
+  eq((outcome.value.links ?? []).length, 2, "a download link and a preview link");
+
+  // The file was really stored for this organization.
+  const rows = shared.tables.get("ai_deliverables") ?? [];
+  const wsRow = rows.filter((r) => r.title === WORKSHEET_SPEC.title).pop();
+  ok(wsRow, "the worksheet deliverable row exists");
+  eq(wsRow.organization_id, ORG);
+  const storedBytes = shared.storage.get(wsRow.path);
+  ok(storedBytes, "the worksheet object is in the bucket");
+  eq(storedBytes.length, wsRow.bytes, "row bytes match the stored object");
+
+  // Reopen after generation: metadata with pdf-lib, text page by page with pdfjs.
+  const pdfLib = await import("pdf-lib");
+  const doc = await pdfLib.PDFDocument.load(storedBytes);
+  eq(doc.getPageCount(), wsRow.pages, "pdf-lib page count must match the row");
+  ok((doc.getTitle() ?? "").includes("Fractions"), `metadata title: ${doc.getTitle()}`);
+
+  const { extractPdfText, validateDocumentPdf } = requireCompiled(path.join(outDir, "out/lib/ai/production/validate.js"));
+  const text = await extractPdfText(storedBytes);
+  eq(text.pages, wsRow.pages, "pdfjs sees the same page count as the store");
+  const flat = text.combined.replace(/\s+/g, " ");
+  for (const needle of [
+    "Grade 7 Mathematics",
+    "Fractions Worksheet",
+    "Instructions",
+    "Exercises",
+    "Challenge Problems",
+    "Answer Key",
+  ]) {
+    ok(flat.includes(needle), `worksheet content rendered: ${needle} — ${flat.slice(0, 240)}`);
+  }
+  ok(/3\/4/.test(flat) && /denominator/i.test(flat), "the fraction exercises are real extractable text");
+  ok(text.perPage.every((t) => t.trim().length > 20), "every page (cover included) carries real text");
+
+  // The QC gate re-opens the same bytes and passes them for real.
+  const qc = await validateDocumentPdf(storedBytes, WORKSHEET_SPEC);
+  ok(qc.ok, `worksheet QC: ${qc.problems.join("; ")}`);
+  eq(qc.pages, wsRow.pages, "QC page count matches the stored row");
+
+  // The stored file downloads as an exact-byte attachment.
+  const res = await callRoute(wsRow.id);
+  eq(res.status, 200);
+  ok((res.headers.get("content-disposition") ?? "").startsWith("attachment;"), "attachment disposition");
+  const body = new Uint8Array(await res.arrayBuffer());
+  eq(body.length, storedBytes.length, "downloaded length matches the stored object");
+  ok(Buffer.from(body).equals(Buffer.from(storedBytes)), "downloaded bytes are identical");
+});
+
 await test("registry counts: 89 tools, both production tools included", () => {
   const { TOOLS, toolsForPermissions } = requireCompiled(path.join(outDir, "out/lib/ai/tools.js"));
   eq(TOOLS.length, 89);

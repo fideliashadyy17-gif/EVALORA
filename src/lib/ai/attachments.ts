@@ -13,6 +13,7 @@
  */
 
 import zlib from "node:zlib";
+import { pinServerPdfjsWorker } from "../pdfjsWorkerPin";
 
 /**
  * The category behind an attachment refusal, so the chat can label the
@@ -135,11 +136,17 @@ type PdfjsModule = {
  * namespace shape is asserted locally because the legacy entry ships no types.
  */
 async function loadPdfjs(): Promise<PdfjsModule> {
+  // Pin the matching worker module first (see src/lib/pdfjsWorkerPin.ts):
+  // the server-side fake worker must resolve through `globalThis.pdfjsWorker`
+  // — a statically traced import — and never through pdf.js's runtime
+  // relative `workerSrc`, which is untraceable in a Vercel lambda.
   try {
     const mod = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    await pinServerPdfjsWorker("legacy");
     return (mod as unknown as { default?: PdfjsModule } & PdfjsModule).default ?? (mod as unknown as PdfjsModule);
   } catch {
     const mod = await import("pdfjs-dist");
+    await pinServerPdfjsWorker("standard");
     return (mod as unknown as { default?: PdfjsModule } & PdfjsModule).default ?? (mod as unknown as PdfjsModule);
   }
 }
