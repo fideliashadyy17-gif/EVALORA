@@ -1114,6 +1114,34 @@ export const TOOLS: ToolDefinition[] = [
       "Call when the user asks to produce, create, generate, write or export a document, report, worksheet, exercise book, guide or similar deliverable as a FILE — not for short answers or chat. Set format from the request (Word → docx, table/spreadsheet → xlsx, else pdf). Pass from_attachments when the request refers to attached files.",
   },
 
+  /* ─── Internet research (real search + real page reads) ──────────────── */
+  {
+    name: "web_search",
+    title: "Search the web and read sources",
+    description:
+      "Search the Internet for information Evalora does not hold and OPEN the top matching pages: returns each source's title, URL, publication date when the page states one, and the text actually read from it. Use ONLY when the answer needs external or current information (news, dates, prices, rankings, official notices, general facts needing sources). Never for greetings, questions about Evalora's own features, mathematics, attached-file questions, or anything the organization's data tools answer (students, classes, examinations, results, attendance). Failures are honest: if the search cannot be reached or nothing reliable is found, the result says so — nothing is ever invented.",
+    risk: ordinary("ai.use"),
+    input: emptySchema(
+      {
+        query: str("What to search for — the user's question, precise and self-contained."),
+        max_results: int("How many top pages to open and read (1–5, default 3)."),
+      },
+      ["query"],
+    ),
+    modelHint:
+      "Plan this ONLY when the needed facts live on the wider Internet, not in Evalora. One call searches and reads the top pages; then reply citing each source by title and URL with its date (or 'date not stated'). If it reports no reliable results, say so plainly instead of guessing.",
+  },
+  {
+    name: "read_webpage",
+    title: "Open one web page",
+    description:
+      "Open ONE public http(s) page by its full address and return its title, publication date when stated, and extracted text. Use when the user names a page to read, or a specific source must be consulted directly. Private, localhost and non-web addresses are refused. Failures are honest — a page that cannot be reached is reported, never paraphrased from memory.",
+    risk: ordinary("ai.use"),
+    input: emptySchema({ url: str("The full public web address to open (https://…).") }, ["url"]),
+    modelHint:
+      "Use when the user gives a URL, or a source from a previous web_search must be opened directly. Never invent a URL — only addresses the user or a search result provided.",
+  },
+
   /* ─── SaaS Super Admin (platform context only) ─────────────────────── */
   ...SAAS_TOOLS,
 

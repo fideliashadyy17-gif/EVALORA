@@ -194,6 +194,34 @@ export const SAAS_TOOLS: ToolDefinition[] = [
     modelHint:
       "Call when the super admin asks for a report, document or exported deliverable as a FILE — not for short answers or chat. Set format from the request (Word → docx, table/spreadsheet → xlsx, else pdf).",
   },
+
+  /* ─── Internet research (platform twin of the organization's tools) ──── */
+  {
+    name: "platform_web_search",
+    title: "Search the web and read sources",
+    description:
+      "Search the Internet for information Evalora does not hold and OPEN the top matching pages: returns each source's title, URL, publication date when the page states one, and the text actually read from it. Platform twin of web_search for the Super Admin console. Use ONLY when the answer needs external or current information (news, dates, prices, rankings, official notices, general facts needing sources) — never for greetings, Evalora's own features, mathematics, or platform/organization records (those use the platform data tools). Failures are honest: if the search cannot be reached or nothing reliable is found, the result says so — nothing is ever invented.",
+    risk: { risk: "ordinary", permission: "platform.view", writes: false, context: "saas" },
+    input: emptySchema(
+      {
+        query: str("What to search for — the user's question, precise and self-contained."),
+        max_results: int("How many top pages to open and read (1–5, default 3)."),
+      },
+      ["query"],
+    ),
+    modelHint:
+      "Plan this ONLY when the needed facts live on the wider Internet, not in Evalora's platform data. One call searches and reads the top pages; then reply citing each source by title and URL with its date (or 'date not stated'). If it reports no reliable results, say so plainly instead of guessing.",
+  },
+  {
+    name: "platform_read_webpage",
+    title: "Open one web page",
+    description:
+      "Open ONE public http(s) page by its full address and return its title, publication date when stated, and extracted text. Platform twin of read_webpage for the Super Admin console. Private, localhost and non-web addresses are refused. Failures are honest — a page that cannot be reached is reported, never paraphrased from memory.",
+    risk: { risk: "ordinary", permission: "platform.view", writes: false, context: "saas" },
+    input: emptySchema({ url: str("The full public web address to open (https://…).") }, ["url"]),
+    modelHint:
+      "Use when the user gives a URL, or a source from a previous platform_web_search must be opened directly. Never invent a URL — only addresses the user or a search result provided.",
+  },
 ];
 
 /* ── Read functions (same queries the SaaS console pages run) ─────────── */
