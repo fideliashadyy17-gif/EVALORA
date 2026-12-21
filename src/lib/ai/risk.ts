@@ -55,6 +55,18 @@ export const READ_ONLY_TOOLS = new Set<string>([
   // Speech-to-text on caller-supplied audio: processes the input and returns
   // text; no platform row is touched.
   "transcribe_audio",
+  // Cycle-8 conversational-intelligence reads: every number comes from the
+  // stored rows; none of them writes, prepares, issues or changes anything.
+  "get_marking_progress",
+  "get_question_coverage",
+  "list_competition_registrations",
+  "list_certificates",
+  "get_student_progress",
+  "get_attendance_summary",
+  "get_org_activity",
+  "list_org_members",
+  "get_assessment_results",
+  "get_plan_module_adoption",
 ]);
 
 export function riskOf(tool: string): RiskClass {

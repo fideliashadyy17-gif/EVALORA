@@ -352,15 +352,15 @@ const runModel = (instruction, planJson, overrides = {}) =>
 // produce_platform_report, and the cycle-6 operations-intelligence reads and
 // write: get_competition_rankings, get_certificate_eligibility and
 // prepare_competition_certificates.
-await test("registry: 79 tools, every one with a model hint and a schema", () => {
-  eq(TOOLS.length, 79);
+await test("registry: 89 tools, every one with a model hint and a schema", () => {
+  eq(TOOLS.length, 89);
   for (const t of TOOLS) {
     ok(t.modelHint && t.modelHint.length > 10, `${t.name} must carry a modelHint`);
     ok(getTool(t.name) === t, `${t.name} must resolve from the index`);
     ok(t.input, `${t.name} must declare an input schema`);
     ok(typeof t.risk.permission === "string" && t.risk.permission.includes("."), `${t.name} must declare a permission key`);
   }
-  eq(toolsForPermissions(() => true).length, 79, "a permitted caller must see all tools");
+  eq(toolsForPermissions(() => true).length, 89, "a permitted caller must see all tools");
 });
 
 /* ═══ 2. LIVE CLASS — real service, real DDL ══════════════════════════ */

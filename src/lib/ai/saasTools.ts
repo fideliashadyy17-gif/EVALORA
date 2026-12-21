@@ -222,6 +222,18 @@ export const SAAS_TOOLS: ToolDefinition[] = [
     modelHint:
       "Use when the user gives a URL, or a source from a previous platform_web_search must be opened directly. Never invent a URL — only addresses the user or a search result provided.",
   },
+  {
+    name: "get_plan_module_adoption",
+    title: "Plan and module adoption",
+    description:
+      "How modules are adopted across the platform: each plan's module matrix (which modules every tier includes), how many organizations sit on each plan, how many organizations carry a modules override, and — per module — how many organizations actually have it enabled once plan defaults and overrides are resolved. Reads the real plans and organizations rows; nothing is estimated.",
+    risk: { risk: "ordinary", permission: "platform.view", writes: false, context: "saas" },
+    input: emptySchema({
+      module: str("Optional module key to zoom in on (e.g. live_class, examinations)."),
+    }),
+    modelHint:
+      "Use for \"which plans include which modules\", \"how many orgs have module X enabled\", \"who is on premium\", plan/module adoption questions. For one organization's own modules use get_institution.",
+  },
 ];
 
 /* ── Read functions (same queries the SaaS console pages run) ─────────── */
@@ -542,6 +554,7 @@ export const SAAS_HANDLERS: Record<string, (r: SaasToolRuntime, args: Record<str
   list_platform_users: (r, a) => listPlatformUsers(r, a),
   platform_content_stats: (r) => platformContentStats(r),
   platform_ai_operations: (r) => platformAiOperations(r),
+  get_plan_module_adoption: (r, a) => planModuleAdoption(r, a),
   set_institution_status: (r, a) => setInstitutionStatus(r, a),
   // produce_platform_report is wired in handlers.ts alongside its organization
   // sibling: both run the shared document-production pipeline, and keeping the
@@ -549,6 +562,126 @@ export const SAAS_HANDLERS: Record<string, (r: SaasToolRuntime, args: Record<str
   // is what lets the pure registry suites compile it without a Next runtime.
 };
 
+
+/* ── Plan & module adoption (control-center questions) ──────────────── */
+
+async function planModuleAdoption(r: SaasToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const denied = superAdminOnly(r);
+  if (denied) return denied;
+  const zoom = typeof args.module === "string" && args.module.trim() ? args.module.trim().slice(0, 60) : null;
+
+  const [plansRes, subsRes, orgsRes] = await Promise.all([
+    r.admin.from("plans").select("id, slug, name, modules").order("slug"),
+    r.admin
+      .from("subscriptions")
+      .select("organization_id, status, plan_id, modules_override, plans(id, slug, name, modules)")
+      .limit(2000),
+    r.admin.from("organizations").select("id").limit(2000),
+  ]);
+  if (plansRes.error || subsRes.error || orgsRes.error) {
+    const message = plansRes.error?.message ?? subsRes.error?.message ?? orgsRes.error?.message ?? "unknown error";
+    return {
+      ok: false,
+      data: {},
+      summary: "The plan matrix could not be read.",
+      error: { code: "internal", message: `Plans could not be read: ${message}` },
+    };
+  }
+
+  type PlanRow = { id: string; slug: string; name: string | null; modules: Record<string, unknown> | null };
+  type SubRow = {
+    organization_id: string;
+    status: string | null;
+    plan_id: string;
+    modules_override: Record<string, unknown> | null;
+    plans: PlanRow[] | PlanRow | null;
+  };
+  const plans = (plansRes.data ?? []) as PlanRow[];
+  const subs = (subsRes.data ?? []) as SubRow[];
+  const orgIds = ((orgsRes.data ?? []) as { id: string }[]).map((o) => o.id);
+  const freePlan = plans.find((pl) => pl.slug === "free") ?? null;
+
+  // One current subscription per organization (active/trialing first, else the
+  // newest), the same resolution the entitlements layer uses; organizations
+  // without one fall back to the free plan matrix. The subscription's
+  // modules_override layers on top; a missing key anywhere means the catalogue
+  // default (enabled).
+  const currentSubByOrg = new Map<string, SubRow>();
+  for (const sub of subs) {
+    const existing = currentSubByOrg.get(sub.organization_id);
+    if (!existing) currentSubByOrg.set(sub.organization_id, sub);
+    else {
+      const rank = (s: SubRow) => (["active", "trialing"].includes(s.status ?? "") ? 1 : 0);
+      if (rank(sub) > rank(existing)) currentSubByOrg.set(sub.organization_id, sub);
+    }
+  }
+  const resolveFor = (orgId: string) => {
+    const sub = currentSubByOrg.get(orgId) ?? null;
+    const embedded = sub?.plans ?? null;
+    const plan = (Array.isArray(embedded) ? embedded[0] ?? null : embedded) ?? freePlan;
+    return { plan, override: sub?.modules_override ?? null };
+  };
+
+  const byPlan: Record<string, number> = {};
+  let withOverrides = 0;
+  for (const orgId of orgIds) {
+    const { plan, override } = resolveFor(orgId);
+    const slug = plan?.slug ?? "none";
+    byPlan[slug] = (byPlan[slug] ?? 0) + 1;
+    if (override && Object.keys(override).length > 0) withOverrides += 1;
+  }
+
+  const moduleKeys = new Set<string>();
+  for (const plan of plans) for (const key of Object.keys(plan.modules ?? {})) moduleKeys.add(key);
+
+  const adoption: Record<string, { plan_default: Record<string, boolean>; organizations_enabled: number }> = {};
+  for (const key of [...moduleKeys].sort()) {
+    const planDefault: Record<string, boolean> = {};
+    for (const plan of plans) planDefault[plan.slug] = plan.modules?.[key] !== false;
+    let enabled = 0;
+    for (const orgId of orgIds) {
+      const { plan, override } = resolveFor(orgId);
+      const overridden = override && key in override ? Boolean(override[key]) : null;
+      const resolved = overridden ?? (plan ? plan.modules?.[key] !== false : true);
+      if (resolved) enabled += 1;
+    }
+    adoption[key] = { plan_default: planDefault, organizations_enabled: enabled };
+  }
+
+  const zoomed = zoom ? { [zoom]: adoption[zoom] ?? { plan_default: {}, organizations_enabled: 0 } } : adoption;
+  const planLines = plans.map((pl) => `${pl.slug}: ${byPlan[pl.slug] ?? 0} organization(s)`);
+  const moduleLine = zoom
+    ? `${zoom}: enabled in ${adoption[zoom]?.organizations_enabled ?? 0} of ${orgIds.length} organization(s)`
+    : `${Object.keys(adoption).length} module key(s) tracked across ${orgIds.length} organization(s)`;
+
+  return {
+    ok: true,
+    data: {
+      plans: plans.map((pl) => ({ slug: pl.slug, name: pl.name, modules: pl.modules ?? {} })),
+      organizations_total: orgIds.length,
+      organizations_by_plan: byPlan,
+      organizations_with_module_overrides: withOverrides,
+      module_adoption: zoomed,
+    },
+    summary:
+      `Plan adoption — ${planLines.join("; ") || "no plans found"}. ` +
+      `${withOverrides} organization(s) carry a modules override. ${moduleLine}.`,
+    preview: {
+      kind: "analysis",
+      title: "Plan & module adoption",
+      sections: [
+        {
+          heading: "Organizations by plan",
+          rows: plans.map((pl) => ({ label: pl.slug, value: String(byPlan[pl.slug] ?? 0) })),
+        },
+        {
+          heading: "Module adoption",
+          rows: Object.entries(zoomed).map(([key, v]) => ({ label: key, value: `${v.organizations_enabled} org(s)` })),
+        },
+      ],
+    },
+  };
+}
 
 /* ── Platform users, content statistics and AI operations monitoring ──── */
 

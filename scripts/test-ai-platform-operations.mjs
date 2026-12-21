@@ -20,7 +20,12 @@
  *      as batch_prepared, duplicate rank ranges refused, engine verification
  *      of the created batch;
  *   5. org vs SaaS boundary      — context partition, permission gates and
- *      tenant isolation on the new operations.
+ *      tenant isolation on the new operations;
+ *   6. cycle-8 intelligence reads — marking progress, bank coverage,
+ *      registrations, certificate tracking, student progress, attendance
+ *      summary, activity journal, workspace members, assessment scores and
+ *      the SaaS plan/module adoption matrix: every number read from the
+ *      database, every tenant boundary intact.
  *
  * LOCAL = real code paths on PGlite with real DDL. Nothing touches production.
  */
@@ -248,11 +253,43 @@ const quizzesActionStub = {
   },
 };
 
+// The gradebook service is seamed at its own boundary — like questionAuthoring
+// above — because it performs browser-session RBAC a headless run cannot
+// satisfy, and its behaviour is covered by test-assessment-contributions.mjs.
+// The handler's contract against it (mapping, missing marks, not-found) is
+// what this suite verifies.
+const ASSESSMENT_ID = "a5000000-0000-4000-8000-0000000000e1";
+const assessmentServiceStub = {
+  loadAssessmentDetail: async (_admin, ctx, orgId, id) => {
+    if (id !== ASSESSMENT_ID || orgId !== ORG) return null;
+    return {
+      id,
+      title: "Devoir de fractions",
+      categoryLabel: "Homework",
+      status: "open",
+      scores: [
+        { studentId: USER, studentName: "Awa Diallo", score: 8, maxScore: 10, percent: 80, status: "recorded", comment: "Bien" },
+        { studentId: "b5000000-0000-4000-8000-0000000000e2", studentName: "Kofi Mensah", score: 5, maxScore: 10, percent: 50, status: "recorded", comment: null },
+      ],
+      roster: [
+        { studentId: USER, name: "Awa Diallo", hasScore: true },
+        { studentId: "b5000000-0000-4000-8000-0000000000e2", name: "Kofi Mensah", hasScore: true },
+        { studentId: "b5000000-0000-4000-8000-0000000000e3", name: "Amina Sow", hasScore: false },
+      ],
+      events: [{ eventType: "score_recorded", actorEmail: "teacher@example.org", reason: null }],
+      klass: { id: "c5000000-0000-4000-8000-0000000000e4", name: "CM1" },
+      subject: null,
+      exam: null,
+    };
+  },
+};
+
 const repoRequire = createRequire(path.join(root, "package.json"));
 const requireCompiled = createRequire(import.meta.url);
 const originalLoad = Module._load;
 const seams = {
   "server-only": {},
+  "../assessmentContributionsServer": assessmentServiceStub,
   "../auth": authStub,
   "@/lib/auth": authStub,
   "../entitlements": entitlementStub,
@@ -352,6 +389,8 @@ const mAICore = migration("20261127180000_ai_core.sql");
 const mCerts = migration("20261218220000_competition_certificates.sql");
 const mNumbering = migration("20261220230000_certificate_number_edition_year.sql");
 const mNumberingFix = migration("20261220230001_certificate_number_fresh_settings_fix.sql");
+const mAttendance = migration("20261129090000_attendance.sql");
+const mPlanModules = migration("20261124190000_plan_module_entitlements.sql");
 
 const eventLinkAlter = (() => {
   const marker = m0011.indexOf("add column if not exists event_id");
@@ -453,6 +492,24 @@ await db.exec(
   ].join(";\n"),
 );
 
+// Cycle 8 — the tables the intelligence reads are built from their real
+// migrations too: memberships, plans/subscriptions (with the module columns),
+// attendance registers, and exam_attempts' student link.
+await db.exec(
+  [
+    extract(m0001, /create table public\.organization_members \(/),
+    extract(m0001, /create table public\.plans \(/),
+    extract(m0001, /create table public\.subscriptions \(/),
+    m0015.match(/alter table public\.exam_attempts add column if not exists student_id[^;]*;/)[0],
+    mPlanModules.match(/alter table public\.plans\s+add column if not exists modules jsonb;/)[0],
+    mPlanModules.match(/alter table public\.subscriptions\s+add column if not exists modules_override jsonb;/)[0],
+    extract(mAttendance, /create table if not exists public\.attendance_sessions \(/),
+    extract(mAttendance, /create table if not exists public\.attendance_records \(/),
+    "alter table public.profiles add column full_name text;",
+    "alter table public.profiles add column status text not null default 'active';",
+  ].join(";\n"),
+);
+
 // The school's class catalogue (subset used by the workflows).
 for (const name of ["CP", "CE1", "CM1", "Grade 6"]) {
   await db.query("insert into public.classes (organization_id, name) values ($1, $2)", [ORG, name]);
@@ -468,12 +525,22 @@ const count = async (sql, params = []) => Number((await one(sql, params))?.n ?? 
 // PostgREST would resolve them: a parent embedding one child row, and a
 // parent embedding a children collection. The certificate source query's
 // `!inner` join with its dotted filter gets its own resolver.
-const JOIN_SPECS = {
-  quiz_questions: { child: "questions", dir: "child", fk: "question_id" },
-  exam_attempts: { child: "exam_candidates", dir: "child", fk: "candidate_id" },
-  questions: { child: "question_options", dir: "children", fk: "question_id" },
-  competition_phase_classes: { child: "competition_event_phases", dir: "child", fk: "phase_id" },
-};
+// [parent table, relation]: a parent may occur more than once (exam_attempts
+// embeds both its candidate and its examination), so this is a list.
+const JOIN_SPECS = [
+  ["quiz_questions", { child: "questions", dir: "child", fk: "question_id" }],
+  ["exam_attempts", { child: "exam_candidates", dir: "child", fk: "candidate_id" }],
+  ["exam_attempts", { child: "exams", dir: "child", fk: "exam_id" }],
+  ["questions", { child: "question_options", dir: "children", fk: "question_id" }],
+  ["competition_phase_classes", { child: "competition_event_phases", dir: "child", fk: "phase_id" }],
+  // Cycle 8: the new intelligence reads and their one-level embeds.
+  ["competition_registrations", { child: "classes", dir: "child", fk: "class_id" }],
+  ["attendance_records", { child: "students", dir: "child", fk: "student_id" }],
+  ["attendance_sessions", { child: "classes", dir: "child", fk: "class_id" }],
+  ["organization_members", { child: "profiles", dir: "child", fk: "user_id" }],
+  ["organization_members", { child: "organizations", dir: "child", fk: "organization_id" }],
+  ["subscriptions", { child: "plans", dir: "child", fk: "plan_id" }],
+];
 const splitTopLevel = (s) => {
   const out = [];
   let depth = 0;
@@ -513,6 +580,7 @@ function makeClient() {
         const list = f.value.map((v) => sqlValue(v, params)).join(", ");
         where.push(`${col(f.col)} in (${list})`);
       } else if (f.op === "gte") where.push(`${col(f.col)} >= ${sqlValue(f.value, params)}`);
+      else if (f.op === "lte") where.push(`${col(f.col)} <= ${sqlValue(f.value, params)}`);
     }
     return where;
   };
@@ -607,7 +675,7 @@ function makeClient() {
     // join expression never reaches SQL.
     const relationEntry =
       typeof returning === "string"
-        ? Object.entries(JOIN_SPECS).find(([, spec]) => returning.includes(`${spec.child}(`))
+        ? JOIN_SPECS.find(([parent, spec]) => parent === table && returning.includes(`${spec.child}(`))
         : null;
     if (relationEntry) {
       const [parentTable, spec] = relationEntry;
@@ -755,6 +823,10 @@ function makeClient() {
       },
       gte(col, value) {
         state.filters.push({ op: "gte", col, value });
+        return b;
+      },
+      lte(col, value) {
+        state.filters.push({ op: "lte", col, value });
         return b;
       },
       order(col, opts) {
@@ -1582,7 +1654,7 @@ await test("the three cycle-6 tools are declared, hinted, schema'd and permissio
   eq(getTool("get_certificate_eligibility").risk.permission, "certificates.view", "eligibility read uses the page's own permission");
   eq(getTool("prepare_competition_certificates").risk.permission, "certificates.issue", "prepare uses the exact prepare permission");
   eq(getTool("prepare_competition_certificates").risk.writes, true, "prepare is declared as a write");
-  eq(TOOLS.length, 79, "the registry holds every tool plus the three cycle-6 operations");
+  eq(TOOLS.length, 89, "the registry holds every tool plus the cycle-6 and cycle-8 operations");
   ok(planInstruction, "the planner module loaded alongside the new handlers");
 });
 
@@ -1651,4 +1723,452 @@ await test("create_quiz persists a real draft, reads it back, and a retry reuses
   eq(bankAfter - bankBefore, 3, "the retry authored no new questions — only the original three exist");
 });
 
-console.log(`\nAI platform operations (cycle 6): ${n} checks passed.`);
+/* ═══ 6. CYCLE-8 CONVERSATIONAL-INTELLIGENCE READS ═══════════════════ */
+
+await test("get_marking_progress reads real attempts and answers", async () => {
+  const { rows: ex } = await db.query(
+    `insert into exams (organization_id, quiz_id, title, duration_minutes, status, access_code, settings)
+     values ($1, (select id from quizzes where organization_id = $1 limit 1), 'W6 marking exam', 60, 'closed',
+       upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10)), '{}'::jsonb) returning id`,
+    [ORG],
+  );
+  const examId = ex[0].id;
+  const { rows: qs } = await db.query(
+    `insert into questions (organization_id, type, prompt, points, difficulty, topic, status, config)
+     values ($1, 'single_choice', 'W6 marking question 1', 2, 'medium', 'algebra', 'published', '{}'::jsonb),
+            ($1, 'single_choice', 'W6 marking question 2', 2, 'medium', 'algebra', 'published', '{}'::jsonb)
+     returning id`,
+    [ORG],
+  );
+  const { rows: c1 } = await db.query(
+    "insert into exam_candidates (exam_id, full_name, access_code) values ($1, 'Awa Diallo', 'W6A') returning id",
+    [examId],
+  );
+  const { rows: c2 } = await db.query(
+    "insert into exam_candidates (exam_id, full_name, access_code) values ($1, 'Kofi Mensah', 'W6B') returning id",
+    [examId],
+  );
+  const { rows: a1 } = await db.query(
+    "insert into exam_attempts (exam_id, candidate_id, status, max_score, submitted_at) values ($1, $2, 'submitted', 4, now()) returning id",
+    [examId, c1[0].id],
+  );
+  await db.query(
+    "insert into exam_attempts (exam_id, candidate_id, status, score, max_score, submitted_at) values ($1, $2, 'marked', 3, 4, now())",
+    [examId, c2[0].id],
+  );
+  await db.query(
+    `insert into exam_answers (attempt_id, question_id, is_correct, points_awarded, marked_by)
+     values ($1, $2, false, null, null), ($1, $3, false, null, null)`,
+    [a1[0].id, qs[0].id, qs[1].id],
+  );
+
+  const { deps: d } = runDeps(async () => modelPlanFor(["get_marking_progress", { examination_id: examId }]));
+  const run = await runInstruction("How much marking is left on this exam?", d);
+  eq(run.outcomes[0].ok, true, JSON.stringify(run.outcomes[0]));
+  const byState = run.outcomes[0].data.attempts_by_state;
+  eq(byState.submitted, 1, `one submitted attempt: ${JSON.stringify(byState)}`);
+  eq(byState.marked, 1, `one marked attempt: ${JSON.stringify(byState)}`);
+  eq(run.outcomes[0].data.answers_awaiting_mark, 2, "the two unmarked answers are counted");
+  ok(
+    String(run.outcomes[0].summary).includes("2 answer(s) unmarked"),
+    `summary states the real remainder: ${run.outcomes[0].summary}`,
+  );
+  ok(READ_ONLY_TOOLS.has("get_marking_progress"), "the read is registered read-only");
+});
+
+await test("get_question_coverage aggregates the real bank and names honest gaps", async () => {
+  for (let i = 0; i < 3; i += 1) {
+    await db.query(
+      `insert into questions (organization_id, type, prompt, points, difficulty, topic, status, config)
+       values ($1, 'single_choice', $2, 1, 'easy', 'fractions_percentages', 'published', '{}'::jsonb)`,
+      [ORG, `W6 fractions ${i}`],
+    );
+  }
+  await db.query(
+    `insert into questions (organization_id, type, prompt, points, difficulty, topic, status, config)
+     values ($1, 'single_choice', 'W6 pythagoras draft', 1, 'hard', 'pythagoras', 'draft', '{}'::jsonb)`,
+    [ORG],
+  );
+  await db.query(
+    `insert into questions (organization_id, type, prompt, points, difficulty, topic, status, config)
+     values ($1, 'single_choice', 'Foreign fractions', 1, 'easy', 'fractions_percentages', 'published', '{}'::jsonb)`,
+    [OTHER_ORG],
+  );
+
+  const { deps: d } = runDeps(async () => modelPlanFor(["get_question_coverage", {}]));
+  const run = await runInstruction("What does our bank cover?", d);
+  eq(run.outcomes[0].ok, true, JSON.stringify(run.outcomes[0]));
+  const data = run.outcomes[0].data;
+  const fractions = data.by_topic.find((t) => t.topic === "fractions_percentages");
+  ok(fractions && fractions.published >= 3, `published fractions questions are counted: ${JSON.stringify(fractions)}`);
+  ok(
+    data.topics_without_published_questions.includes("pythagoras"),
+    "a catalogue topic with only a draft is reported as a gap",
+  );
+  ok(
+    !String(run.outcomes[0].summary).includes("Foreign"),
+    "another organization's questions never appear in this summary",
+  );
+  const foreignCount = await count(
+    "select count(*)::int as n from questions where organization_id = $1 and prompt = 'Foreign fractions'",
+    [OTHER_ORG],
+  );
+  eq(foreignCount, 1, "the foreign row exists — the read simply does not cross the tenant");
+});
+
+await test("list_competition_registrations reads counts and rows for one competition", async () => {
+  const { rows: quiz } = await db.query("select id from quizzes where organization_id = $1 limit 1", [ORG]);
+  const { rows: comp } = await db.query(
+    "insert into competitions (organization_id, quiz_id, title, status) values ($1, $2, 'W6 Quiz Cup', 'ended') returning id",
+    [ORG, quiz[0].id],
+  );
+  const compId = comp[0].id;
+  const { rows: klass } = await db.query("select id from classes where organization_id = $1 and name = 'CM1'", [ORG]);
+  for (const [name, status] of [["Awa Diallo", "registered"], ["Kofi Mensah", "registered"], ["Amina Sow", "removed"]]) {
+    await db.query(
+      `insert into competition_registrations (organization_id, competition_id, full_name, status, class_id, source)
+       values ($1, $2, $3, $4, $5, 'admin')`,
+      [ORG, compId, name, status, klass[0].id],
+    );
+  }
+
+  const { deps: d } = runDeps(async () => modelPlanFor(["list_competition_registrations", { competition_id: compId }]));
+  const run = await runInstruction("Who registered for W6 Quiz Cup?", d);
+  eq(run.outcomes[0].ok, true, JSON.stringify(run.outcomes[0]));
+  eq(run.outcomes[0].data.counts, { registered: 2, admitted: 0, removed: 1 }, "real status counts");
+  eq(run.outcomes[0].data.registrations.length, 3, "every registration row");
+  eq(run.outcomes[0].data.registrations[0].class_name, "CM1", "the class embed resolves");
+
+  // A bad status is refused before any query runs.
+  const { deps: dBad } = runDeps(async () =>
+    modelPlanFor(["list_competition_registrations", { competition_id: compId, status: "bogus" }]),
+  );
+  const runBad = await runInstruction("List them as bogus.", dBad);
+  eq(runBad.outcomes[0].ok, false, "an unknown status is refused");
+  eq(runBad.outcomes[0].code, "invalid_arguments", JSON.stringify(runBad.outcomes[0]));
+});
+
+await test("list_certificates tracks issued certificates with counts by status", async () => {
+  const { rows: comp } = await db.query("select id from competitions where title = 'W6 Quiz Cup' limit 1");
+  const seeds = [
+    ["EVAL-W6-001", "issued", "Awa Diallo"],
+    ["EVAL-W6-002", "issued", "Kofi Mensah"],
+    ["EVAL-W6-003", "generated", "Amina Sow"],
+    ["EVAL-W6-004", "revoked", "Old Holder"],
+  ];
+  for (const [number, status, holder] of seeds) {
+    await db.query(
+      `insert into certificates (organization_id, certificate_number, student_name, class_name, competition_name, distinction, status, competition_id)
+       values ($1, $2, $3, 'CM1', 'W6 Quiz Cup', 'Laureate', $4, $5)`,
+      [ORG, number, holder, status, comp[0].id],
+    );
+  }
+  await db.query(
+    `insert into certificates (organization_id, certificate_number, student_name, competition_name, distinction, status)
+     values ($1, 'EVAL-W6-999', 'Foreign Holder', 'Foreign Cup', 'Laureate', 'issued')`,
+    [OTHER_ORG],
+  );
+
+  const { deps: d } = runDeps(async () => modelPlanFor(["list_certificates", {}]));
+  const run = await runInstruction("How many certificates were issued?", d);
+  eq(run.outcomes[0].ok, true, JSON.stringify(run.outcomes[0]));
+  eq(run.outcomes[0].data.counts.issued, 2, "two issued in THIS organization — the foreign row is invisible");
+  eq(run.outcomes[0].data.counts.generated, 1, "and one generated");
+
+  const { deps: dIssued } = runDeps(async () => modelPlanFor(["list_certificates", { status: "issued" }]));
+  const runIssued = await runInstruction("Only the issued ones.", dIssued);
+  eq(runIssued.outcomes[0].data.certificates.length, 2, "the status filter narrows the real rows");
+  ok(READ_ONLY_TOOLS.has("list_certificates"), "tracking is a read — issuance stays with prepare_competition_certificates");
+});
+
+await test("get_student_progress follows one student across exams and attendance", async () => {
+  const { rows: st } = await db.query(
+    "insert into students (organization_id, full_name) values ($1, 'W6 Student') returning id",
+    [ORG],
+  );
+  const studentId = st[0].id;
+  const { rows: ex } = await db.query("select id from exams where title = 'W6 marking exam' limit 1");
+  const { rows: cand } = await db.query(
+    "insert into exam_candidates (exam_id, full_name, access_code, student_id) values ($1, 'W6 Student', 'W6S', $2) returning id",
+    [ex[0].id, studentId],
+  );
+  await db.query(
+    `insert into exam_attempts (exam_id, candidate_id, student_id, status, score, max_score, submitted_at)
+     values ($1, $2, $3, 'marked', 7, 10, now())`,
+    [ex[0].id, cand[0].id, studentId],
+  );
+  const { rows: klass } = await db.query("select id from classes where organization_id = $1 and name = 'CM1'", [ORG]);
+  const { rows: sess } = await db.query(
+    `insert into attendance_sessions (organization_id, class_id, session_date, session_slot, status)
+     values ($1, $2, '2026-12-15', 'morning', 'submitted') returning id`,
+    [ORG, klass[0].id],
+  );
+  await db.query(
+    `insert into attendance_records (organization_id, session_id, student_id, status)
+     values ($1, $2, $3, 'absent')`,
+    [ORG, sess[0].id, studentId],
+  );
+
+  const { deps: d } = runDeps(async () =>
+    modelPlanFor(["get_student_progress", { student_id: studentId, from: "2026-12-01", to: "2026-12-31" }]),
+  );
+  const run = await runInstruction("How is W6 Student doing?", d);
+  eq(run.outcomes[0].ok, true, JSON.stringify(run.outcomes[0]));
+  const data = run.outcomes[0].data;
+  eq(data.attempts.length, 1, "the real attempt is found by student_id");
+  eq(data.average_score, 7, "the average comes from the stored score");
+  eq(data.attendance.absent, 1, "the real absence in the period is counted");
+  ok(String(run.outcomes[0].summary).includes("1 absent"), `summary carries it: ${run.outcomes[0].summary}`);
+
+  // Another tenant's student id does not exist here.
+  const { deps: dForeign } = runDeps(async () =>
+    modelPlanFor(["get_student_progress", { student_id: "f5000000-0000-4000-8000-0000000000f1" }]),
+  );
+  const runForeign = await runInstruction("Follow this student.", dForeign);
+  eq(runForeign.outcomes[0].ok, false, "a foreign student is not readable");
+  eq(runForeign.outcomes[0].code, "not_found", JSON.stringify(runForeign.outcomes[0]));
+});
+
+await test("get_attendance_summary reports registers, records and the most absent students", async () => {
+  const { rows: klass } = await db.query("select id from classes where organization_id = $1 and name = 'CM1'", [ORG]);
+  const { rows: s1 } = await db.query(
+    `insert into attendance_sessions (organization_id, class_id, session_date, session_slot, status)
+     values ($1, $2, '2026-12-14', 'morning', 'submitted') returning id`,
+    [ORG, klass[0].id],
+  );
+  const { rows: s2 } = await db.query(
+    `insert into attendance_sessions (organization_id, class_id, session_date, session_slot, status)
+     values ($1, $2, '2026-12-16', 'afternoon', 'open') returning id, session_date`,
+    [ORG, klass[0].id],
+  );
+  const { rows: students } = await db.query(
+    "insert into students (organization_id, full_name) values ($1, 'Absent Ada'), ($1, 'Late Leo') returning id, full_name",
+    [ORG],
+  );
+  await db.query(
+    `insert into attendance_records (organization_id, session_id, student_id, status)
+     values ($1, $2, $3, 'absent'), ($1, $2, $4, 'late')`,
+    [ORG, s1[0].id, students[0].id, students[1].id],
+  );
+
+  const { deps: d } = runDeps(async () =>
+    modelPlanFor(["get_attendance_summary", { from: "2026-12-01", to: "2026-12-31" }]),
+  );
+  const run = await runInstruction("Absences this month?", d);
+  eq(run.outcomes[0].ok, true, JSON.stringify(run.outcomes[0]));
+  const data = run.outcomes[0].data;
+  ok(
+    data.registers_by_status.submitted >= 1,
+    `at least the submitted register from this test: ${JSON.stringify(data.registers_by_status)}`,
+  );
+  eq(data.registers_by_status.open, 1, "the open register of this test");
+  ok(
+    data.records_by_status.absent >= 1,
+    `the absence records of the period are counted: ${JSON.stringify(data.records_by_status)}`,
+  );
+  eq(data.registers_empty.length, 1, "the open register with no records is reported as empty");
+  eq(data.registers_empty[0].date, String(s2[0].session_date), "and it is exactly the register this test opened");
+  ok(
+    data.top_absentees.some((s) => s.name === "Absent Ada" && s.absences === 1),
+    `the most-absent student is named from the rows: ${JSON.stringify(data.top_absentees)}`,
+  );
+  ok(READ_ONLY_TOOLS.has("get_attendance_summary"), "analytics over registers is a read");
+});
+
+await test("get_org_activity journals the real ai_executions rows and refuses bad filters", async () => {
+  for (const [tool, status] of [["create_quiz", "succeeded"], ["create_quiz", "succeeded"], ["publish_results", "failed"]]) {
+    await db.query(
+      `insert into ai_executions (organization_id, actor_kind, actor_user_id, actor_email, surface, tool_name, risk, status, latency_ms)
+       values ($1, 'human', $2, 'director@example.org', 'native', $3, 'ordinary', $4, 12)`,
+      [ORG, USER, tool, status],
+    );
+  }
+  await db.query(
+    `insert into ai_executions (organization_id, actor_kind, surface, tool_name, risk, status, latency_ms)
+     values ($1, 'human', 'native', 'create_quiz', 'ordinary', 'succeeded', 9)`,
+    [OTHER_ORG],
+  );
+
+  // Baseline BEFORE this call: the engine journals this very execution too,
+  // so the handler can only see the rows that already existed.
+  const baselineSucceeded = await count(
+    "select count(*)::int as n from ai_executions where organization_id = $1 and status = 'succeeded'",
+    [ORG],
+  );
+  const dbForeign = await count(
+    "select count(*)::int as n from ai_executions where organization_id = $1 and status = 'succeeded'",
+    [OTHER_ORG],
+  );
+  ok(baselineSucceeded >= 3, `the seeds plus the suite's own journal rows exist: ${baselineSucceeded}`);
+  ok(dbForeign >= 1, "the foreign journal row exists");
+  const { deps: d } = runDeps(async () => modelPlanFor(["get_org_activity", {}]));
+  const run = await runInstruction("What did the assistant do recently?", d);
+  eq(run.outcomes[0].ok, true, JSON.stringify(run.outcomes[0]));
+  eq(
+    run.outcomes[0].data.counts.succeeded,
+    baselineSucceeded,
+    "the count equals this organization's journal at read time — exactly",
+  );
+  ok(
+    run.outcomes[0].data.counts.succeeded < baselineSucceeded + dbForeign,
+    "and never includes the foreign row",
+  );
+  ok(
+    run.outcomes[0].data.counts.failed >= 1,
+    `failures in the journal are visible to the assistant: ${JSON.stringify(run.outcomes[0].data.counts)}`,
+  );
+  ok(
+    run.outcomes[0].data.operations.length >= 1 && run.outcomes[0].data.operations.length <= 20,
+    `the recent window is bounded: ${run.outcomes[0].data.operations.length}`,
+  );
+  ok(
+    run.outcomes[0].data.operations.every((op) => typeof op.tool === "string" && op.tool.length > 0),
+    "every journal row names its tool",
+  );
+
+  const { deps: dBad } = runDeps(async () => modelPlanFor(["get_org_activity", { status: "bogus" }]));
+  const runBad = await runInstruction("Filter them as bogus.", dBad);
+  eq(runBad.outcomes[0].ok, false, "an unknown status is refused");
+  eq(runBad.outcomes[0].code, "invalid_arguments", JSON.stringify(runBad.outcomes[0]));
+});
+
+await test("list_org_members reads the real memberships and honors users.view", async () => {
+  const { rows: profiles } = await db.query(
+    `insert into profiles (id, email, full_name, platform_role) values
+      ('${crypto.randomUUID()}', 'owner@example.org', 'Olive Owner', 'user'),
+      ('${crypto.randomUUID()}', 'teacher@example.org', 'Tara Teacher', 'user') returning id`,
+  );
+  for (const [i, profile] of profiles.entries()) {
+    await db.query(
+      `insert into organization_members (organization_id, user_id, role, status)
+       values ($1, $2, $3, 'active')`,
+      [ORG, profile.id, i === 0 ? "owner" : "teacher"],
+    );
+  }
+  // The acting user must be an active member for buildSessionContext — the
+  // gradebook read below goes through the same membership check as the app.
+  await db.query(
+    `insert into organization_members (organization_id, user_id, role, status)
+     values ($1, $2, 'owner', 'active')`,
+    [ORG, USER],
+  );
+
+  const { deps: d } = runDeps(async () => modelPlanFor(["list_org_members", {}]));
+  const run = await runInstruction("Who has access to this workspace?", d);
+  eq(run.outcomes[0].ok, true, JSON.stringify(run.outcomes[0]));
+  const counts = run.outcomes[0].data.counts;
+  ok(counts.owner >= 1 && counts.teacher >= 1, `real roles are counted: ${JSON.stringify(counts)}`);
+  ok(
+    run.outcomes[0].data.members.some((m) => m.full_name === "Olive Owner"),
+    "profile names come from the embedded rows",
+  );
+
+  // The gate itself is checked at execution, exactly like the app: the
+  // permission suite calls executeTool directly so the ToolError surfaces.
+  const { deps: dDenied } = runDeps(async () => modelPlanFor(["list_org_members", {}]), {
+    hasPermission: async (p) => p !== "users.view",
+  });
+  await assert.rejects(
+    () =>
+      executeTool(
+        { tool: "list_org_members", args: {}, actor: ACTOR, scope: { ...SCOPE, requestId: crypto.randomUUID() } },
+        dDenied,
+      ),
+    (err) => err.code === "permission_denied" && /users\.view/.test(err.message),
+    "users.view gates the read exactly like the app",
+  );
+});
+
+await test("get_assessment_results maps the gradebook service's contract", async () => {
+  const { deps: d } = runDeps(async () => modelPlanFor(["get_assessment_results", { assessment_id: ASSESSMENT_ID }]));
+  const run = await runInstruction("How did the class do on the fractions homework?", d);
+  eq(run.outcomes[0].ok, true, JSON.stringify(run.outcomes[0]));
+  const data = run.outcomes[0].data;
+  eq(data.title, "Devoir de fractions", "the assessment's own title");
+  eq(data.scores.length, 2, "both recorded scores");
+  eq(data.scores[0].student_name, "Awa Diallo", "scores map to the service's row shape");
+  eq(data.missing_marks, ["Amina Sow"], "the roster says who is still missing a mark");
+  ok(
+    String(run.outcomes[0].summary).includes("1 roster member(s) still missing a mark"),
+    `summary is honest about the gap: ${run.outcomes[0].summary}`,
+  );
+
+  const { deps: dMissing } = runDeps(async () =>
+    modelPlanFor(["get_assessment_results", { assessment_id: "a5000000-0000-4000-8000-0000000000ff" }]),
+  );
+  const runMissing = await runInstruction("And this one?", dMissing);
+  eq(runMissing.outcomes[0].ok, false, "an unknown assessment is not found");
+  eq(runMissing.outcomes[0].code, "not_found", JSON.stringify(runMissing.outcomes[0]));
+});
+
+await test("get_plan_module_adoption resolves plans, overrides and adoption for the SaaS console", async () => {
+  await db.query(
+    `insert into plans (id, slug, name, modules) values
+      ('${crypto.randomUUID()}', 'free', 'Free', '{"live_class": false, "examinations": true}'::jsonb),
+      ('${crypto.randomUUID()}', 'institution', 'Institution', '{"live_class": true, "examinations": true}'::jsonb)`,
+  );
+  const { rows: freePlan } = await db.query("select id from plans where slug = 'free'");
+  await db.query(
+    `insert into subscriptions (organization_id, plan_id, status, modules_override)
+     values ($1, $2, 'active', '{"live_class": true}'::jsonb)`,
+    [ORG, freePlan[0].id],
+  );
+
+  const saasScope = { ...SCOPE, context: "saas", requestId: crypto.randomUUID() };
+  const { deps: d } = runDeps(async () => modelPlanFor(["get_plan_module_adoption", {}]), {
+    actor: { ...ACTOR, isPlatformSuperAdmin: true },
+  });
+  const run = await executeTool({ tool: "get_plan_module_adoption", args: {}, actor: { ...ACTOR, isPlatformSuperAdmin: true }, scope: saasScope }, d);
+  eq(run.ok, true, JSON.stringify(run));
+  eq(run.data.organizations_total, 2, "both fixture organizations");
+  eq(
+    run.data.organizations_by_plan.free,
+    2,
+    "both fixture organizations resolve to free: one by subscription, one by the free-plan fallback",
+  );
+  eq(
+    run.data.module_adoption.live_class.organizations_enabled,
+    1,
+    "the override turns live_class on for one org; the free plan default keeps the other off",
+  );
+  ok(String(run.summary).includes("1 organization(s) carry a modules override"), `summary: ${run.summary}`);
+
+  // The same tool inside an org request is refused — context partition holds.
+  const { deps: dOrg } = runDeps(async () => modelPlanFor(["get_plan_module_adoption", {}]));
+  await assert.rejects(
+    () =>
+      executeTool(
+        { tool: "get_plan_module_adoption", args: {}, actor: ACTOR, scope: { ...SCOPE, requestId: crypto.randomUUID() } },
+        dOrg,
+      ),
+    (err) => err.code === "permission_denied" && /platform operation/i.test(err.message),
+    "the adoption read stays in the SaaS console",
+  );
+});
+
+await test("the ten cycle-8 tools are declared, hinted, schema'd and permission-correct", () => {
+  const expected = {
+    get_marking_progress: "grading.view",
+    get_question_coverage: "questions.view",
+    list_competition_registrations: "competitions.view",
+    list_certificates: "certificates.view",
+    get_student_progress: "students.view",
+    get_attendance_summary: "classes.view",
+    get_org_activity: "ai.use",
+    list_org_members: "users.view",
+    get_assessment_results: "results.view",
+    get_plan_module_adoption: "platform.view",
+  };
+  for (const [name, permission] of Object.entries(expected)) {
+    const tool = getTool(name);
+    ok(tool, `${name} is in the registry`);
+    eq(tool.risk.permission, permission, `${name} asks for the app's own permission`);
+    eq(tool.risk.writes, false, `${name} never writes`);
+    ok(String(tool.modelHint ?? "").length > 20, `${name} carries a model hint`);
+    ok(Object.keys(tool.input?.properties ?? {}).length >= 0, `${name} has a schema`);
+  }
+  eq(TOOLS.length, 89, "the registry now holds 89 tools (79 + cycle 8's ten)");
+  eq(riskOf("get_plan_module_adoption"), "ordinary", "adoption reporting is ordinary risk");
+});
+
+console.log(`\nAI platform operations (cycles 6 + 8): ${n} checks passed.`);

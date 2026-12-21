@@ -167,10 +167,10 @@ test('read-only roles are flagged as such', () => {
 test('no role lists a tool that does not exist in the registry', () => {
   const start = toolsSrc.indexOf('export const TOOLS: ToolDefinition[] = [');
   const real = new Set([...toolsSrc.slice(start).matchAll(/^    name: "([a-z_]+)",$/gm)].map((m) => m[1]));
-  // 66 since the later cycles added operations the roles can reference
-  // (certificate eligibility/preparation, competition rankings, …); the pin
-  // exists so a registry change is a conscious edit, not a silent drift.
-  eq(real.size, 66, 'registry must still hold 66 tools');
+  // 75 since cycles 5–8 added operations the roles can reference (certificate
+  // eligibility/preparation, competition rankings, marking/attendance reads, …);
+  // the pin exists so a registry change is a conscious edit, not silent drift.
+  eq(real.size, 75, 'registry must still hold 75 organization tools');
   const missing = [];
   for (const role of AGENT_ROLE_LIST) {
     for (const tool of role.tools) if (!real.has(tool)) missing.push(`${role.id}:${tool}`);

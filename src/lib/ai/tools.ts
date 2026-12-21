@@ -1182,6 +1182,128 @@ export const TOOLS: ToolDefinition[] = [
       "Use when the user gives a URL, or a source from a previous web_search must be opened directly. Never invent a URL — only addresses the user or a search result provided.",
   },
 
+  /* ─── Cycle 8 — deeper operational reads the agent was missing ────── */
+
+  {
+    name: "get_marking_progress",
+    title: "Marking progress for an examination",
+    description:
+      "How much of an examination is marked: attempts by state (not started, in progress, submitted, marked), answers still awaiting a mark, and which candidates remain unmarked. Read from the stored attempts and answers — nothing is estimated, and missing data is reported as missing.",
+    risk: ordinary("grading.view", "examinations"),
+    input: emptySchema({ examination_id: uuid("The examination id.") }, ["examination_id"]),
+    modelHint:
+      "Use for \"how much marking is left\", \"which scripts are still unmarked\" or correction follow-up on ONE examination. For the final marks themselves use get_exam_results.",
+  },
+  {
+    name: "get_question_coverage",
+    title: "Question bank coverage",
+    description:
+      "Aggregate the organization's question bank by topic, difficulty and status, and list the topics that hold no usable (published) questions. Use it to spot coverage gaps before building a paper. get_question_bank searches individual questions; this reports the shape of the whole bank.",
+    risk: ordinary("questions.view", "question_bank"),
+    input: emptySchema({ subject_id: uuid("Optional subject id to scope the coverage to.") }),
+    modelHint:
+      "Use for \"what topics does the bank cover\", \"which topics are missing material\", \"is there enough on X\". Never invent a topic that the catalogue does not contain.",
+  },
+  {
+    name: "list_competition_registrations",
+    title: "Competition registrations",
+    description:
+      "The registration list of ONE competition: participant name, class, status (registered, admitted, removed), source and registration time, with counts by status. Read from the real registrations table.",
+    risk: ordinary("competitions.view", "competitions"),
+    input: emptySchema(
+      {
+        competition_id: uuid("The competition whose registrations to list."),
+        status: str("Optional filter: registered, admitted or removed."),
+        limit: int("Maximum rows to return (1–100, default 50)."),
+      },
+      ["competition_id"],
+    ),
+    modelHint:
+      "Use for \"who is registered\", \"how many participants\" and registration follow-up on one competition. Standings live in get_competition_rankings.",
+  },
+  {
+    name: "list_certificates",
+    title: "Issued certificates",
+    description:
+      "Track certificates that already exist: certificate number, holder, class, rank, distinction, status (prepared, awaiting_results, generated, issued, printed, publicly_downloaded, reissued, revoked) and batch — filtered by status, competition or batch, with counts by status. Read-only; issuing stays with prepare_competition_certificates.",
+    risk: ordinary("certificates.view", "competitions"),
+    input: emptySchema({
+      status: str("Optional status filter (e.g. generated, issued, revoked)."),
+      competition_id: uuid("Optional competition id filter."),
+      batch_id: uuid("Optional batch id filter."),
+      limit: int("Maximum rows to return (1–100, default 50)."),
+    }),
+    modelHint:
+      "Use for \"how many certificates were issued\", \"what is the status of certificate X\", \"which certificates came from competition Y\". Never prepare, re-issue or revoke from here.",
+  },
+  {
+    name: "get_student_progress",
+    title: "One student's progress",
+    description:
+      "A longitudinal view of ONE student: enrolment, results across examinations (score, percent, state), the average across marked attempts, and attendance counts (absent, late, excused) in the requested period. Missing data is reported as missing, never as zero.",
+    risk: ordinary("students.view", "students"),
+    input: emptySchema(
+      {
+        student_id: uuid("The student id."),
+        from: str("Optional start date, YYYY-MM-DD (default: last 12 months)."),
+        to: str("Optional end date, YYYY-MM-DD (default: today)."),
+      },
+      ["student_id"],
+    ),
+    modelHint:
+      "Use for individual follow-up: \"how is student X doing\", \"student progress over time\", \"X's absences and results\". For ONE examination's results use get_exam_results.",
+  },
+  {
+    name: "get_attendance_summary",
+    title: "Attendance summary for a period",
+    description:
+      "Absence and lateness analytics for a class (or the whole organization) over a date range: registers opened in the period and their state (open, submitted, locked), present/absent/late/excused record counts, registers started but left empty, and the students with the most absences. Every number comes from the stored registers — an empty register is reported as empty, never as full attendance.",
+    risk: ordinary("classes.view", "attendance"),
+    input: emptySchema({
+      class_id: uuid("Optional class id; omit for the whole organization."),
+      from: str("Start date, YYYY-MM-DD (default: 30 days ago)."),
+      to: str("End date, YYYY-MM-DD (default: today)."),
+    }),
+    modelHint:
+      "Use for \"absences this week/month\", \"attendance report for class X\", \"who needs follow-up for absences\". For one day's roster use read_attendance_register.",
+  },
+  {
+    name: "get_org_activity",
+    title: "Recent assistant and automation activity",
+    description:
+      "The organization's journaled AI operations (the real ai_executions journal): recent tool calls with their status, risk, latency and error codes, plus counts by status. Answers \"what did the assistant do\" and \"did that operation succeed\" from the audit journal, never from memory.",
+    risk: ordinary("ai.use"),
+    input: emptySchema({
+      limit: int("Recent entries to return (1–50, default 20)."),
+      status: str("Optional filter: started, succeeded, failed, denied or awaiting_approval."),
+    }),
+    modelHint:
+      "Use for operation-history and audit questions inside this workspace. Platform-wide operations are platform_ai_operations in the SaaS console.",
+  },
+  {
+    name: "list_org_members",
+    title: "Workspace members and roles",
+    description:
+      "The organization's workspace members: name, email, role, status and when they joined, with counts by role. This is who can sign in to the workspace — distinct from list_teachers and list_students, which describe the school roster.",
+    risk: ordinary("users.view", "team"),
+    input: emptySchema({
+      limit: int("Maximum rows to return (1–100, default 50)."),
+      role: str("Optional role filter (owner, admin, teacher, …)."),
+    }),
+    modelHint:
+      "Use for \"who has access\", \"which admins\", team and role questions. Changing roles or inviting members stays in Team & Roles.",
+  },
+  {
+    name: "get_assessment_results",
+    title: "Assessment scores and roster",
+    description:
+      "One assessment's real scores: per-student score, percent and comment, the roster with who is still missing a mark, the assessment's status and category, and its recent audit events. Read through the same service the gradebook page uses.",
+    risk: ordinary("results.view", "exam_results"),
+    input: emptySchema({ assessment_id: uuid("The assessment id (the contribution record).") }, ["assessment_id"]),
+    modelHint:
+      "Use for \"how did the class do on assessment Y\", \"who is missing a mark\". Creating assessments and recording marks stay with create_assessment and record_assessment_scores.",
+  },
+
   /* ─── SaaS Super Admin (platform context only) ─────────────────────── */
   ...SAAS_TOOLS,
 
