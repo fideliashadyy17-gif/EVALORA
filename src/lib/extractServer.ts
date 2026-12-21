@@ -1,4 +1,5 @@
 import { parseCsv } from "./csv";
+import { pinServerPdfjsWorker } from "./pdfjsWorkerPin";
 
 /**
  * Server-side document extraction for the student-import wizard.
@@ -111,13 +112,17 @@ async function extractCsv(buffer: Buffer): Promise<ExtractResult> {
 }
 
 async function extractPdf(buffer: Buffer): Promise<ExtractResult> {
-  // pdfjs-dist legacy build runs in Node serverless without a worker file.
+  // pdfjs-dist legacy build runs in Node serverless: pin the statically
+  // traced worker module first so the fake worker resolves through
+  // `globalThis.pdfjsWorker`, never through pdf.js's untraceable runtime
+  // relative `workerSrc` (see src/lib/pdfjsWorkerPin.ts).
   const pdfjs = (await import("pdfjs-dist/legacy/build/pdf.mjs")) as unknown as {
     getDocument(args: { data: Uint8Array }): { promise: Promise<{
       numPages: number;
       getPage(n: number): Promise<{ getTextContent(): Promise<{ items: { str: string; transform: number[]; width?: number }[] }> }>;
     }> };
   };
+  await pinServerPdfjsWorker("legacy");
   const doc = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
   const rows: string[][] = [];
   let textLength = 0;
