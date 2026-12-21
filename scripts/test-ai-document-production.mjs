@@ -46,9 +46,12 @@ writeFileSync(
       include: [
         path.join(root, "src/lib/ai/planner.ts"),
         path.join(root, "src/lib/ai/engine.ts"),
-        // Directory include: the "[id]" segment is a glob character class, so
-        // the file itself must be reached through its parent.
+        // The real server action under test (cycle 2 progress wiring).
+        path.join(root, "src/app/dashboard/ai/actions.ts"),
+        // Directory includes: "[id]" segments are glob character classes, so
+        // the files must be reached through their parents.
         path.join(root, "src/app/api/ai/deliverables"),
+        path.join(root, "src/app/api/ai/progress"),
       ],
     },
     null,
@@ -80,6 +83,9 @@ function makeFake() {
   const tables = new Map(); // name -> rows[]
   const storage = new Map(); // path -> Uint8Array
   const journal = [];
+  // Every progress upsert in order — the live-progress assertions read THIS,
+  // i.e. the exact stage sequence the real code emitted.
+  const progressWrites = [];
 
   const rowsOf = (name) => {
     if (!tables.has(name)) tables.set(name, []);
@@ -101,6 +107,17 @@ function makeFake() {
       maybeSingle() { state.mode = "maybeSingle"; return b; },
       then(resolve, reject) {
         const run = () => {
+          if (state.op === "upsert") {
+            const list = Array.isArray(state.payload) ? state.payload : [state.payload];
+            const rows = rowsOf(state.table);
+            for (const p of list) {
+              const i = rows.findIndex((r) => r.id === p.id);
+              if (i >= 0) rows[i] = { ...rows[i], ...p };
+              else rows.push({ ...p });
+              if (state.table === "ai_execution_progress") progressWrites.push({ ...p });
+            }
+            return { data: list, error: null };
+          }
           if (state.op === "insert") {
             const list = Array.isArray(state.payload) ? state.payload : [state.payload];
             const made = list.map((p) => ({ id: crypto.randomUUID(), ...p }));
@@ -127,6 +144,7 @@ function makeFake() {
     tables,
     storage,
     journal,
+    progressWrites,
     auth: { getUser: async () => ({ data: { user: { id: USER } } }) },
     from: builder,
     storage_api: {
@@ -161,7 +179,7 @@ const requestClient = withStorage(shared);
 
 // ── Load the REAL modules through the routing suite's seams ────────────────
 let routeSession = { user: { id: USER, email: "teacher@example.org" }, profile: { platform_role: "user" }, memberships: [{ organization_id: ORG }] };
-let routeOrg = { id: ORG };
+let routeOrg = { id: ORG, status: "active" };
 
 const repoRequire = createRequire(path.join(root, "package.json"));
 const requireCompiled = createRequire(import.meta.url);
@@ -173,8 +191,24 @@ const seams = {
   "@/lib/auth": {
     getSessionContext: async () => routeSession,
     activeOrg: () => routeOrg,
+    requireUser: async () => routeSession,
+    requireSuperAdmin: async () => routeSession,
   },
-  "@/lib/supabase/server": { createAdminClient: () => admin },
+  "@/lib/supabase/server": { createAdminClient: () => admin, createClient: async () => requestClient },
+  // The real server action only READS through these; the fakes answer with
+  // empty-but-valid shapes so the turn reaches the real planner and engine.
+  "@/lib/operationalAccess": { canOperate: async () => true },
+  "@/lib/ai/context": {
+    loadOrganizationContext: async () => ({
+      classes: [],
+      subjects: [],
+      counts: { questions: 0, exams: 0 },
+      modules: [],
+      notes: [],
+    }),
+    renderContextForModel: () => "",
+  },
+  "@/lib/admin": { audit: async () => undefined },
 };
 Module._load = function (request, parent, isMain) {
   if (request === "server-only") return {};
@@ -192,6 +226,13 @@ const { executeTool } = engine;
 const { getTool } = tools;
 const { NextRequest } = repoRequire("next/server");
 const route = requireCompiled(path.join(outDir, "out/app/api/ai/deliverables/[id]/route.js"));
+const progressRoute = requireCompiled(path.join(outDir, "out/app/api/ai/progress/[id]/route.js"));
+const OTHER_USER = "de000000-0000-4000-8000-000000000d04";
+
+const callProgress = (id) =>
+  progressRoute.GET(new NextRequest(`http://localhost/api/ai/progress/${id}`), {
+    params: Promise.resolve({ id }),
+  });
 
 let n = 0;
 const test = async (name, fn) => {
@@ -530,7 +571,225 @@ await test("no session → 401; malformed id → 404", async () => {
   eq(bad.status, 404);
 });
 
-/* ═══ 8. Regression: the pre-existing suites still describe the registry ══ */
+/* ═══ 8. DOCX: real Word file, reopened with mammoth, downloaded ══════════ */
+
+let docxBytes = null;
+let docxRow = null;
+
+await test("produce_document (docx) stores a real Word file validated with mammoth", async () => {
+  const stages = [];
+  const outcome = await runTool("produce_document", { ...DOC_ARGS, format: "docx" }, {
+    onProgress: async (e) => stages.push(e.stage),
+  });
+  ok(!outcome.error, `unexpected error: ${outcome.error?.message ?? ""}`);
+  eq(outcome.value.ok, true, JSON.stringify(outcome.value));
+
+  const rows = shared.tables.get("ai_deliverables") ?? [];
+  docxRow = rows.find((r) => r.format === "docx");
+  ok(docxRow, "a DOCX row exists");
+  eq(docxRow.filename.endsWith(".docx"), true, docxRow.filename);
+  const stored = [...shared.storage.entries()].find(([p]) => p === docxRow.path);
+  ok(stored, "the DOCX object is in the bucket");
+  docxBytes = stored[1];
+  // ZIP package magic (a .docx is an OOXML zip).
+  eq(docxBytes[0], 0x50, "PK zip magic byte 1");
+  eq(docxBytes[1], 0x4b, "PK zip magic byte 2");
+
+  const mammoth = await import("mammoth");
+  const { value } = await mammoth.extractRawText({ buffer: Buffer.from(docxBytes) });
+  ok(value.includes("Rapport trimestriel"), "title re-opened from the DOCX");
+  for (const heading of ["Synthèse générale", "Résultats par compétence", "Plan d'action du second trimestre"]) {
+    ok(value.includes(heading), `section heading re-opened: ${heading}`);
+  }
+  ok(value.includes("Fractions") && value.includes("82 %"), "table cells re-opened");
+  ok(value.length > 800, `body length: ${value.length}`);
+
+  // Exactly one link — DOCX has no browser preview, and none is faked.
+  eq(outcome.value.links.length, 1, "download link only");
+  ok(outcome.value.links[0].href.startsWith("/api/ai/deliverables/"));
+  eq(outcome.value.summary.includes("DOCX"), true, outcome.value.summary);
+
+  // Real pipeline stages were reported while it ran.
+  for (const stage of ["authoring", "constructing", "validating", "storing"]) {
+    ok(stages.includes(stage), `progress stage emitted: ${stage}`);
+  }
+
+  const evidenceDir = path.join(root, "evidence", "cycle1-document-production");
+  mkdirSync(evidenceDir, { recursive: true });
+  writeFileSync(path.join(evidenceDir, "rapport-trimestriel-grade5.docx"), docxBytes);
+});
+
+await test("DOCX download: correct content type, exact bytes, no fake inline preview", async () => {
+  const res = await callRoute(docxRow.id);
+  eq(res.status, 200);
+  ok(
+    res.headers.get("content-type")?.includes("wordprocessingml"),
+    res.headers.get("content-type"),
+  );
+  ok((res.headers.get("content-disposition") ?? "").startsWith("attachment;"));
+  const body = new Uint8Array(await res.arrayBuffer());
+  ok(Buffer.from(body).equals(Buffer.from(docxBytes)), "streamed DOCX identical to the stored object");
+
+  // ?view=1 must NOT pretend Word has a browser viewer.
+  const inline = await callRoute(docxRow.id, `http://localhost/api/ai/deliverables/${docxRow.id}?view=1`);
+  eq(inline.status, 200);
+  ok((inline.headers.get("content-disposition") ?? "").startsWith("attachment;"), inline.headers.get("content-disposition"));
+});
+
+await test("DOCX quality control corrects a thin draft exactly once", async () => {
+  const before = (shared.tables.get("ai_deliverables") ?? []).length;
+  const transport = transportOf((call) => (call === 1 ? THIN_SPEC : FULL_SPEC));
+  const outcome = await runTool("produce_document", { ...DOC_ARGS, format: "docx" }, { modelTransport: transport });
+  ok(!outcome.error, `unexpected error: ${outcome.error?.message ?? ""}`);
+  eq(outcome.value.ok, true);
+  eq(transport.calls.length, 2, "one failed draft + one corrected draft");
+  eq((shared.tables.get("ai_deliverables") ?? []).length, before + 1, "exactly one corrected file stored");
+});
+
+/* ═══ 9. XLSX: real workbook, reopened with @e965/xlsx, downloaded ════════ */
+
+let xlsxBytes = null;
+let xlsxRow = null;
+
+await test("produce_document (xlsx) stores a real workbook validated with the platform reader", async () => {
+  const stages = [];
+  const outcome = await runTool("produce_document", { ...DOC_ARGS, format: "xlsx" }, {
+    onProgress: async (e) => stages.push(e.stage),
+  });
+  ok(!outcome.error, `unexpected error: ${outcome.error?.message ?? ""}`);
+  eq(outcome.value.ok, true, JSON.stringify(outcome.value));
+
+  const rows = shared.tables.get("ai_deliverables") ?? [];
+  xlsxRow = rows.find((r) => r.format === "xlsx");
+  ok(xlsxRow, "an XLSX row exists");
+  eq(xlsxRow.filename.endsWith(".xlsx"), true, xlsxRow.filename);
+  const stored = [...shared.storage.entries()].find(([p]) => p === xlsxRow.path);
+  ok(stored, "the XLSX object is in the bucket");
+  xlsxBytes = stored[1];
+  eq(xlsxBytes[0], 0x50, "PK zip magic byte 1");
+
+  const XLSX = await import("@e965/xlsx");
+  const wb = XLSX.read(xlsxBytes, { type: "array" });
+  // Cover sheet carries the title; one sheet per section.
+  const cover = wb.Sheets[wb.SheetNames[0]];
+  const coverText = XLSX.utils.sheet_to_json(cover, { header: 1, raw: false, defval: "" }).flat().join(" ");
+  ok(coverText.includes("Rapport trimestriel"), "title re-opened from the workbook");
+  for (const heading of ["Synthèse générale", "Résultats par compétence", "Plan d'action du second trimestre"]) {
+    ok(wb.SheetNames.some((n) => n.includes(heading.slice(0, 20))), `section sheet present: ${heading}`);
+  }
+  const allCells = wb.SheetNames
+    .map((n) => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: "" }).flat().join(" "))
+    .join(" ");
+  ok(allCells.includes("Fractions") && allCells.includes("82 %"), "table cells re-opened");
+  ok(allCells.length > 500, `workbook text length: ${allCells.length}`);
+
+  eq(outcome.value.links.length, 1, "download link only (no spreadsheet preview)");
+  eq(outcome.value.summary.includes("XLSX"), true, outcome.value.summary);
+  for (const stage of ["authoring", "constructing", "validating", "storing"]) {
+    ok(stages.includes(stage), `progress stage emitted: ${stage}`);
+  }
+
+  const evidenceDir = path.join(root, "evidence", "cycle1-document-production");
+  writeFileSync(path.join(evidenceDir, "rapport-trimestriel-grade5.xlsx"), xlsxBytes);
+});
+
+await test("XLSX download: correct content type and exact bytes", async () => {
+  const res = await callRoute(xlsxRow.id);
+  eq(res.status, 200);
+  ok(res.headers.get("content-type")?.includes("spreadsheetml"), res.headers.get("content-type"));
+  ok((res.headers.get("content-disposition") ?? "").startsWith("attachment;"));
+  const body = new Uint8Array(await res.arrayBuffer());
+  ok(Buffer.from(body).equals(Buffer.from(xlsxBytes)), "streamed XLSX identical to the stored object");
+});
+
+/* ═══ 10. Both contexts: SaaS twin produces a real XLSX with real stages ══ */
+
+await test("SaaS context: produce_platform_report (xlsx) stores under the platform org", async () => {
+  const stages = [];
+  const outcome = await executeTool(
+    { tool: "produce_platform_report", args: { ...DOC_ARGS, format: "xlsx" }, actor: SUPER_ACTOR, scope: SAAS_SCOPE, execute: true },
+    {
+      hasPermission: async () => true, admin, supabase: requestClient, env: ENV,
+      modelTransport: transportOf(FULL_SPEC),
+      onProgress: async (e) => stages.push(e.stage),
+    },
+  ).then((v) => ({ value: v }), (e) => ({ error: e }));
+  ok(!outcome.error, `unexpected error: ${outcome.error?.message ?? ""}`);
+  eq(outcome.value.ok, true, JSON.stringify(outcome.value));
+  const rows = shared.tables.get("ai_deliverables") ?? [];
+  const saasRow = rows.find((r) => r.tool === "produce_platform_report" && r.format === "xlsx");
+  ok(saasRow, "the SaaS XLSX row exists");
+  eq(saasRow.organization_id, PLATFORM_ORG, "tagged with the platform organization");
+  eq(saasRow.filename.endsWith(".xlsx"), true);
+  for (const stage of ["authoring", "constructing", "validating", "storing"]) {
+    ok(stages.includes(stage), `SaaS progress stage emitted: ${stage}`);
+  }
+  // And the real workbook re-opens.
+  const XLSX = await import("@e965/xlsx");
+  const stored = [...shared.storage.entries()].find(([p]) => p === saasRow.path);
+  const wb = XLSX.read(stored[1], { type: "array" });
+  ok(wb.SheetNames.length >= 4, `cover + sections: ${wb.SheetNames.join(", ")}`);
+});
+
+/* ═══ 11. Truthful live progress through an actual assistant task ═════════ */
+
+await test("the real server action reports real progress stages end to end", async () => {
+  const actions = requireCompiled(path.join(outDir, "out/app/dashboard/ai/actions.js"));
+  const REQ = crypto.randomUUID();
+  shared.progressWrites.length = 0;
+
+  // A rules-routed instruction — no model needed — runs through the REAL
+  // runAssistant: starting → planning → running(step) → complete, each write
+  // produced by the code point it names.
+  const turn = await actions.runAssistant({
+    instruction: "Crée une compétition",
+    mode: "execute",
+    requestId: REQ,
+  });
+  ok(!turn.error, `unexpected turn error: ${turn.error ?? ""}`);
+  eq(turn.executed.length, 1, JSON.stringify(turn.executed));
+  eq(turn.executed[0].ok, true, JSON.stringify(turn.executed[0]));
+
+  const stages = shared.progressWrites.map((w) => w.stage);
+  eq(stages[0], "starting", `sequence: ${stages.join(" → ")}`);
+  eq(stages[1], "planning", `sequence: ${stages.join(" → ")}`);
+  eq(stages[2], "running", `sequence: ${stages.join(" → ")}`);
+  eq(stages[stages.length - 1], "complete", `sequence: ${stages.join(" → ")}`);
+  const running = shared.progressWrites.find((w) => w.stage === "running");
+  ok(/competition/i.test(running.detail ?? ""), `running detail names the operation: ${running.detail}`);
+  eq(running.steps_done, 1);
+  eq(running.steps_total, 1);
+  const final = shared.progressWrites[shared.progressWrites.length - 1];
+  eq(final.status, "done");
+  eq(final.id, REQ, "row id is the submission's requestId");
+  eq(final.user_id, USER);
+});
+
+await test("the progress route serves the submitter's own row and nobody else's", async () => {
+  const REQ = [...shared.progressWrites].reverse().find((w) => w.status === "done")?.id;
+  ok(REQ, "a completed progress row exists");
+
+  const res = await callProgress(REQ);
+  eq(res.status, 200);
+  const row = await res.json();
+  eq(row.status, "done");
+  eq(row.stage, "complete");
+  ok(typeof row.updatedAt === "string" && row.updatedAt.length > 10, "real timestamp");
+
+  // Another user's session gets 404 — progress is per-submitting-user.
+  const saved = routeSession;
+  routeSession = { ...saved, user: { id: OTHER_USER, email: "other@example.org" } };
+  try {
+    const denied = await callProgress(REQ);
+    eq(denied.status, 404);
+  } finally {
+    routeSession = saved;
+  }
+  const bad = await callProgress("not-a-uuid");
+  eq(bad.status, 404);
+});
+
+/* ═══ 12. Regression: the pre-existing suites still describe the registry ══ */
 
 await test("registry counts: 72 tools, both production tools included", () => {
   const { TOOLS, toolsForPermissions } = requireCompiled(path.join(outDir, "out/lib/ai/tools.js"));

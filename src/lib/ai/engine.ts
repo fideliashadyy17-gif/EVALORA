@@ -25,6 +25,7 @@ import { createHash } from "node:crypto";
 import { approvalRequired, riskOf } from "./risk";
 import { getTool } from "./tools";
 import { failureOf, journalStatusFor, ToolError, type ActorIdentity, type CallScope, type ToolResult } from "./types";
+import type { ProgressEvent } from "./progress";
 import { bindExaminationReference, runTool, type ToolRuntime } from "./handlers";
 import { blockWritesForPreview, runInPreviewScope } from "../supabase/previewScope";
 
@@ -176,6 +177,12 @@ export interface EngineDeps {
   subjectScope?: (tool: string, args: Record<string, unknown>) => Promise<{ allowed: boolean; label: string }>;
   /** See `ToolRuntime.publicBaseUrl`. */
   publicBaseUrl?: ToolRuntime["publicBaseUrl"];
+  /**
+   * Real execution progress for this submission (see progress.ts). Emitted by
+   * the document pipeline at its production stages; absent when the caller
+   * does not observe (tests, direct calls).
+   */
+  onProgress?: (event: ProgressEvent) => void | Promise<void>;
 }
 
 /**
@@ -720,6 +727,7 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
     hasPermissionFor: deps.hasPermissionFor ?? deps.hasPermission,
     publicBaseUrl: deps.publicBaseUrl,
     sourceMaterial: deps.sourceMaterial,
+    onProgress: deps.onProgress,
   };
 
   try {

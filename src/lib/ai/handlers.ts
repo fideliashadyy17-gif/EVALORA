@@ -51,6 +51,7 @@ import { materialForCall, sourceMaterialNames, type SourceMaterial } from "./sou
 import type { QuestionPayload } from "../services/questionAuthoring";
 import { modelExamPlan } from "./model";
 import { runDocumentProduction } from "./production/pipeline";
+import type { ProgressEvent } from "./progress";
 import { scoreAnswer } from "../scoring";
 
 export interface ToolRuntime {
@@ -89,6 +90,12 @@ export interface ToolRuntime {
    * from an attachment. Absent when no file was attached. See sourceMaterial.ts.
    */
   sourceMaterial?: SourceMaterial;
+  /**
+   * Real execution progress for this submission (see progress.ts): the
+   * document pipeline reports authoring → constructing → validating →
+   * correcting → storing here. Absent when the caller does not observe.
+   */
+  onProgress?: (event: ProgressEvent) => void | Promise<void>;
 }
 
 /**
@@ -4928,6 +4935,7 @@ async function produceDocument(runtime: ToolRuntime, args: Record<string, unknow
     preferred: { provider: runtime.settings.preferredProvider, model: runtime.settings.preferredModel },
     modelTransport: runtime.modelTransport,
     sourceMaterial: runtime.sourceMaterial,
+    onProgress: runtime.onProgress,
     now: runtime.now,
     args,
   });
@@ -4957,6 +4965,7 @@ async function producePlatformReport(runtime: ToolRuntime, args: Record<string, 
     preferred: { provider: runtime.settings.preferredProvider, model: runtime.settings.preferredModel },
     modelTransport: runtime.modelTransport,
     sourceMaterial: runtime.sourceMaterial,
+    onProgress: runtime.onProgress,
     now: runtime.now,
     args,
   });

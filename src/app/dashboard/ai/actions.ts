@@ -43,6 +43,7 @@ import type { ExecutionOutcome } from "@/lib/ai/engine";
 import { ToolError } from "@/lib/ai/types";
 import { subjectScopeGate } from "@/lib/ai/subjectScope";
 import { decideApprovalForAssistant } from "@/lib/ai/approvals";
+import { progressWriter } from "@/lib/ai/progress";
 
 /**
  * What the page already knows, in the shape the deterministic rules read.
@@ -319,6 +320,10 @@ export async function runAssistant(input: {
     ? input.requestId
     : crypto.randomUUID();
   const scope = { surface: "native" as const, organizationId: org.id, requestId };
+  // Real execution progress for this submission: written only at actual
+  // execution points (planner, steps, document pipeline), polled by the
+  // composer while this turn runs. Never simulated.
+  const emit = progressWriter(admin, { id: requestId, organizationId: org.id, userId: ctx.user.id });
 
   // ── Execute the instruction ─────────────────────────────────────────
   let executed: AssistantTurn["executed"] = [];
@@ -336,6 +341,7 @@ export async function runAssistant(input: {
     // language directs the reply, and `execute` is true only for "Run for
     // real": a preview runs read-only steps on real data and DESCRIBES writing
     // steps instead of running them (enforced by the engine, not by this text).
+    await emit({ stage: "starting", detail: "Request received" });
     const turn = await runConversationTurn(
       state,
       instruction,
@@ -346,6 +352,7 @@ export async function runAssistant(input: {
         scope,
         settings,
         hasPermission,
+        onProgress: emit,
         subjectScope: subjectScopeGate(admin, org.id, ctx.user.id),
         context: [renderContextForModel(context, 3000), pageContextText].join("\n\n"),
         facts: factsFromPage(pageContext),
@@ -418,6 +425,7 @@ export async function runAssistant(input: {
         : error instanceof Error
           ? error.message
           : "The assistant could not complete that request.";
+    await emit({ stage: "failed", detail: message, status: "failed" });
     return { ...empty, grounding, error: message, errorKind: errorKindOf(error) };
   }
 
@@ -442,6 +450,22 @@ export async function runAssistant(input: {
     } catch {
       /* the tool call is already journaled in ai_executions */
     }
+  }
+
+  // Terminal progress state for this submission: delivered, or held for the
+  // human approval that nothing may bypass.
+  if (executed.some((e) => e.code === "approval_required")) {
+    await emit({
+      stage: "awaiting_approval",
+      detail: "A human approval is required — nothing has been changed",
+      status: "awaiting_approval",
+    });
+  } else {
+    await emit({
+      stage: "complete",
+      detail: executed.length ? `${executed.length} operation(s) completed` : "Reply ready",
+      status: "done",
+    });
   }
 
   return {
@@ -626,6 +650,9 @@ export async function runSaaSAssistant(input: {
   };
   const hasPermission = (permission: string) =>
     Promise.resolve(permission === "platform.view" || permission === "platform.manage");
+  // Real execution progress for this submission (same engine, SaaS context):
+  // written only at actual execution points, polled by the composer.
+  const emit = progressWriter(admin, { id: requestId, organizationId: platformOrg.id, userId: ctx.user.id });
 
   let executed: AssistantTurn["executed"] = [];
   let reply = "";
@@ -634,6 +661,7 @@ export async function runSaaSAssistant(input: {
   let failure: { message: string; kind: "provider" | "operation" } | null = null;
 
   try {
+    await emit({ stage: "starting", detail: "Request received" });
     const turn = await runConversationTurn(
       state,
       instruction,
@@ -644,6 +672,7 @@ export async function runSaaSAssistant(input: {
         scope,
         settings,
         hasPermission,
+        onProgress: emit,
         subjectScope: subjectScopeGate(admin, platformOrg.id, ctx.user.id),
         context:
           "You are in the SaaS Super Admin console of Evalora. You help with platform operations: registered institutions, subscriptions, plans, global usage, statistics and operational issues. Every fact must come from the platform tools\u2019 results, never from guesses. This console never touches organization content (classes, questions, examinations): those are the organization workspace\u2019s business.",
@@ -694,6 +723,23 @@ export async function runSaaSAssistant(input: {
       message: err instanceof Error ? err.message : "Something went wrong.",
       kind: errorKindOf(err),
     };
+    await emit({ stage: "failed", detail: failure.message, status: "failed" });
+  }
+
+  if (!failure) {
+    if (executed.some((e) => e.code === "approval_required")) {
+      await emit({
+        stage: "awaiting_approval",
+        detail: "A human approval is required — nothing has been changed",
+        status: "awaiting_approval",
+      });
+    } else {
+      await emit({
+        stage: "complete",
+        detail: executed.length ? `${executed.length} operation(s) completed` : "Reply ready",
+        status: "done",
+      });
+    }
   }
 
   return {

@@ -24,7 +24,16 @@ export interface QcResult {
   pages: number;
   chars: number;
   problems: string[];
+  /**
+   * Format-specific unit count: PDF pages, DOCX paragraphs, XLSX sheets.
+   * `pages` stays the PDF page count (0 for other formats).
+   */
+  units?: number;
 }
+
+export type DocumentFormat = "pdf" | "docx" | "xlsx";
+
+export const DOCUMENT_FORMATS: DocumentFormat[] = ["pdf", "docx", "xlsx"];
 
 /** Lowercase + strip combining marks + collapse space: tolerant of accents. */
 function norm(text: string): string {
@@ -148,5 +157,96 @@ export async function validateDocumentPdf(bytes: Uint8Array, spec: DocumentSpec)
     );
   }
 
-  return { ok: problems.length === 0, pages, chars, problems };
+  return { ok: problems.length === 0, pages, chars, problems, units: pages };
+}
+
+/* ── DOCX: re-open with mammoth (the platform's own DOCX reader) ─────────── */
+
+export async function validateDocumentDocx(bytes: Uint8Array, spec: DocumentSpec): Promise<QcResult> {
+  const problems: string[] = [];
+  if (bytes.length < 2_000) problems.push(`the file is only ${bytes.length} bytes — too small to be a real document`);
+
+  let chars = 0;
+  let units = 0;
+  try {
+    const mammoth = await import("mammoth");
+    const { value } = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
+    chars = value.length;
+    units = value.split(/\n{2,}/).filter((p) => p.trim()).length;
+    const flat = norm(value);
+
+    if (!flat.includes(norm(spec.title).slice(0, 40))) {
+      problems.push(`the title "${spec.title}" does not appear in the document text`);
+    }
+    for (const section of spec.sections) {
+      const heading = norm(section.heading).slice(0, 40);
+      if (heading.length >= 4 && !flat.includes(heading)) {
+        problems.push(`section heading missing from the document: "${section.heading}"`);
+      }
+    }
+    const minBody = spec.sections.length * 120;
+    if (chars < Math.max(400, minBody)) {
+      problems.push(`the document body is too thin (${chars} characters of extracted text)`);
+    }
+  } catch (error) {
+    problems.push(
+      `the produced DOCX could not be re-opened for inspection (${error instanceof Error ? error.message : "unreadable"})`,
+    );
+  }
+  return { ok: problems.length === 0, pages: 0, chars, problems, units };
+}
+
+/* ── XLSX: re-open with @e965/xlsx (the platform's own spreadsheet reader) ─ */
+
+export async function validateDocumentXlsx(bytes: Uint8Array, spec: DocumentSpec): Promise<QcResult> {
+  const problems: string[] = [];
+  if (bytes.length < 2_000) problems.push(`the file is only ${bytes.length} bytes — too small to be a real workbook`);
+
+  let chars = 0;
+  let units = 0;
+  try {
+    const XLSX = await import("@e965/xlsx");
+    const wb = XLSX.read(bytes, { type: "array" });
+    units = wb.SheetNames.length;
+    const cellText: string[] = [];
+    for (const name of wb.SheetNames) {
+      const rows = XLSX.utils.sheet_to_json<string[]>(wb.Sheets[name], { header: 1, raw: false, defval: "" });
+      for (const row of rows) for (const cell of row) if (cell != null) cellText.push(String(cell));
+      cellText.push(name); // sheet names carry the section headings
+    }
+    const combined = cellText.join(" ");
+    chars = combined.length;
+    const flat = norm(combined);
+
+    if (units < 2) problems.push(`the workbook has only ${units} sheet — a document needs its cover and content`);
+    if (!flat.includes(norm(spec.title).slice(0, 40))) {
+      problems.push(`the title "${spec.title}" does not appear in the workbook`);
+    }
+    for (const section of spec.sections) {
+      const heading = norm(section.heading).slice(0, 40);
+      if (heading.length >= 4 && !flat.includes(heading)) {
+        problems.push(`section missing from the workbook: "${section.heading}"`);
+      }
+    }
+    const minBody = spec.sections.length * 80;
+    if (chars < Math.max(300, minBody)) {
+      problems.push(`the workbook content is too thin (${chars} characters of extracted cells)`);
+    }
+  } catch (error) {
+    problems.push(
+      `the produced XLSX could not be re-opened for inspection (${error instanceof Error ? error.message : "unreadable"})`,
+    );
+  }
+  return { ok: problems.length === 0, pages: 0, chars, problems, units };
+}
+
+/** Format dispatch — the pipeline's single QC entry point. */
+export async function validateDocumentBytes(
+  bytes: Uint8Array,
+  spec: DocumentSpec,
+  format: DocumentFormat,
+): Promise<QcResult> {
+  if (format === "docx") return validateDocumentDocx(bytes, spec);
+  if (format === "xlsx") return validateDocumentXlsx(bytes, spec);
+  return validateDocumentPdf(bytes, spec);
 }

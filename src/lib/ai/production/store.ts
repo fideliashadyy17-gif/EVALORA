@@ -10,6 +10,7 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { DocumentFormat } from "./validate";
 
 export const DELIVERABLE_BUCKET = "ai-documents";
 
@@ -20,6 +21,7 @@ export interface SavedDeliverable {
   path: string;
   bytes: number;
   pages: number;
+  format: DocumentFormat;
 }
 
 export interface DeliverableRow extends SavedDeliverable {
@@ -28,8 +30,15 @@ export interface DeliverableRow extends SavedDeliverable {
   tool: string;
 }
 
-/** URL-safe, font-safe filename derived from the document title. */
-export function deliverableFilename(title: string): string {
+/** The stored object's MIME type, as the download route serves it. */
+export function contentTypeFor(format: DocumentFormat | null | undefined): string {
+  if (format === "docx") return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  if (format === "xlsx") return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  return "application/pdf";
+}
+
+/** URL-safe, font-safe filename derived from the document title and format. */
+export function deliverableFilename(title: string, format: DocumentFormat = "pdf"): string {
   const slug = title
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -37,7 +46,7 @@ export function deliverableFilename(title: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 60);
-  return `${slug || "document"}.pdf`;
+  return `${slug || "document"}.${format}`;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -56,14 +65,15 @@ export async function saveDeliverable(
     title: string;
     bytes: Uint8Array;
     pages: number;
+    format: DocumentFormat;
   },
 ): Promise<SavedDeliverable> {
-  const filename = deliverableFilename(input.title);
+  const filename = deliverableFilename(input.title, input.format);
   const day = new Date().toISOString().slice(0, 10);
   const path = `${input.organizationId}/${day}/${crypto.randomUUID()}-${filename}`;
 
   const upload = await admin.storage.from(DELIVERABLE_BUCKET).upload(path, input.bytes, {
-    contentType: "application/pdf",
+    contentType: contentTypeFor(input.format),
     upsert: false,
   });
   if (upload.error) {
@@ -81,6 +91,7 @@ export async function saveDeliverable(
       path,
       bytes: input.bytes.length,
       pages: input.pages,
+      format: input.format,
     })
     .select("id")
     .single();
@@ -99,6 +110,7 @@ export async function saveDeliverable(
     path,
     bytes: input.bytes.length,
     pages: input.pages,
+    format: input.format,
   };
 }
 
@@ -115,7 +127,7 @@ export async function loadDeliverableForDownload(
   if (!UUID.test(id)) return null;
   const { data, error } = await admin
     .from("ai_deliverables")
-    .select("id, organization_id, user_id, tool, title, filename, path, bytes, pages")
+    .select("id, organization_id, user_id, tool, title, filename, path, bytes, pages, format")
     .eq("id", id)
     .maybeSingle();
   if (error || !data) return null;

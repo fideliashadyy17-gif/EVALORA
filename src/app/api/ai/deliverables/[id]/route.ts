@@ -11,7 +11,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext, activeOrg } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
-import { loadDeliverableForDownload, readDeliverableBytes } from "@/lib/ai/production/store";
+import { contentTypeFor, loadDeliverableForDownload, readDeliverableBytes } from "@/lib/ai/production/store";
 
 export const dynamic = "force-dynamic";
 
@@ -38,14 +38,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     return NextResponse.json({ error: "storage_unavailable" }, { status: 502 });
   }
 
-  const inline = req.nextUrl.searchParams.get("view") === "1";
+  // Inline preview is meaningful for PDF (browsers render it); Word/Excel
+  // have no browser viewer, so those always download — no fake preview.
+  const inline = req.nextUrl.searchParams.get("view") === "1" && (row.format ?? "pdf") === "pdf";
   const disposition = inline ? "inline" : "attachment";
   const asciiName = row.filename.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
 
   return new NextResponse(Buffer.from(bytes), {
     status: 200,
     headers: {
-      "Content-Type": "application/pdf",
+      "Content-Type": contentTypeFor(row.format),
       "Content-Disposition": `${disposition}; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(row.filename)}`,
       "Content-Length": String(bytes.length),
       "Cache-Control": "private, no-store",

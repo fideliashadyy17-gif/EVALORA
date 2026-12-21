@@ -174,9 +174,9 @@ export const SAAS_TOOLS: ToolDefinition[] = [
   },
   {
     name: "produce_platform_report",
-    title: "Produce a platform report (PDF)",
+    title: "Produce a platform report (PDF, DOCX or XLSX)",
     description:
-      "Author and produce a complete, downloadable PDF report for the Super Admin console — platform overview, subscription analysis, institution summary, operational review: written by the AI model from the request (and any attached files), laid out with cover page and sections, inspected page by page, stored privately and returned as real download and preview links. Creates only the downloadable file — no platform record is changed. Never claims success unless the validated file exists.",
+      "Author and produce a complete, downloadable report for the Super Admin console as PDF, DOCX or XLSX — platform overview, subscription analysis, institution summary, operational review: written by the AI model from the request (and any attached files), laid out with cover page and sections, re-opened and inspected byte by byte, stored privately and returned as a real download link. Creates only the downloadable file — no platform record is changed. Never claims success unless the validated file exists.",
     // Writes (the file + its record): the platform write verb, same family as
     // set_institution_status — never a `.view` key (registry rule).
     risk: { risk: "ordinary", permission: "platform.manage", writes: true, context: "saas" },
@@ -186,12 +186,13 @@ export const SAAS_TOOLS: ToolDefinition[] = [
         brief: str("What the report must cover: scope, points to analyse, expected structure."),
         language: str("Language code or name (e.g. fr, en). Defaults to the request's language."),
         audience: str("Who the report is for (e.g. operations review, board)."),
+        format: str('Output format: "pdf" (default), "docx" (Word document) or "xlsx" (spreadsheet).'),
         from_attachments: bool("Set true to write the report FROM the attached file(s)."),
       },
       ["title", "brief"],
     ),
     modelHint:
-      "Call when the super admin asks for a report, document or exported deliverable as a FILE — not for short answers or chat.",
+      "Call when the super admin asks for a report, document or exported deliverable as a FILE — not for short answers or chat. Set format from the request (Word → docx, table/spreadsheet → xlsx, else pdf).",
   },
 ];
 

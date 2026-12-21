@@ -1,16 +1,20 @@
 /**
  * EVALORA AI CORE — the document-production pipeline (the SHARED execution
- * architecture of cycle 1).
+ * architecture).
  *
- * One workflow, both assistants: authorize args → author with the Arena-routed
- * model (or fail honestly as unconfigured) → render to PDF → inspect the bytes
- * page by page → correct once with the QC findings → store only what passed →
- * present real download/preview links in the conversation. A failure at any
- * step returns `ok: false` and stores NOTHING — a document is never announced
- * as produced unless a validated file exists.
+ * One workflow, both assistants, three formats: authorize args → author with
+ * the Arena-routed model (or fail honestly as unconfigured) → render (PDF /
+ * DOCX / XLSX) → inspect the actual bytes → correct once with the QC
+ * findings → store only what passed → present real download links in the
+ * conversation. A failure at any step returns `ok: false` and stores NOTHING
+ * — a document is never announced as produced unless a validated file exists.
+ *
+ * Real progress (cycle 2): every stage is reported through `onProgress` at
+ * the moment it actually starts — authoring, constructing, validating,
+ * correcting, storing. No percentages, no scripted timeline.
  *
  * Preview mode (`isInPreviewScope`) runs the same authoring and validation —
- * the teacher sees the real page count — but never uploads or records.
+ * the teacher sees the real unit count — but never uploads or records.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -19,8 +23,14 @@ import { CoreModelError } from "../provider";
 import { materialForCall, sourceMaterialNames, type SourceMaterial } from "../sourceMaterial";
 import { isInPreviewScope } from "@/lib/supabase/previewScope";
 import type { MarkingTransport } from "../../ai-marking";
+import type { ProgressEvent } from "../progress";
 import { modelDocumentPlan, type DocumentSpec } from "./authoring";
-import { validateDocumentPdf, type QcResult } from "./validate";
+import {
+  DOCUMENT_FORMATS,
+  validateDocumentBytes,
+  type DocumentFormat,
+  type QcResult,
+} from "./validate";
 import { deliverableFilename, saveDeliverable } from "./store";
 
 export interface DocumentProductionInput {
@@ -33,6 +43,8 @@ export interface DocumentProductionInput {
   preferred: { provider?: string | null; model?: string | null } | null;
   modelTransport?: MarkingTransport;
   sourceMaterial?: SourceMaterial;
+  /** Real execution progress for this submission (see progress.ts). */
+  onProgress?: (event: ProgressEvent) => void | Promise<void>;
   now: () => Date;
   args: Record<string, unknown>;
 }
@@ -44,6 +56,7 @@ interface ParsedArgs {
   language?: string;
   audience?: string;
   fromAttachments: boolean;
+  format: DocumentFormat;
 }
 
 const strArg = (value: unknown, field: string, max: number, min = 1): string => {
@@ -68,12 +81,25 @@ function parseArgs(args: Record<string, unknown>): ParsedArgs {
     typeof args.language === "string" && args.language.trim() ? args.language.trim().slice(0, 10) : undefined;
   const audience =
     typeof args.audience === "string" && args.audience.trim() ? args.audience.trim().slice(0, 80) : undefined;
-  return { title, brief, documentType, language, audience, fromAttachments: args.from_attachments === true };
+  const rawFormat = typeof args.format === "string" ? args.format.trim().toLowerCase() : "";
+  if (rawFormat && !DOCUMENT_FORMATS.includes(rawFormat as DocumentFormat)) {
+    throw new ToolError(
+      "invalid_arguments",
+      `"format" must be one of: ${DOCUMENT_FORMATS.join(", ")}.`,
+      "The document was not produced — nothing was saved.",
+    );
+  }
+  const format = (rawFormat || "pdf") as DocumentFormat;
+  return { title, brief, documentType, language, audience, fromAttachments: args.from_attachments === true, format };
 }
 
 const kb = (bytes: number): string => `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
-function previewBlock(spec: DocumentSpec, qc: QcResult, filename: string): PreviewBlock {
+const FORMAT_LABEL: Record<DocumentFormat, string> = { pdf: "PDF", docx: "DOCX", xlsx: "XLSX" };
+
+function previewBlock(spec: DocumentSpec, qc: QcResult, filename: string, format: DocumentFormat): PreviewBlock {
+  const unitLabel = format === "pdf" ? "Pages" : format === "docx" ? "Paragraphs" : "Sheets";
+  const unitValue = format === "pdf" ? String(qc.pages) : String(qc.units ?? 0);
   return {
     kind: "analysis",
     title: spec.title,
@@ -82,9 +108,10 @@ function previewBlock(spec: DocumentSpec, qc: QcResult, filename: string): Previ
         heading: "Document",
         rows: [
           { label: "Filename", value: filename },
-          { label: "Pages", value: String(qc.pages) },
+          { label: "Format", value: FORMAT_LABEL[format] },
+          { label: unitLabel, value: unitValue },
           { label: "Extracted text", value: `${qc.chars} characters` },
-          { label: "Inspection", value: "passed — title, headings and every page checked" },
+          { label: "Inspection", value: "passed — title, headings and every unit checked" },
         ],
       },
       {
@@ -95,12 +122,38 @@ function previewBlock(spec: DocumentSpec, qc: QcResult, filename: string): Previ
   };
 }
 
+/** Load the renderer for the requested format (lazy: keeps the tool graph light). */
+async function renderSpec(
+  spec: DocumentSpec,
+  format: DocumentFormat,
+  opts: { byline?: string; dateLabel?: string; documentType?: string },
+): Promise<{ bytes: Uint8Array; pages: number }> {
+  if (format === "docx") {
+    const { renderDocumentDocx } = await import("./docxWriter");
+    return renderDocumentDocx(spec, opts);
+  }
+  if (format === "xlsx") {
+    const { renderDocumentXlsx } = await import("./xlsxWriter");
+    return renderDocumentXlsx(spec, opts);
+  }
+  const { renderDocumentPdf } = await import("./reportPdf");
+  return renderDocumentPdf(spec, opts);
+}
+
 /**
  * Run the full workflow. Shared verbatim by the organization tool
  * (`produce_document`) and the SaaS twin (`produce_platform_report`).
  */
 export async function runDocumentProduction(input: DocumentProductionInput): Promise<ToolResult> {
   const args = parseArgs(input.args);
+  const format = args.format;
+  const emit = async (event: ProgressEvent) => {
+    try {
+      await input.onProgress?.(event);
+    } catch {
+      /* progress must never break the operation it observes */
+    }
+  };
 
   const material = materialForCall(input.sourceMaterial, args.fromAttachments);
   if (args.fromAttachments && !material) {
@@ -110,11 +163,6 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
       "Attach the document or photo (PDF, DOCX, XLSX, PPTX, image) and ask again.",
     );
   }
-
-  // The renderer (fonts, flow layout) is loaded only when a document is
-  // actually being produced: the registry and the conversation suites import
-  // the tool graph without a PDF runtime.
-  const { renderDocumentPdf } = await import("./reportPdf");
 
   // ── Author → render → inspect, with ONE correction pass on QC findings ──
   // Definite assignment: the loop body either assigns all three or throws.
@@ -126,6 +174,13 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
   let correction: string[] = [];
 
   for (let attempt = 1; attempt <= 2; attempt++) {
+    await emit({
+      stage: attempt === 1 ? "authoring" : "correcting",
+      detail:
+        attempt === 1
+          ? `Writing the ${FORMAT_LABEL[format]} content with the AI model`
+          : `Fixing ${correction.length} quality-control finding(s)`,
+    });
     try {
       const authored = await modelDocumentPlan(
         {
@@ -134,6 +189,7 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
           documentType: args.documentType,
           audience: args.audience,
           language: args.language,
+          format,
           material,
           flavor: input.flavor,
           correction: attempt > 1 ? correction : undefined,
@@ -161,25 +217,31 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
       throw error;
     }
 
-    rendered = await renderDocumentPdf(spec, {
+    await emit({ stage: "constructing", detail: `Building the ${FORMAT_LABEL[format]} file` });
+    rendered = await renderSpec(spec, format, {
       byline: args.audience ? `Prepared for: ${args.audience}` : undefined,
       dateLabel: input.now().toISOString().slice(0, 10),
+      documentType: args.documentType,
     });
-    qc = await validateDocumentPdf(rendered.bytes, spec);
+
+    await emit({ stage: "validating", detail: "Re-opening the file and inspecting it" });
+    qc = await validateDocumentBytes(rendered.bytes, spec, format);
     if (qc.ok) break;
     correction = qc.problems;
     if (attempt === 2) {
       throw new ToolError(
         "internal",
-        `The produced document failed page-by-page quality control (${qc.problems[0]}${qc.problems.length > 1 ? `; ${qc.problems.length - 1} more issue(s)` : ""}). Nothing was saved, so there is no broken file to download.`,
+        `The produced document failed quality control (${qc.problems[0]}${qc.problems.length > 1 ? `; ${qc.problems.length - 1} more issue(s)` : ""}). Nothing was saved, so there is no broken file to download.`,
         "Retry the request; shortening the brief occasionally helps the layout pass.",
       );
     }
   }
 
-  const filename = deliverableFilename(spec.title);
+  const filename = deliverableFilename(spec.title, format);
   const bytes = rendered.bytes;
   const pages = rendered.pages;
+  const label = FORMAT_LABEL[format];
+  const unitCount = format === "pdf" ? `${pages}-page PDF` : format === "docx" ? "DOCX" : `${qc.units ?? 1}-sheet XLSX`;
 
   // ── Preview: real render + real inspection, zero writes ─────────────────
   if (isInPreviewScope()) {
@@ -189,18 +251,20 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
         title: spec.title,
         filename,
         pages,
+        units: qc.units ?? 0,
         bytes: bytes.length,
-        format: "pdf",
+        format,
         saved: false,
         provider,
         model,
       },
-      summary: `Preview only: "${spec.title}" renders as a ${pages}-page PDF (${kb(bytes.length)}) and passed page-by-page inspection — NOT saved. Run for real to store it and get the download link.`,
-      preview: previewBlock(spec, qc, filename),
+      summary: `Preview only: "${spec.title}" renders as a ${unitCount} (${kb(bytes.length)}) and passed inspection — NOT saved. Run for real to store it and get the download link.`,
+      preview: previewBlock(spec, qc, filename, format),
     };
   }
 
   // ── Store the validated file, then present real links ───────────────────
+  await emit({ stage: "storing", detail: `Saving ${filename}` });
   let saved;
   try {
     saved = await saveDeliverable(input.admin, {
@@ -210,6 +274,7 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
       title: spec.title,
       bytes,
       pages,
+      format,
     });
   } catch (error) {
     throw new ToolError(
@@ -220,6 +285,15 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
   }
 
   const href = `/api/ai/deliverables/${saved.id}`;
+  const downloadLink = {
+    label: `Download ${saved.filename} · ${label} · ${kb(saved.bytes)}`,
+    href,
+  };
+  const links =
+    format === "pdf"
+      ? [downloadLink, { label: `Preview ${saved.filename}`, href: `${href}?view=1` }]
+      : [downloadLink];
+
   return {
     ok: true,
     data: {
@@ -228,16 +302,17 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
       filename: saved.filename,
       path: saved.path,
       pages,
+      units: qc.units ?? 0,
       bytes: saved.bytes,
-      format: "pdf",
+      format,
       provider,
       model,
       from_material: material ? sourceMaterialNames(material) : null,
     },
-    summary: `Produced "${spec.title}" — a validated ${pages}-page PDF (${saved.filename}, ${kb(saved.bytes)}) stored in the organization's private files. The download and preview links below are live.`,
-    links: [
-      { label: `Download ${saved.filename} · ${pages} pp · ${kb(saved.bytes)}`, href },
-      { label: `Preview ${saved.filename}`, href: `${href}?view=1` },
-    ],
+    summary:
+      format === "pdf"
+        ? `Produced "${spec.title}" — a validated ${pages}-page PDF (${saved.filename}, ${kb(saved.bytes)}) stored in the organization's private files. The download and preview links below are live.`
+        : `Produced "${spec.title}" — a validated ${label} (${saved.filename}, ${kb(saved.bytes)}, ${format === "docx" ? `${qc.units ?? 0} paragraphs` : `${qc.units ?? 0} sheets`}) stored in the organization's private files. The download link below is live.`,
+    links,
   };
 }
