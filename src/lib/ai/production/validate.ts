@@ -29,6 +29,18 @@ export interface QcResult {
    * PPTX slides. `pages` stays the PDF page count (0 for other formats).
    */
   units?: number;
+  /**
+   * What visual quality control actually performed (cycle 5): `rendered`
+   * means real page images were rendered and analysed; `layout` means only
+   * the layout audit ran — the delivery text must not claim more.
+   */
+  visual?: {
+    level: "layout" | "rendered";
+    renderer?: string;
+    pagesRendered?: number;
+    warnings: string[];
+    note: string;
+  };
 }
 
 export type DocumentFormat = "pdf" | "docx" | "xlsx" | "pptx";
@@ -46,6 +58,8 @@ function norm(text: string): string {
 }
 
 interface PdfjsModule {
+  /** Operator codes (pdfjs.OPS) — the layout audit walks the operator list. */
+  OPS: Record<string, number>;
   getDocument: (src: {
     data: Uint8Array;
     useSystemFonts: boolean;
@@ -55,13 +69,20 @@ interface PdfjsModule {
 
 interface PdfDocumentLike {
   numPages: number;
-  getPage: (n: number) => Promise<{ getTextContent: () => Promise<{ items: { str?: string }[] }> }>;
+  getPage: (n: number) => Promise<{
+    getTextContent: () => Promise<{
+      items: { str?: string; transform?: number[]; width?: number; height?: number }[];
+    }>;
+    getViewport: (opts: { scale: number }) => { width: number; height: number };
+    /** pdfjs hides off-page text from getTextContent; the ops still carry it. */
+    getOperatorList: () => Promise<{ fnArray: number[]; argsArray: unknown[] }>;
+  }>;
   /** pdfjs v6 dropped `destroy()` on some builds — both are optional here. */
   destroy?: () => Promise<void>;
   cleanup?: () => void;
 }
 
-async function loadPdfjs(): Promise<PdfjsModule> {
+export async function loadPdfjs(): Promise<PdfjsModule> {
   try {
     const mod = (await import("pdfjs-dist/legacy/build/pdf.mjs")) as unknown as PdfjsModule;
     return mod;

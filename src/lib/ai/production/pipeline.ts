@@ -118,7 +118,10 @@ function previewBlock(spec: DocumentSpec, qc: QcResult, filename: string, format
           { label: "Format", value: FORMAT_LABEL[format] },
           { label: unitLabel, value: unitValue },
           { label: "Extracted text", value: `${qc.chars} characters` },
-          { label: "Inspection", value: "passed — title, headings and every unit checked" },
+          {
+            label: "Inspection",
+            value: qc.visual ? `passed — ${qc.visual.note}` : "passed — title, headings and every unit checked",
+          },
         ],
       },
       {
@@ -238,6 +241,27 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
 
     await emit({ stage: "validating", detail: "Re-opening the file and inspecting it" });
     qc = await validateDocumentBytes(rendered.bytes, spec, format);
+
+    // ── Visual/layout QC (cycle 5): layout audit always; rendered page
+    // analysis only when a real renderer is available — never faked. Errors
+    // enter the same correction pass as structural problems; warnings ride
+    // along as non-blocking findings.
+    {
+      const { runVisualQc } = await import("./visualQc");
+      const visual = await runVisualQc(rendered.bytes, spec, format);
+      const visualErrors = visual.issues.filter((i) => i.severity === "error");
+      if (visualErrors.length) {
+        qc.ok = false;
+        qc.problems.push(...visualErrors.map((i) => i.message));
+      }
+      qc.visual = {
+        level: visual.level,
+        ...(visual.renderer ? { renderer: visual.renderer } : {}),
+        ...(visual.pagesRendered !== undefined ? { pagesRendered: visual.pagesRendered } : {}),
+        warnings: visual.issues.filter((i) => i.severity === "warning").map((i) => i.message),
+        note: visual.note,
+      };
+    }
     if (qc.ok) break;
     correction = qc.problems;
     if (attempt === 2) {
@@ -277,7 +301,7 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
         provider,
         model,
       },
-      summary: `Preview only: "${spec.title}" renders as a ${unitCount} (${kb(bytes.length)}) and passed inspection — NOT saved. Run for real to store it and get the download link.`,
+      summary: `Preview only: "${spec.title}" renders as a ${unitCount} (${kb(bytes.length)}) and ${qc.visual ? qc.visual.note : "passed inspection"} — NOT saved. Run for real to store it and get the download link.`,
       preview: previewBlock(spec, qc, filename, format),
     };
   }
@@ -329,9 +353,11 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
       from_material: material ? sourceMaterialNames(material) : null,
     },
     summary:
-      format === "pdf"
+      (format === "pdf"
         ? `Produced "${spec.title}" — a validated ${pages}-page PDF (${saved.filename}, ${kb(saved.bytes)}) stored in the organization's private files. The download and preview links below are live.`
-        : `Produced "${spec.title}" — a validated ${label} (${saved.filename}, ${kb(saved.bytes)}, ${format === "docx" ? `${qc.units ?? 0} paragraphs` : format === "pptx" ? `${qc.units ?? 0} slides` : `${qc.units ?? 0} sheets`}) stored in the organization's private files. The download link below is live.`,
+        : `Produced "${spec.title}" — a validated ${label} (${saved.filename}, ${kb(saved.bytes)}, ${format === "docx" ? `${qc.units ?? 0} paragraphs` : format === "pptx" ? `${qc.units ?? 0} slides` : `${qc.units ?? 0} sheets`}) stored in the organization's private files. The download link below is live.`) +
+      (qc.visual ? ` Inspection: ${qc.visual.note}.` : ""),
     links,
+    ...(qc.visual?.warnings.length ? { warnings: qc.visual.warnings } : {}),
   };
 }

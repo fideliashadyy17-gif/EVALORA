@@ -128,7 +128,9 @@ const questionActionStub = {
 const quizActionStub = {
   saveQuiz: async (raw) => {
     const id = crypto.randomUUID();
-    saved.quizzes.push({ id, title: raw.title, question_ids: raw.question_ids ?? [] });
+    // organization_id mirrors the real row: the cycle-5 outcome verification
+    // confirms the quiz exists in THIS organization after the write.
+    saved.quizzes.push({ id, title: raw.title, question_ids: raw.question_ids ?? [], organization_id: ORG });
     return { ok: true, id };
   },
 };
@@ -137,7 +139,7 @@ const quizActionStub = {
 const examinationCreationStub = {
   createExaminationFromForm: async (formData) => {
     const examId = crypto.randomUUID();
-    saved.exams.push({ id: examId, title: String(formData.get("title") ?? "") });
+    saved.exams.push({ id: examId, title: String(formData.get("title") ?? ""), organization_id: ORG });
     return { ok: true, examId, accessCode: "TEST-1" };
   },
 };
@@ -174,7 +176,16 @@ function fakeDb(tables = {}, { filter = false } = {}) {
       const resolveState = () => {
         // Opt-in filtering (eq / is / ilike) for the cases that must prove a
         // WHERE clause picks the right row; elsewhere reads return the seed.
-        const rows = (tables[table] ?? []).filter((r) => !filter || state.filters.every((f) => f(r)));
+        // Quizzes and exams created through the authoring stubs live in
+        // `saved.*`, not in the seeded tables — the cycle-5 outcome
+        // verification reads them back from there.
+        const source =
+          table === "quizzes" && tables.quizzes === undefined
+            ? saved.quizzes
+            : table === "exams" && tables.exams === undefined
+              ? saved.exams
+              : (tables[table] ?? []);
+        const rows = source.filter((r) => !filter || state.filters.every((f) => f(r)));
         if (state.op === "insert" || state.op === "upsert") {
           const row = { id: crypto.randomUUID(), ...(Array.isArray(state.payload) ? state.payload[0] : state.payload) };
           client.writes.push({ table, op: state.op, row });

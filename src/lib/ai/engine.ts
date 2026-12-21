@@ -111,6 +111,13 @@ export interface ExecutionOutcome {
 const sha = (value: unknown): string =>
   createHash("sha256").update(typeof value === "string" ? value : JSON.stringify(value ?? null)).digest("hex");
 
+/**
+ * How old a journal row may be and still count as "still running" rather than
+ * "interrupted". Covers a slow handler (model authoring inside a produce call)
+ * without leaving a crashed write unexplained forever.
+ */
+const INTERRUPTION_AGE_MS = 45_000;
+
 /* ── Preview: describe writes, never execute them ───────────────────────── */
 // The recording interceptor itself lives in ../supabase/previewScope, shared
 // with the client factory so authoring server actions are covered too.
@@ -567,13 +574,12 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
   if (replayable) {
     let query = deps.admin
       .from("ai_executions")
-      .select("id, status, arguments_digest, result_summary, error_code, error_message")
+      .select("id, status, arguments_digest, result_summary, error_code, error_message, created_at, approval_id")
       .eq("organization_id", request.scope.organizationId)
       .eq("tool_name", request.tool)
       .eq("request_id", request.scope.requestId)
       .eq("actor_kind", request.actor.kind)
-      .eq("actor_user_id", request.actor.userId ?? "00000000-0000-0000-0000-000000000000")
-      .eq("status", "succeeded");
+      .eq("actor_user_id", request.actor.userId ?? "00000000-0000-0000-0000-000000000000");
     query = request.actor.agentId ? query.eq("agent_id", request.actor.agentId) : query.is("agent_id", null);
     const { data: prior } = await query
       .order("created_at", { ascending: false })
@@ -582,16 +588,87 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
     // The digest is recomputed before the comparison below, so a request id
     // reused for DIFFERENT arguments is not answered with the wrong result.
     if (prior && prior.arguments_digest === argumentsDigest) {
-      const summary = prior.result_summary as { summary?: string; data?: Record<string, unknown> } | null;
-      return {
-        ok: true,
-        tool: request.tool,
-        risk,
-        code: "replayed",
-        summary: `${summary?.summary ?? "This request was already carried out."} (Nothing was created a second time.)`,
-        data: summary?.data,
-        executionId: prior.id as string,
-      } as ExecutionOutcome;
+      if (prior.status === "succeeded") {
+        const summary = prior.result_summary as { summary?: string; data?: Record<string, unknown> } | null;
+        return {
+          ok: true,
+          tool: request.tool,
+          risk,
+          code: "replayed",
+          summary: `${summary?.summary ?? "This request was already carried out."} (Nothing was created a second time.)`,
+          data: summary?.data,
+          executionId: prior.id as string,
+        } as ExecutionOutcome;
+      }
+
+      // An attempt that never finished (cycle 5): the journal holds a
+      // "started" row with no result — the process died mid-operation. What
+      // is SAFE to do depends on the tool, never on hope.
+      if (prior.status === "started") {
+        const ageMs = Date.now() - Date.parse(String(prior.created_at ?? ""));
+        const fresh = Number.isFinite(ageMs) && ageMs >= 0 && ageMs < INTERRUPTION_AGE_MS;
+        if (tool.risk.writes) {
+          return {
+            ok: false,
+            tool: request.tool,
+            risk,
+            executionId: prior.id as string,
+            code: fresh ? "in_progress" : "interrupted",
+            detail: fresh
+              ? "A parallel attempt at this exact request is still running; nothing was started twice. Wait for it to finish."
+              : `An earlier attempt at this exact request started ${Math.max(1, Math.round(ageMs / 1000))}s ago but never confirmed completion — the process was interrupted. ` +
+                "Re-running it automatically could create a duplicate record, so nothing was executed this time. " +
+                "If the record does not exist, send the request again as a NEW message; if it does exist, it is intact.",
+          } as ExecutionOutcome;
+        }
+        // Read-only steps are always safe to run again: they change nothing.
+      }
+
+      // A pending approval is reused, never requested twice; a decision that
+      // was already made is never bypassed by a retry.
+      if (prior.status === "awaiting_approval") {
+        let approvalStatus: string | null = null;
+        if (prior.approval_id) {
+          try {
+            const { data: approval } = await deps.admin
+              .from("ai_approvals")
+              .select("status")
+              .eq("id", prior.approval_id as string)
+              .eq("organization_id", request.scope.organizationId)
+              .maybeSingle();
+            approvalStatus = (approval as { status?: string } | null)?.status ?? null;
+          } catch {
+            approvalStatus = null;
+          }
+        }
+        if (approvalStatus === "pending") {
+          return {
+            ok: false,
+            tool: request.tool,
+            risk,
+            executionId: prior.id as string,
+            code: "approval_required",
+            approvalId: prior.approval_id as string,
+            detail:
+              "The approval for this exact request is already in the queue — nothing was requested twice and nothing has been changed. " +
+              "Open the approval card to decide it.",
+          } as ExecutionOutcome;
+        }
+        return {
+          ok: false,
+          tool: request.tool,
+          risk,
+          executionId: prior.id as string,
+          code: "interrupted",
+          detail:
+            approvalStatus === "approved"
+              ? "The approval for this request was granted, but the interrupted attempt never ran the operation, and this retry cannot re-use that approval safely. Nothing was changed. Send the request again so it can be planned afresh."
+              : `The approval for this request is ${approvalStatus ?? "no longer available"}, so the operation was not run and nothing was changed. Send a new request if you still want it.`,
+        } as ExecutionOutcome;
+      }
+
+      // failed / denied attempts stay re-runnable — the caller saw the
+      // failure and the journal recorded it; a retry is not a duplicate risk.
     }
   }
 

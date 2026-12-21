@@ -90,7 +90,11 @@ export async function renderDocumentPptx(
 ): Promise<{ bytes: Uint8Array; pages: number }> {
   const pptxgen = (await import("pptxgenjs")).default;
   const pptx = new pptxgen();
-  pptx.layout = "LAYOUT_16x9";
+  // Explicit 13.33 × 7.5 in (standard PowerPoint 16:9). pptxgenjs's built-in
+  // LAYOUT_16x9 is 10 × 5.625 in — using it would cut every box the layout
+  // below computes for a 13.33 in slide (caught by the cycle-5 layout audit).
+  pptx.defineLayout({ name: "EVALORA_WIDE", width: SLIDE_W, height: 7.5 });
+  pptx.layout = "EVALORA_WIDE";
   pptx.author = "EVALORA";
   pptx.company = "EVALORA";
   pptx.title = spec.title;

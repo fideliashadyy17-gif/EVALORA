@@ -412,6 +412,10 @@ export async function runAssistant(input: {
         if (executed.some((e) => e.code === "approval_required")) {
           lines.push("Nothing was changed: the operation is waiting for a human approval.");
         }
+        // Cycle 5: the concise final summary of what actually ran (multi-step
+        // runs only; a preview ran nothing and the approval notice already
+        // says exactly what happened — no summary is repeated).
+        if (plan.summary && !executed.some((e) => e.code === "approval_required")) lines.push(plan.summary);
       }
       reply = lines.filter(Boolean).join("\n\n") || "Done.";
     }
@@ -714,6 +718,7 @@ export async function runSaaSAssistant(input: {
         warnings: outcome.warnings,
       }));
       const lines = executed.map((e) => (e.ok ? e.summary ?? "" : e.detail ?? "")).filter(Boolean);
+      if (input.mode !== "preview" && plan.summary) lines.push(plan.summary);
       reply = lines.join("\n\n") || "Done.";
     }
   } catch (err) {

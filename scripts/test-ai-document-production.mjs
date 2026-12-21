@@ -118,9 +118,17 @@ function makeFake() {
             }
             return { data: list, error: null };
           }
+          if (state.op === "update") {
+            // The engine's journal finish() and progress updates: apply the
+            // payload to every row matching the eq() filters, like PostgREST.
+            let matched = rowsOf(state.table);
+            for (const [col, val] of state.filters) matched = matched.filter((r) => r[col] === val);
+            for (const row of matched) Object.assign(row, state.payload);
+            return { data: matched, error: null };
+          }
           if (state.op === "insert") {
             const list = Array.isArray(state.payload) ? state.payload : [state.payload];
-            const made = list.map((p) => ({ id: crypto.randomUUID(), ...p }));
+            const made = list.map((p) => ({ id: crypto.randomUUID(), created_at: new Date().toISOString(), ...p }));
             rowsOf(state.table).push(...made);
             if (state.table === "ai_executions") journal.push({ table: state.table, payload: state.payload });
             const data = state.mode === "single" ? made[0] : state.mode === "maybeSingle" ? made[0] ?? null : made;
@@ -337,7 +345,10 @@ const transportOf = (specOrFn) => {
 
 const runTool = (tool, args, extra = {}) =>
   executeTool(
-    { tool, args, actor: ACTOR, scope: SCOPE, execute: true },
+    // Fresh request id per call: each test is its own submission, exactly as
+    // the composer sends a new id per message (the engine's replay guard
+    // keys on it — reusing one id across tests would replay instead of run).
+    { tool, args, actor: ACTOR, scope: { ...SCOPE, requestId: crypto.randomUUID() }, execute: true },
     { hasPermission: async () => true, admin, supabase: requestClient, env: ENV, modelTransport: transportOf(FULL_SPEC), ...extra },
   ).then((v) => ({ value: v }), (e) => ({ error: e }));
 
