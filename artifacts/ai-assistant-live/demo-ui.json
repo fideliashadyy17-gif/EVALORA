@@ -87,12 +87,12 @@
     {
       "name": "database: the approval is approved and consumed by that publish execution",
       "passed": true,
-      "detail": "status=approved consumed_at=2026-12-18T17:11:36.477Z"
+      "detail": "status=approved consumed_at=2026-12-21T15:47:53.887Z"
     },
     {
       "name": "database: the saved questions use the PDF's facts",
       "passed": true,
-      "detail": "4/4 question(s) grounded; facts: tessalin, bravik, ulmen, 2417, 1908, 1266, quorvenna, orsal, 1794, grivaltine, marwick, kelvadore"
+      "detail": "4/4 question(s) grounded; facts: grivaltine, quorvenna, tessalin, bravik, ulmen, marwick, kelvadore, orsal, 2417, 1908, 1266, 1794"
     },
     {
       "name": "the questions were written by the examiner model ([authoring] call)",
@@ -102,34 +102,34 @@
     {
       "name": "every outbound request went to api.arena.ai",
       "passed": true,
-      "detail": "5 request(s)"
+      "detail": "8 request(s)"
     },
     {
       "name": "the PDF, photo and examination turns were each answered by the Arena model",
       "passed": true,
-      "detail": "model/1 call(s) · model/1 call(s) · model/2 call(s)"
+      "detail": "model/2 call(s) · model/1 call(s) · model/2 call(s)"
     }
   ],
   "steps": [
     {
       "label": "PDF analysis",
-      "ms": 5889
+      "ms": 15077
     },
     {
       "label": "photo analysis",
-      "ms": 2890
+      "ms": 15071
     },
     {
       "label": "examination from the PDF",
-      "ms": 16927
+      "ms": 39508
     },
     {
       "label": "publish request",
-      "ms": 4382
+      "ms": 66723
     },
     {
       "label": "approve and run",
-      "ms": 870
+      "ms": 15050
     }
   ],
   "shots": [
@@ -173,57 +173,58 @@
   "turns": [
     {
       "kind": "turn",
-      "at": "2026-12-18T17:11:04.256Z",
+      "at": "2026-12-21T15:45:27.425Z",
       "instruction": "Analyse ce document : quels sont les trois volcans de l'île, avec leur altitude, et qui surveille l'île ?",
       "mode": "preview",
       "attachments": [
         "fiche-volcans-quorvenna.pdf"
       ],
       "approvalId": null,
-      "ms": 5013,
+      "ms": 4696,
       "strategy": "model",
       "note": null,
-      "reply": "## Les volcans de l'île de Quorvenna\n\nD'après la fiche de cours de géographie (6e), l'île compte **trois volcans** :\n\n| Volcan | Altitude |\n|---|---|\n| **Mont Tessalin** | 2 417 m |\n| **Mont Bravik** | 1 908 m |\n| **Mont Ulmen** | 1 266 m |\n\nIls sont déjà classés du plus haut au plus bas, ce qui répond aussi à l'exercice 1 de la fiche.\n\n## Qui surveille l'île ?\n\nC'est la **volcanologue Ilse Marwick-Dobrena**. Elle surveille l'île depuis la **station de Kelvadore**, ce qui répond à l'exercice 3.\n\n## Autres informations de la fiche\n- La dernière éruption du mont Tessalin date de **1794**.\n- La roche typique de l'île, la **grivaltine**, est une lave refroidie de couleur **verte** (réponse à l'exercice 2).\n- Les pentes du mont Bravik sont couvertes de **forêts de cèdres d'Orsal**.\n- À retenir : un volcan actif peut rester endormi pendant des siècles.\n\nSouhaitez-vous que je crée un quiz ou un examen à partir de cette fiche ?",
+      "reply": "Les trois volcans de l’île de Quorvenna sont, du plus haut au plus bas :\n\n- **Mont Tessalin** : 2 417 m\n- **Mont Bravik** : 1 908 m\n- **Mont Ulmen** : 1 266 m\n\nLa volcanologue **Ilse Marwick-Dobrena** surveille l’île depuis la station de Kelvadore.",
       "error": null,
       "executed": [],
       "requests": [
-        "api.arena.ai arena-auto HTTP 200 4972ms 60KB"
+        "api.arena.ai arena-auto HTTP 200 1882ms 76KB",
+        "api.arena.ai arena-auto HTTP 200 2766ms 1KB"
       ],
       "papers": []
     },
     {
       "kind": "turn",
-      "at": "2026-12-18T17:11:11.195Z",
+      "at": "2026-12-21T15:45:45.298Z",
       "instruction": "Lis le problème écrit sur cette photo et résous-le.",
       "mode": "preview",
       "attachments": [
         "photo-probleme-kestrin.png"
       ],
       "approvalId": null,
-      "ms": 2572,
+      "ms": 3364,
       "strategy": "model",
       "note": null,
-      "reply": "## Le problème de la photo\n\n> **Problème du jour**\n> Le train de Kestrin part à 8 h 15.\n> Le trajet dure 2 h 40.\n> À quelle heure arrive-t-il ?\n\n## Résolution\n\nOn ajoute la durée du trajet à l'heure de départ, en séparant les heures et les minutes :\n\n- Heures : $8\\text{ h} + 2\\text{ h} = 10\\text{ h}$\n- Minutes : $15\\text{ min} + 40\\text{ min} = 55\\text{ min}$\n\nLe total ne dépasse pas 60 minutes, il n'y a donc rien à reporter.\n\n**Le train arrive à 10 h 55.**",
+      "reply": "## Problème du jour\n\nVoici ce qui est écrit sur la photo :\n\n> Le train de Kestrin part à **8 h 15**. Le trajet dure **2 h 40**. À quelle heure arrive-t-il ?\n\n## Résolution\n\nOn ajoute la durée du trajet à l'heure de départ :\n\n- **Heures :** 8 h + 2 h = 10 h\n- **Minutes :** 15 min + 40 min = 55 min\n\nComme 55 min est inférieur à 60 min, il n'y a pas de retenue.\n\n$8\\text{ h }15 + 2\\text{ h }40 = 10\\text{ h }55$\n\n**Réponse :** le train de Kestrin arrive à **10 h 55**.",
       "error": null,
       "executed": [],
       "requests": [
-        "api.arena.ai arena-auto HTTP 200 2559ms 129KB +image"
+        "api.arena.ai arena-auto HTTP 200 3348ms 143KB +image"
       ],
       "papers": []
     },
     {
       "kind": "turn",
-      "at": "2026-12-18T17:11:29.809Z",
+      "at": "2026-12-21T15:46:36.903Z",
       "instruction": "Crée un examen de 4 questions à choix unique intitulé « Examen Quorvenna », en français, pour la classe Grade 6 en Geography, durée 30 minutes, à partir de ce document.",
       "mode": "execute",
       "attachments": [
         "fiche-volcans-quorvenna.pdf"
       ],
       "approvalId": null,
-      "ms": 16688,
+      "ms": 38884,
       "strategy": "model",
       "note": "Planned by arena/arena-auto.",
-      "reply": "Created draft examination \"Examen Quorvenna\" — 4 questions, 20 marks, 2 section(s), written from fiche-volcans-quorvenna.pdf. It is a DRAFT: nothing is published and no candidate is assigned.",
+      "reply": "Created draft examination \"Examen Quorvenna\" — 4 questions, 10 marks, 2 section(s), written from fiche-volcans-quorvenna.pdf. It is a DRAFT: nothing is published and no candidate is assigned.",
       "error": null,
       "executed": [
         {
@@ -234,32 +235,32 @@
         }
       ],
       "requests": [
-        "api.arena.ai arena-auto HTTP 200 3056ms 60KB",
-        "api.arena.ai arena-auto HTTP 200 13502ms 5KB [authoring]"
+        "api.arena.ai arena-auto HTTP 200 3456ms 76KB",
+        "api.arena.ai arena-auto HTTP 200 35308ms 6KB [authoring]"
       ],
       "papers": [
         {
-          "quizId": "309201ca-471b-4a09-a536-48a3a2c13008",
+          "quizId": "f4e93f12-d375-4d9b-8f29-bb2e89c72150",
           "questions": [
             {
-              "prompt": "À partir du document, classe les trois volcans de l'île de Quorvenna du plus haut au plus bas. Quelle proposition présente le classement correct ?",
-              "options": "A. mont Tessalin (2 417 m), mont Bravik (1 908 m), mont Ulmen (1 266 m) (✓) | B. mont Bravik (1 908 m), mont Tessalin (2 417 m), mont Ulmen (1 266 m) | C. mont Ulmen (1 266 m), mont Bravik (1 908 m), mont Tessalin (2 417 m) | D. mont Tessalin (2 417 m), mont Ulmen (1 266 m), mont Bravik (1 908 m)",
-              "explanation": "Le document indique : mont Tessalin = 2 417 m ; mont Bravik = 1 908 m ; mont Ulmen = 1 266 m. En comparant les altitudes : 2 417 m > 1 908 m > 1 266 m. Le classement du plus haut au plus bas est donc : mont Tessalin, mont Bravik, mont Ulmen. La bonne réponse est A."
+              "prompt": "De quelle couleur est la grivaltine, la roche typique de l’île de Quorvenna ?",
+              "options": "Grise | Verte (✓) | Rouge | Noire",
+              "explanation": "La fiche décrit la grivaltine comme une lave refroidie de couleur verte. Il faut donc cocher « Verte »."
             },
             {
-              "prompt": "Une élève affirme : « Le mont Tessalin ne peut plus entrer en éruption, car sa dernière éruption date de 1794. » Quelle information du document permet de contredire cette affirmation ?",
-              "options": "A. « un volcan actif peut rester endormi pendant des siècles » (✓) | B. « La dernière éruption du mont Tessalin date de 1794. » | C. « L'île de Quorvenna compte trois volcans » | D. « Les pentes du mont Bravik sont couvertes de forêts de cèdres d'Orsal. »",
-              "explanation": "Le document contient l'information « À retenir : un volcan actif peut rester endormi pendant des siècles. » Cette phrase signifie qu'une longue période sans éruption, comme depuis 1794 pour le mont Tessalin, ne prouve pas que le volcan ne peut plus entrer en éruption. La bonne réponse est A."
+              "prompt": "Quel relevé indique à la fois le bon lieu de surveillance d’Ilse Marwick-Dobrena et le bon emplacement des forêts de cèdres d’Orsal ?",
+              "options": "Lieu de surveillance : station de Kelvadore ; forêts : pentes du mont Tessalin. | Lieu de surveillance : mont Bravik ; forêts : pentes du mont Bravik. | Lieu de surveillance : station de Kelvadore ; forêts : pentes du mont Bravik. (✓) | Lieu de surveillance : mont Ulmen ; forêts : pentes du mont Tessalin.",
+              "explanation": "Ilse Marwick-Dobrena surveille l’île depuis la station de Kelvadore. La fiche situe les forêts de cèdres d’Orsal sur les pentes du mont Bravik. Seul le troisième relevé associe correctement les deux lieux."
             },
             {
-              "prompt": "À l'aide des altitudes données dans le document, calcule la différence d'altitude entre le mont Tessalin et le mont Ulmen. Quelle proposition donne le résultat correct avec l'unité ?",
-              "options": "A. 1 151 m (✓) | B. 1 151 km | C. 509 m | D. 3 683 m",
-              "explanation": "Le mont Tessalin culmine à 2 417 m et le mont Ulmen à 1 266 m. On effectue la soustraction : 2 417 m − 1 266 m = 1 151 m. L'unité utilisée pour les altitudes dans le document est le mètre. La bonne réponse est A."
+              "prompt": "Document 1 — Altitudes des volcans de l’île de Quorvenna\n• mont Ulmen : 1 266 m\n• mont Tessalin : 2 417 m\n• mont Bravik : 1 908 m\n\nQuel classement présente les trois volcans du plus haut au plus bas ?",
+              "options": "mont Bravik → mont Tessalin → mont Ulmen | mont Ulmen → mont Bravik → mont Tessalin | mont Tessalin → mont Ulmen → mont Bravik | mont Tessalin → mont Bravik → mont Ulmen (✓)",
+              "explanation": "On compare les trois altitudes : 2 417 m est supérieur à 1 908 m, qui est supérieur à 1 266 m. Le mont Tessalin vient donc en premier, suivi du mont Bravik, puis du mont Ulmen."
             },
             {
-              "prompt": "Quelle proposition associe correctement chaque élément du document à l'information qui lui correspond ?",
-              "options": "A. mont Bravik — forêts de cèdres d'Orsal ; grivaltine — lave refroidie de couleur verte ; Ilse Marwick-Dobrena — station de Kelvadore ; mont Tessalin — dernière éruption en 1794. (✓) | B. mont Bravik — dernière éruption en 1794 ; grivaltine — lave refroidie de couleur verte ; Ilse Marwick-Dobrena — station de Kelvadore ; mont Tessalin — forêts de cèdres d'Orsal. | C. mont Bravik — forêts de cèdres d'Orsal ; grivaltine — station de Kelvadore ; Ilse Marwick-Dobrena — lave refroidie de couleur verte ; mont Tessalin — dernière éruption en 1794. | D. mont Bravik — forêts de cèdres d'Orsal ; grivaltine — lave refroidie de couleur verte ; Ilse Marwick-Dobrena — dernière éruption en 1794 ; mont Tessalin — station de Kelvadore.",
-              "explanation": "Le document indique que les pentes du mont Bravik sont couvertes de forêts de cèdres d'Orsal ; que la grivaltine est une lave refroidie de couleur verte ; que la volcanologue Ilse Marwick-Dobrena surveille l'île depuis la station de Kelvadore ; et que la dernière éruption du mont Tessalin date de 1794. Seule la proposition A associe correctement ces quatre informations."
+              "prompt": "Document 2 — La dernière éruption du mont Tessalin date de 1794. La fiche rappelle qu’un volcan actif peut rester endormi pendant des siècles.\n\nQuel raisonnement s’appuie correctement sur ces deux informations ?",
+              "options": "La date de 1794 ne suffit pas à conclure que le mont Tessalin est éteint, car un volcan actif peut rester endormi pendant des siècles. (✓) | La date de 1794 prouve que le mont Tessalin est éteint, car un volcan actif ne peut pas rester endormi pendant des siècles. | La date de 1794 prouve à elle seule que le mont Tessalin est encore actif. | Puisqu’un volcan actif peut rester endormi pendant des siècles, le mont Tessalin n’a pas pu entrer en éruption en 1794.",
+              "explanation": "La date de 1794 indique quand le mont Tessalin est entré en éruption pour la dernière fois. Un volcan actif pouvant rester endormi pendant des siècles, l’ancienneté de cette éruption ne suffit pas à montrer que le mont Tessalin est éteint. La fiche ne permet pas non plus d’affirmer qu’il est actif."
             }
           ]
         }
@@ -267,52 +268,48 @@
     },
     {
       "kind": "turn",
-      "at": "2026-12-18T17:11:34.902Z",
+      "at": "2026-12-21T15:47:44.761Z",
       "instruction": "Publie maintenant l'examen « Examen Quorvenna » en statut ouvert (open).",
       "mode": "execute",
       "attachments": [],
       "approvalId": null,
-      "ms": 3931,
+      "ms": 66362,
       "strategy": "model",
       "note": "Planned by arena/arena-auto.",
-      "reply": "Validated \"Examen Quorvenna\": 23 error(s), 0 warning(s).\n\n\"Publish an examination\" changes published or graded data, so it needs a human approval. The request is in the approval queue; nothing has been changed.\n\nNothing was changed: the operation is waiting for a human approval.",
+      "reply": "\"Publish an examination\" changes published or graded data, so it needs a human approval. The request is in the approval queue; nothing has been changed.\n\nNothing was changed: the operation is waiting for a human approval.",
       "error": null,
       "executed": [
-        {
-          "tool": "validate_examination",
-          "ok": true,
-          "code": null,
-          "approvalId": null
-        },
         {
           "tool": "publish_examination",
           "ok": false,
           "code": "approval_required",
-          "approvalId": "5d77a75a-a57f-4ca8-be97-ad06a2e7df03"
+          "approvalId": "b3217d72-571c-4630-962e-fd5fdd017b92"
         }
       ],
       "requests": [
-        "api.arena.ai arena-auto HTTP 200 3894ms 60KB"
+        "api.arena.ai arena-auto HTTP — 30001ms 75KB",
+        "api.arena.ai arena-auto HTTP — 30000ms 75KB",
+        "api.arena.ai arena-auto HTTP 200 4813ms 75KB"
       ],
       "papers": []
     },
     {
       "kind": "approval",
-      "at": "2026-12-18T17:11:36.313Z",
-      "approvalId": "5d77a75a-a57f-4ca8-be97-ad06a2e7df03",
+      "at": "2026-12-21T15:47:53.694Z",
+      "approvalId": "b3217d72-571c-4630-962e-fd5fdd017b92",
       "decision": {
         "ok": true
       },
-      "ms": 5,
+      "ms": 6,
       "requests": []
     },
     {
       "kind": "turn",
-      "at": "2026-12-18T17:11:36.486Z",
+      "at": "2026-12-21T15:47:53.900Z",
       "instruction": "Publie maintenant l'examen « Examen Quorvenna » en statut ouvert (open).",
       "mode": "execute",
       "attachments": [],
-      "approvalId": "5d77a75a-a57f-4ca8-be97-ad06a2e7df03",
+      "approvalId": "b3217d72-571c-4630-962e-fd5fdd017b92",
       "ms": 23,
       "strategy": "rules",
       "note": "Ran the approved operation exactly as it was planned when the approval was requested; the request was not planned again.",
@@ -323,7 +320,7 @@
           "tool": "publish_examination",
           "ok": true,
           "code": null,
-          "approvalId": "5d77a75a-a57f-4ca8-be97-ad06a2e7df03"
+          "approvalId": "b3217d72-571c-4630-962e-fd5fdd017b92"
         }
       ],
       "requests": [],
@@ -333,14 +330,14 @@
   "database": {
     "exams": [
       {
-        "id": "ffe6d3df-6098-4653-97e9-a61bcc8d1343",
+        "id": "732312e2-6c68-47ed-8803-8850022519ae",
         "title": "Examen Quorvenna",
         "status": "open"
       }
     ],
     "quizzes": [
       {
-        "id": "309201ca-471b-4a09-a536-48a3a2c13008",
+        "id": "f4e93f12-d375-4d9b-8f29-bb2e89c72150",
         "title": "Examen Quorvenna",
         "status": "published"
       }
@@ -348,32 +345,27 @@
     "questions": 4,
     "approvals": [
       {
-        "id": "5d77a75a-a57f-4ca8-be97-ad06a2e7df03",
+        "id": "b3217d72-571c-4630-962e-fd5fdd017b92",
         "tool": "publish_examination",
         "status": "approved",
-        "consumed_at": "2026-12-18T17:11:36.477Z",
-        "consumed_execution_id": "8220f4e7-1cfa-49e1-8b79-fd1bbb9db7d6",
-        "target_id": "ffe6d3df-6098-4653-97e9-a61bcc8d1343"
+        "consumed_at": "2026-12-21T15:47:53.887Z",
+        "consumed_execution_id": "0a69fa0c-fb2b-4967-9c68-09c61c9c1acb",
+        "target_id": "732312e2-6c68-47ed-8803-8850022519ae"
       }
     ],
     "executions": [
       {
-        "id": "21769a99-9349-4465-94e9-d4331172e631",
+        "id": "5c2594ac-b50f-43f7-8e7e-268ddbf21199",
         "tool": "create_examination",
         "status": "succeeded"
       },
       {
-        "id": "ac492f0a-d9ca-4d42-a33b-1d7f7f6b261c",
-        "tool": "validate_examination",
-        "status": "succeeded"
-      },
-      {
-        "id": "12356013-3aff-4fd9-99b7-020a8ef28d79",
+        "id": "ce23d251-9c9c-4151-9601-8123e63db50f",
         "tool": "publish_examination",
         "status": "awaiting_approval"
       },
       {
-        "id": "8220f4e7-1cfa-49e1-8b79-fd1bbb9db7d6",
+        "id": "0a69fa0c-fb2b-4967-9c68-09c61c9c1acb",
         "tool": "publish_examination",
         "status": "succeeded"
       }
