@@ -1176,6 +1176,70 @@ console.log("\ntest-ai-multimodal (with F+G): done.");
     ok("I6a the newest document stays substantially readable", block.includes("START-OF-DOC") && block.includes("END-OF-DOC"), `len=${block.length}`);
     ok("I6b an older document keeps only a short excerpt", (block.match(/OLD-DOC-MARKER/g) ?? []).length > 0 && block.indexOf("END-OF-DOC") > block.indexOf("OLD-DOC-MARKER"));
   }
+
+  // I7 — cycle 4: real Word, PowerPoint and spreadsheet attachments are
+  // really read — their actual content, not their filenames.
+  {
+    const { renderDocumentDocx } = requireCompiled(path.join(outDir, "out/lib/ai/production/docxWriter.js"));
+    const { renderDocumentXlsx } = requireCompiled(path.join(outDir, "out/lib/ai/production/xlsxWriter.js"));
+    const { renderDocumentPptx } = requireCompiled(path.join(outDir, "out/lib/ai/production/pptxWriter.js"));
+    const spec = {
+      title: "Cours sur les fractions",
+      sections: [
+        {
+          heading: "Objectifs du cours",
+          blocks: [
+            { kind: "paragraph", text: "Comprendre les fractions équivalentes et comparer deux fractions à l'aide de schémas et de nombres pairs. L'élève doit expliquer sa démarche à l'écrit." },
+          ],
+        },
+        {
+          heading: "Exercices",
+          blocks: [
+            { kind: "table", rows: [["Exercice", "Consigne"], ["1", "Simplifier la fraction 6/8."], ["2", "Comparer 3/5 et 4/7."]] },
+          ],
+        },
+      ],
+    };
+
+    const docx = await renderDocumentDocx(spec, { dateLabel: "18 décembre 2026" });
+    const fromDocx = await decodeAttachment({
+      name: "cours-fractions.docx",
+      mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      dataBase64: Buffer.from(docx.bytes).toString("base64"),
+    });
+    ok(
+      "I7a a DOCX attachment yields its real body text",
+      /Objectifs du cours/.test(fromDocx.text ?? "") && /6\/8/.test(fromDocx.text ?? ""),
+      fromDocx.note,
+    );
+    ok("I7b the DOCX note is truthful", /characters extracted/.test(fromDocx.note), fromDocx.note);
+
+    const pptx = await renderDocumentPptx(spec);
+    const fromPptx = await decodeAttachment({
+      name: "cours-fractions.pptx",
+      mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      dataBase64: Buffer.from(pptx.bytes).toString("base64"),
+    });
+    ok(
+      "I7c a PPTX attachment yields its real slide text",
+      /Objectifs du cours/.test(fromPptx.text ?? "") && /Comparer 3\/5 et 4\/7/.test(fromPptx.text ?? ""),
+      fromPptx.note,
+    );
+    ok("I7d the PPTX note is truthful", /characters extracted/.test(fromPptx.note), fromPptx.note);
+
+    const xlsx = renderDocumentXlsx(spec, { dateLabel: "18 décembre 2026" });
+    const fromXlsx = await decodeAttachment({
+      name: "cours-fractions.xlsx",
+      mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      dataBase64: Buffer.from(xlsx.bytes).toString("base64"),
+    });
+    ok(
+      "I7e an XLSX attachment yields its real cells",
+      /Simplifier la fraction 6\/8/.test(fromXlsx.text ?? "") && /Comparer 3\/5 et 4\/7/.test(fromXlsx.text ?? ""),
+      fromXlsx.note,
+    );
+    ok("I7f the XLSX note is truthful", /characters extracted/.test(fromXlsx.note), fromXlsx.note);
+  }
 }
 
 console.log("\ntest-ai-multimodal (with F+G+H+I): done.");

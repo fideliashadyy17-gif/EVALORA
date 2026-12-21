@@ -15,7 +15,7 @@
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { embedPaperFonts, type PaperFonts } from "@/lib/pdfFonts";
 import { formatProseWithMath } from "@/lib/candidatePaperPdf";
-import type { DocumentSpec } from "./authoring";
+import { chartRows, type DocumentSpec } from "./authoring";
 
 const A4: [number, number] = [595.28, 841.89];
 const MX = 56; // side margins
@@ -362,6 +362,7 @@ export async function renderDocumentPdf(
       else if (block.kind === "bullets") flow.list(block.items, false);
       else if (block.kind === "numbered") flow.list(block.items, true);
       else if (block.kind === "table") flow.table(block.rows);
+      else if (block.kind === "chart") flow.table(chartRows(block));
     }
   }
 

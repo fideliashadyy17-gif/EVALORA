@@ -64,6 +64,12 @@ export interface PlanResult {
    * assistant asking again from scratch.
    */
   pending?: PendingClarification;
+  /**
+   * The model asked for a dependent follow-up round (cycle 4, rule 20): after
+   * these steps run, their REAL outputs are handed back for one more plan that
+   * may use the ids/counts they produced. Never set on rules plans.
+   */
+  followup?: boolean;
 }
 
 export interface PlannerDeps {
@@ -147,6 +153,15 @@ export interface PlannerDeps {
    * a creation request came back as reads only. Never set by callers.
    */
   onePassCorrection?: string;
+  /**
+   * Cycle 4 — dependent multi-step execution. Set while planning a FOLLOW-UP
+   * round: the real outcomes of the previous round travel in `priorOutcomes`,
+   * and every deterministic fallback (rules re-plans, capability tails) is
+   * disabled so a continuation can never re-run what already succeeded.
+   */
+  isContinuation?: boolean;
+  /** The real outcomes of the previous round, quoted to the model as data. */
+  priorOutcomes?: readonly ExecutionOutcome[];
   /**
    * Real execution progress for this submission (see progress.ts): emitted
    * before planning, before each step, and — through the engine — at the
@@ -240,6 +255,28 @@ export async function permittedTools(deps: PlannerDeps) {
  */
 const MAX_ANSWER_CHARS = 6000;
 
+/**
+ * The real outcomes of the previous round, quoted to the model as DATA
+ * (cycle 4 — dependent multi-step execution). Ids, counts, dates and statuses
+ * from `data` are exactly what later steps must pass as arguments, so they are
+ * quoted verbatim and bounded: per-outcome summary/detail caps keep one round
+ * from bloating the plan, and the whole block carries a length guard.
+ */
+function renderResultsBlock(outcomes: readonly ExecutionOutcome[]): string {
+  const rendered = outcomes.map((outcome) => {
+    const data = outcome.data && typeof outcome.data === "object" ? JSON.stringify(outcome.data).slice(0, 2_000) : "";
+    return [
+      `- tool ${outcome.tool}: ${outcome.ok ? "succeeded" : "FAILED"}${outcome.ok ? "" : ` — ${(outcome.detail ?? "").slice(0, 400)}`}`,
+      `  summary: ${(outcome.summary ?? "").slice(0, 500)}`,
+      data ? `  data: ${data}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  });
+  const block = rendered.join("\n");
+  return `<results>\n${block.slice(0, 12_000)}${block.length > 12_000 ? "\n… (results truncated)" : ""}\n</results>`;
+}
+
 function planSystemPrompt(
   allowed: { name: string; description: string; risk: { risk: string }; input: unknown }[],
   surface: "org" | "saas" = "org",
@@ -280,6 +317,8 @@ function planSystemPrompt(
     "16. Papers FROM a file: create_examination and create_quiz receive the conversation's files automatically as their source material. To build a paper from an attached file — in this message or an earlier one — call the tool with from_attachments: true plus the title, class, subject and question count (create_quiz: generate.question_count). Never paste the file's text into the arguments and never add catalogue topics the file does not cover.",
     "17. Internet research: plan web_search (platform_web_search in the SaaS console) ONLY when the needed facts live on the wider Internet — current news, dates, prices, rankings, official notices outside Evalora, or general facts that must come with sources. One call searches AND opens the top pages, returning their titles, URLs, publication dates and actual text. Do NOT search for greetings or small talk, questions about Evalora's own features, mathematics, questions about an attached file, or anything the organization's or platform's data tools answer (students, teachers, classes, examinations, quizzes, competitions, results, attendance, platform statistics) — those plan their data tools instead. read_webpage (platform_read_webpage) opens ONE page the user named. In your reply cite every source by title and URL with its publication date, or say 'date not stated'; when nothing reliable was found, say so plainly instead of guessing.",
     "18. Institutional answers come from REAL records: for questions about the school or the platform, plan the read tools (list_*, get_*, diagnose_school, platform_* …) and answer from exactly what they return — real counts, names and dates, with no invented examples. If a tool returns no records or access is denied, say that honestly (no records, not available with these permissions) and never fill the gap with a plausible number, name or trend.",
+    "19. Attachments are read for real: you receive the extracted text of documents (PDF, Word, Excel, PowerPoint, text) and the actual pixels of photos, scans, diagrams and charts as vision input. Answer from what is really there — quote the exercises, describe the diagram, read the table. If content is unreadable, ambiguous, cut off or missing, say exactly that instead of guessing, and never claim you analysed a file whose text or image you were not given.",
+    "20. Dependent multi-step work: when a later step needs the OUTPUT of an earlier one — an examination id from a list, results to analyse, counts to report, sources to cite — plan the first steps (max 3) and set \"followup\": true in the plan JSON. After those steps run you will be asked ONE more time with their real results in a <results> block: pass those exact ids/counts as arguments, never repeat a step that already succeeded, and only plan NEW dependent steps. If everything can be planned up front, omit followup. When the results show nothing further to do, return {\"steps\":[],\"refusal\":\"<your complete final answer built on the results>\"}.",
     "Do not include commentary outside the JSON object.",
   ].join("\n");
 }
@@ -464,6 +503,7 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
   // answered with a permission error. A short answer to an open clarification
   // stays on the planner path (it completes the operation in flight).
   const conversational =
+    !deps.isContinuation &&
     isConversationalInstruction(instruction) &&
     !(deps.pending && isAnswerLike(instruction)) &&
     // With attachments, the answer comes from the FILE data (the attachment
@@ -482,6 +522,9 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
   }
 
   if (!provider) {
+    // A follow-up round without a model cannot be planned — and the rules
+    // router must never re-run what already succeeded. Stop with the results.
+    if (deps.isContinuation) return { steps: [], strategy: "model" };
     const plan = rulesPlan(instruction);
     // A rule plan may still pick a tool the caller cannot use: refuse instead.
     const blocked = plan.steps.filter((s) => !allowedNames.has(s.tool));
@@ -504,7 +547,13 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
   }
 
   const modelTools = allowed.filter((t) => t.modelHint).map((t) => t);
-  const prompt = planSystemPrompt(modelTools.length ? modelTools : allowed, surface);
+  const basePrompt = planSystemPrompt(modelTools.length ? modelTools : allowed, surface);
+  const prompt = deps.isContinuation
+    ? [
+        basePrompt,
+        "This is a FOLLOW-UP plan: the earlier steps already ran and their real outputs are in the <results> block of your instructions. Plan ONLY new steps that depend on those results, passing the exact ids, counts and values you see there as arguments. Never repeat a step that already succeeded. If the results need nothing further, return {\"steps\":[],\"refusal\":\"<your complete final answer built on the results>\"}.",
+      ].join("\n")
+    : basePrompt;
   try {
     const reply = await callModel(
       {
@@ -515,6 +564,9 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
           renderConversationBlock(deps.history ?? []),
           renderPendingBlock(deps.pending),
           `Instruction: ${instruction.slice(0, 4000)}`,
+          deps.isContinuation && deps.priorOutcomes?.length
+            ? renderResultsBlock(deps.priorOutcomes)
+            : "",
           deps.onePassCorrection ?? "",
           deps.replyLanguage
             ? `Reply in ${replyLanguageLabel(deps.replyLanguage)}. This is the CONVERSATION language only - the content language of any examination or question stays whatever the arguments say (they are independent).`
@@ -542,6 +594,20 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
     // action" threw away the only sentence the user could act on.
     const refusalText = typeof parsed?.refusal === "string" ? String(parsed.refusal).trim() : "";
     if (refusalText && (!Array.isArray(parsed.steps) || parsed.steps.length === 0)) {
+      // A continuation that declines with an answer IS the final answer: it is
+      // built on the real results and must not be re-planned by the rules
+      // router (which would re-run the original instruction's steps).
+      if (deps.isContinuation) {
+        if (refusalText.includes("?")) {
+          return {
+            steps: [],
+            strategy: "model",
+            refusal: refusalText.slice(0, MAX_ANSWER_CHARS),
+            pending: pendingFromModel(parsed, instruction, deps.pending),
+          };
+        }
+        return { steps: [], strategy: "model", refusal: refusalText.slice(0, MAX_ANSWER_CHARS) };
+      }
       // A QUESTION is a clarification and the final answer: ask it — and carry
       // the arguments gathered so far as the pending state, so the answer can
       // complete the operation instead of restarting it.
@@ -597,6 +663,8 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
       return { steps: [], strategy: "model", refusal: refusalText.slice(0, MAX_ANSWER_CHARS) };
     }
     const { steps, dropped, needsInfo } = validateModelPlan(parsed, allowedNames);
+    // The model's explicit request for a dependent follow-up round (rule 20).
+    const followup = parsed?.followup === true;
 
     // ── Questions about attached files are ANSWERED, not routed to tools ──
     // The planner (especially smaller models) sometimes answers a knowledge
@@ -615,7 +683,7 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
     // for, so no planned step may run for it — a read answers the wrong
     // question, and a write was never requested.
     const aboutFiles = asksAboutAttachedFiles(instruction, deps.attachments);
-    if (steps.length && (aboutFiles || (anyAttachments && onlyReads && isQuestionInstruction(instruction)))) {
+    if (!deps.isContinuation && steps.length && (aboutFiles || (anyAttachments && onlyReads && isQuestionInstruction(instruction)))) {
       const answer = await answerFromAttachments(instruction, deps, provider);
       if (answer) {
         return { steps: [], strategy: "model", refusal: answer };
@@ -681,9 +749,9 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
       // (live, its own reason read "EP1 is not in the class list").
       const corrected = await planInstruction(instruction, {
         ...deps,
-        onePassCorrection:
-          `<correction>\nYour previous plan only READ data (${steps.map((s) => s.tool).join(", ")}). Plans run in ONE pass: ` +
-          "after a read step the model is not consulted again, so that plan would create nothing and ask nothing. " +
+          onePassCorrection:
+          `<correction>\nYour previous plan only READ data (${steps.map((s) => s.tool).join(", ")}). A single plan runs in order with no model call in between: ` +
+            "after a read step the model is not consulted again, so that plan would create nothing and ask nothing (unless you set \"followup\": true — rule 20 — and only then, with the real read results handed back). " +
           `The teacher asked to create something (${family}). Either plan that creation now with exactly what the teacher stated ` +
           "(the tool itself checks the class against the school's classes and asks when it is not one of them), " +
           'or return no steps and ONE short question in "refusal" when something required is missing or invalid. ' +
@@ -788,6 +856,12 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
       };
     }
     if (!steps.length) {
+      // A follow-up round that plans nothing new is done: the engine composes
+      // the final answer from the real outcomes. The rules router must not
+      // re-plan the original instruction here (it would re-run what succeeded).
+      if (deps.isContinuation) {
+        return { steps: [], strategy: "model", note: "No further dependent steps are needed." };
+      }
       // No plan and no reply text: a question about the attached files is
       // answered from the files. The deterministic router maps words to
       // ACTIONS, never to the content of a file.
@@ -819,8 +893,27 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
           .join(" "),
       };
     }
-    return { steps, strategy: "model", note: `Planned by ${reply.provider}/${reply.model}.` };
+    return {
+      steps,
+      strategy: "model",
+      note: `Planned by ${reply.provider}/${reply.model}.`,
+      ...(followup ? { followup: true as const } : {}),
+    };
   } catch (error) {
+    // A follow-up round can never fall back to the word router: its steps are
+    // derived from real results, and a rules re-plan would re-run the original
+    // instruction (duplicating writes, publishing twice, creating a second
+    // examination). The run ends with an honest partial result instead.
+    if (deps.isContinuation) {
+      return {
+        steps: [],
+        strategy: "model",
+        refusal:
+          "I could not plan the next step from the results of the previous ones just now" +
+          (error instanceof CoreModelError ? ` (${error.message})` : "") +
+          ". Everything that already ran did run — nothing was undone, and nothing further was attempted. Send your request again to continue.",
+      };
+    }
     // A question about the attached files cannot be answered by the word
     // router, which maps words to ACTIONS. Live (run 50262344174), the model
     // replied in prose instead of the plan JSON, and the router then sent
@@ -937,6 +1030,16 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
   }
   if (plan.refusal || !plan.steps.length) return { plan, outcomes: [] };
   const outcomes: ExecutionOutcome[] = [];
+  // Cycle 4 — dependent multi-step execution: the steps of the current round
+  // run in order; when a round finishes and the model asked for a follow-up
+  // (plan.followup, rule 20), the REAL outcomes are handed back for one more
+  // plan whose steps are APPENDED (the outcomes array keeps every step's
+  // result aligned by index — held approvals resume by that index).
+  let stepsQueue: PlanStep[] = plan.steps;
+  let planSoFar: PlanResult = plan;
+  let followupRounds = 0;
+  let stepsDone = 0;
+  let roundFailed = false;
   // Real Internet sources gathered by an earlier web_search step in THIS plan
   // (cycle 3): a later produce_document cites them. Deduplicated by URL.
   const research: ResearchFinding[] = [];
@@ -945,13 +1048,15 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
   // The planner already sent these files under this turn's student-data
   // declaration; the authoring call re-sends them under the very same one.
   const sourceMaterial = collected ? { ...collected, containsStudentData: deps.containsStudentData } : undefined;
-  for (const [stepIndex, step] of plan.steps.entries()) {
+  do {
+    roundFailed = false;
+    for (const [stepIndex, step] of stepsQueue.entries()) {
     // Real progress: this exact step is starting, with its position in the plan.
     await deps.onProgress?.({
       stage: "running",
       detail: TOOLS.find((t) => t.name === step.tool)?.title ?? step.tool,
-      stepsDone: stepIndex + 1,
-      stepsTotal: plan.steps.length,
+      stepsDone: stepsDone + stepIndex + 1,
+      stepsTotal: planSoFar.steps.length,
     });
     const outcome = await executeTool(
       {
@@ -998,13 +1103,15 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
         }
       }
     }
+    stepsDone += 1;
     if (!outcome.ok) {
       // A handler clarification ("Which class should this cover?") is an open
       // question, not a dead end: remember what the step already carried so the
       // answer completes it instead of the conversation starting over.
       const detail = outcome.detail ?? "";
+      roundFailed = true;
       if (isQuestion(detail)) {
-        plan.pending = {
+        planSoFar.pending = {
           tool: step.tool,
           args: { ...(deps.pending?.args ?? {}), ...(step.args as Record<string, unknown>) },
           question: detail.slice(0, 500),
@@ -1014,8 +1121,51 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
       }
       break;
     }
-  }
-  return { plan, outcomes };
+    }
+    // ── Dependent follow-up round (cycle 4) ──────────────────────────────
+    if (roundFailed) break; // a failed step ends the request: dependents must not pretend.
+    if (!planSoFar.followup || followupRounds >= 2 || deps.approvalId || deps.execute === false) break;
+    await deps.onProgress?.({
+      stage: "planning",
+      detail: "Planning the next step from the results of the previous ones",
+      stepsDone,
+      stepsTotal: planSoFar.steps.length,
+    });
+    let next: PlanResult;
+    try {
+      next = await planInstruction(instruction, {
+        ...deps,
+        isContinuation: true,
+        priorOutcomes: [...outcomes],
+      });
+    } catch {
+      next = { steps: [], strategy: "model" };
+    }
+    if (next.refusal && next.steps.length === 0) {
+      // The follow-up plan built the FINAL answer on the real results — it
+      // travels as the refusal so the reply the user reads carries it.
+      planSoFar = {
+        steps: [],
+        strategy: "model",
+        refusal: next.refusal,
+        note: [planSoFar.note, next.note].filter(Boolean).join(" ") || undefined,
+      };
+      break;
+    }
+    if (!next.steps.length) {
+      planSoFar = { ...planSoFar, followup: false, note: [planSoFar.note, next.note].filter(Boolean).join(" ") || undefined };
+      break;
+    }
+    followupRounds += 1;
+    planSoFar = {
+      ...next,
+      steps: [...planSoFar.steps, ...next.steps],
+      followup: next.followup,
+      note: [planSoFar.note, next.note].filter(Boolean).join(" ") || undefined,
+    };
+    stepsQueue = next.steps;
+  } while (true);
+  return { plan: planSoFar, outcomes };
 }
 
 export { renderContextForModel, TOOLS, ToolError };

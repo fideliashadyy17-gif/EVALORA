@@ -25,15 +25,15 @@ export interface QcResult {
   chars: number;
   problems: string[];
   /**
-   * Format-specific unit count: PDF pages, DOCX paragraphs, XLSX sheets.
-   * `pages` stays the PDF page count (0 for other formats).
+   * Format-specific unit count: PDF pages, DOCX paragraphs, XLSX sheets,
+   * PPTX slides. `pages` stays the PDF page count (0 for other formats).
    */
   units?: number;
 }
 
-export type DocumentFormat = "pdf" | "docx" | "xlsx";
+export type DocumentFormat = "pdf" | "docx" | "xlsx" | "pptx";
 
-export const DOCUMENT_FORMATS: DocumentFormat[] = ["pdf", "docx", "xlsx"];
+export const DOCUMENT_FORMATS: DocumentFormat[] = ["pdf", "docx", "xlsx", "pptx"];
 
 /** Lowercase + strip combining marks + collapse space: tolerant of accents. */
 function norm(text: string): string {
@@ -240,6 +240,78 @@ export async function validateDocumentXlsx(bytes: Uint8Array, spec: DocumentSpec
   return { ok: problems.length === 0, pages: 0, chars, problems, units };
 }
 
+/* ── PPTX: re-open the actual zip and inspect its real slides ───────────── */
+
+export async function validateDocumentPptx(bytes: Uint8Array, spec: DocumentSpec): Promise<QcResult> {
+  const problems: string[] = [];
+  if (bytes.length < 3_000) problems.push(`the file is only ${bytes.length} bytes — too small to be a real presentation`);
+
+  let chars = 0;
+  let units = 0;
+  try {
+    const JSZip = (await import("jszip")).default;
+    const zip = await JSZip.loadAsync(Buffer.from(bytes));
+    const slideNames = Object.keys(zip.files)
+      .filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n))
+      .sort((a, b) => (parseInt(a.replace(/\D/g, ""), 10) ?? 0) - (parseInt(b.replace(/\D/g, ""), 10) ?? 0));
+    units = slideNames.length;
+
+    const texts: string[] = [];
+    // PowerPoint escapes XML inside the runs (an apostrophe arrives as
+    // &apos;) — decode before matching, or every heading with an apostrophe
+    // would look "missing".
+    const decodeXml = (t: string) =>
+      t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+    for (const name of slideNames) {
+      const xml = await zip.files[name].async("string");
+      for (const m of xml.matchAll(/<a:t[^>]*>([^<]*)<\/a:t>/g)) texts.push(decodeXml(m[1]));
+    }
+    const combined = texts.join("\n");
+    chars = combined.length;
+    const flat = norm(combined);
+
+    const expectedMin = spec.sections.length + (spec.cover !== false ? 1 : 0);
+    if (units < expectedMin) {
+      problems.push(`the presentation has ${units} slide(s) but the spec needs at least ${expectedMin} (cover + one per section)`);
+    }
+    if (units < 2) problems.push(`the presentation has only ${units} slide — nothing to present`);
+    if (!flat.includes(norm(spec.title).slice(0, 40))) {
+      problems.push(`the title \"${spec.title}\" does not appear on any slide`);
+    }
+    for (const section of spec.sections) {
+      const heading = norm(section.heading).slice(0, 40);
+      if (heading.length >= 4 && !flat.includes(heading)) {
+        problems.push(`section heading missing from the slides: \"${section.heading}\"`);
+      }
+    }
+    // Every chart must exist as a real chart part with its cached data.
+    const chartParts = Object.keys(zip.files).filter((n) => /^ppt\/charts\/chart\d+\.xml$/.test(n));
+    const chartBlocks = spec.sections.flatMap((s) => s.blocks).filter((b) => b.kind === "chart");
+    if (chartBlocks.length && chartParts.length < chartBlocks.length) {
+      problems.push(`the spec asks for ${chartBlocks.length} chart(s) but the file contains ${chartParts.length}`);
+    }
+    if (chartBlocks.length) {
+      let chartXml = "";
+      for (const name of chartParts) chartXml += await zip.files[name].async("string");
+      for (const block of chartBlocks) {
+        if (block.kind !== "chart") continue;
+        if (block.labels[0] && !norm(chartXml).includes(norm(block.labels[0]))) {
+          problems.push(`the chart data for \"${block.title ?? block.labels[0]}\" is missing from the chart part`);
+        }
+      }
+    }
+    const minBody = spec.sections.length * 90;
+    if (chars < Math.max(400, minBody)) {
+      problems.push(`the slide text is too thin (${chars} characters extracted from the slides)`);
+    }
+  } catch (error) {
+    problems.push(
+      `the produced PPTX could not be re-opened for inspection (${error instanceof Error ? error.message : "unreadable"})`,
+    );
+  }
+  return { ok: problems.length === 0, pages: 0, chars, problems, units };
+}
+
 /** Format dispatch — the pipeline's single QC entry point. */
 export async function validateDocumentBytes(
   bytes: Uint8Array,
@@ -248,5 +320,6 @@ export async function validateDocumentBytes(
 ): Promise<QcResult> {
   if (format === "docx") return validateDocumentDocx(bytes, spec);
   if (format === "xlsx") return validateDocumentXlsx(bytes, spec);
+  if (format === "pptx") return validateDocumentPptx(bytes, spec);
   return validateDocumentPdf(bytes, spec);
 }

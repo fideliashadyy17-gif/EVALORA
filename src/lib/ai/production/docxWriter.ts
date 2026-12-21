@@ -25,7 +25,7 @@ import {
   TextRun,
   WidthType,
 } from "docx";
-import type { DocumentSpec } from "./authoring";
+import { chartRows, type DocumentSpec } from "./authoring";
 
 const BRAND = "0A5C36";
 const INK = "1A1F25";
@@ -218,6 +218,11 @@ export async function renderDocumentDocx(
         }
       } else if (block.kind === "table") {
         body.push(tableBlock(block.rows));
+        body.push(new Paragraph({ children: [], spacing: { after: 160 } }));
+      } else if (block.kind === "chart") {
+        // Text formats show the chart's data as its table — the numbers reach
+        // the reader even where a native chart cannot exist.
+        body.push(tableBlock(chartRows(block)));
         body.push(new Paragraph({ children: [], spacing: { after: 160 } }));
       }
     }
