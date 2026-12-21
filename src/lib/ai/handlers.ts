@@ -5510,6 +5510,672 @@ async function platformReadWebpageTool(runtime: ToolRuntime, args: Record<string
   return runReadWebpage(runtime, args);
 }
 
+/* ── Cycle 8 — deeper operational reads ─────────────────────────────── */
+
+/** Marking progress for ONE examination, from attempts and answers. */
+async function getMarkingProgress(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const id = requireUuid(args.examination_id, "examination_id");
+  const exam = await requireOwned(runtime, "exams", id, "id, title, status");
+  const [candidatesRes, attemptsRes] = await Promise.all([
+    runtime.admin.from("exam_candidates").select("id, full_name, status").eq("exam_id", id),
+    runtime.admin
+      .from("exam_attempts")
+      .select("id, status, score, exam_candidates(full_name)")
+      .eq("exam_id", id)
+      .limit(500),
+  ]);
+  if (candidatesRes.error) {
+    return {
+      ok: false,
+      data: {},
+      summary: "The candidates could not be read.",
+      error: { code: "internal", message: `Candidates could not be read: ${candidatesRes.error.message}` },
+    };
+  }
+  if (attemptsRes.error) {
+    return {
+      ok: false,
+      data: {},
+      summary: "The attempts could not be read.",
+      error: { code: "internal", message: `Attempts could not be read: ${attemptsRes.error.message}` },
+    };
+  }
+  const candidates = (candidatesRes.data ?? []) as { id: string; full_name: string; status: string }[];
+  const attempts = (attemptsRes.data ?? []) as unknown as {
+    id: string;
+    status: string;
+    score: number | null;
+    exam_candidates: { full_name: string }[] | { full_name: string } | null;
+  }[];
+  const candidateName = (embed: { full_name: string }[] | { full_name: string } | null): string =>
+    Array.isArray(embed) ? embed[0]?.full_name ?? "candidate" : embed?.full_name ?? "candidate";
+  const byState: Record<string, number> = {};
+  for (const attempt of attempts) byState[attempt.status] = (byState[attempt.status] ?? 0) + 1;
+  const submitted = attempts.filter((a) => a.status === "submitted");
+  const marked = attempts.filter((a) => a.status === "marked");
+  const unmarkedNames = submitted
+    .slice(0, 20)
+    .map((a) => candidateName(a.exam_candidates))
+    .filter((name, index, all) => all.indexOf(name) === index);
+  const awaitingAnswers = submitted.length
+    ? await runtime.admin
+        .from("exam_answers")
+        .select("id", { count: "exact", head: true })
+        .in("attempt_id", submitted.map((a) => a.id))
+        .is("marked_by", null)
+        .is("points_awarded", null)
+    : { count: 0, error: null };
+  if (awaitingAnswers.error) {
+    return {
+      ok: false,
+      data: {},
+      summary: "The answers awaiting a mark could not be read.",
+      error: { code: "internal", message: `Answers could not be read: ${awaitingAnswers.error.message}` },
+    };
+  }
+  const summary =
+    `Marking for «${exam.title}» — ${candidates.length} candidate(s), ${attempts.length} attempt(s): ` +
+    Object.entries(byState)
+      .map(([state, count]) => `${count} ${state}`)
+      .join(", ") +
+    (submitted.length ? `. ${submitted.length} submitted script(s) still await a mark (${awaitingAnswers.count ?? 0} answer(s) unmarked).` : ". Nothing is awaiting a mark.") +
+    (marked.length ? ` ${marked.length} attempt(s) already marked.` : "");
+  return {
+    ok: true,
+    data: {
+      examination_id: id,
+      title: exam.title,
+      status: exam.status,
+      candidates: candidates.length,
+      attempts_total: attempts.length,
+      attempts_by_state: byState,
+      submitted_awaiting_mark: submitted.length,
+      answers_awaiting_mark: awaitingAnswers.count ?? 0,
+      unmarked_candidates: unmarkedNames,
+      marked_scores: marked.slice(0, 50).map((a) => ({ name: candidateName(a.exam_candidates), score: a.score == null ? null : Number(a.score) })),
+    },
+    summary,
+    preview: {
+      kind: "marking",
+      title: `Marking — ${exam.title}`,
+      sections: [
+        {
+          heading: "Attempts",
+          rows: Object.entries(byState).map(([state, count]) => ({ label: state, value: String(count) })),
+        },
+        { heading: "Remaining", rows: [{ label: "Submitted awaiting a mark", value: String(submitted.length) }, { label: "Answers unmarked", value: String(awaitingAnswers.count ?? 0) }] },
+      ],
+    },
+  };
+}
+
+/** Shape of the whole question bank: topics, difficulties, statuses, gaps. */
+async function getQuestionCoverage(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const subjectId = optionalUuid(args.subject_id, "subject_id");
+  let query = runtime.admin
+    .from("questions")
+    .select("id, topic, difficulty, status, subject_id")
+    .eq("organization_id", runtime.scope.organizationId)
+    .limit(5000);
+  if (subjectId) query = query.eq("subject_id", subjectId);
+  const { data, error } = await query;
+  if (error) {
+    return {
+      ok: false,
+      data: {},
+      summary: "The question bank could not be read.",
+      error: { code: "internal", message: `Questions could not be read: ${error.message}` },
+    };
+  }
+  const rows = (data ?? []) as { id: string; topic: string | null; difficulty: string | null; status: string | null }[];
+  const byTopic: Record<string, { total: number; published: number; drafts: number }> = {};
+  const byDifficulty: Record<string, number> = {};
+  const byStatus: Record<string, number> = {};
+  for (const row of rows) {
+    const topic = row.topic ?? "uncategorised";
+    byTopic[topic] ??= { total: 0, published: 0, drafts: 0 };
+    byTopic[topic].total += 1;
+    if (row.status === "published") byTopic[topic].published += 1;
+    else byTopic[topic].drafts += 1;
+    byDifficulty[row.difficulty ?? "unspecified"] = (byDifficulty[row.difficulty ?? "unspecified"] ?? 0) + 1;
+    byStatus[row.status ?? "unknown"] = (byStatus[row.status ?? "unknown"] ?? 0) + 1;
+  }
+  const gaps = TOPIC_CATALOG.map((t) => t.key).filter((key) => (byTopic[key]?.published ?? 0) === 0);
+  const topicRows = Object.entries(byTopic)
+    .sort((a, b) => b[1].published - a[1].published || b[1].total - a[1].total)
+    .map(([topic, counts]) => ({ topic, ...counts }));
+  const summary =
+    `${rows.length} question(s) in the bank${subjectId ? " for this subject" : ""}: ` +
+    `${Object.entries(byStatus).map(([status, count]) => `${count} ${status}`).join(", ")}. ` +
+    (gaps.length
+      ? `No published questions on: ${gaps.slice(0, 10).join(", ")}${gaps.length > 10 ? ` (+${gaps.length - 10} more)` : ""}.`
+      : "Every catalogue topic holds at least one published question.");
+  return {
+    ok: true,
+    data: {
+      questions_total: rows.length,
+      by_topic: topicRows.slice(0, 50),
+      by_difficulty: byDifficulty,
+      by_status: byStatus,
+      topics_without_published_questions: gaps,
+      truncated: rows.length >= 5000,
+    },
+    summary,
+    preview: {
+      kind: "analysis",
+      title: "Question bank coverage",
+      sections: [
+        { heading: "Status", rows: Object.entries(byStatus).map(([status, count]) => ({ label: status, value: String(count) })) },
+        { heading: "Difficulty", rows: Object.entries(byDifficulty).map(([level, count]) => ({ label: level, value: String(count) })) },
+        { heading: "Topics with no published question", bullets: gaps.length ? gaps.slice(0, 12) : ["none — full coverage"] },
+      ],
+    },
+  };
+}
+
+/** Registration list and status counts for ONE competition. */
+async function listCompetitionRegistrations(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const competitionId = requireUuid(args.competition_id, "competition_id");
+  const competition = await requireOwned(runtime, "competitions", competitionId, "id, title");
+  const limit = typeof args.limit === "number" ? Math.min(Math.max(Math.round(args.limit), 1), 100) : 50;
+  const status = typeof args.status === "string" && args.status.trim() ? args.status.trim() : null;
+  const allowedStatuses = ["registered", "admitted", "removed"];
+  if (status && !allowedStatuses.includes(status)) {
+    return {
+      ok: false,
+      data: {},
+      summary: `Status must be one of: ${allowedStatuses.join(", ")}.`,
+      error: { code: "invalid_arguments", message: `Unknown registration status "${status}".` },
+    };
+  }
+  let query = runtime.admin
+    .from("competition_registrations")
+    .select("id, full_name, status, source, class_id, student_id, created_at, classes(name)")
+    .eq("organization_id", runtime.scope.organizationId)
+    .eq("competition_id", competitionId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (status) query = query.eq("status", status);
+  const [rowsRes, countsRes] = await Promise.all([
+    query,
+    runtime.admin
+      .from("competition_registrations")
+      .select("status")
+      .eq("organization_id", runtime.scope.organizationId)
+      .eq("competition_id", competitionId)
+      .limit(2000),
+  ]);
+  if (rowsRes.error || countsRes.error) {
+    const message = rowsRes.error?.message ?? countsRes.error?.message ?? "unknown error";
+    return {
+      ok: false,
+      data: {},
+      summary: "The registrations could not be read.",
+      error: { code: "internal", message: `Registrations could not be read: ${message}` },
+    };
+  }
+  const counts: Record<string, number> = { registered: 0, admitted: 0, removed: 0 };
+  for (const row of (countsRes.data ?? []) as { status: string }[]) {
+    counts[row.status] = (counts[row.status] ?? 0) + 1;
+  }
+  const rows = ((rowsRes.data ?? []) as Record<string, unknown>[]).map((row) => ({
+    id: String(row.id),
+    full_name: String(row.full_name),
+    status: String(row.status),
+    source: (row.source as string | null) ?? null,
+    class_name: ((row.classes as { name: string } | null)?.name ?? null),
+    registered_at: String(row.created_at),
+  }));
+  const summary =
+    `Registrations for «${competition.title}» — ${counts.registered} registered, ${counts.admitted} admitted, ${counts.removed} removed` +
+    (rows.length ? `. Showing ${rows.length}:\n` + rows.map((r) => `- ${r.full_name} (${r.status}${r.class_name ? `, ${r.class_name}` : ""})`).join("\n") : ".");
+  return {
+    ok: true,
+    data: { competition_id: competitionId, title: competition.title, counts, registrations: rows, truncated: rows.length >= limit },
+    summary,
+    links: [{ label: "Open competition", href: `/admin/competitions/${competitionId}` }],
+  };
+}
+
+/** Issued-certificate tracking with counts by status. */
+async function listCertificates(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const status = optionalString(args.status, 40) ?? null;
+  const competitionId = optionalUuid(args.competition_id, "competition_id");
+  const batchId = optionalUuid(args.batch_id, "batch_id");
+  const limit = typeof args.limit === "number" ? Math.min(Math.max(Math.round(args.limit), 1), 100) : 50;
+  let detail = runtime.admin
+    .from("certificates")
+    .select("id, certificate_number, student_name, class_name, competition_name, phase_title, score, rank, distinction, status, batch_id, issued_at, created_at")
+    .eq("organization_id", runtime.scope.organizationId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  let statusScope = runtime.admin
+    .from("certificates")
+    .select("status")
+    .eq("organization_id", runtime.scope.organizationId)
+    .limit(2000);
+  if (status) {
+    detail = detail.eq("status", status);
+    statusScope = statusScope.eq("status", status);
+  }
+  if (competitionId) {
+    detail = detail.eq("competition_id", competitionId);
+    statusScope = statusScope.eq("competition_id", competitionId);
+  }
+  if (batchId) {
+    detail = detail.eq("batch_id", batchId);
+    statusScope = statusScope.eq("batch_id", batchId);
+  }
+  const [rowsRes, scopeRes] = await Promise.all([detail, statusScope]);
+  if (rowsRes.error || scopeRes.error) {
+    const message = rowsRes.error?.message ?? scopeRes.error?.message ?? "unknown error";
+    return {
+      ok: false,
+      data: {},
+      summary: "The certificates could not be read.",
+      error: { code: "internal", message: `Certificates could not be read: ${message}` },
+    };
+  }
+  const counts: Record<string, number> = {};
+  for (const row of (scopeRes.data ?? []) as { status: string }[]) {
+    counts[row.status] = (counts[row.status] ?? 0) + 1;
+  }
+  const rows = ((rowsRes.data ?? []) as Record<string, unknown>[]).map((row) => ({
+    id: String(row.id),
+    certificate_number: (row.certificate_number as string | null) ?? null,
+    student_name: (row.student_name as string | null) ?? null,
+    class_name: (row.class_name as string | null) ?? null,
+    competition_name: (row.competition_name as string | null) ?? null,
+    phase_title: (row.phase_title as string | null) ?? null,
+    rank: (row.rank as number | null) ?? null,
+    distinction: (row.distinction as string | null) ?? null,
+    status: String(row.status),
+    issued_at: (row.issued_at as string | null) ?? null,
+  }));
+  const scopeNote = [status && `status ${status}`, competitionId && "one competition", batchId && "one batch"].filter(Boolean).join(", ");
+  const summary =
+    `${Object.values(counts).reduce((a, b) => a + b, 0)} certificate(s)${scopeNote ? ` (${scopeNote})` : ""}: ` +
+    (Object.entries(counts).map(([key, value]) => `${value} ${key}`).join(", ") || "none yet") +
+    (rows.length ? `. Showing ${rows.length} most recent.` : ".");
+  return {
+    ok: true,
+    data: { counts, certificates: rows, truncated: rows.length >= limit },
+    summary,
+    links: [{ label: "Open certificates", href: "/admin/certificates" }],
+  };
+}
+
+/** One student's results across examinations plus attendance counts. */
+async function getStudentProgress(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const studentId = requireUuid(args.student_id, "student_id");
+  const student = await requireOwned(runtime, "students", studentId, "id, full_name, student_ref");
+  const from = args.from ? requireDate(args.from, "from") : null;
+  const to = args.to ? requireDate(args.to, "to") : null;
+  const attemptsRes = await runtime.admin
+    .from("exam_attempts")
+    .select("id, status, score, exam_id, exams(title)")
+    .eq("student_id", studentId)
+    .limit(500);
+  if (attemptsRes.error) {
+    return {
+      ok: false,
+      data: {},
+      summary: "The attempt history could not be read.",
+      error: { code: "internal", message: `Attempts could not be read: ${attemptsRes.error.message}` },
+    };
+  }
+  const attempts = (attemptsRes.data ?? []) as Record<string, unknown>[];
+  const results = attempts.map((row) => ({
+    exam_id: String(row.exam_id),
+    title: String((row.exams as { title: string } | null)?.title ?? "examination"),
+    status: String(row.status),
+    score: row.score == null ? null : Number(row.score),
+  }));
+  const scores = results.map((r) => r.score).filter((s): s is number => typeof s === "number");
+  const average = scores.length ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 100) / 100 : null;
+
+  let periodSessionsQuery = runtime.admin
+    .from("attendance_sessions")
+    .select("id")
+    .eq("organization_id", runtime.scope.organizationId)
+    .limit(2000);
+  if (from) periodSessionsQuery = periodSessionsQuery.gte("session_date", from);
+  if (to) periodSessionsQuery = periodSessionsQuery.lte("session_date", to);
+  const periodSessionsRes = await periodSessionsQuery;
+  if (periodSessionsRes.error) {
+    return {
+      ok: false,
+      data: {},
+      summary: "The attendance history could not be read.",
+      error: { code: "internal", message: `Attendance could not be read: ${periodSessionsRes.error.message}` },
+    };
+  }
+  const periodSessionIds = ((periodSessionsRes.data ?? []) as { id: string }[]).map((row) => row.id);
+  const attendanceCounts: Record<string, number> = {};
+  if (periodSessionIds.length) {
+    const attendanceRes = await runtime.admin
+      .from("attendance_records")
+      .select("id, status")
+      .eq("student_id", studentId)
+      .in("session_id", periodSessionIds)
+      .limit(2000);
+    if (attendanceRes.error) {
+      return {
+        ok: false,
+        data: {},
+        summary: "The attendance history could not be read.",
+        error: { code: "internal", message: `Attendance could not be read: ${attendanceRes.error.message}` },
+      };
+    }
+    for (const row of (attendanceRes.data ?? []) as { status: string }[]) {
+      attendanceCounts[row.status] = (attendanceCounts[row.status] ?? 0) + 1;
+    }
+  }
+  const period = [from && `from ${from}`, to && `to ${to}`].filter(Boolean).join(" ") || "all time";
+  const summary =
+    `${student.full_name} — ${results.length} examination attempt(s) (${period}): ` +
+    (scores.length ? `average ${average} across ${scores.length} marked score(s). ` : "no marked scores yet. ") +
+    (Object.keys(attendanceCounts).length
+      ? `Attendance: ${Object.entries(attendanceCounts).map(([key, value]) => `${value} ${key}`).join(", ")}.`
+      : "No attendance records in this period.");
+  return {
+    ok: true,
+    data: {
+      student: { id: studentId, full_name: student.full_name, student_ref: student.student_ref ?? null },
+      attempts: results,
+      average_score: average,
+      attendance: attendanceCounts,
+      period: { from, to },
+    },
+    summary,
+    links: [{ label: "Open student", href: `/dashboard/students/${studentId}` }],
+  };
+}
+
+/** Absence/lateness analytics for a class or the whole organization. */
+async function getAttendanceSummary(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const classId = optionalUuid(args.class_id, "class_id");
+  const to = args.to ? requireDate(args.to, "to") : new Date().toISOString().slice(0, 10);
+  const from = args.from ? requireDate(args.from, "from") : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  let sessionsQuery = runtime.admin
+    .from("attendance_sessions")
+    .select("id, class_id, session_date, session_slot, status, classes(name)")
+    .eq("organization_id", runtime.scope.organizationId)
+    .gte("session_date", from)
+    .lte("session_date", to)
+    .order("session_date", { ascending: false })
+    .limit(2000);
+  if (classId) sessionsQuery = sessionsQuery.eq("class_id", classId);
+  const sessionsRes = await sessionsQuery;
+  if (sessionsRes.error) {
+    return {
+      ok: false,
+      data: {},
+      summary: "The registers could not be read.",
+      error: { code: "internal", message: `Registers could not be read: ${sessionsRes.error.message}` },
+    };
+  }
+  const sessions = ((sessionsRes.data ?? []) as Record<string, unknown>[]).map((row) => ({
+    id: String(row.id),
+    class_name: ((row.classes as { name: string } | null)?.name ?? null),
+    session_date: String(row.session_date),
+    session_slot: String(row.session_slot ?? ""),
+    status: String(row.status),
+  }));
+  const sessionIds = sessions.map((s) => s.id);
+  const sessionsByStatus: Record<string, number> = {};
+  for (const s of sessions) sessionsByStatus[s.status] = (sessionsByStatus[s.status] ?? 0) + 1;
+
+  type AttendanceRecordRow = {
+    status: string;
+    student_id: string;
+    minutes_late: number | null;
+    students: { full_name: string }[] | { full_name: string } | null;
+    session_id: string;
+  };
+  let records: AttendanceRecordRow[] = [];
+  if (sessionIds.length) {
+    const recordsRes = await runtime.admin
+      .from("attendance_records")
+      .select("id, status, minutes_late, student_id, session_id, students(full_name)")
+      .in("session_id", sessionIds)
+      .limit(5000);
+    if (recordsRes.error) {
+      return {
+        ok: false,
+        data: {},
+        summary: "The attendance records could not be read.",
+        error: { code: "internal", message: `Records could not be read: ${recordsRes.error.message}` },
+      };
+    }
+    records = (recordsRes.data ?? []) as unknown as AttendanceRecordRow[];
+  }
+  const recordCounts: Record<string, number> = {};
+  const absenceByStudent: Record<string, { name: string; absences: number; lates: number }> = {};
+  const filledSessions = new Set<string>();
+  for (const record of records) {
+    recordCounts[record.status] = (recordCounts[record.status] ?? 0) + 1;
+    filledSessions.add(record.session_id);
+    const key = record.student_id;
+    const embed = record.students;
+    const studentName = Array.isArray(embed) ? embed[0]?.full_name ?? "student" : embed?.full_name ?? "student";
+    absenceByStudent[key] ??= { name: studentName, absences: 0, lates: 0 };
+    if (record.status === "absent") absenceByStudent[key].absences += 1;
+    if (record.status === "late") absenceByStudent[key].lates += 1;
+  }
+  const emptyRegisters = sessions.filter((s) => !filledSessions.has(s.id));
+  const topAbsentees = Object.entries(absenceByStudent)
+    .filter(([, v]) => v.absences > 0 || v.lates > 0)
+    .sort((a, b) => b[1].absences - a[1].absences || b[1].lates - a[1].lates)
+    .slice(0, 10)
+    .map(([student_id, v]) => ({ student_id, name: v.name, absences: v.absences, lates: v.lates }));
+  const summary =
+    `Attendance ${from} → ${to}${classId ? " for this class" : " (whole organization)"}: ` +
+    `${sessions.length} register(s) (${Object.entries(sessionsByStatus).map(([key, value]) => `${value} ${key}`).join(", ") || "none"}), ` +
+    `${records.length} record(s) (${Object.entries(recordCounts).map(([key, value]) => `${value} ${key}`).join(", ") || "none"}). ` +
+    (emptyRegisters.length ? `${emptyRegisters.length} register(s) started but left empty. ` : "") +
+    (topAbsentees.length ? `Most affected: ${topAbsentees.slice(0, 5).map((s) => `${s.name} (${s.absences} absent, ${s.lates} late)`).join("; ")}.` : "No absences recorded.");
+  return {
+    ok: true,
+    data: {
+      period: { from, to },
+      registers_total: sessions.length,
+      registers_by_status: sessionsByStatus,
+      registers_empty: emptyRegisters.slice(0, 20).map((s) => ({ date: s.session_date, slot: s.session_slot, class_name: s.class_name })),
+      records_total: records.length,
+      records_by_status: recordCounts,
+      top_absentees: topAbsentees,
+      truncated: records.length >= 5000 || sessions.length >= 2000,
+    },
+    summary,
+    preview: {
+      kind: "analysis",
+      title: `Attendance ${from} → ${to}`,
+      sections: [
+        { heading: "Registers", rows: Object.entries(sessionsByStatus).map(([key, value]) => ({ label: key, value: String(value) })) },
+        { heading: "Records", rows: Object.entries(recordCounts).map(([key, value]) => ({ label: key, value: String(value) })) },
+        { heading: "Most absences", bullets: topAbsentees.slice(0, 8).map((s) => `${s.name} — ${s.absences} absent, ${s.lates} late`) },
+      ],
+    },
+  };
+}
+
+/** The organization's journaled AI operations (audit trail). */
+async function getOrgActivity(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const limit = typeof args.limit === "number" ? Math.min(Math.max(Math.round(args.limit), 1), 50) : 20;
+  const status = optionalString(args.status, 30) ?? null;
+  const allowedStatuses = ["started", "succeeded", "failed", "denied", "awaiting_approval"];
+  if (status && !allowedStatuses.includes(status)) {
+    return {
+      ok: false,
+      data: {},
+      summary: `Status must be one of: ${allowedStatuses.join(", ")}.`,
+      error: { code: "invalid_arguments", message: `Unknown status "${status}".` },
+    };
+  }
+  let detail = runtime.admin
+    .from("ai_executions")
+    .select("id, tool_name, risk, status, surface, latency_ms, error_code, created_at")
+    .eq("organization_id", runtime.scope.organizationId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  let scope = runtime.admin
+    .from("ai_executions")
+    .select("status")
+    .eq("organization_id", runtime.scope.organizationId)
+    .limit(2000);
+  if (status) {
+    detail = detail.eq("status", status);
+    scope = scope.eq("status", status);
+  }
+  const [rowsRes, scopeRes] = await Promise.all([detail, scope]);
+  if (rowsRes.error || scopeRes.error) {
+    const message = rowsRes.error?.message ?? scopeRes.error?.message ?? "unknown error";
+    return {
+      ok: false,
+      data: {},
+      summary: "The activity journal could not be read.",
+      error: { code: "internal", message: `Activity could not be read: ${message}` },
+    };
+  }
+  const counts: Record<string, number> = {};
+  for (const row of (scopeRes.data ?? []) as { status: string }[]) {
+    counts[row.status] = (counts[row.status] ?? 0) + 1;
+  }
+  const rows = ((rowsRes.data ?? []) as Record<string, unknown>[]).map((row) => ({
+    id: String(row.id),
+    tool: String(row.tool_name),
+    status: String(row.status),
+    risk: (row.risk as string | null) ?? null,
+    surface: (row.surface as string | null) ?? null,
+    latency_ms: (row.latency_ms as number | null) ?? null,
+    error_code: (row.error_code as string | null) ?? null,
+    at: String(row.created_at),
+  }));
+  const summary =
+    `${Object.values(counts).reduce((a, b) => a + b, 0)} journaled operation(s) in this workspace` +
+    (status ? ` with status ${status}` : "") +
+    `: ${Object.entries(counts).map(([key, value]) => `${value} ${key}`).join(", ") || "none"}. ` +
+    (rows.length
+      ? `Recent: ${rows.slice(0, 5).map((r) => `${r.tool} (${r.status}${r.error_code ? `, ${r.error_code}` : ""})`).join("; ")}.`
+      : "Nothing journaled yet.");
+  return {
+    ok: true,
+    data: { counts, operations: rows, truncated: rows.length >= limit },
+    summary,
+  };
+}
+
+/** Workspace members and their roles (who can sign in), from the real membership rows. */
+async function listOrgMembers(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const limit = typeof args.limit === "number" ? Math.min(Math.max(Math.round(args.limit), 1), 100) : 50;
+  const role = optionalString(args.role, 40) ?? null;
+  let detail = runtime.admin
+    .from("organization_members")
+    .select("id, user_id, role, status, created_at, profiles(email, full_name)")
+    .eq("organization_id", runtime.scope.organizationId)
+    .order("created_at", { ascending: true })
+    .limit(limit);
+  let scope = runtime.admin
+    .from("organization_members")
+    .select("role, status")
+    .eq("organization_id", runtime.scope.organizationId)
+    .limit(2000);
+  if (role) {
+    detail = detail.eq("role", role);
+    scope = scope.eq("role", role);
+  }
+  const [rowsRes, scopeRes] = await Promise.all([detail, scope]);
+  if (rowsRes.error || scopeRes.error) {
+    const message = rowsRes.error?.message ?? scopeRes.error?.message ?? "unknown error";
+    return {
+      ok: false,
+      data: {},
+      summary: "The member list could not be read.",
+      error: { code: "internal", message: `Members could not be read: ${message}` },
+    };
+  }
+  const counts: Record<string, number> = {};
+  let active = 0;
+  for (const row of (scopeRes.data ?? []) as { role: string; status: string }[]) {
+    counts[row.role] = (counts[row.role] ?? 0) + 1;
+    if (row.status === "active") active += 1;
+  }
+  const rows = ((rowsRes.data ?? []) as Record<string, unknown>[]).map((row) => ({
+    user_id: String(row.user_id),
+    email: ((row.profiles as { email: string } | null)?.email ?? null),
+    full_name: ((row.profiles as { full_name: string } | null)?.full_name ?? null),
+    role: String(row.role),
+    status: String(row.status),
+    joined_at: String(row.created_at),
+  }));
+  const summary =
+    `${Object.values(counts).reduce((a, b) => a + b, 0)} member(s)${role ? ` with role ${role}` : ""} — ${active} active: ` +
+    (Object.entries(counts).map(([key, value]) => `${value} ${key}`).join(", ") || "none") +
+    (rows.length ? `. Showing ${rows.length}.` : ".");
+  return {
+    ok: true,
+    data: { counts, members: rows, truncated: rows.length >= limit },
+    summary,
+    links: [{ label: "Open Team & Roles", href: "/dashboard/team" }],
+  };
+}
+
+/** One assessment's scores and roster, through the gradebook's own service. */
+async function getAssessmentResults(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  const assessmentId = requireUuid(args.assessment_id, "assessment_id");
+  const ctx = await buildSessionContext(runtime);
+  // Loaded lazily: the gradebook service pulls the Next/Supabase server graph,
+  // which only exists at request time — never when the registry is imported.
+  const { loadAssessmentDetail } = await import("../assessmentContributionsServer");
+  const detail = await loadAssessmentDetail(runtime.admin, ctx, runtime.scope.organizationId, assessmentId);
+  if (!detail) {
+    return {
+      ok: false,
+      data: {},
+      summary: "No readable assessment with that id exists in this organization.",
+      error: { code: "not_found", message: `Assessment ${assessmentId} was not found or is not visible with your permissions.` },
+    };
+  }
+  const scores = detail.scores.slice(0, 200).map((row) => ({
+    student_id: row.studentId,
+    student_name: row.studentName,
+    score: row.score,
+    max_score: row.maxScore,
+    percent: row.percent,
+    status: row.status,
+    comment: row.comment,
+  }));
+  const missingMarks = detail.roster.filter((entry) => !entry.hasScore).map((entry) => entry.name);
+  const events = detail.events.slice(0, 10).map((row) => ({
+    action: row.eventType,
+    actor: row.actorEmail,
+    reason: row.reason,
+  }));
+  const summary =
+    `Assessment «${detail.title}» — status ${detail.status}, category ${detail.categoryLabel}: ` +
+    `${scores.length} score(s) recorded, ${missingMarks.length} roster member(s) still missing a mark` +
+    (missingMarks.length ? ` (${missingMarks.slice(0, 8).join(", ")}${missingMarks.length > 8 ? "…" : ""})` : "") +
+    (events.length ? `. Recent events: ${events.map((e) => e.action).join(", ")}.` : ". No audit events.");
+  return {
+    ok: true,
+    data: {
+      assessment_id: assessmentId,
+      title: detail.title,
+      status: detail.status,
+      category: detail.categoryLabel,
+      class_name: detail.klass?.name ?? null,
+      subject_name: detail.subject?.name ?? null,
+      scores,
+      scores_returned: scores.length,
+      missing_marks: missingMarks,
+      recent_events: events,
+    },
+    summary,
+    links: [{ label: "Open gradebook", href: "/dashboard/results" }],
+  };
+}
+
 const HANDLERS: Record<string, (runtime: ToolRuntime, args: Record<string, unknown>) => Promise<ToolResult>> = {
   get_org_context: (r) => getOrgContext(r),
   list_examinations: listExaminations,
@@ -5535,6 +6201,15 @@ const HANDLERS: Record<string, (runtime: ToolRuntime, args: Record<string, unkno
   preview_grade_adjustment: previewGradeAdjustment,
   apply_grade_adjustment: applyGradeAdjustment,
   get_exam_results: getExamResults,
+  get_marking_progress: getMarkingProgress,
+  get_question_coverage: getQuestionCoverage,
+  list_competition_registrations: listCompetitionRegistrations,
+  list_certificates: listCertificates,
+  get_student_progress: getStudentProgress,
+  get_attendance_summary: getAttendanceSummary,
+  get_org_activity: getOrgActivity,
+  list_org_members: listOrgMembers,
+  get_assessment_results: getAssessmentResults,
   publish_results: publishResults,
   get_class_statistics: getClassStatistics,
   analyze_exam_performance: analyzeExamPerformance,

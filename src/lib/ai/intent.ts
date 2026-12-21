@@ -474,6 +474,163 @@ export const INTENT_RULES: IntentRule[] = [
     },
   },
   {
+    name: "attendance_summary",
+    // Absence/lateness questions over a PERIOD are analytics, not a day's
+    // register: "absences this week" must reach get_attendance_summary, never
+    // the analyze rule's examination performance path.
+    test: (t) =>
+      /\b(absences?|absent|retard|late(?:ness)?|attendance|pr[ée]sence|presence)\b/i.test(t) &&
+      /\b(semaine|week|mois|month|period|p[ée]riode|january|february|march|april|may|june|july|august|september|october|november|december|janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[ûu]t|septembre|octobre|novembre|d[ée]cembre|depuis|since|during|last|this|ces? jours|derni[èe]re?)\b/i.test(t) &&
+      !/\b(register|registre|feuille|sheet|today|aujourd|hier|yesterday|take|appel)\b/i.test(t) &&
+      !UUID_RE.test(t) &&
+      !/\b(exam|examination|comp[ée]tition|certificate|quiz)\b/i.test(t),
+    build: (t, _resolveTopic, facts) => {
+      const args: Record<string, unknown> = {};
+      const explicitFrom = /(?:depuis|since|from|starting)\s+(\d{4}-\d{2}-\d{2})/i.exec(t)?.[1];
+      const explicitTo = /(?:jusqu'?au?|until|to|ending)\s+(\d{4}-\d{2}-\d{2})/i.exec(t)?.[1];
+      const day = (d: Date) => d.toISOString().slice(0, 10);
+      const now = new Date();
+      if (explicitFrom) args.from = explicitFrom;
+      if (explicitTo) args.to = explicitTo;
+      if (!explicitFrom && !explicitTo) {
+        if (/\b(cette semaine|this week)\b/i.test(t)) {
+          const dow = now.getUTCDay() || 7;
+          const monday = new Date(now.getTime() - (dow - 1) * 24 * 60 * 60 * 1000);
+          args.from = day(monday);
+          args.to = day(new Date(monday.getTime() + 6 * 24 * 60 * 60 * 1000));
+        } else if (/\b(last week|semaine derni[èe]re)\b/i.test(t)) {
+          const dow = now.getUTCDay() || 7;
+          const monday = new Date(now.getTime() - (dow - 1 + 7) * 24 * 60 * 60 * 1000);
+          args.from = day(monday);
+          args.to = day(new Date(monday.getTime() + 6 * 24 * 60 * 60 * 1000));
+        } else if (/\b(this month|ce mois)\b/i.test(t)) {
+          args.from = day(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)));
+          args.to = day(now);
+        } else if (/\b(last month|mois dernier|mois pr[ée]c[ée]dent)\b/i.test(t)) {
+          args.from = day(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)));
+          args.to = day(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0)));
+        }
+      }
+      const classId = facts && "class_id" in facts ? (facts as { class_id?: string | null }).class_id : null;
+      if (classId) args.class_id = classId;
+      return {
+        tool: "get_attendance_summary",
+        args,
+        why: "The instruction asks about absences or lateness over a period.",
+      };
+    },
+  },
+  {
+    name: "list_certificates",
+    // Certificate TRACKING (counts, status, lists) — never issuance, printing
+    // or downloading, which stay with their own tools.
+    test: (t) =>
+      /\b(certificat\w*|attestation\w*|diplomas?|dipl[ôo]mes?)\b/i.test(t) &&
+      /\b(liste|list|combien|how many|count|statut|status|suivi|track|issued|[ée]mis?|generat|g[ée]n[ée]r|show|display|which ones?|quelles?|statistics|stats|follow)\b/i.test(t) &&
+      !/\b(create|make|generate|prepare|pr[ée]parer?|sign|revoke|t[ée]l[ée]charger|download|print|imprimer|batch|groupe|eligib)\b/i.test(t),
+    build: (t) => {
+      const args: Record<string, unknown> = {};
+      const statusWord = /\b(prepared|awaiting_results|generated|issued|printed|publicly_downloaded|reissued|revoked|[ée]mis|g[ée]n[ée]r[ée]s?|r[ée]voqu[ée]s?)\b/i.exec(t)?.[1];
+      if (statusWord) {
+        const map: Record<string, string> = {
+          "émis": "issued", "générés": "generated", "généré": "generated",
+          "révoqués": "revoked", "révoqué": "revoked",
+        };
+        const key = statusWord.toLowerCase();
+        const resolved = map[key] ?? key;
+        const allowed = ["prepared", "awaiting_results", "generated", "issued", "printed", "publicly_downloaded", "reissued", "revoked"];
+        // Only a real status reaches the handler; an unrecognised word is left
+        // out rather than producing a query that can only return nothing.
+        if (allowed.includes(resolved)) args.status = resolved;
+      }
+      const competitionId = UUID_RE.exec(t)?.[0];
+      if (competitionId) args.competition_id = competitionId;
+      return {
+        tool: "list_certificates",
+        args,
+        why: "The instruction asks to track or count certificates.",
+      };
+    },
+  },
+  {
+    name: "list_competition_registrations",
+    // Registration LISTS and counts — never registering, admitting or removing
+    // participants, which stay with register_competition.
+    test: (t) =>
+      /\b(registrations?|inscriptions?|registered|inscrits?|participants?|entrants?)\b/i.test(t) &&
+      /\b(liste|list|combien|how many|count|who|show|display|statut|status|suivi|track|statistics|stats)\b/i.test(t) &&
+      !/\b(create|add|register|inscrire|inscris|admit|admettre|remove|remover|cancel|annuler|delete)\b/i.test(t),
+    build: (t) => {
+      const id = UUID_RE.exec(t)?.[0];
+      // Without a named competition there is nothing honest to query — the
+      // model planner resolves the phrase through the registry instead.
+      if (!id) return null;
+      const statusWord = /\b(admitted|removed|registered|admis|retir[ée]s?|inscrits?)\b/i.exec(t)?.[1];
+      const map: Record<string, string> = {
+        admis: "admitted", "retiré": "removed", "retirés": "removed", inscrits: "registered",
+      };
+      const key = statusWord?.toLowerCase() ?? "";
+      const status = map[key] ?? (["admitted", "removed", "registered"].includes(key) ? key : undefined);
+      return {
+        tool: "list_competition_registrations",
+        args: { competition_id: id, ...(status ? { status } : {}) },
+        why: "The instruction asks for the registration list of a named competition.",
+      };
+    },
+  },
+  {
+    name: "marking_progress",
+    // "How much marking is left" is progress reporting, not mark_responses
+    // (which needs three ids) and not an examination analysis.
+    test: (t) =>
+      /\b(marking|marquage|correction)s?\b/i.test(t) &&
+      /\b(left|remaining|rest|encore|reste|progress|avancement|how much|combien|unmarked|not marked|pas marqu[ée]s?|still|encours?)\b/i.test(t) &&
+      !/\b(response|answer|script|submission|question)\b/i.test(t),
+    build: (t) => {
+      const id = UUID_RE.exec(t)?.[0];
+      if (!id) return null;
+      return {
+        tool: "get_marking_progress",
+        args: { examination_id: id },
+        why: "The instruction asks how much marking remains on a named examination.",
+      };
+    },
+  },
+  {
+    name: "student_progress",
+    // A named student followed over time — not one examination's results.
+    test: (t) =>
+      /\b(student|pupil|[ée]l[èe]ve|learner)\b/i.test(t) &&
+      /\b(progress|perform|doing|suivi|follow|over time|history|historique|tendance|trend|evolution)\b/i.test(t) &&
+      !/\b(create|add|enrol|register|remove|delete)\b/i.test(t),
+    build: (t) => {
+      const id = UUID_RE.exec(t)?.[0];
+      if (!id) return null;
+      return {
+        tool: "get_student_progress",
+        args: { student_id: id },
+        why: "The instruction follows a named student across time.",
+      };
+    },
+  },
+  {
+    name: "assessment_results",
+    // Scores of ONE assessment go through the gradebook service — never
+    // analyze_exam_performance (examinations only) or get_exam_results.
+    test: (t) =>
+      /\b(assessment|contr[ôo]le|évaluation|evaluation|eval|devoir|scorecard)\b/i.test(t) &&
+      /\b(results?|scores?|notes?|marks?|how did|performance|roster|missing|moyenne|average|list|liste|show)\b/i.test(t),
+    build: (t) => {
+      const id = UUID_RE.exec(t)?.[0];
+      if (!id) return null;
+      return {
+        tool: "get_assessment_results",
+        args: { assessment_id: id },
+        why: "The instruction asks for the scores of a named assessment.",
+      };
+    },
+  },
+  {
     name: "analyze",
     test: (t) => /\b(analyse|analyze|how did|performance|results?|statistics|average|hardest|weakest|difficult)\b/i.test(t),
     build: (t) => {

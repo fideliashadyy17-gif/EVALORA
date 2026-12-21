@@ -807,8 +807,8 @@ await test("registry: both catalogues expose research with unique names and hone
   eq(new Set(TOOLS.map((t) => t.name)).size, TOOLS.length, "tool names unique");
   // 75 = 72 research-era tools + cycle-6's read_competition_rankings,
   // read_certificate_eligibility and prepare_competition_certificates.
-  eq(TOOLS.length, 79, "75 + web_search + read_webpage + platform_web_search + platform_read_webpage");
-  eq(toolsForPermissions(() => true).length, 79, "permitted caller sees all tools");
+  eq(TOOLS.length, 89, "85 + web_search + read_webpage + platform_web_search + platform_read_webpage");
+  eq(toolsForPermissions(() => true).length, 89, "permitted caller sees all tools");
   const orgSearch = TOOLS.find((t) => t.name === "web_search");
   const saasSearch = TOOLS.find((t) => t.name === "platform_web_search");
   ok(orgSearch && !orgSearch.risk.context, "org search has no platform context");
