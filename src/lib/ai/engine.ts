@@ -157,6 +157,11 @@ export interface EngineDeps {
    * sourceMaterial.ts). Request-scoped: never stored, never journaled.
    */
   sourceMaterial?: ToolRuntime["sourceMaterial"];
+  /**
+   * Real Internet sources gathered by web_search steps earlier in this plan
+   * (cycle 3), handed to the tools that must cite them (research.ts).
+   */
+  research?: ToolRuntime["research"];
   /** See `ToolRuntime.authorize`: present only for external-agent requests. */
   authorize?: ToolRuntime["authorize"];
   /** See `ToolRuntime.hasPermissionFor`. */
@@ -727,6 +732,7 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
     hasPermissionFor: deps.hasPermissionFor ?? deps.hasPermission,
     publicBaseUrl: deps.publicBaseUrl,
     sourceMaterial: deps.sourceMaterial,
+    research: deps.research,
     onProgress: deps.onProgress,
   };
 

@@ -51,6 +51,7 @@ import { materialForCall, sourceMaterialNames, type SourceMaterial } from "./sou
 import type { QuestionPayload } from "../services/questionAuthoring";
 import { modelExamPlan } from "./model";
 import { runDocumentProduction } from "./production/pipeline";
+import { runReadWebpage, runWebSearch, type ResearchFinding } from "./research";
 import type { ProgressEvent } from "./progress";
 import { scoreAnswer } from "../scoring";
 
@@ -90,6 +91,12 @@ export interface ToolRuntime {
    * from an attachment. Absent when no file was attached. See sourceMaterial.ts.
    */
   sourceMaterial?: SourceMaterial;
+  /**
+   * Real Internet sources gathered by web_search steps earlier in THIS plan
+   * (cycle 3): the document pipeline cites them in a Sources section. Absent
+   * when the request needed no research. See research.ts.
+   */
+  research?: ResearchFinding[];
   /**
    * Real execution progress for this submission (see progress.ts): the
    * document pipeline reports authoring → constructing → validating →
@@ -4935,6 +4942,7 @@ async function produceDocument(runtime: ToolRuntime, args: Record<string, unknow
     preferred: { provider: runtime.settings.preferredProvider, model: runtime.settings.preferredModel },
     modelTransport: runtime.modelTransport,
     sourceMaterial: runtime.sourceMaterial,
+    research: runtime.research,
     onProgress: runtime.onProgress,
     now: runtime.now,
     args,
@@ -4965,10 +4973,54 @@ async function producePlatformReport(runtime: ToolRuntime, args: Record<string, 
     preferred: { provider: runtime.settings.preferredProvider, model: runtime.settings.preferredModel },
     modelTransport: runtime.modelTransport,
     sourceMaterial: runtime.sourceMaterial,
+    research: runtime.research,
     onProgress: runtime.onProgress,
     now: runtime.now,
     args,
   });
+}
+
+/**
+ * Internet research (organization context): a REAL search against a public
+ * search endpoint and REAL page reads, answered with cited sources — or an
+ * honest failure that invents nothing. See research.ts.
+ */
+async function webSearch(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  return runWebSearch(runtime, args);
+}
+
+async function readWebpageTool(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  return runReadWebpage(runtime, args);
+}
+
+/**
+ * SaaS twins of the research tools: same real search, platform context.
+ * Defense in depth — the engine already gates the SaaS context and the
+ * super-admin identity; the handler re-verifies both, as every SaaS handler
+ * does (see producePlatformReport).
+ */
+async function platformWebSearch(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  if (!(runtime.scope.context === "saas" && runtime.actor.isPlatformSuperAdmin)) {
+    return {
+      ok: false,
+      data: {},
+      summary: "Platform operations require a verified platform super admin in the SaaS console. Nothing was searched.",
+      error: { code: "permission_denied", message: "Not the SaaS Super Admin context." },
+    };
+  }
+  return runWebSearch(runtime, args);
+}
+
+async function platformReadWebpageTool(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  if (!(runtime.scope.context === "saas" && runtime.actor.isPlatformSuperAdmin)) {
+    return {
+      ok: false,
+      data: {},
+      summary: "Platform operations require a verified platform super admin in the SaaS console. Nothing was read.",
+      error: { code: "permission_denied", message: "Not the SaaS Super Admin context." },
+    };
+  }
+  return runReadWebpage(runtime, args);
 }
 
 const HANDLERS: Record<string, (runtime: ToolRuntime, args: Record<string, unknown>) => Promise<ToolResult>> = {
@@ -5029,6 +5081,10 @@ const HANDLERS: Record<string, (runtime: ToolRuntime, args: Record<string, unkno
   transcribe_audio: transcribeAudioTool,
   produce_document: produceDocument,
   produce_platform_report: producePlatformReport,
+  web_search: webSearch,
+  read_webpage: readWebpageTool,
+  platform_web_search: platformWebSearch,
+  platform_read_webpage: platformReadWebpageTool,
   record_assessment_scores: recordAssessmentScores,
   read_attendance_register: readAttendanceRegister,
   record_attendance: recordAttendance,

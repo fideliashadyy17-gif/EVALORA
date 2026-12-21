@@ -791,10 +791,10 @@ await test("the progress route serves the submitter's own row and nobody else's"
 
 /* ═══ 12. Regression: the pre-existing suites still describe the registry ══ */
 
-await test("registry counts: 72 tools, both production tools included", () => {
+await test("registry counts: 76 tools, both production tools included", () => {
   const { TOOLS, toolsForPermissions } = requireCompiled(path.join(outDir, "out/lib/ai/tools.js"));
-  eq(TOOLS.length, 72);
-  eq(toolsForPermissions(() => true).length, 72);
+  eq(TOOLS.length, 76);
+  eq(toolsForPermissions(() => true).length, 76);
 });
 
 console.log(`\n${n} checks passed — document production (cycle 1) verified against real generated PDFs.`);

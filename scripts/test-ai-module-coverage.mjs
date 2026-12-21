@@ -350,15 +350,15 @@ const runModel = (instruction, planJson, overrides = {}) =>
 // update_competition, set_competition_status and transcribe_audio, and the
 // document-production tools shared by both contexts: produce_document and
 // produce_platform_report.
-await test("registry: 72 tools, every one with a model hint and a schema", () => {
-  eq(TOOLS.length, 72);
+await test("registry: 76 tools, every one with a model hint and a schema", () => {
+  eq(TOOLS.length, 76);
   for (const t of TOOLS) {
     ok(t.modelHint && t.modelHint.length > 10, `${t.name} must carry a modelHint`);
     ok(getTool(t.name) === t, `${t.name} must resolve from the index`);
     ok(t.input, `${t.name} must declare an input schema`);
     ok(typeof t.risk.permission === "string" && t.risk.permission.includes("."), `${t.name} must declare a permission key`);
   }
-  eq(toolsForPermissions(() => true).length, 72, "a permitted caller must see all tools");
+  eq(toolsForPermissions(() => true).length, 76, "a permitted caller must see all tools");
 });
 
 /* ═══ 2. LIVE CLASS — real service, real DDL ══════════════════════════ */

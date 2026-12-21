@@ -23,6 +23,7 @@ import { CoreModelError } from "../provider";
 import { materialForCall, sourceMaterialNames, type SourceMaterial } from "../sourceMaterial";
 import { isInPreviewScope } from "@/lib/supabase/previewScope";
 import type { MarkingTransport } from "../../ai-marking";
+import type { ResearchFinding } from "../research";
 import type { ProgressEvent } from "../progress";
 import { modelDocumentPlan, type DocumentSpec } from "./authoring";
 import {
@@ -43,6 +44,12 @@ export interface DocumentProductionInput {
   preferred: { provider?: string | null; model?: string | null } | null;
   modelTransport?: MarkingTransport;
   sourceMaterial?: SourceMaterial;
+  /**
+   * Real Internet sources gathered by web_search steps earlier in this plan
+   * (cycle 3): the document cites them in a Sources section. Absent when the
+   * request needed no research. See research.ts.
+   */
+  research?: ResearchFinding[];
   /** Real execution progress for this submission (see progress.ts). */
   onProgress?: (event: ProgressEvent) => void | Promise<void>;
   now: () => Date;
@@ -191,6 +198,7 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
           language: args.language,
           format,
           material,
+          research: input.research,
           flavor: input.flavor,
           correction: attempt > 1 ? correction : undefined,
         },
