@@ -277,6 +277,22 @@ function renderResultsBlock(outcomes: readonly ExecutionOutcome[]): string {
   return `<results>\n${block.slice(0, 12_000)}${block.length > 12_000 ? "\n… (results truncated)" : ""}\n</results>`;
 }
 
+/**
+ * Stable signature of a step: same tool + same arguments regardless of key
+ * order — used to drop follow-up steps that repeat work already done.
+ */
+function stepSignature(step: PlanStep): string {
+  const stable = (v: unknown): string => {
+    if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;
+    if (v && typeof v === "object") {
+      const o = v as Record<string, unknown>;
+      return `{${Object.keys(o).sort().map((k) => `${JSON.stringify(k)}:${stable(o[k])}`).join(",")}}`;
+    }
+    return JSON.stringify(v ?? null);
+  };
+  return `${step.tool}:${stable(step.args ?? {})}`;
+}
+
 function planSystemPrompt(
   allowed: { name: string; description: string; risk: { risk: string }; input: unknown }[],
   surface: "org" | "saas" = "org",
@@ -984,6 +1000,117 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
 export interface PlannedRun {
   plan: PlanResult;
   outcomes: ExecutionOutcome[];
+  /**
+   * Cycle 5 — a concise final execution summary for multi-step runs: how many
+   * planned steps completed, across how many rounds, where it stopped and why.
+   * Absent for single-step turns and refusals (their own text is the summary).
+   */
+  summary?: string;
+}
+
+/**
+ * Cycle 5 — hard limits on dependent follow-up execution. More than two
+ * rounds are allowed when the task genuinely needs them, but three
+ * independent guards always stop the run: the round counter, a total step
+ * budget, and a mechanical filter that drops steps already executed (a
+ * looping model can never re-run work that already succeeded).
+ */
+export const MAX_FOLLOWUP_ROUNDS = 4;
+export const MAX_TOTAL_STEPS = 12;
+
+/**
+ * Cycle 5 — important operations are CONFIRMED against the real database
+ * before their success is trusted downstream. Only tools whose handlers
+ * return the created/updated record id are listed; a probe that cannot run
+ * (unknown table, transient error) changes nothing — no claim is invented
+ * either way. Preview runs and replays are excluded: they wrote nothing new.
+ */
+const VERIFY_OPERATIONS: Record<
+  string,
+  (data: Record<string, unknown> | undefined) => { table: string; id: string; status?: string } | null
+> = {
+  create_competition: (d) => (typeof d?.id === "string" ? { table: "competitions", id: d.id } : null),
+  create_examination: (d) => (typeof d?.examination_id === "string" ? { table: "exams", id: d.examination_id } : null),
+  create_quiz: (d) => (typeof d?.quiz_id === "string" ? { table: "quizzes", id: d.quiz_id } : null),
+  publish_examination: (d) =>
+    typeof d?.examination_id === "string"
+      ? {
+          table: "exams",
+          id: d.examination_id,
+          ...(typeof d?.status === "string" ? { status: d.status } : {}),
+        }
+      : null,
+  produce_document: (d) => (typeof d?.id === "string" ? { table: "ai_deliverables", id: d.id } : null),
+  produce_platform_report: (d) => (typeof d?.id === "string" ? { table: "ai_deliverables", id: d.id } : null),
+};
+
+async function verifyStepOutcome(
+  outcome: ExecutionOutcome,
+  step: PlanStep,
+  deps: PlannerDeps,
+): Promise<ExecutionOutcome> {
+  if (!outcome.ok || deps.execute === false) return outcome;
+  if (outcome.code === "replayed" || outcome.code === "not_executed") return outcome;
+  const target = VERIFY_OPERATIONS[step.tool]?.((outcome.data as Record<string, unknown> | undefined) ?? undefined);
+  if (!target) return outcome;
+  try {
+    const { data, error } = await deps.admin
+      .from(target.table)
+      .select(target.status ? "id, status" : "id")
+      .eq("id", target.id)
+      .eq("organization_id", deps.scope.organizationId)
+      .maybeSingle();
+    if (error) return outcome; // cannot verify — the outcome itself stands as the handler left it
+    const row = data as { id?: string; status?: string } | null;
+    if (!row?.id) {
+      return {
+        ...outcome,
+        ok: false,
+        code: "unverified",
+        detail:
+          `The operation reported success, but the record was not found in ${target.table} (id ${target.id}). ` +
+          "Success is not claimed and the remaining steps were not run.",
+      };
+    }
+    if (target.status && row.status && row.status !== target.status) {
+      return {
+        ...outcome,
+        ok: false,
+        code: "unverified",
+        detail:
+          `The operation reported status "${target.status}" but the record in ${target.table} is "${row.status}". ` +
+          "Success is not claimed and the remaining steps were not run.",
+      };
+    }
+    return outcome;
+  } catch {
+    return outcome;
+  }
+}
+
+/** Cycle 5 — the concise final line for multi-step runs (see PlannedRun.summary). */
+function buildRunSummary(plan: PlanResult, outcomes: ExecutionOutcome[], followupRounds: number): string | undefined {
+  if (plan.steps.length < 2 || !outcomes.length) return undefined;
+  if (outcomes.every((o) => o.code === "not_executed")) return undefined; // a preview ran nothing
+  const failedIdx = outcomes.findIndex((o) => !o.ok);
+  const roundsUsed = followupRounds + 1;
+  if (failedIdx === -1) {
+    const replays = outcomes.filter((o) => o.code === "replayed").length;
+    return (
+      `Summary: ${outcomes.length} of ${plan.steps.length} step(s) completed` +
+      `${roundsUsed > 1 ? ` across ${roundsUsed} planning rounds` : ""} — ` +
+      `${outcomes.map((o) => o.tool).join(", ")}.` +
+      (replays ? ` ${replays} step(s) had already completed for this request and were not repeated.` : "")
+    );
+  }
+  const failed = outcomes[failedIdx];
+  const completed = outcomes.filter((o) => o.ok).length;
+  const remaining = plan.steps.length - outcomes.length;
+  return (
+    `Summary: ${completed} of ${plan.steps.length} step(s) completed; stopped at "${failed.tool}" — ` +
+    `${(failed.detail ?? "it failed").slice(0, 180)}` +
+    `${remaining > 0 ? ` The remaining ${remaining} step(s) were not run.` : ""}`
+  );
 }
 
 /** Plans then executes, stopping at the first failure. */
@@ -1040,6 +1167,9 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
   let followupRounds = 0;
   let stepsDone = 0;
   let roundFailed = false;
+  // Signatures of steps that have ALREADY succeeded in this run: a follow-up
+  // that repeats one of them is dropped before it can execute (cycle 5).
+  const doneSigs = new Set<string>();
   // Real Internet sources gathered by an earlier web_search step in THIS plan
   // (cycle 3): a later produce_document cites them. Deduplicated by URL.
   const research: ResearchFinding[] = [];
@@ -1058,7 +1188,7 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
       stepsDone: stepsDone + stepIndex + 1,
       stepsTotal: planSoFar.steps.length,
     });
-    const outcome = await executeTool(
+    let outcome = await executeTool(
       {
         tool: step.tool,
         args: step.args,
@@ -1090,7 +1220,11 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
         onProgress: deps.onProgress,
       },
     );
+    // Cycle 5 — confirm the real outcome (row/status) before anything
+    // downstream trusts it; a lie here stops the dependent steps.
+    outcome = await verifyStepOutcome(outcome, step, deps);
     outcomes.push(outcome);
+    if (outcome.ok) doneSigs.add(stepSignature(step));
     // A successful research step hands its REAL findings to every later step
     // of the same plan (the document pipeline cites them).
     if (outcome.ok && (step.tool === "web_search" || step.tool === "platform_web_search")) {
@@ -1122,9 +1256,31 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
       break;
     }
     }
-    // ── Dependent follow-up round (cycle 4) ──────────────────────────────
+    // ── Dependent follow-up round (cycles 4–5) ───────────────────────────
     if (roundFailed) break; // a failed step ends the request: dependents must not pretend.
-    if (!planSoFar.followup || followupRounds >= 2 || deps.approvalId || deps.execute === false) break;
+    if (!planSoFar.followup || deps.approvalId || deps.execute === false) break;
+    if (followupRounds >= MAX_FOLLOWUP_ROUNDS) {
+      planSoFar = {
+        ...planSoFar,
+        followup: false,
+        note:
+          [planSoFar.note, `Stopped after ${MAX_FOLLOWUP_ROUNDS} dependent follow-up rounds (the hard limit); nothing further was planned.`]
+            .filter(Boolean)
+            .join(" ") || undefined,
+      };
+      break;
+    }
+    if (planSoFar.steps.length >= MAX_TOTAL_STEPS) {
+      planSoFar = {
+        ...planSoFar,
+        followup: false,
+        note:
+          [planSoFar.note, `Stopped at the ${MAX_TOTAL_STEPS}-step budget for one request; nothing further was planned.`]
+            .filter(Boolean)
+            .join(" ") || undefined,
+      };
+      break;
+    }
     await deps.onProgress?.({
       stage: "planning",
       detail: "Planning the next step from the results of the previous ones",
@@ -1156,16 +1312,49 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
       planSoFar = { ...planSoFar, followup: false, note: [planSoFar.note, next.note].filter(Boolean).join(" ") || undefined };
       break;
     }
+    // Mechanical loop guard: drop steps that repeat work which already
+    // succeeded, whatever the model asked for.
+    const freshSteps = next.steps.filter((s) => !doneSigs.has(stepSignature(s)));
+    const dropped = next.steps.length - freshSteps.length;
+    if (!freshSteps.length) {
+      planSoFar = {
+        ...planSoFar,
+        followup: false,
+        note:
+          [planSoFar.note, "The follow-up only repeated steps that already succeeded; the run stopped instead of executing them again."]
+            .filter(Boolean)
+            .join(" ") || undefined,
+      };
+      break;
+    }
+    if (planSoFar.steps.length + freshSteps.length > MAX_TOTAL_STEPS) {
+      planSoFar = {
+        ...planSoFar,
+        followup: false,
+        note:
+          [planSoFar.note, `The ${MAX_TOTAL_STEPS}-step budget for one request was reached; the remaining follow-up steps were not run.`]
+            .filter(Boolean)
+            .join(" ") || undefined,
+      };
+      break;
+    }
     followupRounds += 1;
     planSoFar = {
       ...next,
-      steps: [...planSoFar.steps, ...next.steps],
+      steps: [...planSoFar.steps, ...freshSteps],
       followup: next.followup,
-      note: [planSoFar.note, next.note].filter(Boolean).join(" ") || undefined,
+      note:
+        [
+          planSoFar.note,
+          next.note,
+          dropped ? `${dropped} repeated step(s) in the follow-up were skipped — they had already succeeded.` : "",
+        ]
+          .filter(Boolean)
+          .join(" ") || undefined,
     };
-    stepsQueue = next.steps;
+    stepsQueue = freshSteps;
   } while (true);
-  return { plan: planSoFar, outcomes };
+  return { plan: planSoFar, outcomes, summary: buildRunSummary(planSoFar, outcomes, followupRounds) };
 }
 
 export { renderContextForModel, TOOLS, ToolError };

@@ -49,7 +49,11 @@ writeFileSync(
         allowImportingTsExtensions: false,
         verbatimModuleSyntax: false,
       },
-      include: [path.join(root, "src/lib/ai/planner.ts"), path.join(root, "src/lib/ai/engine.ts")],
+      include: [
+        path.join(root, "src/lib/ai/planner.ts"),
+        path.join(root, "src/lib/ai/engine.ts"),
+        path.join(root, "src/lib/ai/conversationRunner.ts"),
+      ],
     },
     null,
     2,
@@ -73,6 +77,10 @@ const seams = {
   "../auth": { sessionContextForUser: async (_admin, userId, organizationId) => ({ userId, organizationId }) },
   "../services/questionAuthoring": { saveQuestionForActor: async () => ({ ok: true, id: crypto.randomUUID() }) },
   "../services/paperAuthoring": { savePaperForActor: async () => ({ ok: true, id: crypto.randomUUID() }) },
+  // The quiz writer server action redirects when it runs outside a session —
+  // the seam keeps the handler on its happy path inside this test.
+  "@/app/dashboard/quizzes/actions": { saveQuiz: async () => ({ ok: true, id: crypto.randomUUID() }) },
+  "@/app/dashboard/questions/actions": { saveQuestion: async () => ({ ok: true, id: crypto.randomUUID() }) },
 };
 Module._load = function (request, parent, isMain) {
   if (request === "server-only") return {};
@@ -128,7 +136,7 @@ const eq = (actual, expected, message) => {
 };
 
 /** A recording Supabase-shaped client with the rows this workflow reads. */
-function fakeClient(log) {
+function fakeClient(log, opts = {}) {
   const make = (table) => {
     const state = { table, op: "select", payload: null, mode: "rows" };
     const b = {
@@ -153,7 +161,7 @@ function fakeClient(log) {
         }
         if (key === "competitions:select" && state.mode === "maybeSingle") {
           const row = [...log].reverse().find((c) => c.table === "competitions" && c.op === "insert");
-          data = row
+          data = row && !opts.hideCompetitions
             ? { id: row.result?.id ?? "comp-unknown", title: row.payload?.title, status: row.payload?.status, visibility: row.payload?.visibility }
             : null;
         }
@@ -196,22 +204,28 @@ const step = (tool, args, why = "The request needs it.") => ({ tool, args, why }
 const INSTRUCTION = "Vérifie les examens et analyse ensuite leurs résultats pour le rapport.";
 /** Build run deps with a fresh paired client and a progress recorder. */
 function runDeps(transport, extra = {}) {
+  const { fakeOpts, ...depsExtra } = extra;
   const log = [];
-  const client = fakeClient(log);
+  const client = fakeClient(log, fakeOpts ?? {});
   const events = [];
   return {
     deps: {
       admin: client,
       supabase: client,
       actor: ACTOR,
-      scope: SCOPE,
+      // Fresh submission id per test — the engine's replay/interruption guard
+      // keys on it, exactly as the composer sends a new id per message.
+      scope: { ...SCOPE, requestId: crypto.randomUUID() },
       settings,
       hasPermission: async () => true,
+      // Subject-scoped tools (create_quiz, publish_examination, …) fail closed
+      // without this gate — exactly as in production.
+      subjectScope: async () => ({ allowed: true, label: "test" }),
       env: ENV,
       containsStudentData: false,
       modelTransport: transport,
       onProgress: async (event) => { events.push(event); },
-      ...extra,
+      ...depsExtra,
     },
     log,
     events,
@@ -325,20 +339,20 @@ await test("a follow-up that declines delivers its answer as the final reply wit
 
 /* ── 5. Bounded rounds ─────────────────────────────────────────────────── */
 
-await test("follow-up rounds are bounded: at most two continuations even if the model keeps asking", async () => {
-  const transport = scriptedTransport(
-    planJson({ steps: [step("list_examinations", { limit: 1 })], followup: true }),
-    planJson({ steps: [step("list_examinations", { limit: 2 })], followup: true }),
-    planJson({ steps: [step("list_examinations", { limit: 3 })], followup: true }),
-    planJson({ steps: [step("list_examinations", { limit: 4 })], followup: true }), // 4th call must never happen
+await test("follow-up rounds hit the hard cap: initial plan + MAX_FOLLOWUP_ROUNDS continuations, then stop", async () => {
+  // Every reply asks for another round — the engine must stop anyway.
+  const replies = Array.from({ length: 1 + 5 }, (_, i) =>
+    planJson({ steps: [step("list_examinations", { limit: i + 1 })], followup: true }),
   );
+  const transport = scriptedTransport(...replies);
   const { deps: d } = runDeps(transport);
   const run = await runInstruction(INSTRUCTION, d);
 
-  eq(transport.seen.length, 3, "initial plan + at most two continuations");
-  eq(run.plan.steps.length, 3, "three rounds of steps in the delivered plan");
-  eq(run.outcomes.length, 3, "every planned step ran exactly once");
+  eq(transport.seen.length, 1 + 4, "initial plan + exactly MAX_FOLLOWUP_ROUNDS(4) continuations");
+  eq(run.plan.steps.length, 5, "five rounds of steps in the delivered plan");
+  eq(run.outcomes.length, 5, "every planned step ran exactly once");
   ok(run.outcomes.every((o) => o.ok), "all rounds succeeded");
+  ok(/hard limit/i.test(run.plan.note ?? ""), `the stop must be explained: ${run.plan.note}`);
 });
 
 /* ── 6. The continuation path can never fall back to the word router ───── */
@@ -386,6 +400,128 @@ await test("planInstruction surfaces followup: true from the model", async () =>
   eq(plan.steps.length, 1);
 });
 
-console.log(`\n${n} checks passed — dependent multi-step execution (cycle 4) verified against the real planner and engine.`);
+/* ═══ Cycle 5 — objective 3: verification, loop guards, final summary ══ */
+
+await test("a follow-up that repeats an already-succeeded step is dropped, never executed again", async () => {
+  const same = step("list_examinations", { limit: 1 });
+  const transport = scriptedTransport(
+    planJson({ steps: [same], followup: true }),
+    planJson({ steps: [same], followup: true }), // the model asks to redo the same work
+  );
+  const { deps: d, log } = runDeps(transport);
+  const run = await runInstruction(INSTRUCTION, d);
+
+  eq(transport.seen.length, 2, "the model was consulted once more, then the mechanical guard stopped it");
+  eq(run.outcomes.length, 1, "the repeated step never ran twice");
+  eq(run.plan.followup, false, "the run stops instead of looping");
+  ok(/repeated steps that already succeeded/.test(run.plan.note ?? ""), run.plan.note);
+  eq(log.filter((c) => c.table === "ai_executions" && c.op === "insert").length, 1, "one journal row only");
+});
+
+await test("an important write is confirmed in the database before the dependent step runs", async () => {
+  const compArgs = { title: "Concours de lecture" };
+  const transport = scriptedTransport(
+    planJson({ steps: [step("create_competition", compArgs)], followup: true }),
+    planJson({ steps: [step("list_examinations", { limit: 3 })] }),
+  );
+  const { deps: d, log } = runDeps(transport);
+  const run = await runInstruction("Prépare le concours de lecture.", d);
+
+  eq(run.outcomes[0].ok, true, JSON.stringify(run.outcomes[0]));
+  // The verification SELECT must follow the INSERT — never a claim from the
+  // call being initiated alone:
+  const insertIdx = log.findIndex((c) => c.table === "competitions" && c.op === "insert");
+  const verifyIdx = log.findIndex((c) => c.table === "competitions" && c.op === "select");
+  ok(
+    insertIdx >= 0 && verifyIdx > insertIdx,
+    `verification must follow the write: insert@${insertIdx} select@${verifyIdx}`,
+  );
+  eq(run.outcomes[1].ok, true, JSON.stringify(run.outcomes[1]));
+  ok(run.summary && /Summary: 2 of 2 step\(s\) completed/.test(run.summary), run.summary);
+});
+
+await test("when the record cannot be confirmed, success is not claimed and the dependents stop", async () => {
+  const authoring = JSON.stringify({
+    title: "Quiz",
+    description: "d",
+    instructions: "i",
+    questions: Array.from({ length: 3 }, (_, i) => ({
+      ref: `q${i + 1}`,
+      type: "single_choice",
+      prompt: `Question ${i + 1} sur la lecture : quelle est la bonne réponse ?`,
+      points: 1,
+      difficulty: "easy",
+      topic: "lecture",
+      subtopic: "",
+      explanation: "Parce que la lecture soutenue est un exercice régulier.",
+      options: [
+        { label: "Réponse juste", is_correct: true },
+        { label: "Distracteur A", is_correct: false },
+        { label: "Distracteur B", is_correct: false },
+        { label: "Distracteur C", is_correct: false },
+      ],
+    })),
+    sections: [{ id: "A", title: "All questions", instructions: "", refs: ["q1", "q2", "q3"] }],
+  });
+  const transport = scriptedTransport(
+    planJson({
+      steps: [
+        step("create_quiz", { title: "Quiz de lecture", generate: { question_count: 3 } }),
+        step("list_examinations", { limit: 3 }),
+      ],
+      followup: false,
+    }),
+    authoring, // the handler authors its questions through the same transport
+  );
+  const { deps: d } = runDeps(transport);
+  const run = await runInstruction("Prépare le quiz de lecture.", d);
+
+  eq(run.outcomes.length, 1, "the dependent step must not run after an unconfirmed write");
+  eq(run.outcomes[0].ok, false, JSON.stringify(run.outcomes[0]));
+  eq(run.outcomes[0].code, "unverified", JSON.stringify(run.outcomes[0]));
+  ok(/not found in quizzes/.test(run.outcomes[0].detail), run.outcomes[0].detail);
+  ok(/Success is not claimed/.test(run.outcomes[0].detail), run.outcomes[0].detail);
+  ok(run.summary && /stopped at "create_quiz"/.test(run.summary), run.summary);
+});
+
+await test("a completed multi-step run ends with a concise execution summary in the reply", async () => {
+  const transport = scriptedTransport(
+    planJson({ steps: [step("list_examinations", { limit: 2 }), step("list_competitions", { limit: 2 })] }),
+  );
+  const { deps: d } = runDeps(transport);
+  const run = await runInstruction(INSTRUCTION, d);
+
+  eq(run.outcomes.length, 2, JSON.stringify(run.outcomes));
+  ok(run.summary, "a multi-step run must produce a summary");
+  ok(/Summary: 2 of 2 step\(s\) completed/.test(run.summary), run.summary);
+  ok(/list_examinations, list_competitions/.test(run.summary), run.summary);
+  const conversationRunner = requireCompiled(path.join(outDir, "out/lib/ai/conversationRunner.js"));
+  const reply = conversationRunner.composeTranscriptReply(run);
+  ok(reply.endsWith(run.summary), `the reply must end with the summary: ${reply}`);
+});
+
+await test("a failed run's summary names the failed step and the steps that were not run", async () => {
+  const transport = scriptedTransport(
+    planJson({
+      steps: [
+        step("list_examinations", { limit: 1 }),
+        step("update_question", { question_id: "de000000-0000-4000-8000-000000000099" }),
+        step("list_competitions", { limit: 1 }),
+      ],
+      followup: false,
+    }),
+  );
+  const { deps: d } = runDeps(transport);
+  const run = await runInstruction(INSTRUCTION, d);
+
+  eq(run.outcomes.length, 2, "the step after the failure never runs");
+  eq(run.outcomes[1].ok, false, JSON.stringify(run.outcomes[1]));
+  ok(run.summary, "the failure still produces an honest summary");
+  ok(/Summary: 1 of 3 step\(s\) completed/.test(run.summary), run.summary);
+  ok(/stopped at "update_question"/.test(run.summary), run.summary);
+  ok(/remaining 1 step\(s\) were not run/.test(run.summary), run.summary);
+});
+
+console.log(`\n${n} checks passed — dependent multi-step execution + verification (cycles 4–5) verified against the real planner and engine.`);
 Module._load = originalLoad;
 rmSync(outDir, { recursive: true, force: true });

@@ -35,7 +35,10 @@ export interface ConversationTurnResult {
 export function composeTranscriptReply(run: PlannedRun): string {
   if (run.plan.refusal) return run.plan.refusal;
   const lines = run.outcomes.map((outcome) => (outcome.ok ? outcome.summary : outcome.detail) ?? "").filter(Boolean);
-  return lines.join("\n\n") || "Done.";
+  const body = lines.join("\n\n") || "Done.";
+  // Cycle 5: multi-step runs end with the concise execution summary the
+  // planner built from what actually happened (never from what was planned).
+  return run.summary ? `${body}\n\n${run.summary}` : body;
 }
 
 /**
