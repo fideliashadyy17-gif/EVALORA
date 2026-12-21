@@ -54,6 +54,11 @@ import { runDocumentProduction } from "./production/pipeline";
 import { runReadWebpage, runWebSearch, type ResearchFinding } from "./research";
 import type { ProgressEvent } from "./progress";
 import { scoreAnswer } from "../scoring";
+import { loadFinalizedLeaderboard, listCertificateSources } from "../certificates/leaderboard";
+import { prepareBatch } from "../certificates/issue";
+import { loadCertificateSettings } from "../certificates/settings";
+import { normalizeTemplateRow } from "../certificates/store";
+import { distinctionForRank } from "../certificates/types";
 
 export interface ToolRuntime {
   actor: ActorIdentity;
@@ -4690,6 +4695,407 @@ async function setCompetitionStatus(runtime: ToolRuntime, args: Record<string, u
   };
 }
 
+/* ─── Competition rankings & certificates ─────────────────────────────── */
+
+/**
+ * Final standings of ONE competition, read from its finalized live
+ * leaderboard (the same service the Certificates endpoints use). Every state
+ * that is not "final and populated" is returned as an honest error code with
+ * a sentence the model can repeat — standings are never inferred, and a
+ * competition in another organization simply does not exist here.
+ */
+async function getCompetitionRankings(
+  runtime: ToolRuntime,
+  args: Record<string, unknown>,
+): Promise<ToolResult> {
+  const competitionId = typeof args.competition_id === "string" ? args.competition_id.trim() : "";
+  if (!UUID_RE.test(competitionId)) {
+    const message = "\"competition_id\" must be a competition id.";
+    return { ok: false, error: { code: "invalid_arguments", message }, data: {}, summary: message };
+  }
+  const { data: comp, error } = await runtime.supabase
+    .from("competitions")
+    .select("id, title, status, session_id")
+    .eq("id", competitionId)
+    .eq("organization_id", runtime.scope.organizationId)
+    .maybeSingle();
+  if (error) {
+    const message = `The competition could not be read: ${error.message}`;
+    return { ok: false, error: { code: "internal", message }, data: {}, summary: message };
+  }
+  if (!comp) {
+    const message = "No competition with that id exists in this organization.";
+    return { ok: false, error: { code: "not_found", message }, data: {}, summary: message };
+  }
+  const title = String(comp.title ?? "Competition");
+  const sessionId = typeof comp.session_id === "string" ? comp.session_id : null;
+  if (!sessionId) {
+    const message = `«${title}» has no live session linked, so no rankings exist yet — standings come from its session once one has been run.`;
+    return {
+      ok: false,
+      error: { code: "not_found", message },
+      data: { competition_id: competitionId, status: comp.status },
+      summary: message,
+    };
+  }
+  const result = await loadFinalizedLeaderboard(runtime.admin, sessionId, runtime.scope.organizationId);
+  if (!result.ok) {
+    const message =
+      result.error === "not_finalized"
+        ? `The live session of «${title}» has not ended, so the final standings are not official yet. Rankings are read only from the finalized leaderboard.`
+        : result.error === "no_participants"
+          ? `The live session of «${title}» ended with no participants, so there are no standings to report.`
+          : result.error === "not_found"
+            ? `The live session of «${title}» no longer exists in this organization.`
+            : `The final standings of «${title}» could not be read from the database.`;
+    const code = result.error === "database" ? "internal" : result.error === "not_finalized" ? "conflict" : "not_found";
+    return {
+      ok: false,
+      error: { code, message },
+      data: { competition_id: competitionId, session_id: sessionId, state: result.error },
+      summary: message,
+    };
+  }
+  const entries = [...result.leaderboard.entries].sort((a, b) => a.rank - b.rank);
+  const lines = entries.slice(0, 100).map((e) => `  ${e.rank}. ${e.student_name} — ${e.score} pts`);
+  const summary =
+    `Final standings of «${title}» — ${entries.length} participant(s), ` +
+    `source: ${result.leaderboard.source} (finalized ${result.leaderboard.finalizedAt}).\n${lines.join("\n")}` +
+    (entries.length > 100 ? `\n…and ${entries.length - 100} more.` : "");
+  return {
+    ok: true,
+    data: {
+      competition_id: competitionId,
+      title,
+      session_id: sessionId,
+      source: result.leaderboard.source,
+      finalized_at: result.leaderboard.finalizedAt,
+      entries,
+    },
+    summary,
+    links: [{ label: "Open rankings", href: "/dashboard/competitions/rankings" }],
+  };
+}
+
+/**
+ * Certificate eligibility report for ONE competition — the platform's own
+ * rules, not a second opinion: sources resolve through
+ * `listCertificateSources` (standalone competitions and Final-Quiz phases
+ * only), results through `loadFinalizedLeaderboard`, and distinctions through
+ * the template's own rank list. Read-only: it prepares and issues nothing.
+ */
+async function getCertificateEligibility(
+  runtime: ToolRuntime,
+  args: Record<string, unknown>,
+): Promise<ToolResult> {
+  const competitionId = typeof args.competition_id === "string" ? args.competition_id.trim() : "";
+  if (!UUID_RE.test(competitionId)) {
+    const message = "\"competition_id\" must be a competition id.";
+    return { ok: false, error: { code: "invalid_arguments", message }, data: {}, summary: message };
+  }
+  const templateId = typeof args.template_id === "string" && args.template_id.trim() ? args.template_id.trim() : null;
+  if (templateId && !UUID_RE.test(templateId)) {
+    const message = "\"template_id\" must be a certificate template id.";
+    return { ok: false, error: { code: "invalid_arguments", message }, data: {}, summary: message };
+  }
+  const { data: comp, error } = await runtime.supabase
+    .from("competitions")
+    .select("id, title, session_id, status")
+    .eq("id", competitionId)
+    .eq("organization_id", runtime.scope.organizationId)
+    .maybeSingle();
+  if (error) {
+    const message = `The competition could not be read: ${error.message}`;
+    return { ok: false, error: { code: "internal", message }, data: {}, summary: message };
+  }
+  if (!comp) {
+    const message = "No competition with that id exists in this organization.";
+    return { ok: false, error: { code: "not_found", message }, data: {}, summary: message };
+  }
+  const title = String(comp.title ?? "Competition");
+
+  const sources = await listCertificateSources(runtime.admin, runtime.scope.organizationId);
+  const eligible = sources.filter((s) => s.competition_id === competitionId);
+  if (!eligible.length) {
+    // Diagnose honestly: does this competition have phase links at all? If it
+    // does, the Final-Quiz rule is what excluded them; if it does not, there
+    // is simply no session to certify yet.
+    const { data: phaseLinks } = await runtime.supabase
+      .from("competition_phase_classes")
+      .select("id, phase_id, session_id, competition_event_phases(phase_key)")
+      .eq("competition_id", competitionId)
+      .limit(50);
+    const hasPhaseSources = Array.isArray(phaseLinks) && phaseLinks.length > 0;
+    const reason = hasPhaseSources
+      ? `its phases are not Final-Quiz sources: certificates are issued only for standalone competitions or Final-Quiz (final / grand_final) phases — preliminary, elimination, quarter-final and semi-final phases are never certificate sources`
+      : `it has no live session linked yet: certificates are prepared against a competition session, which this competition does not have`;
+    const message = `«${title}» is not certificate-eligible: ${reason}.`;
+    return {
+      ok: false,
+      error: { code: "not_found", message },
+      data: { competition_id: competitionId },
+      summary: message,
+    };
+  }
+
+  const { data: templateRows, error: templateError } = await runtime.supabase
+    .from("certificate_templates")
+    .select("*")
+    .eq("organization_id", runtime.scope.organizationId)
+    .order("created_at", { ascending: true })
+    .limit(50);
+  if (templateError) {
+    const message = `Certificate templates could not be read: ${templateError.message}`;
+    return { ok: false, error: { code: "internal", message }, data: {}, summary: message };
+  }
+  const templates = (templateRows ?? []).map((row) => normalizeTemplateRow(row as Record<string, unknown>));
+  let template = templates.find((t) => t.id === templateId) ?? null;
+  if (templateId && !template) {
+    const message = "No certificate template with that id exists in this organization.";
+    return { ok: false, error: { code: "not_found", message }, data: {}, summary: message };
+  }
+  if (!template) template = templates.find((t) => t.is_default) ?? templates[0] ?? null;
+
+  const source = eligible.find((s) => s.kind === "competition" && s.session_id) ?? eligible[0]!;
+  let finalized = false;
+  let leaderboardState = "no_session";
+  let entries: { rank: number; student_name: string; score: number; distinction: string | null }[] = [];
+  if (source.session_id) {
+    const lb = await loadFinalizedLeaderboard(runtime.admin, source.session_id, runtime.scope.organizationId);
+    if (lb.ok) {
+      finalized = true;
+      leaderboardState = "finalized";
+      entries = [...lb.leaderboard.entries]
+        .sort((a, b) => a.rank - b.rank)
+        .map((e) => ({
+          rank: e.rank,
+          student_name: e.student_name,
+          score: e.score,
+          distinction: template ? distinctionForRank(e.rank, template.distinctions) : null,
+        }));
+    } else {
+      leaderboardState = lb.error;
+    }
+  }
+
+  const stateSentence =
+    leaderboardState === "finalized"
+      ? `Results are final: ${entries.length} ranked participant(s) are eligible under template «${template?.name ?? "—"}».`
+      : leaderboardState === "not_finalized"
+        ? "The session has not ended, so the final ranks are not official yet — a batch may be pre-prepared, but results are consumed from the finalized leaderboard only at completion."
+        : leaderboardState === "no_participants"
+          ? "The session ended with no participants, so there is nothing to certify."
+          : leaderboardState === "not_found"
+            ? "The linked session no longer exists, so no results can be certified."
+            : leaderboardState === "database"
+              ? "The final results could not be read from the database."
+              : "This competition has no session, so there are no results to certify yet.";
+  const distinctionLines = template
+    ? template.distinctions.slice(0, 10).map((d, i) => `  rank ${i + 1}: ${d}`)
+    : [];
+  const summary =
+    `Certificate eligibility for «${title}» — source: ${source.label} (${source.kind}${source.phase_key ? `, ${source.phase_key}` : ""}).\n` +
+    `${stateSentence}` +
+    (distinctionLines.length ? `\nTemplate «${template!.name}» distinctions:\n${distinctionLines.join("\n")}` : "");
+  return {
+    ok: true,
+    data: {
+      competition_id: competitionId,
+      title,
+      finalized,
+      leaderboard_state: leaderboardState,
+      sources: eligible.map((s) => ({
+        id: s.id,
+        kind: s.kind,
+        label: s.label,
+        phase_key: s.phase_key,
+        session_id: s.session_id,
+        finalized: s.finalized,
+      })),
+      template: template
+        ? { id: template.id, name: template.name, distinctions: template.distinctions }
+        : null,
+      templates: templates.map((t) => ({ id: t.id, name: t.name, distinctions: t.distinctions, is_default: t.is_default })),
+      entries,
+      suggested: { start_rank: 1, positions: Math.min(entries.length || 0, 100) },
+    },
+    summary,
+    links: [{ label: "Open certificates", href: "/dashboard/certificates" }],
+  };
+}
+
+/**
+ * Prepare a numbered certificate batch for rank positions of an eligible
+ * competition source — the SAME service the Certificates page's prepare
+ * endpoint runs (`prepareBatch`): batch row, one pre-print certificate per
+ * position through the organization's numbering sequence, rank distinctions
+ * from the template, and the `batch_prepared` audit event. The handler adds
+ * one guard the browser flow does not need: overlapping rank ranges for the
+ * same source are refused, so a repeated instruction can never mint the same
+ * certificate twice. RBAC (certificates.issue) is enforced by the engine
+ * before this runs; results are consumed only at completion, from the
+ * finalized leaderboard.
+ */
+async function prepareCompetitionCertificates(
+  runtime: ToolRuntime,
+  args: Record<string, unknown>,
+): Promise<ToolResult> {
+  const competitionId = typeof args.competition_id === "string" ? args.competition_id.trim() : "";
+  const templateId = typeof args.template_id === "string" ? args.template_id.trim() : "";
+  if (!UUID_RE.test(competitionId) || !UUID_RE.test(templateId)) {
+    const message = "\"competition_id\" and \"template_id\" must be a competition id and a certificate template id.";
+    return { ok: false, error: { code: "invalid_arguments", message }, data: {}, summary: message };
+  }
+  const positionsRaw = typeof args.positions === "number" ? args.positions : Number(args.positions);
+  const startRankRaw = typeof args.start_rank === "number" ? args.start_rank : args.start_rank == null ? 1 : Number(args.start_rank);
+  if (!Number.isFinite(positionsRaw) || positionsRaw < 1 || positionsRaw > 100) {
+    const message = "\"positions\" must be a whole number between 1 and 100.";
+    return { ok: false, error: { code: "invalid_arguments", message }, data: {}, summary: message };
+  }
+  if (!Number.isFinite(startRankRaw) || startRankRaw < 1 || startRankRaw > 1000) {
+    const message = "\"start_rank\" must be a whole number between 1 and 1000.";
+    return { ok: false, error: { code: "invalid_arguments", message }, data: {}, summary: message };
+  }
+  const positions = Math.trunc(positionsRaw);
+  const startRank = Math.trunc(startRankRaw);
+
+  const { data: comp, error } = await runtime.supabase
+    .from("competitions")
+    .select("id, title, session_id")
+    .eq("id", competitionId)
+    .eq("organization_id", runtime.scope.organizationId)
+    .maybeSingle();
+  if (error) {
+    const message = `The competition could not be read: ${error.message}`;
+    return { ok: false, error: { code: "internal", message }, data: {}, summary: message };
+  }
+  if (!comp) {
+    const message = "No competition with that id exists in this organization.";
+    return { ok: false, error: { code: "not_found", message }, data: {}, summary: message };
+  }
+  const title = String(comp.title ?? "Competition");
+
+  // Source resolution goes through the platform's single eligibility rule
+  // (standalone competition with a session, or a Final-Quiz phase source) —
+  // the same list the pickers and the prepare endpoint resolve through.
+  const sources = await listCertificateSources(runtime.admin, runtime.scope.organizationId);
+  const eligible = sources.filter((s) => s.competition_id === competitionId);
+  const source = eligible.find((s) => s.kind === "competition" && s.session_id) ?? eligible.find((s) => s.session_id) ?? null;
+  if (!source) {
+    const message = comp.session_id
+      ? `«${title}» has no certificate-eligible source: certificates are issued only for standalone competitions or Final-Quiz (final / grand_final) phases.`
+      : `«${title}» has no live session linked, so certificates cannot be prepared yet.`;
+    return {
+      ok: false,
+      error: { code: "not_found", message },
+      data: { competition_id: competitionId },
+      summary: message,
+    };
+  }
+
+  const { data: templateRow, error: templateError } = await runtime.supabase
+    .from("certificate_templates")
+    .select("*")
+    .eq("organization_id", runtime.scope.organizationId)
+    .eq("id", templateId)
+    .maybeSingle();
+  if (templateError) {
+    const message = `The certificate template could not be read: ${templateError.message}`;
+    return { ok: false, error: { code: "internal", message }, data: {}, summary: message };
+  }
+  if (!templateRow) {
+    const message = "No certificate template with that id exists in this organization.";
+    return { ok: false, error: { code: "not_found", message }, data: {}, summary: message };
+  }
+  const template = normalizeTemplateRow(templateRow as Record<string, unknown>);
+
+  // Duplicate guard: any existing batch for this same source whose prepared
+  // ranks overlap the requested range means those certificates already exist.
+  const { data: batchRows, error: batchError } = await runtime.admin
+    .from("certificate_batches")
+    .select("id, status, positions, competition_id, session_id, phase_id, template_id")
+    .eq("organization_id", runtime.scope.organizationId)
+    .limit(200);
+  if (batchError) {
+    const message = `Existing certificate batches could not be read: ${batchError.message}`;
+    return { ok: false, error: { code: "internal", message }, data: {}, summary: message };
+  }
+  const wantedEnd = startRank + positions - 1;
+  const sameSource = (b: { competition_id: string | null; session_id: string | null; phase_id: string | null }) =>
+    (source.session_id && b.session_id === source.session_id) ||
+    (source.competition_id && b.competition_id === source.competition_id && !source.session_id) ||
+    (source.phase_id && b.phase_id === source.phase_id && !source.session_id);
+  for (const row of (batchRows ?? []) as Array<{ id: string; status: string | null; positions: unknown } & { competition_id: string | null; session_id: string | null; phase_id: string | null }>) {
+    if (!sameSource(row)) continue;
+    const taken = (Array.isArray(row.positions) ? row.positions : [])
+      .map((p) => (p && typeof p === "object" ? Number((p as { rank?: unknown }).rank) : NaN))
+      .filter((r) => Number.isFinite(r));
+    const overlap = taken.filter((r) => r >= startRank && r <= wantedEnd);
+    if (overlap.length) {
+      const message =
+        `Rank position(s) ${overlap.sort((a, b) => a - b).join(", ")} already have prepared certificates ` +
+        `(batch ${row.id}${row.status ? `, status ${row.status}` : ""}) for «${title}». Choose a free rank range so no certificate is prepared twice.`;
+      return {
+        ok: false,
+        error: { code: "conflict", message },
+        data: { competition_id: competitionId, conflicting_batch_id: row.id, overlapping_ranks: overlap.sort((a, b) => a - b) },
+        summary: message,
+      };
+    }
+  }
+
+  const settings = await loadCertificateSettings(runtime.admin, runtime.scope.organizationId);
+  let prepared: Awaited<ReturnType<typeof prepareBatch>>;
+  try {
+    prepared = await prepareBatch({
+      admin: runtime.admin,
+      organizationId: runtime.scope.organizationId,
+      actorUserId: runtime.actor.userId,
+      template,
+      settings,
+      source: {
+        competition_name: source.competition_name,
+        phase_title: source.phase_title,
+        season: source.season,
+        class_name: source.class_name,
+        competition_id: source.competition_id,
+        event_id: source.event_id,
+        phase_id: source.phase_id,
+        class_id: source.class_id,
+        session_id: source.session_id,
+      },
+      positions,
+      startRank,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Batch preparation failed.";
+    return { ok: false, error: { code: "internal", message }, data: {}, summary: message };
+  }
+
+  const ranks = prepared.positions.map((p) => p.rank);
+  const numbers = prepared.positions.map((p) => p.certificate_number);
+  const summary =
+    `Prepared ${prepared.positions.length} certificate position(s) for «${title}» ` +
+    `(ranks ${Math.min(...ranks)}–${Math.max(...ranks)}) under template «${template.name}»: ` +
+    `numbers ${numbers[0]}–${numbers[numbers.length - 1]}. Batch ${prepared.batchId} is ready on the Certificates page.`;
+  return {
+    ok: true,
+    data: {
+      batch_id: prepared.batchId,
+      competition_id: competitionId,
+      template_id: template.id,
+      start_rank: startRank,
+      positions: prepared.positions.map((p) => ({
+        rank: p.rank,
+        distinction: p.distinction,
+        certificate_number: p.certificate_number,
+      })),
+    },
+    summary,
+    links: [{ label: "Open certificate batches", href: "/dashboard/certificates/registry" }],
+  };
+}
+
 /* ─── Live Class ──────────────────────────────────────────────────────── */
 
 /**
@@ -5073,6 +5479,9 @@ const HANDLERS: Record<string, (runtime: ToolRuntime, args: Record<string, unkno
   get_competition: getCompetition,
   update_competition: updateCompetition,
   set_competition_status: setCompetitionStatus,
+  get_competition_rankings: getCompetitionRankings,
+  get_certificate_eligibility: getCertificateEligibility,
+  prepare_competition_certificates: prepareCompetitionCertificates,
   list_live_classes: listLiveClasses,
   get_live_class: getLiveClass,
   create_live_class: createLiveClassTool,

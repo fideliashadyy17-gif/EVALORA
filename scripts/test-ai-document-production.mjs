@@ -1081,10 +1081,10 @@ await test("PPTX format plumbing: content type, filename and tool hints", async 
   }
 });
 
-await test("registry counts: 76 tools, both production tools included", () => {
+await test("registry counts: 79 tools, both production tools included", () => {
   const { TOOLS, toolsForPermissions } = requireCompiled(path.join(outDir, "out/lib/ai/tools.js"));
-  eq(TOOLS.length, 76);
-  eq(toolsForPermissions(() => true).length, 76);
+  eq(TOOLS.length, 79);
+  eq(toolsForPermissions(() => true).length, 79);
 });
 
 console.log(`\n${n} checks passed — document production (cycle 1) verified against real generated PDFs.`);
