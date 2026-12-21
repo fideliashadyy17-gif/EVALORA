@@ -44,6 +44,7 @@ import {
   type PendingClarification,
 } from "./conversation";
 import { ToolError, type ActorIdentity, type CallScope, type ToolResult } from "./types";
+import type { ProgressEmitter } from "./progress";
 
 export { planFromRules, validateModelPlan };
 export type { PlanStep };
@@ -145,6 +146,13 @@ export interface PlannerDeps {
    * a creation request came back as reads only. Never set by callers.
    */
   onePassCorrection?: string;
+  /**
+   * Real execution progress for this submission (see progress.ts): emitted
+   * before planning, before each step, and — through the engine — at the
+   * document pipeline's production stages. Absent on paths that do not
+   * observe (tests, direct calls).
+   */
+  onProgress?: ProgressEmitter;
 }
 
 /**
@@ -902,6 +910,11 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
   // request again can produce a different plan — live run 50266641426 (D9)
   // approved a publication that then never ran.
   const resumeHeld = Boolean(deps.approvalId && deps.heldStep && approvalTool && deps.heldStep.tool === approvalTool);
+  // Real progress: the planner is about to choose the operations (a resumed
+  // approval does not re-plan — the step loop below reports it as running).
+  if (!resumeHeld) {
+    await deps.onProgress?.({ stage: "planning", detail: "Choosing the operations for this request" });
+  }
   const plan: PlanResult = resumeHeld
     ? {
         steps: [{ tool: deps.heldStep!.tool, args: deps.heldStep!.args, why: "The operation exactly as it was approved." }],
@@ -925,7 +938,14 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
   // The planner already sent these files under this turn's student-data
   // declaration; the authoring call re-sends them under the very same one.
   const sourceMaterial = collected ? { ...collected, containsStudentData: deps.containsStudentData } : undefined;
-  for (const step of plan.steps) {
+  for (const [stepIndex, step] of plan.steps.entries()) {
+    // Real progress: this exact step is starting, with its position in the plan.
+    await deps.onProgress?.({
+      stage: "running",
+      detail: TOOLS.find((t) => t.name === step.tool)?.title ?? step.tool,
+      stepsDone: stepIndex + 1,
+      stepsTotal: plan.steps.length,
+    });
     const outcome = await executeTool(
       {
         tool: step.tool,
@@ -954,6 +974,7 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
         // planner: "an examination from this chapter" must be written from
         // the chapter (see sourceMaterial.ts).
         sourceMaterial,
+        onProgress: deps.onProgress,
       },
     );
     outcomes.push(outcome);

@@ -26,6 +26,12 @@ import { Badge, Button, Card, buttonClass } from "@/components/ui";
 import { AssistantTurnCard } from "./AssistantTurnCard";
 import { buildTurnAttachmentCards, type SerializedConversation, type TurnAttachmentCard } from "@/lib/ai/conversation";
 import type { AssistantTurnErrorKind } from "@/app/dashboard/ai/actions";
+import {
+  startExecutionProgressPoll,
+  stageLabel,
+  stageLine,
+  type ExecutionProgressView,
+} from "./executionProgress";
 
 export interface AssistantTurnItem {
   tool: string;
@@ -242,6 +248,9 @@ export function AssistantWorkspace({
   const [loaded, setLoaded] = useState(false);
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [pending, startTransition] = useTransition();
+  // Real execution stages for the in-flight submission (null when idle):
+  // written by the server at actual execution points, polled while pending.
+  const [progress, setProgress] = useState<ExecutionProgressView | null>(null);
   const [listening, setListening] = useState(false);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const [speakingIndex, setSpeakingIndex] = useState<number | null>(null);
@@ -333,6 +342,11 @@ export function AssistantWorkspace({
         ...(a.dataBase64 ? { dataBase64: a.dataBase64 } : {}),
       }));
       startTransition(async () => {
+        // Live execution progress: poll the real progress row for this
+        // submission while the action runs — stages come from the server's
+        // execution points, never from a client-side animation.
+        setProgress({ status: "running", stage: "connecting" });
+        const stopProgress = startExecutionProgressPoll(id, setProgress);
         // How long the conversation is BEFORE this message: a reply that
         // comes back no longer is one signal that the server really read the
         // files (the other is the instruction match inside the builder).
@@ -363,6 +377,11 @@ export function AssistantWorkspace({
             errorKind: "transmission",
           };
         }
+        // The submission settled (success or error): stop polling and clear
+        // the live stage — the turn's own content (including its file links)
+        // is now the source of truth.
+        stopProgress();
+        setProgress(null);
         // The files this message carried become cards in the thread — with the
         // server's truthful note when it really read them, and without one
         // when it refused (nothing was extracted, so nothing is claimed). An
@@ -756,8 +775,12 @@ export function AssistantWorkspace({
                 <div className="flex items-center gap-3">
                   <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-700 text-sm font-bold text-white">E</div>
                   <div className="rounded-2xl rounded-bl-md bg-white/80 px-4 py-3 shadow-sm">
-                    <span className="inline-flex gap-1">
-                      <Dot /> <Dot delay={150} /> <Dot delay={300} />
+                    <span className="inline-flex items-center gap-2 text-sm text-evergreen-900/80">
+                      <span className="inline-flex gap-1">
+                        <Dot /> <Dot delay={150} /> <Dot delay={300} />
+                      </span>
+                      {/* Real stage from the server's execution points. */}
+                      <span>{stageLine(progress)}</span>
                     </span>
                   </div>
                 </div>
@@ -904,7 +927,7 @@ export function AssistantWorkspace({
                   disabled={!canSend}
                   className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-emerald-700 to-emerald-900 px-5 py-2.5 text-sm font-semibold text-white shadow-md transition enabled:hover:from-emerald-800 enabled:hover:to-emerald-950 disabled:opacity-40"
                 >
-                  {pending ? "Working…" : "Send"}
+                  {pending ? stageLabel(progress?.stage) : "Send"}
                   <SendGlyph />
                 </button>
               </div>

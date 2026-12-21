@@ -148,6 +148,8 @@ export function buildDocumentPrompt(input: {
   documentType: string;
   audience?: string;
   language?: string;
+  /** Deliverable format: shapes how the content should be structured. */
+  format?: "pdf" | "docx" | "xlsx";
   material?: SourceMaterial;
   flavor: "org" | "saas";
   correction?: string[];
@@ -156,6 +158,12 @@ export function buildDocumentPrompt(input: {
   const language = input.language
     ? ` Write the document in ${input.language}.`
     : " Write the document in the language of the request (French or English, matching the brief).";
+  const formatLine =
+    input.format === "xlsx"
+      ? " Deliverable format: XLSX (spreadsheet) — every section becomes one worksheet. Put real DATA into tables (a header row plus data rows); keep prose to short cell values, because long narratives do not belong in cells."
+      : input.format === "docx"
+        ? " Deliverable format: DOCX (Word) — use clear heading levels, real paragraphs, lists and tables; the layout engine maps your sections directly."
+        : " Deliverable format: PDF — a printed document with a cover page, flowing sections, lists and tables.";
   const flavorLine =
     input.flavor === "saas"
       ? "You are authoring a platform administration report for a SaaS Super Admin console (institutions, subscriptions, operations)."
@@ -174,7 +182,7 @@ Rules:
 - 2 to 8 sections (up to 12 for long documents); each section heading is a real title.
 - paragraphs carry the actual writing (2-6 sentences each); bullets/numbered lists carry concrete items; tables carry a header row and real data rows (2-6 columns).
 - Mathematics: write real notation as plain text, e.g. x², ½, √2, a² + b² = c², or LaTeX-style $\\frac{1}{2}$ — the layout engine renders the notation as typed.
-- ${language}${audience}
+- ${language}${audience}${formatLine}
 - Keep the title under 120 characters.`;
 
   const user = `Document type: ${input.documentType}
