@@ -513,6 +513,90 @@ await test("model UP: a planned read for a publish request is not affected by th
   eq(plan.steps[0]?.tool, "list_examinations");
 });
 
+/* ── 6. Question review: FR/EN routing + the update_question subject gate ── */
+
+await test("« Inspect my existing questions and identify confirmed errors » routes to review_questions (EN)", () => {
+  const p = rules("Inspect my existing questions and identify confirmed errors");
+  eq(p.steps[0]?.tool, "review_questions", JSON.stringify(p));
+  eq(p.steps.length, 1, "exactly one read step, nothing else planned");
+});
+
+await test("« Vérifie mes questions et signale les erreurs confirmées » routes to review_questions (FR)", () => {
+  const p = rules("Vérifie mes questions et signale les erreurs confirmées");
+  eq(p.steps[0]?.tool, "review_questions", JSON.stringify(p));
+  const p2 = rules("Analyse mes questions et trouve les fautes confirmées");
+  eq(p2.steps[0]?.tool, "review_questions", JSON.stringify(p2));
+});
+
+await test("review routing never hijacks listing, creation or homework help", () => {
+  eq(rules("Show my questions").steps[0]?.tool, "get_question_bank", "listing stays a listing");
+  const help = rules("Answer these questions for me");
+  eq(help.steps.length, 0, `homework help is not an operation: ${JSON.stringify(help)}`);
+  const create = rules("Crée dix questions sur les fractions");
+  ok(create.steps[0]?.tool !== "review_questions", `creation must not become a review: ${JSON.stringify(create)}`);
+});
+
+await test("update_question is subject-gated like question creation", async () => {
+  const args = { question_id: "00000000-0000-4000-8000-000000000099", prompt: "What is 2+2?" };
+  // 1. No subject resolver supplied → fail closed, exactly like create_question.
+  const noGate = await executeTool(
+    { tool: "update_question", args, actor: ACTOR, scope: SCOPE },
+    { hasPermission: async () => true, admin: fakeClient([]), supabase: fakeClient([]), env: ENV },
+  ).then(() => null, (e) => e);
+  ok(noGate && noGate.code === "unconfigured", `must refuse without a subject resolver: ${noGate?.code}`);
+  ok(/subject authorization/.test(noGate.message), noGate.message);
+
+  // 2. The resolver says the question belongs to a subject the actor does not teach.
+  const denied = await executeTool(
+    { tool: "update_question", args, actor: ACTOR, scope: SCOPE },
+    {
+      hasPermission: async () => true, admin: fakeClient([]), supabase: fakeClient([]), env: ENV,
+      subjectScope: async () => ({ allowed: false, label: "Literature" }),
+    },
+  ).then(() => null, (e) => e);
+  ok(denied && denied.code === "permission_denied", `must refuse another subject: ${denied?.code}`);
+  ok(/teaching assignment for Literature/.test(denied.message), denied.message);
+
+  // 3. The resolver allows the subject → the handler runs and reports honestly
+  //    (here: the fake bank has no such row — a real not_found, not a gate error).
+  const allowedRun = await executeTool(
+    { tool: "update_question", args, actor: ACTOR, scope: SCOPE },
+    {
+      hasPermission: async () => true, admin: fakeClient([]), supabase: fakeClient([]), env: ENV,
+      subjectScope: async () => ({ allowed: true, label: "Mathematics" }),
+    },
+  );
+  eq(allowedRun.ok, false, JSON.stringify(allowedRun));
+  eq(allowedRun.code, "not_found", "the gate passed; the handler reported the missing row honestly");
+});
+
+await test("no-credential fallback messaging states real capabilities and claims no execution", async () => {
+  // Greeting without a model: honest capability list, no model-only promises.
+  const greeting = await planInstruction("Hi Evalora, what can you do?", {
+    admin: fakeClient([]), supabase: fakeClient([]), actor: ACTOR, scope: SCOPE,
+    settings, hasPermission: async () => true, env: {}, containsStudentData: false,
+    modelTransport: transportFailing,
+  });
+  eq(greeting.steps.length, 0);
+  ok(/your workspace/.test(greeting.refusal ?? ""), greeting.refusal ?? "");
+  ok(!/analyse images and documents/.test(greeting.refusal ?? ""), "must not promise model-only abilities without a model");
+  ok(/inspect your questions and report confirmed problems/.test(greeting.refusal ?? ""), greeting.refusal ?? "");
+  ok(/correct a question in place/.test(greeting.refusal ?? ""), greeting.refusal ?? "");
+  ok(/publishing or archiving always waits for your approval/.test(greeting.refusal ?? ""), greeting.refusal ?? "");
+
+  // The generic "could not map" refusal gains the same permission-aware tail.
+  const unmapped = await planInstruction("Flurble the wombat simulator", {
+    admin: fakeClient([]), supabase: fakeClient([]), actor: ACTOR, scope: SCOPE,
+    settings, hasPermission: async () => true, env: {}, containsStudentData: false,
+    modelTransport: transportFailing,
+  });
+  eq(unmapped.steps.length, 0);
+  ok(/could not map it to a specific action/.test(unmapped.refusal ?? ""), unmapped.refusal ?? "");
+  ok(/With your access I can also/.test(unmapped.refusal ?? ""), `hint missing: ${unmapped.refusal}`);
+  ok(/inspect your questions for confirmed problems/.test(unmapped.refusal ?? ""), unmapped.refusal ?? "");
+  ok(/always waits for your approval/.test(unmapped.refusal ?? ""), unmapped.refusal ?? "");
+});
+
 Module._load = originalLoad;
 rmSync(outDir, { recursive: true, force: true });
 console.log(`\nAI instruction routing: ${n} checks passed.`);
