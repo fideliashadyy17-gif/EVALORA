@@ -1801,6 +1801,48 @@ async function getQuiz(runtime: ToolRuntime, args: Record<string, unknown>): Pro
 
 async function createQuiz(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
   const title = boundedString(args.title, "title", 160, 2);
+
+  // Retry / interrupted-execution guard: a re-run of the same request must not
+  // create a second draft with the same title. The recent same-title draft is
+  // returned as the result — honestly labelled — instead of being created
+  // again. Older drafts with the same title are the teacher's own later work
+  // and are never touched.
+  const RECENT_QUIZ_WINDOW_MS = 10 * 60 * 1000;
+  const { data: sameTitle } = await runtime.admin
+    .from("quizzes")
+    .select("id, created_at, title, status")
+    .eq("organization_id", runtime.scope.organizationId)
+    .eq("title", title)
+    .eq("status", "draft")
+    .order("created_at", { ascending: false })
+    .limit(20);
+  const recent = (sameTitle ?? []).find(
+    (row) => Date.now() - new Date(String(row.created_at)).getTime() < RECENT_QUIZ_WINDOW_MS,
+  );
+  if (recent) {
+    const { data: linked } = await runtime.admin
+      .from("quiz_questions")
+      .select("question_id")
+      .eq("quiz_id", recent.id)
+      .order("position", { ascending: true });
+    const linkedIds = (linked ?? []).map((row) => String(row.question_id));
+    return {
+      ok: true,
+      data: {
+        quiz_id: recent.id,
+        question_ids: linkedIds,
+        status: "draft",
+        already_exists: true,
+        authored_questions: 0,
+        duration_minutes: null,
+      },
+      summary:
+        `A draft paper titled "${title}" was created moments ago (id ${recent.id}) and no second one was made: ` +
+        `the retry returned the existing paper with its ${linkedIds.length} question(s) instead of duplicating it.`,
+      links: [{ label: "Open the paper", href: `/dashboard/paper-builder/${recent.id}` }],
+    };
+  }
+
   const generate = args.generate && typeof args.generate === "object" ? (args.generate as Record<string, unknown>) : null;
   const existing = Array.isArray(args.question_ids) ? (args.question_ids as unknown[]).map((id) => requireUuid(id, "question_ids")) : [];
 
@@ -1987,6 +2029,45 @@ async function createQuiz(runtime: ToolRuntime, args: Record<string, unknown>): 
   if (!("ok" in saved) || !saved.ok || !saved.id) {
     throw new ToolError("internal", ("error" in saved && saved.error) || "The paper could not be saved.");
   }
+
+  // Read-back: success is claimed only after the row is retrieved from the
+  // database and matches what was asked for — identity (id + this
+  // organization), the title, the draft status, and every question attached.
+  const { data: created, error: readBackError } = await runtime.admin
+    .from("quizzes")
+    .select("id, organization_id, title, status")
+    .eq("id", saved.id)
+    .eq("organization_id", runtime.scope.organizationId)
+    .maybeSingle();
+  if (readBackError) {
+    throw new ToolError(
+      "internal",
+      `The paper was reported as saved (id ${saved.id}) but could not be read back (${readBackError.message}). Success is not claimed.`,
+    );
+  }
+  if (!created) {
+    throw new ToolError(
+      "internal",
+      `The paper was reported as saved (id ${saved.id}) but no quiz with that id exists in this organization. Success is not claimed.`,
+    );
+  }
+  if (created.title !== title || created.status !== "draft") {
+    throw new ToolError(
+      "internal",
+      `The saved paper came back as title "${String(created.title)}" / status "${String(created.status)}" instead of "${title}" / "draft". Success is not claimed.`,
+    );
+  }
+  const { count: linkedCount, error: linkedError } = await runtime.admin
+    .from("quiz_questions")
+    .select("id", { count: "exact", head: true })
+    .eq("quiz_id", saved.id);
+  if (linkedError || linkedCount !== questionIds.length) {
+    throw new ToolError(
+      "internal",
+      `The paper was saved but holds ${linkedCount ?? "an unreadable number of"} of ${questionIds.length} question(s). Success is not claimed.`,
+    );
+  }
+
   return {
     ok: true,
     data: {
@@ -5150,7 +5231,7 @@ async function listLiveClasses(runtime: ToolRuntime, args: Record<string, unknow
         )
         .join("\n")
     : "No Live Class matches this request.";
-  return { ok: true, data: { live_classes: rows }, summary, links: [{ label: "Open Live Classes", href: "/dashboard/live-class" }] };
+  return { ok: true, data: { live_classes: rows }, summary, links: [{ label: "Open Live Classes", href: "/live-class" }] };
 }
 
 /** Returns one Live Class with its participants. Read-only. */
@@ -5185,7 +5266,7 @@ async function getLiveClass(runtime: ToolRuntime, args: Record<string, unknown>)
     `Live Class \u00ab${klass.title}\u00bb \u2014 format: ${klass.format}, status: ${klass.status}` +
     `${klass.scheduled_at ? `, starts ${klass.scheduled_at}` : ""}.\nParticipants (${people.length}):\n` +
     (people.length ? people.map((p) => `- ${p.display_name ?? p.role} (${p.role}, ${p.status})`).join("\n") : "  (none)");
-  return { ok: true, data: { live_class: row, participants: people }, summary, links: [{ label: "Open Live Classes", href: "/dashboard/live-class" }] };
+  return { ok: true, data: { live_class: row, participants: people }, summary, links: [{ label: "Open Live Classes", href: "/live-class" }] };
 }
 
 /** Creates a Live Class through the platform's own Live Class service. */
@@ -5220,7 +5301,7 @@ async function createLiveClassTool(runtime: ToolRuntime, args: Record<string, un
     ok: true,
     data: { live_class: klass },
     summary,
-    links: [{ label: "Open Live Classes", href: "/dashboard/live-class" }],
+    links: [{ label: "Open Live Classes", href: "/live-class" }],
   };
 }
 

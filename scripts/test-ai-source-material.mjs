@@ -130,7 +130,15 @@ const quizActionStub = {
     const id = crypto.randomUUID();
     // organization_id mirrors the real row: the cycle-5 outcome verification
     // confirms the quiz exists in THIS organization after the write.
-    saved.quizzes.push({ id, title: raw.title, question_ids: raw.question_ids ?? [], organization_id: ORG });
+    // status mirrors the real row too: create_quiz's read-back checks the
+    // draft status it wrote, exactly as the production action persists it.
+    saved.quizzes.push({
+      id,
+      title: raw.title,
+      status: raw.status ?? "draft",
+      question_ids: raw.question_ids ?? [],
+      organization_id: ORG,
+    });
     return { ok: true, id };
   },
 };
@@ -184,7 +192,13 @@ function fakeDb(tables = {}, { filter = false } = {}) {
             ? saved.quizzes
             : table === "exams" && tables.exams === undefined
               ? saved.exams
-              : (tables[table] ?? []);
+              : table === "quiz_questions"
+                ? // The real action links the saved questions; mirror those rows
+                  // so create_quiz's read-back counts what production would count.
+                  saved.quizzes.flatMap((q) =>
+                    (q.question_ids ?? []).map((questionId, i) => ({ quiz_id: q.id, question_id: questionId, position: i })),
+                  )
+                : (tables[table] ?? []);
         const rows = source.filter((r) => !filter || state.filters.every((f) => f(r)));
         if (state.op === "insert" || state.op === "upsert") {
           const row = { id: crypto.randomUUID(), ...(Array.isArray(state.payload) ? state.payload[0] : state.payload) };

@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormatting } from "@/components/formatting/FormattingProvider";
 import { Badge, ButtonLink, Card, EmptyState, PageTitle, StatCard } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -220,6 +221,7 @@ function ClassCard({
   owned: boolean;
   replayCount: number;
 }) {
+  const { dateTime: fmtDateTime } = useFormatting();
   const open = row.status === "waiting" || row.status === "live";
   const past = row.status === "completed" || row.status === "cancelled";
   return (
@@ -241,7 +243,7 @@ function ClassCard({
         )}
         {row.scheduled_at && (
           <span className="rounded-full bg-stone-200/60 px-2 py-0.5 text-stone-700">
-            {new Date(row.scheduled_at).toLocaleString()}
+            {fmtDateTime(new Date(row.scheduled_at))}
           </span>
         )}
       </div>

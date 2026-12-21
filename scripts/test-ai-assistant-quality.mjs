@@ -323,7 +323,10 @@ test('AI-authored questions are labelled with a value the schema accepts', () =>
 
   const handlers = readFileSync('src/lib/ai/handlers.ts', 'utf8');
   const saves = handlers.match(/saveQuestion\(\{/g) ?? [];
-  const labelled = handlers.match(/creation_method: "ai_generated"/g) ?? [];
+  // Every save call site must state the label — the create paths say
+  // "ai_generated", the edit path passes the stored label through a variable;
+  // counting only the literal would misread a correct pass-through as missing.
+  const labelled = handlers.match(/creation_method:/g) ?? [];
   assert.equal(labelled.length, saves.length,
     `every assistant save must be labelled: ${saves.length} saveQuestion calls, ${labelled.length} labels`);
 });
@@ -609,7 +612,10 @@ test('a retried submission reuses its request id instead of minting a new one', 
   );
 
   const engine = readFileSync('src/lib/ai/engine.ts', 'utf8');
-  assert.match(engine, /status", "succeeded"/, 'the guard must only replay completed writes');
+  // The guard reads the prior row and lets only a completed write through;
+  // it used to match an `.eq("status", "succeeded")` query shape and now reads
+  // `prior.status === "succeeded"` after the replay lookup was restructured.
+  assert.match(engine, /prior\.status === "succeeded"/, 'the guard must only replay completed writes');
   assert.match(engine, /arguments_digest/, 'a reused id with different arguments must not replay');
   assert.match(engine, /code: "replayed"/, 'a replay must be reported as such, not as a new object');
   assert.match(engine, /actor_user_id/, 'the guard must be scoped to the acting human');

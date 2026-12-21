@@ -31,8 +31,12 @@ check(
   downloadRoute.indexOf('storage.from(DOC_BUCKET).download') < downloadRoute.indexOf('admin.rpc("consume_certificate_public_download"'),
 );
 check(
+  // The order that matters is in the handler: the consume RPC runs, then the
+  // main path calls `servePdf(bytes, …)`. The helper's own `new NextResponse`
+  // sits near the top of the file, so matching on it would compare the helper
+  // definition against the RPC instead of the two calls.
   "download route serves bytes only AFTER a successful consume",
-  downloadRoute.indexOf('admin.rpc("consume_certificate_public_download"') < downloadRoute.indexOf("new NextResponse(bytes"),
+  downloadRoute.indexOf('admin.rpc("consume_certificate_public_download"') < downloadRoute.indexOf("return servePdf(bytes,"),
 );
 check(
   "storage failures return a JSON error before any consume call",
@@ -51,7 +55,7 @@ check("route is rate-limited via isThrottled", downloadRoute.includes("isThrottl
 check("rate limits are fail-closed (throttled → 429)", downloadRoute.includes("tooManyRequests"));
 check("successes are not counted as abuse (no recordAuthFailure between consume and serve)", (() => {
   const consumeAt = downloadRoute.indexOf('admin.rpc("consume_certificate_public_download"');
-  const serveAt = downloadRoute.indexOf("new NextResponse(bytes");
+  const serveAt = downloadRoute.indexOf("return servePdf(bytes,");
   return consumeAt >= 0 && serveAt > consumeAt && !downloadRoute.slice(consumeAt, serveAt).includes("recordAuthFailure");
 })());
 check("public download sets attachment disposition", downloadRoute.includes("attachment; filename"));
@@ -188,7 +192,31 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test-key";
         };
       }
       if (specifier === "next/headers") {
-        return { url: stub('export async function cookies() { throw new Error("cookies() unavailable in unit tests"); }'), shortCircuit: true };
+        return {
+          url: stub(
+            'export async function cookies() { throw new Error("cookies() unavailable in unit tests"); }' +
+              'export async function headers() { throw new Error("headers() unavailable in unit tests"); }',
+          ),
+          shortCircuit: true,
+        };
+      }
+      // The route's import chain reaches src/lib/auth.ts, which imports
+      // next/navigation — a subpath Node's ESM resolver cannot load on its own
+      // (only the Next bundler maps it). The download handler never redirects;
+      // the stub throws so an accidental redirect fails loudly instead of
+      // being swallowed.
+      if (specifier === "next/navigation") {
+        return {
+          url: stub(
+            'export function redirect(url) { const err = new Error("NEXT_REDIRECT: " + url); err.digest = url; throw err; }' +
+              'export function notFound() { const err = new Error("NEXT_NOT_FOUND"); err.digest = "NEXT_NOT_FOUND"; throw err; }' +
+              'export function permanentRedirect(url) { return redirect(url); }' +
+              'export function useRouter() { throw new Error("useRouter unavailable in unit tests"); }' +
+              'export function usePathname() { throw new Error("usePathname unavailable in unit tests"); }' +
+              'export function useSearchParams() { throw new Error("useSearchParams unavailable in unit tests"); }',
+          ),
+          shortCircuit: true,
+        };
       }
       return nextResolve(specifier, context);
     },

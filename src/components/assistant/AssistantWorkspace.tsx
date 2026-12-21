@@ -32,6 +32,7 @@ import {
   stageLine,
   type ExecutionProgressView,
 } from "./executionProgress";
+import { useFormatting } from "@/components/formatting/FormattingProvider";
 
 export interface AssistantTurnItem {
   tool: string;
@@ -243,6 +244,7 @@ export function AssistantWorkspace({
   headerExtra?: ReactNode;
 }) {
   const [instruction, setInstruction] = useState("");
+  const { date: fmtDate } = useFormatting();
   const [turns, setTurns] = useState<AssistantTurn[]>([]);
   const [saved, setSaved] = useState<SavedConversation[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -726,7 +728,7 @@ export function AssistantWorkspace({
                       className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-emerald-50"
                     >
                       <span className="block truncate font-medium text-evergreen-900">{item.title}</span>
-                      <span className="text-xs text-evergreen-700/70">{new Date(item.updatedAt).toLocaleDateString()}</span>
+                      <span className="text-xs text-evergreen-700/70">{fmtDate(new Date(item.updatedAt))}</span>
                     </button>
                   ))}
                 </Card>

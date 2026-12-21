@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormatting } from "@/components/formatting/FormattingProvider";
 import { Badge, Card, EmptyState, PageTitle } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
 import type { LiveClassRecordingSafeRow, LiveClassRow } from "@/lib/liveClassShared";
@@ -13,6 +14,7 @@ import { useEffect, useState } from "react";
  * per request, after an attendance/management check, and expire quickly.
  */
 export function LiveClassRecordings() {
+  const { dateTime: fmtDateTime } = useFormatting();
   const [rows, setRows] = useState<LiveClassRecordingSafeRow[] | null>(null);
   const [classes, setClasses] = useState<LiveClassRow[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -97,7 +99,7 @@ export function LiveClassRecordings() {
                   {titleOf(r.class_id)}
                 </p>
                 <p className="mt-0.5 text-xs text-ink-soft">
-                  {r.created_at ? new Date(r.created_at).toLocaleString() : ""}
+                  {r.created_at ? fmtDateTime(new Date(r.created_at)) : ""}
                   {r.duration_seconds ? ` · ${Math.round(r.duration_seconds / 60)} min` : ""}
                 </p>
               </div>

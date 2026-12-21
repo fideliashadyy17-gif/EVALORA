@@ -225,10 +225,14 @@ ok(!/\bUPDATE\b|\bINSERT\b/i.test(migrationStatements), "migration performs no d
     if (m.surface && m.surface.kind === "nav") for (const h of m.surface.hrefs) navHrefs.add(h);
   }
   ok(navHrefs.size >= 19, `catalog declares ${navHrefs.size} sidebar destinations`);
-  const chromeHrefs = [...chrome.matchAll(/href: "(\/dashboard[^"]*)"/g)].map((x) => x[1]);
+  // Every root-relative href in the chrome file, not only /dashboard ones:
+  // the standalone pages (supervision, live class) are linked from here too.
+  const chromeHrefs = [...chrome.matchAll(/href: "(\/[^"]*)"/g)].map((x) => x[1]);
   ok(chromeHrefs.length >= 20, `sidebar lists ${chromeHrefs.length} destinations`);
   for (const h of chromeHrefs) {
-    if (h === "/dashboard") continue;
+    // The home tile and the supervision console are chrome-level links that no
+    // module catalog surface claims; every other href must map to one.
+    if (h === "/dashboard" || h === "/supervision") continue;
     ok(navHrefs.has(h), `sidebar href ${h} is backed by a catalog nav surface`);
   }
   for (const h of navHrefs) ok(chromeHrefs.includes(h), `catalog nav surface ${h} is offered in the sidebar`);

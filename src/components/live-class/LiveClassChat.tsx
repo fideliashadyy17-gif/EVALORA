@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormatting } from "@/components/formatting/FormattingProvider";
 import { Button, Input } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
 import type { LiveClassParticipantRow } from "@/lib/liveClassShared";
@@ -35,6 +36,7 @@ export function LiveClassChat({
   /** `poll` = credential-only (guest) participants read via the server route. */
   mode?: "realtime" | "poll";
 }) {
+  const { time: fmtTime } = useFormatting();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState("");
@@ -187,7 +189,7 @@ export function LiveClassChat({
                 {names[m.participant_id] ?? "Participant"}
               </span>
               <span className="shrink-0 text-[10px] text-ink-soft">
-                {new Date(m.created_at).toLocaleTimeString()}
+                {fmtTime(new Date(m.created_at))}
               </span>
             </div>
             <p className="whitespace-pre-wrap break-words text-sm text-evergreen-950">{m.body}</p>

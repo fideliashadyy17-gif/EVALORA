@@ -175,6 +175,12 @@ const APPROVED_MIGRATIONS = [
   // body except the INSERT's year, which now comes from the arguments — same
   // number format, same privileges, no table or row touched.
   "supabase/migrations/20261220230001_certificate_number_fresh_settings_fix.sql",
+  // 2026-12-21: live_class joined the module catalog without an explicit plan
+  // grant, so the absent key silently fell back to the all-true module
+  // defaults and handed a Premium-recommended module to every tier. Additive
+  // key writes only (free=false, premium/institution=true) — no DROP, no
+  // DELETE, no row loss; each plan keeps every key it already had.
+  "supabase/migrations/20261221140000_live_class_plan_module.sql",
 ];
 
 check("Zero undeclared database migrations introduced", () => {
