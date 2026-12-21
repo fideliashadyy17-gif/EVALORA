@@ -20,11 +20,14 @@ import {
   emptySchema,
   int,
   str,
+  bool,
   type ActorIdentity,
   type CallScope,
   type ToolDefinition,
   type ToolResult,
 } from "./types";
+import type { MarkingTransport } from "../ai-marking";
+import type { SourceMaterial } from "./sourceMaterial";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -38,6 +41,16 @@ export interface SaasToolRuntime {
   admin: SupabaseClient;
   actor: ActorIdentity;
   scope: CallScope;
+  /**
+   * Carried by the engine-built runtime (declared optional here so the
+   * registry keeps its narrow slice): the document-production pipeline needs
+   * the same model configuration, attachments and clock the org handlers get.
+   */
+  env?: NodeJS.ProcessEnv;
+  modelTransport?: MarkingTransport;
+  settings?: { preferredProvider?: string | null; preferredModel?: string | null };
+  sourceMaterial?: SourceMaterial;
+  now?: () => Date;
 }
 
 /** Defense in depth: every SaaS handler re-checks who is asking. */
@@ -158,6 +171,27 @@ export const SAAS_TOOLS: ToolDefinition[] = [
     risk: { risk: "ordinary", permission: "platform.view", writes: false, context: "saas" },
     input: emptySchema({}),
     modelHint: "Call when asked what needs attention, what is wrong, or for an operational health check.",
+  },
+  {
+    name: "produce_platform_report",
+    title: "Produce a platform report (PDF)",
+    description:
+      "Author and produce a complete, downloadable PDF report for the Super Admin console — platform overview, subscription analysis, institution summary, operational review: written by the AI model from the request (and any attached files), laid out with cover page and sections, inspected page by page, stored privately and returned as real download and preview links. Creates only the downloadable file — no platform record is changed. Never claims success unless the validated file exists.",
+    // Writes (the file + its record): the platform write verb, same family as
+    // set_institution_status — never a `.view` key (registry rule).
+    risk: { risk: "ordinary", permission: "platform.manage", writes: true, context: "saas" },
+    input: emptySchema(
+      {
+        title: str("The report's title (shown on the cover)."),
+        brief: str("What the report must cover: scope, points to analyse, expected structure."),
+        language: str("Language code or name (e.g. fr, en). Defaults to the request's language."),
+        audience: str("Who the report is for (e.g. operations review, board)."),
+        from_attachments: bool("Set true to write the report FROM the attached file(s)."),
+      },
+      ["title", "brief"],
+    ),
+    modelHint:
+      "Call when the super admin asks for a report, document or exported deliverable as a FILE — not for short answers or chat.",
   },
 ];
 
@@ -480,6 +514,10 @@ export const SAAS_HANDLERS: Record<string, (r: SaasToolRuntime, args: Record<str
   platform_content_stats: (r) => platformContentStats(r),
   platform_ai_operations: (r) => platformAiOperations(r),
   set_institution_status: (r, a) => setInstitutionStatus(r, a),
+  // produce_platform_report is wired in handlers.ts alongside its organization
+  // sibling: both run the shared document-production pipeline, and keeping the
+  // registry module (this file's defs) free of the renderer's dependency graph
+  // is what lets the pure registry suites compile it without a Next runtime.
 };
 
 

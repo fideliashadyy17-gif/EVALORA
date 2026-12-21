@@ -50,6 +50,7 @@ import { materializeExam, MaterializeError } from "./examBuilder";
 import { materialForCall, sourceMaterialNames, type SourceMaterial } from "./sourceMaterial";
 import type { QuestionPayload } from "../services/questionAuthoring";
 import { modelExamPlan } from "./model";
+import { runDocumentProduction } from "./production/pipeline";
 import { scoreAnswer } from "../scoring";
 
 export interface ToolRuntime {
@@ -4910,6 +4911,57 @@ async function transcribeAudioTool(runtime: ToolRuntime, args: Record<string, un
   }
 }
 
+/**
+ * Document production (organization context): the shared pipeline authors
+ * with the Arena-routed model, renders, inspects page by page, stores the
+ * validated file and returns real download/preview links — or refuses with
+ * nothing saved. See production/pipeline.ts.
+ */
+async function produceDocument(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  return runDocumentProduction({
+    admin: runtime.admin,
+    organizationId: runtime.scope.organizationId,
+    userId: runtime.actor.userId,
+    toolName: "produce_document",
+    flavor: "org",
+    env: runtime.env,
+    preferred: { provider: runtime.settings.preferredProvider, model: runtime.settings.preferredModel },
+    modelTransport: runtime.modelTransport,
+    sourceMaterial: runtime.sourceMaterial,
+    now: runtime.now,
+    args,
+  });
+}
+
+/**
+ * SaaS twin of `produceDocument`: the SAME pipeline, platform flavor. Defense
+ * in depth — the engine already gates the SaaS context and the super-admin
+ * identity; the handler re-verifies both, as every SaaS handler does.
+ */
+async function producePlatformReport(runtime: ToolRuntime, args: Record<string, unknown>): Promise<ToolResult> {
+  if (!(runtime.scope.context === "saas" && runtime.actor.isPlatformSuperAdmin)) {
+    return {
+      ok: false,
+      data: {},
+      summary: "Platform operations require a verified platform super admin in the SaaS console. Nothing was created.",
+      error: { code: "permission_denied", message: "Not the SaaS Super Admin context." },
+    };
+  }
+  return runDocumentProduction({
+    admin: runtime.admin,
+    organizationId: runtime.scope.organizationId,
+    userId: runtime.actor.userId,
+    toolName: "produce_platform_report",
+    flavor: "saas",
+    env: runtime.env,
+    preferred: { provider: runtime.settings.preferredProvider, model: runtime.settings.preferredModel },
+    modelTransport: runtime.modelTransport,
+    sourceMaterial: runtime.sourceMaterial,
+    now: runtime.now,
+    args,
+  });
+}
+
 const HANDLERS: Record<string, (runtime: ToolRuntime, args: Record<string, unknown>) => Promise<ToolResult>> = {
   get_org_context: (r) => getOrgContext(r),
   list_examinations: listExaminations,
@@ -4966,6 +5018,8 @@ const HANDLERS: Record<string, (runtime: ToolRuntime, args: Record<string, unkno
   invite_live_class_participant: inviteLiveClassParticipant,
   list_proctoring_reviews: listProctoringReviews,
   transcribe_audio: transcribeAudioTool,
+  produce_document: produceDocument,
+  produce_platform_report: producePlatformReport,
   record_assessment_scores: recordAssessmentScores,
   read_attendance_register: readAttendanceRegister,
   record_attendance: recordAttendance,
