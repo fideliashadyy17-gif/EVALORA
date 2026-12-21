@@ -339,15 +339,53 @@ function onlyReadSteps(steps: PlanStep[]): boolean {
   });
 }
 
-/** The no-credential conversational reply: honest about capabilities, no tools. */
-function cannedConversationalReply(allowed: { title: string }[], surface: "org" | "saas"): string {
+/**
+ * The no-credential conversational reply: honest about capabilities, no tools.
+ *
+ * Only what this caller's permissions actually allow, and only what the
+ * deterministic engine can really do without a model credential. Image and
+ * document reading is deliberately NOT promised here: that answer comes from
+ * the model, which is exactly what is missing on this path. Nothing claims an
+ * operation was executed — these are capabilities, not results.
+ */
+function cannedConversationalReply(allowed: { name: string; title: string }[], surface: "org" | "saas"): string {
   const where = surface === "saas" ? "the SaaS Super Admin console" : "your workspace";
-  const capabilities = allowed.slice(0, 6).map((t) => t.title.toLowerCase()).join(", ");
+  const names = new Set(allowed.map((t) => t.name));
+  const caps: string[] = [];
+  if (names.has("review_questions")) caps.push("inspect your questions and report confirmed problems");
+  if (names.has("update_question")) caps.push("correct a question in place without recreating it");
+  if (names.has("set_competition_status")) caps.push("manage competitions — publishing or archiving always waits for your approval");
+  const capabilityLine = caps.length
+    ? `I can ${caps.join(", and ")}.`
+    : `I can also run operations such as: ${allowed.slice(0, 6).map((t) => t.title.toLowerCase()).join(", ")}.`;
   return (
     `Hello! I am EVALORA's assistant here in ${where}. We can talk — ask me anything about EVALORA — ` +
-    `and I can also analyse images and documents you send, then run operations such as: ${capabilities}. ` +
-    `What would you like to do?`
+    `${capabilityLine} What would you like to do?`
   );
+}
+
+/**
+ * Appends the caller's real deterministic capabilities to the router's generic
+ * "could not map it to a specific action" refusal, so that when no model
+ * answered, the assistant still says what it can genuinely do from here:
+ * question inspection, permitted question correction, and competition
+ * management with approval. Permission-aware (built from `allowed`, so a role
+ * that cannot edit questions is never told it can) and surface-aware (the SaaS
+ * console never sees organization tools). It only ever describes capabilities —
+ * it never claims that an operation was executed.
+ */
+function withFallbackCapabilityHint<P extends { steps: readonly unknown[]; refusal?: string }>(
+  plan: P,
+  allowed: { name: string; title: string }[],
+): P {
+  if (plan.steps.length || !plan.refusal?.includes("could not map it to a specific action")) return plan;
+  const names = new Set(allowed.map((t) => t.name));
+  const caps: string[] = [];
+  if (names.has("review_questions")) caps.push('inspect your questions for confirmed problems (try "inspect my questions for errors")');
+  if (names.has("update_question")) caps.push("correct a question in place once you name it");
+  if (names.has("set_competition_status")) caps.push("manage competitions — publishing or archiving always waits for your approval");
+  if (!caps.length) return plan;
+  return Object.assign({}, plan, { refusal: `${plan.refusal} With your access I can also ${caps.join(", and ")}.` });
 }
 
 /**
@@ -379,6 +417,15 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
     model: deps.settings.preferredModel,
   });
   const surface: "org" | "saas" = deps.scope.context === "saas" ? "saas" : "org";
+
+  /**
+   * The deterministic router plus the honest capability tail on its generic
+   * refusal: with no model — or a model call that failed — the assistant must
+   * say what it can really do from here, permission-aware, never claiming that
+   * anything ran.
+   */
+  const rulesPlan = (request: string) =>
+    withFallbackCapabilityHint(rulePlan(request, deps.facts, deps.pending, deps.catalog), allowed);
 
   // ── A file with no words is still a message ──────────────────────────
   // The teacher who drags a PDF into the composer wants it READ first. Answer
@@ -424,7 +471,7 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
   }
 
   if (!provider) {
-    const plan = rulePlan(instruction, deps.facts, deps.pending, deps.catalog);
+    const plan = rulesPlan(instruction);
     // A rule plan may still pick a tool the caller cannot use: refuse instead.
     const blocked = plan.steps.filter((s) => !allowedNames.has(s.tool));
     if (blocked.length) {
@@ -510,7 +557,7 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
       // operation the tool schema fully supports. The request must STATE its
       // name (never invented from the instruction text), and no sensitive step
       // is ever run this way.
-      const fallback = rulePlan(instruction, deps.facts, deps.pending, deps.catalog);
+      const fallback = rulesPlan(instruction);
       const permitted = fallback.steps.length > 0 && fallback.steps.every((s) => allowedNames.has(s.tool));
       const safe = fallback.steps.every((s) => {
         const def = TOOLS.find((t) => t.name === s.tool);
@@ -581,7 +628,7 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
     const plannedCreates = steps.filter((s) => familyTools.has(s.tool));
     const family = intentFamily(instruction);
     if (family && plannedCreates.length && !plannedCreates.some((s) => s.tool === family)) {
-      const fallback = rulePlan(instruction, deps.facts, deps.pending, deps.catalog);
+      const fallback = rulesPlan(instruction);
       const blocked = fallback.steps.filter((s) => !allowedNames.has(s.tool));
       if (blocked.length) {
         return {
@@ -637,7 +684,7 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
           note: [corrected.note, "The first plan only read data, so the model was asked once more to plan what you asked."].filter(Boolean).join(" "),
         };
       }
-      const fallback = rulePlan(instruction, deps.facts, deps.pending, deps.catalog);
+      const fallback = rulesPlan(instruction);
       const createsIt = fallback.steps.some((s) => s.tool === family);
       const asks = !fallback.steps.length && Boolean(fallback.refusal) && isQuestion(fallback.refusal ?? "");
       const blocked = fallback.steps.filter((s) => !allowedNames.has(s.tool));
@@ -737,7 +784,7 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
         const answer = await answerFromAttachments(instruction, deps, provider);
         if (answer) return { steps: [], strategy: "model", refusal: answer };
       }
-      const fallback = rulePlan(instruction, deps.facts, deps.pending, deps.catalog);
+      const fallback = rulesPlan(instruction);
       // A rule plan may still pick a tool the caller cannot use: refuse instead
       // of letting the engine throw mid-run (the same guard as the catch path).
       const blocked = fallback.steps.filter((s) => !allowedNames.has(s.tool));
@@ -792,7 +839,7 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
         };
       }
     }
-    const fallback = rulePlan(instruction, deps.facts, deps.pending, deps.catalog);
+    const fallback = rulesPlan(instruction);
     // The model is unreachable and the instruction asks for an OPERATION the
     // word router cannot plan: its fallback is a read at best — a different
     // request. Live (run 50306372833), three planner calls timed out on

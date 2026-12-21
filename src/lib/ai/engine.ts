@@ -198,6 +198,11 @@ const SUBJECT_SCOPED_TOOLS = new Set([
   "duplicate_examination",
   "publish_examination",
   "create_question",
+  // Editing a stored question changes subject-scoped content exactly like
+  // creating one: same gate, same fail-closed behaviour. The resolver reads
+  // `args.question_id` (and a `subject` argument first, when the edit re-files
+  // the question), so no resolver change was needed.
+  "update_question",
   "generate_question",
   "create_quiz",
   "update_quiz",

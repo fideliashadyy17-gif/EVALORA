@@ -103,6 +103,39 @@ export function operationRules(sink?: DeferralSink): IntentRule[] {
     return null;
   };
 
+/* ── Question review (read-only inspection of existing questions) ───── */
+
+// "Inspect my questions and identify errors" used to fall through to the
+// generic "could not map it to a specific action" refusal: the rule list
+// predated `review_questions`. The rule fires only for INSPECTION verbs next
+// to a question noun, so creation ("create ten questions"), plain display
+// ("show my questions") and homework help ("answer these questions") keep
+// their existing routes, and an ordinary educational question never reaches
+// an operational tool. Read-only: the step it plans never writes.
+const questionReviewRules: IntentRule[] = [
+  {
+    name: "review_questions",
+    test: (t) =>
+      /\bquestions?\b/i.test(t) &&
+      (/\b(?:inspect|review|analyse|analyze|examine|screen|proofread)\w*\b/i.test(t) ||
+        /\b(?:check|verify|scan)\w*\b/i.test(t) ||
+        /(?:v[eé]rifi\w*|passe[r]? en revue|revue|contr[oô]l\w*|examin\w*|analys\w*|inspect\w*)/i.test(t) ||
+        (/\b(?:find|identify|detect|rep[eè]re|trouve|identifie|d[eè]cte)\w*\b/i.test(t) &&
+          /(?:error|mistake|defect|problem|issue|faute|erreur|probl[eè]me|defaut)/i.test(t))),
+    build: (t) => {
+      // A named question is the precise target; otherwise the tool scans the
+      // most recent questions with its own default limit — never an invented
+      // filter.
+      const id = uuidIn(t);
+      return {
+        tool: "review_questions",
+        args: id ? { question_ids: [id] } : {},
+        why: "Scanning the stored questions for confirmed structural errors (read-only).",
+      };
+    },
+  },
+];
+
 /* ── Students ───────────────────────────────────────────────────────── */
 
 const studentRules: IntentRule[] = [
@@ -469,6 +502,7 @@ const assessmentRules: IntentRule[] = [
  * `create_student`.
  */
   return [
+    ...questionReviewRules,
     ...studentRules,
     ...teacherRules,
     ...attendanceRules,
