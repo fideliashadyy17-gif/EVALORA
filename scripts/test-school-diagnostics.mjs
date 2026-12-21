@@ -189,9 +189,19 @@ test("creating structure is audited", () => {
 /* ── Parity across the three surfaces ────────────────────────────────── */
 
 test("every declared tool still has a handler and vice versa", () => {
-  const declared = [...TOOLS.matchAll(/^    name: "([a-z_]+)"/gm)].map((m) => m[1]);
+  // Both catalogues: organization tools live in tools.ts, SaaS console tools
+  // in saasTools.ts — the HANDLERS map serves both surfaces.
+  const SAAS_TOOLS = read("src/lib/ai/saasTools.ts");
+  const declared = [...(TOOLS + "\n" + SAAS_TOOLS).matchAll(/^    name: "([a-z_]+)"/gm)].map((x) => x[1]);
   const mapBlock = HANDLERS.slice(HANDLERS.indexOf("const HANDLERS"), HANDLERS.indexOf("export async function runTool"));
-  const mapped = [...mapBlock.matchAll(/^\s{2}([a-z_]+):/gm)].map((m) => m[1]);
+  // The dispatch map spreads SAAS_HANDLERS (saasTools.ts) into the literal, so
+  // the SaaS keys must be counted from that map too or every platform tool
+  // looks handler-less.
+  const saasMapBlock = SAAS_TOOLS.slice(SAAS_TOOLS.indexOf("SAAS_HANDLERS: Record"), SAAS_TOOLS.indexOf("\n};", SAAS_TOOLS.indexOf("SAAS_HANDLERS: Record")) + 3);
+  const mapped = [
+    ...[...mapBlock.matchAll(/^\s{2}([a-z_]+):/gm)].map((m) => m[1]),
+    ...[...saasMapBlock.matchAll(/^  ([a-z_]+):/gm)].map((m) => m[1]),
+  ];
   assert.deepEqual(declared.filter((x) => !mapped.includes(x)), [], "tools with no handler");
   assert.deepEqual(mapped.filter((x) => !declared.includes(x)), [], "handlers with no declaration");
   assert.ok(declared.length >= 47, `expected the full catalogue, found ${declared.length}`);

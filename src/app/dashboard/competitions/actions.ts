@@ -3,6 +3,7 @@
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { COMPETITION_FORMATS, COMPETITION_STATUSES } from "@/lib/brand";
+import { ORG_PHASE_KEY, PHASE_TYPES } from "@/lib/competitions/phases";
 import { audit } from "@/lib/admin";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { moduleEnabled } from "@/lib/modules";
@@ -193,11 +194,18 @@ export async function createOrgCompetitionPhase(formData: FormData) {
 
   const title = text(formData, "title", 140);
   if (!title) redirect(`/dashboard/competitions/${competitionId}?e=phase_title`);
-  const phaseTypeRaw = String(formData.get("phase_type") ?? "round");
-  const phaseType = ["qualifier", "round", "semifinal", "final", "tiebreaker"].includes(phaseTypeRaw)
-    ? phaseTypeRaw
-    : "round";
+  // The select's values (qualifier, round, …) are not the database vocabulary.
+  // Translate through the canonical table so the row carries a phase_key and a
+  // phase_type the CHECK constraints accept — never free text, never a made-up
+  // key. An unknown value is refused rather than coerced into a phase the
+  // teacher did not ask for.
+  const phaseKey = ORG_PHASE_KEY[String(formData.get("phase_type") ?? "")];
+  if (!phaseKey) redirect(`/dashboard/competitions/${competitionId}?e=phase_type`);
+  const phaseType = PHASE_TYPES[phaseKey];
   const maxQ = Number.parseInt(String(formData.get("max_questions") ?? ""), 10);
+  // `max_questions` is NOT NULL > 0 in the schema; an empty field means the
+  // canonical default of 20, not a null the constraint would reject.
+  const maxQuestions = Number.isFinite(maxQ) && maxQ > 0 ? Math.min(maxQ, 500) : 20;
   const qualificationRule = text(formData, "qualification_rule", 300);
 
   let eventId = comp.event_id as string | null;
@@ -207,7 +215,11 @@ export async function createOrgCompetitionPhase(formData: FormData) {
       .insert({
         organization_id: org.id,
         name: comp.title as string,
-        status: "active",
+        // The canonical status vocabulary (see competition_events' CHECK):
+        // draft, scheduled, open, completed, archived — "active" was never a
+        // valid value, which made this insert fail before the phase was even
+        // reached.
+        status: "draft",
         created_by: ctx.user.id,
         updated_at: new Date().toISOString(),
       })
@@ -222,12 +234,27 @@ export async function createOrgCompetitionPhase(formData: FormData) {
       .eq("organization_id", org.id);
   }
 
-  const { count } = await admin
+  // Ordering: the next sort position is the highest existing sort + 1 (the
+  // same rule the admin tie-breaker action uses), so a deleted phase cannot
+  // make the count-based position collide with a row that is still there.
+  const { data: lastPhase } = await admin
     .from("competition_event_phases")
-    .select("id", { count: "exact", head: true })
-    .eq("event_id", eventId);
-  const sort = (count ?? 0) + 1;
-  const phaseKey = `phase_${sort}_${crypto.randomUUID().slice(0, 6)}`;
+    .select("sort")
+    .eq("event_id", eventId)
+    .order("sort", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const sort = Number(lastPhase?.sort ?? 0) + 1;
+
+  // One phase key per event (unique constraint): a second phase of the same
+  // kind is refused honestly instead of failing on the insert.
+  const { data: existingPhase } = await admin
+    .from("competition_event_phases")
+    .select("id")
+    .eq("event_id", eventId)
+    .eq("phase_key", phaseKey)
+    .maybeSingle();
+  if (existingPhase) redirect(`/dashboard/competitions/${competitionId}?e=phase_exists`);
 
   const { data: phase, error } = await admin
     .from("competition_event_phases")
@@ -237,11 +264,12 @@ export async function createOrgCompetitionPhase(formData: FormData) {
       phase_type: phaseType,
       title,
       status: "draft",
-      max_questions: Number.isFinite(maxQ) && maxQ > 0 ? Math.min(maxQ, 500) : null,
-      qualification_rule: qualificationRule ? { summary: qualificationRule } : null,
+      max_questions: maxQuestions,
+      // NOT NULL in the schema: an empty summary is an empty object, never null.
+      qualification_rule: qualificationRule ? { summary: qualificationRule } : {},
       sort,
     })
-    .select("id")
+    .select("id, phase_key, phase_type, sort")
     .single();
   if (error || !phase) redirect(`/dashboard/competitions/${competitionId}?e=phase_failed`);
 

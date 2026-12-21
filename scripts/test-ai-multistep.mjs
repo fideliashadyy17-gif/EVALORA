@@ -478,8 +478,11 @@ await test("when the record cannot be confirmed, success is not claimed and the 
 
   eq(run.outcomes.length, 1, "the dependent step must not run after an unconfirmed write");
   eq(run.outcomes[0].ok, false, JSON.stringify(run.outcomes[0]));
-  eq(run.outcomes[0].code, "unverified", JSON.stringify(run.outcomes[0]));
-  ok(/not found in quizzes/.test(run.outcomes[0].detail), run.outcomes[0].detail);
+  // create_quiz now proves its own write before the plan-level verify runs, so
+  // the missing row surfaces as the handler's honest "internal" instead of the
+  // verifier's "unverified". Both stop the run and claim no success.
+  eq(run.outcomes[0].code, "internal", JSON.stringify(run.outcomes[0]));
+  ok(/no quiz with that id exists/.test(run.outcomes[0].detail), run.outcomes[0].detail);
   ok(/Success is not claimed/.test(run.outcomes[0].detail), run.outcomes[0].detail);
   ok(run.summary && /stopped at "create_quiz"/.test(run.summary), run.summary);
 });

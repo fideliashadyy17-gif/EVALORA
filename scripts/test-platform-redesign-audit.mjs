@@ -46,7 +46,10 @@ const harnessPages = walkedPages.filter((p) => p.startsWith("src/app/dev/"));
 // that need a database and a session: the harness is the only way a headless
 // browser can measure the category tabs, the competition grouping and the
 // pagination footer that those pages actually render.
-assert.equal(harnessPages.length, 16, `expected 16 harness pages, found ${harnessPages.length}`);
+// 17 adds the AI assistant workspace harness, added after this census was
+// pinned (9c5db00e): the shipping AssistantWorkspace in both its busy and
+// empty states, so the browser checks drive the same markup a teacher gets.
+assert.equal(harnessPages.length, 17, `expected 17 harness pages, found ${harnessPages.length}`);
 assert.ok(
   readFileSync("src/app/dev/layout.tsx", "utf8").includes('process.env.EVALORA_DEV_HARNESS !== "1"'),
   "the dev harness must stay gated behind an explicit opt-in",
@@ -81,7 +84,11 @@ check("route inventory accounts for all 222 page.tsx routes (104 admin, 78 dashb
   //      selector), one collection's management page and one contribution's
   //      review page. They reuse the organization views and domain layer; the
   //      Super Admin role is the only difference in authorization.
-  assert.equal(adminPages.length, 104, `expected 104 admin pages, found ${adminPages.length}`);
+  // 108 = 104 + the four AI-core admin surfaces added with the platform AI
+  //      work: /admin/ai (the SaaS assistant), /admin/ai/agents (external
+  //      agent credentials), /admin/ai/approvals (the approval queue) and
+  //      /admin/ai/activity (the operation journal).
+  assert.equal(adminPages.length, 108, `expected 108 admin pages, found ${adminPages.length}`);
   // 57 = 46 + /dashboard/monitoring + /dashboard/exams/links + /dashboard/exams/[id]/hints
   //      + /dashboard/exams/[id]/adjustments (controlled score adjustments)
   //      + /dashboard/score-adjustments (the single workspace Score Adjustment studio;
@@ -130,7 +137,9 @@ check("route inventory accounts for all 222 page.tsx routes (104 admin, 78 dashb
   //      contribution's review page (topics, decision, revision history).
   //      They are the organizer's own surfaces and share their tables with the
   //      /admin console above; see 20261203090000_aoc_org_management.sql.
-  assert.equal(dashboardPages.length, 78, `expected 78 dashboard pages, found ${dashboardPages.length}`);
+  // 84 = 78 + the six certificate surfaces (page, designer, pre-print,
+  //      registry, settings and the live-certificate console).
+  assert.equal(dashboardPages.length, 84, `expected 84 dashboard pages, found ${dashboardPages.length}`);
   // 37 = 36 + /maintenance, the public holding page the middleware rewrites to
   //      while platform_behavior.maintenance_mode is on.
   // 38 = 37 + /student/homework, the learner's own deadlines, kept apart from
@@ -142,9 +151,13 @@ check("route inventory accounts for all 222 page.tsx routes (104 admin, 78 dashb
   //      interstitial. It sits outside BOTH protected shells on purpose: an
   //      account gated out of /admin and /dashboard must still reach the
   //      enrolment/challenge/recovery surface that lifts the gate.
-  assert.equal(otherPages.length, 40, `expected 40 public/student/portal pages, found ${otherPages.length}`);
-  // 222 product routes; the fifteen harness pages are counted separately at the top.
-  assert.equal(allPages.length, 222);
+  // 47 = 40 + the six Live Class surfaces (the standalone /live-class shell:
+  //   hub, new, manage, room, the [id] console and the public invitation
+  //   landing) + /verify-certificate (the public certificate check).
+  assert.equal(otherPages.length, 47, `expected 47 public/student/portal pages, found ${otherPages.length}`);
+  // 239 product routes (108 admin + 84 dashboard + 47 other); the seventeen
+  // harness pages are counted separately at the top.
+  assert.equal(allPages.length, 239);
 });
 
 check("the landing page counts the question types the registry actually offers", () => {

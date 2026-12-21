@@ -360,8 +360,9 @@ async function entitlementFor(override, planModules) {
       ok(chromeSrc.includes("isNavVisible"), `H: sidebar visibility runs through the shared isNavVisible rule (${m.key})`);
       // Every sidebar destination is blocked server-side when its module is off.
       for (const href of m.surface.hrefs ?? []) {
-        const rel = href.replace(/^\/dashboard/, "") || "";
-        const pageFile = `src/app/dashboard${rel}/page.tsx`;
+        // Dashboard destinations map under src/app/dashboard/…; root-level
+        // standalone surfaces (the /live-class shell) map to src/app/<path>/.
+        const pageFile = `src/app${href.replace(/\/+$/, "")}/page.tsx`;
         ok(existsSync(pageFile), `H: ${href} has an organization route`);
         if (existsSync(pageFile)) {
           // The page itself may delegate to a shared guard, as long as that

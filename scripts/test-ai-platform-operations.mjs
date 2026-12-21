@@ -183,6 +183,71 @@ const paperAuthoringStub = {
   },
 };
 
+// The create_quiz handler dynamically imports the two dashboard actions the
+// app flow uses (questions + quizzes). They are seamed at the action boundary,
+// not at the service: every write below goes through the same tables the real
+// actions write, so the read-back assertions are database facts.
+const questionsActionStub = {
+  saveQuestion: async (raw) => {
+    const id = crypto.randomUUID();
+    await db.query(
+      `insert into questions (id, organization_id, type, prompt, explanation, points, difficulty, topic, config, status, creation_method)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11)`,
+      [
+        id,
+        ORG,
+        raw.type,
+        raw.prompt,
+        raw.explanation ?? null,
+        raw.points ?? 1,
+        raw.difficulty ?? "medium",
+        raw.topic ?? null,
+        JSON.stringify(raw.config ?? {}),
+        raw.status ?? "draft",
+        raw.creation_method ?? "manual",
+      ],
+    );
+    const options = Array.isArray(raw.options) ? raw.options : [];
+    for (let i = 0; i < options.length; i += 1) {
+      await db.query(
+        "insert into question_options (question_id, label, is_correct, position) values ($1, $2, $3, $4)",
+        [id, options[i].label, Boolean(options[i].is_correct), i],
+      );
+    }
+    return { ok: true, id };
+  },
+};
+const quizzesActionStub = {
+  saveQuiz: async (raw) => {
+    const id = crypto.randomUUID();
+    await db.query(
+      `insert into quizzes (id, organization_id, title, description, status, settings)
+       values ($1, $2, $3, $4, $5, $6::jsonb)`,
+      [
+        id,
+        ORG,
+        String(raw.title ?? "paper"),
+        String(raw.description ?? ""),
+        String(raw.status ?? "draft"),
+        JSON.stringify({
+          randomize_questions: Boolean(raw.randomize_questions),
+          randomize_options: Boolean(raw.randomize_options),
+          time_per_question_seconds: raw.time_per_question_seconds ?? 60,
+          sections: raw.sections ?? [],
+        }),
+      ],
+    );
+    const qids = Array.isArray(raw.question_ids) ? raw.question_ids : [];
+    for (let i = 0; i < qids.length; i += 1) {
+      await db.query(
+        "insert into quiz_questions (id, quiz_id, question_id, position) values ($1, $2, $3, $4)",
+        [crypto.randomUUID(), id, qids[i], i],
+      );
+    }
+    return { ok: true, id };
+  },
+};
+
 const repoRequire = createRequire(path.join(root, "package.json"));
 const requireCompiled = createRequire(import.meta.url);
 const originalLoad = Module._load;
@@ -196,6 +261,8 @@ const seams = {
   "@/lib/capabilities": capabilitiesStub,
   "../services/questionAuthoring": questionAuthoringStub,
   "../services/paperAuthoring": paperAuthoringStub,
+  "@/app/dashboard/questions/actions": questionsActionStub,
+  "@/app/dashboard/quizzes/actions": quizzesActionStub,
 };
 Module._load = function (request, parent, isMain) {
   if (seams[request]) return seams[request];
@@ -1517,6 +1584,71 @@ await test("the three cycle-6 tools are declared, hinted, schema'd and permissio
   eq(getTool("prepare_competition_certificates").risk.writes, true, "prepare is declared as a write");
   eq(TOOLS.length, 79, "the registry holds every tool plus the three cycle-6 operations");
   ok(planInstruction, "the planner module loaded alongside the new handlers");
+});
+
+await test("create_quiz persists a real draft, reads it back, and a retry reuses it", async () => {
+  const TITLE = "Quiz cycle 7 — persistance";
+  const transport = async () =>
+    modelPlanFor([
+      "create_quiz",
+      {
+        title: TITLE,
+        grade_label: "CM1",
+        subject: "Mathematics",
+        duration_minutes: 30,
+        generate: { question_count: 3 },
+      },
+    ]);
+  const { deps: d1 } = runDeps(transport);
+  const instruction = "Crée un quiz de 3 questions pour le CM1, intitulé \"" + TITLE + "\".";
+  const run1 = await runInstruction(instruction, d1);
+  eq(run1.outcomes.length, 1, JSON.stringify({ plan: run1.plan, outcomes: run1.outcomes }));
+  eq(run1.outcomes[0].ok, true, JSON.stringify(run1.outcomes[0]));
+  ok(!String(run1.outcomes[0].code ?? "").includes("unverified"), "the verify step found the row it claims");
+  const quizId = run1.outcomes[0].data?.quiz_id;
+  ok(typeof quizId === "string" && quizId.length > 10, "the outcome carries the real quiz id");
+  const firstQids = Array.isArray(run1.outcomes[0].data?.question_ids) ? run1.outcomes[0].data.question_ids : [];
+  eq(firstQids.length, 3, "the outcome reports the three linked questions");
+
+  // The database, not the summary, is the proof.
+  const quiz = await one("select * from quizzes where id = $1", [quizId]);
+  ok(quiz, "the quiz row must exist");
+  eq(quiz.organization_id, ORG, "the quiz belongs to this organization");
+  eq(quiz.status, "draft", "a created quiz is a draft");
+  eq(String(quiz.title), TITLE, "the explicit title is the record's name");
+  const linked = await count("select count(*)::int as n from quiz_questions where quiz_id = $1", [quizId]);
+  eq(linked, 3, "exactly the requested number of questions was attached");
+  const aiLabelled = await count(
+    `select count(*)::int as n from quiz_questions qq
+      join questions q on q.id = qq.question_id
+      where qq.quiz_id = $1 and q.creation_method = 'ai_generated'`,
+    [quizId],
+  );
+  eq(aiLabelled, 3, "every generated question is labelled ai_generated");
+
+  // A retry (same instruction, a fresh request id) must reuse the draft
+  // instead of authoring a second one.
+  const { deps: d2 } = runDeps(transport);
+  const run2 = await runInstruction(instruction, d2);
+  eq(run2.outcomes.length, 1, JSON.stringify({ plan: run2.plan, outcomes: run2.outcomes }));
+  eq(run2.outcomes[0].ok, true, JSON.stringify(run2.outcomes[0]));
+  eq(run2.outcomes[0].data?.already_exists, true, "the retry reports the existing draft");
+  eq(run2.outcomes[0].data?.quiz_id, quizId, "the retry points at the same quiz");
+  const rowsForTitle = await count("select count(*)::int as n from quizzes where organization_id = $1 and title = $2", [
+    ORG,
+    TITLE,
+  ]);
+  eq(rowsForTitle, 1, "still exactly one quiz row for that title");
+  const linkedAfter = await count("select count(*)::int as n from quiz_questions where quiz_id = $1", [quizId]);
+  eq(linkedAfter, 3, "the retry did not re-link or duplicate questions");
+  const bankAfter = await count("select count(*)::int as n from questions where organization_id = $1", [ORG]);
+  const bankBefore = await count(
+    `select count(*)::int as n from questions q
+      where q.organization_id = $1 and not exists (
+        select 1 from quiz_questions qq where qq.question_id = q.id and qq.quiz_id = $2)`,
+    [ORG, quizId],
+  );
+  eq(bankAfter - bankBefore, 3, "the retry authored no new questions — only the original three exist");
 });
 
 console.log(`\nAI platform operations (cycle 6): ${n} checks passed.`);

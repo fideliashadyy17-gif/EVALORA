@@ -551,7 +551,8 @@ await test("a creation request planned as a lone read: the model is asked once m
   const run = await runModel(LIVE_EP1, READ_ONLY_PLAN, { modelTransport: model.transport });
   const reply = String(run.plan.refusal ?? run.outcomes.map((o) => (o.ok ? o.summary : o.detail)).join(" "));
   eq(model.calls.length, 2, "exactly one more planning call");
-  ok(/<correction>[\s\S]*ONE pass/.test(String(model.calls[1]?.user ?? "")), "the second call says plans run in one pass");
+  ok(/<correction>[\s\S]*single plan runs in order/.test(String(model.calls[1]?.user ?? "")),
+    "the second call says a single plan runs in order with no model call between steps");
   ok(!run.outcomes.some((o) => o.tool === "get_school_structure"), `the lone read is not what answers a creation request — outcomes: ${run.outcomes.map((o) => o.tool).join(",")}`);
   ok(reply.includes("EP1") && reply.includes("?") && /class/i.test(reply), `the teacher is asked about the class — got: ${reply.slice(0, 200)}`);
   eq(await count("select count(*)::int as n from competitions"), 0, "nothing created");

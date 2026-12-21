@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormatting } from "@/components/formatting/FormattingProvider";
 import { Badge, Button, Card, EmptyState, Field, Input, PageTitle, Select } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -37,6 +38,7 @@ import { useCallback, useEffect, useState } from "react";
  * every mutation travels through a server route that re-checks rights.
  */
 export function LiveClassManage({ classId }: { classId: string }) {
+  const { date: fmtDate, time: fmtTime, dateTime: fmtDateTime } = useFormatting();
   const router = useRouter();
   const [cls, setCls] = useState<LiveClassRow | null>(null);
   const [participants, setParticipants] = useState<LiveClassParticipantRow[]>([]);
@@ -204,7 +206,7 @@ export function LiveClassManage({ classId }: { classId: string }) {
           <>
             <Badge tone={CLASS_STATUS_TONE[cls.status]}>{CLASS_STATUS_LABEL[cls.status]}</Badge>
             {cls.subject && <span>{cls.subject}</span>}
-            {cls.scheduled_at && <span>Scheduled: {new Date(cls.scheduled_at).toLocaleString()}</span>}
+            {cls.scheduled_at && <span>Scheduled: {fmtDateTime(new Date(cls.scheduled_at))}</span>}
             <span>{cls.duration_minutes} min</span>
             <span className="font-mono">{cls.room_name}</span>
           </>
@@ -232,7 +234,7 @@ export function LiveClassManage({ classId }: { classId: string }) {
                 <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-evergreen-900/10 bg-cream px-3 py-2">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{p.display_name}</p>
-                    <p className="text-xs text-ink-soft">{PARTICIPANT_STATUS_LABEL[p.status]} · joined {new Date(p.created_at).toLocaleTimeString()}</p>
+                    <p className="text-xs text-ink-soft">{PARTICIPANT_STATUS_LABEL[p.status]} · joined {fmtTime(new Date(p.created_at))}</p>
                   </div>
                   <div className="flex gap-1.5">
                     <Button variant="primary" className="!px-2.5 !py-1.5 text-xs" disabled={busy}
@@ -362,7 +364,7 @@ export function LiveClassManage({ classId }: { classId: string }) {
             {invitations.filter((i) => !i.revoked_at).slice(0, 6).map((i) => (
               <li key={i.id} className="flex items-center justify-between gap-2 text-xs text-ink-soft">
                 <span className="truncate font-mono">{i.token.slice(0, 8)}…</span>
-                <span>{i.uses}/{i.max_uses ?? "∞"} uses{i.expires_at ? ` · exp ${new Date(i.expires_at).toLocaleDateString()}` : ""}</span>
+                <span>{i.uses}/{i.max_uses ?? "∞"} uses{i.expires_at ? ` · exp ${fmtDate(new Date(i.expires_at))}` : ""}</span>
                 <Button variant="ghost" className="!px-2 !py-1 text-xs" disabled={busy}
                   onClick={() => act("Invitation revoked", () => api(`/api/live-class/classes/${classId}/invite`, "DELETE", { invitation_id: i.id }))}>
                   Revoke

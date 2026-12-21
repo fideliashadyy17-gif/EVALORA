@@ -64,6 +64,36 @@ export function phaseLabel(key: unknown, fallback?: string | null): string {
   return fallback && fallback.trim() ? fallback : String(key ?? "Phase");
 }
 
+/**
+ * The `phase_type` the canonical console assigns to each key — the same pairings
+ * `PHASE_LABELS` spells out (Examination vs Live Competition) and the same ones
+ * the admin event console inserts. Anything that creates a phase must take its
+ * type from here rather than from its own idea of what a "round" is.
+ */
+export const PHASE_TYPES: Record<CompetitionPhaseKey, "examination" | "live_competition"> = {
+  elimination: "examination",
+  quarter_final: "examination",
+  semi_final: "live_competition",
+  final: "live_competition",
+  grand_final: "live_competition",
+  tie_breaker: "examination",
+};
+
+/**
+ * The organization dashboard's phase select (qualifier / round / semifinal /
+ * final / tiebreaker) mapped onto the database vocabulary. The select predates
+ * the canonical keys; this table is the single translation, so the org path
+ * writes exactly the values `competition_event_phases` accepts instead of the
+ * free-text values that violated its CHECK constraints.
+ */
+export const ORG_PHASE_KEY: Record<string, CompetitionPhaseKey> = {
+  qualifier: "elimination",
+  round: "quarter_final",
+  semifinal: "semi_final",
+  final: "final",
+  tiebreaker: "tie_breaker",
+};
+
 /** Short name of a phase, for a progression label. */
 const SHORT_LABEL: Record<CompetitionPhaseKey, string> = {
   elimination: "Elimination",

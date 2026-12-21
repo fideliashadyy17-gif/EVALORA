@@ -3,7 +3,7 @@
 //   node scripts/test-plan-module-workspace-integration.mjs
 //
 // Verifies end-to-end:
-//   1. Differentiated Free (13) / Premium (27) / Institution (43) plan matrices
+//   1. Differentiated Free (13) / Premium (28) / Institution (45) plan matrices
 //      in BOTH code (`PLAN_MODULE_TEMPLATES`) and non-destructive SQL migration.
 //   2. Zero "Not yet available in the organization workspace" (`surface.kind === "none"`)
 //      or org modules trapped in Super Admin only (`surface.kind === "admin"`).
@@ -69,8 +69,8 @@ const C = require(`${process.cwd()}/.tmp-test-pmw/capability-rules.js`);
   const instCount = Object.values(inst).filter(Boolean).length;
 
   ok(freeCount === 13, `Free enables 13 essential modules (got ${freeCount})`);
-  ok(premCount === 27, `Premium enables 27 modules (got ${premCount})`);
-  ok(instCount === M.MODULE_CATALOG.length && instCount === 44, `Institution enables all ${M.MODULE_CATALOG.length} org modules (got ${instCount})`);
+  ok(premCount === 28, `Premium enables 28 modules (got ${premCount})`);
+  ok(instCount === M.MODULE_CATALOG.length && instCount === 45, `Institution enables all ${M.MODULE_CATALOG.length} org modules (got ${instCount})`);
   ok(freeCount < premCount && premCount < instCount, "Strict tier progression: Free < Premium < Institution");
 
   // Strict subset hierarchy: Free ⊂ Premium ⊂ Institution.
@@ -123,6 +123,8 @@ const C = require(`${process.cwd()}/.tmp-test-pmw/capability-rules.js`);
     read("supabase/migrations/20261127181000_ai_assistant_plan_module.sql"),
     read("supabase/migrations/20261129091000_attendance_plan_module.sql"),
     read("supabase/migrations/20261203091000_aoc_management_plan_module.sql"),
+    // live_class joins the org modules in the Free→Institution matrix.
+    read("supabase/migrations/20261221140000_live_class_plan_module.sql"),
   ].join("\n");
   const stmts = sql.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n");
   ok(!/\bDROP\b|\bDELETE\b|\bTRUNCATE\b/i.test(stmts), "Migration contains zero DROP/DELETE/TRUNCATE");
@@ -263,7 +265,7 @@ const C = require(`${process.cwd()}/.tmp-test-pmw/capability-rules.js`);
     `Free plan coverage computed dynamically: ${freeCov.enabled}/${freeCov.total} (${freeCov.percentLabel})`,
   );
   ok(
-    premCov.enabled === 27 && premCov.total === TOTAL && premCov.percentLabel === pct(27),
+    premCov.enabled === 28 && premCov.total === TOTAL && premCov.percentLabel === pct(28),
     `Premium plan coverage computed dynamically: ${premCov.enabled}/${premCov.total} (${premCov.percentLabel})`,
   );
   ok(
@@ -316,13 +318,17 @@ const C = require(`${process.cwd()}/.tmp-test-pmw/capability-rules.js`);
     `Mixed override breakdown accurately separates inherited vs explicit on/off (got enabled=${mixedBreakdown.enabled})`,
   );
 
-  // Every single one of the 43 modules has a verified workspacePath, real existing /dashboard route file,
+  // Every single one of the 45 modules has a verified workspacePath, a real route file,
   // zero "none" surfaces, zero "not_implemented" availability, and strictly /admin/* reference links.
   const routeToPageFile = (href) => {
     const clean = href.split("?")[0].replace(/\/+$/, "");
-    if (!clean.startsWith("/dashboard")) return null;
-    const rel = clean.slice("/dashboard".length).replace(/^\/+/, "");
-    return rel ? `src/app/dashboard/${rel}/page.tsx` : "src/app/dashboard/page.tsx";
+    if (clean.startsWith("/dashboard")) {
+      const rel = clean.slice("/dashboard".length).replace(/^\/+/, "");
+      return rel ? `src/app/dashboard/${rel}/page.tsx` : "src/app/dashboard/page.tsx";
+    }
+    // Root-level standalone surfaces (the /live-class shell, the public
+    // verifier, …) live at src/app/<path>/page.tsx, not under the dashboard.
+    return `src/app${clean}/page.tsx`;
   };
   for (const m of M.MODULE_CATALOG) {
     ok(

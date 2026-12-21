@@ -13,6 +13,7 @@
  * whiteboard save and recording playback.
  */
 
+import { useFormatting } from "@/components/formatting/FormattingProvider";
 import { Badge, Button } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -58,6 +59,7 @@ type RosterRow = LiveClassParticipantRow;
 const tokenKey = (classId: string) => `evalora-lc-${classId}`;
 
 export function LiveClassRoom({ classId }: { classId: string }) {
+  const { dateTime: fmtDateTime } = useFormatting();
   const router = useRouter();
   const [cls, setCls] = useState<LiveClassRow | null>(null);
   const [own, setOwn] = useState<RosterRow | null>(null);
@@ -443,7 +445,7 @@ export function LiveClassRoom({ classId }: { classId: string }) {
             {endedRecordings.map((r) => (
               <li key={r.id} className="flex items-center justify-between gap-3 rounded-xl border border-evergreen-900/10 bg-paper px-4 py-3">
                 <span className="text-sm">
-                  {r.created_at ? new Date(r.created_at).toLocaleString() : ""}
+                  {r.created_at ? fmtDateTime(new Date(r.created_at)) : ""}
                   {r.duration_seconds ? ` · ${Math.round(r.duration_seconds / 60)} min` : ""}
                 </span>
                 <Button variant="primary" className="!px-3 !py-1.5 text-xs" onClick={() => watchRecording(r.id)}>
@@ -467,7 +469,7 @@ export function LiveClassRoom({ classId }: { classId: string }) {
         <h1 className="mt-3 font-display text-2xl font-semibold text-evergreen-950">{cls.title}</h1>
         <p className="mt-2 text-sm text-ink-soft">
           {cls.scheduled_at
-            ? `Scheduled for ${new Date(cls.scheduled_at).toLocaleString()}. The waiting room opens when the teacher starts the class.`
+            ? `Scheduled for ${fmtDateTime(new Date(cls.scheduled_at))}. The waiting room opens when the teacher starts the class.`
             : "The teacher has not opened this class yet. Check back soon."}
         </p>
         <div className="mt-6 flex justify-center gap-2">

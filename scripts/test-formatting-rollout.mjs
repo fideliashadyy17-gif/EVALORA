@@ -302,6 +302,7 @@ const INLINE_ALLOWLIST = {
   "src/components/charts/InteractiveCharts.tsx": "chart axis and tooltip ticks inside a fixed-size SVG canvas: the geometry is computed from the label width, so a locale that lengthens digits would collide labels with no reflow available. English digits are pinned deliberately and only for the tick label; table and card values use the caller's configured formatter",
   "src/components/security/MfaSecurityCenter.tsx": "account-security interstitial mounted outside any tenant FormattingProvider (deliberately reachable while a privileged account is gated): the absolute grace deadline is shown in the user\'s device locale, while the authoritative countdown is computed server-side from SQL clock_timestamp()",
   "src/app/dev/exam-browser/harness-client.tsx": "development harness fixture for the screenshot suite, not a product surface: it renders hard-coded rows and never touches a real examination, so it must not appear in the shipped bundle (the /dev route is what the screenshots load)",
+  "src/lib/ai/attachments.ts": "the extraction note counts characters with a deliberately pinned en grouping — a technical length inside an AI tool summary (\"1,234 characters extracted\"), not a school-facing figure; threading a tenant formatter through attachment extraction would make tool output text vary per tenant for no reader",
 };
 
 await check("hand-written formatters exist only where a reason is recorded", () => {
