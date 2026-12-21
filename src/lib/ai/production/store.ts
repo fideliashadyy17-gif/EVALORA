@@ -34,6 +34,7 @@ export interface DeliverableRow extends SavedDeliverable {
 export function contentTypeFor(format: DocumentFormat | null | undefined): string {
   if (format === "docx") return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   if (format === "xlsx") return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  if (format === "pptx") return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
   return "application/pdf";
 }
 

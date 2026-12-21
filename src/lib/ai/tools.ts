@@ -1090,9 +1090,9 @@ export const TOOLS: ToolDefinition[] = [
   /* ─── Document production (shared execution core, SaaS twin below) ─────── */
   {
     name: "produce_document",
-    title: "Produce a complete document (PDF, DOCX or XLSX)",
+    title: "Produce a complete document (PDF, DOCX, XLSX or PPTX)",
     description:
-      "Author and produce a complete, downloadable document as PDF, DOCX or XLSX — report, worksheet, exercise book, guide, research brief or similar: content is written by the AI model from the request (and any attached files), laid out with cover page, sections, lists and tables, re-opened and inspected byte by byte, then stored in the organization's private file store. Returns real download links (PDF also gets an inline preview). Creates only the downloadable file — no platform record is changed. Never claims success unless the validated file exists.",
+      "Author and produce a complete, downloadable document as PDF, DOCX, XLSX or PPTX — report, worksheet, exercise book, guide, research brief, slide presentation or similar: content is written by the AI model from the request (and any attached files), laid out with cover page/cover slide, sections, slides, lists, tables and charts, re-opened and inspected byte by byte, then stored in the organization's private file store. Returns real download links (PDF also gets an inline preview). Creates only the downloadable file — no platform record is changed. Never claims success unless the validated file exists.",
     // A write (the file + its record): named under the paper-authoring write
     // verb teachers already hold — never a `.view` key (registry rule).
     risk: ordinaryWrite("paper_builder.create"),
@@ -1105,13 +1105,13 @@ export const TOOLS: ToolDefinition[] = [
         ),
         language: str("Language code or name (e.g. fr, en). Defaults to the request's language."),
         audience: str("Who the document is for (e.g. Grade 5 class, school board)."),
-        format: str('Output format: "pdf" (default), "docx" (Word document) or "xlsx" (spreadsheet).'),
+        format: str('Output format: "pdf" (default), "docx" (Word document), "xlsx" (spreadsheet) or "pptx" (PowerPoint presentation).'),
         from_attachments: bool("Set true to write the document FROM the attached file(s) (photo, PDF, Word)."),
       },
       ["title", "brief"],
     ),
     modelHint:
-      "Call when the user asks to produce, create, generate, write or export a document, report, worksheet, exercise book, guide or similar deliverable as a FILE — not for short answers or chat. Set format from the request (Word → docx, table/spreadsheet → xlsx, else pdf). Pass from_attachments when the request refers to attached files.",
+      "Call when the user asks to produce, create, generate, write or export a document, report, worksheet, exercise book, guide, presentation/slides or similar deliverable as a FILE — not for short answers or chat. Set format from the request (Word → docx, table/spreadsheet → xlsx, presentation/slides/deck → pptx, else pdf). Pass from_attachments when the request refers to attached files.",
   },
 
   /* ─── Internet research (real search + real page reads) ──────────────── */

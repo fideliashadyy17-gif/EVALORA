@@ -11,14 +11,14 @@
  */
 
 import { buildXlsx, type XlsxColumn, type XlsxSheet } from "../../xlsx";
-import type { DocumentSpec, DocumentSection } from "./authoring";
+import { chartRows, type DocumentSpec, type DocumentSection } from "./authoring";
 
 const PROSE_WIDTH = 110;
 
 /** One sheet for one section: table grid when it has tables, prose column otherwise. */
 function sectionSheet(section: DocumentSection, docTitle: string): XlsxSheet {
-  const table = section.blocks.find((b) => b.kind === "table");
-  const tableRows = table && table.kind === "table" ? table.rows : null;
+  const grid = section.blocks.find((b) => b.kind === "table" || b.kind === "chart");
+  const tableRows = grid?.kind === "table" ? grid.rows : grid?.kind === "chart" ? chartRows(grid) : null;
 
   const columns: XlsxColumn[] = tableRows
     ? tableRows[0].map((header, i) => ({
@@ -33,6 +33,11 @@ function sectionSheet(section: DocumentSection, docTitle: string): XlsxSheet {
     if (block.kind === "table") {
       // Header row already became the sheet's header; data rows follow in order.
       for (const row of block.rows.slice(1)) {
+        rows.push(columns.map((_, i) => row[i] ?? ""));
+      }
+    } else if (block.kind === "chart") {
+      // The chart's data table — the same grid treatment as a real table.
+      for (const row of chartRows(block).slice(1)) {
         rows.push(columns.map((_, i) => row[i] ?? ""));
       }
     } else if (block.kind === "paragraph") {

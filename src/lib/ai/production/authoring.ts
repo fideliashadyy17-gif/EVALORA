@@ -37,7 +37,29 @@ export type DocumentBlock =
   | { kind: "subheading"; text: string }
   | { kind: "bullets"; items: string[] }
   | { kind: "numbered"; items: string[] }
-  | { kind: "table"; rows: string[][] };
+  | { kind: "table"; rows: string[][] }
+  | {
+      /** Real numeric comparison rendered as a native chart (PPTX) or, in the
+       *  text formats, as its data table — never as a decorative image. */
+      kind: "chart";
+      chart: "bar" | "line" | "pie";
+      title?: string;
+      labels: string[];
+      series: { name: string; values: number[] }[];
+    };
+
+/** A chart's data as a table — the PDF/DOCX/XLSX fallback rendering. */
+export function chartRows(block: Extract<DocumentBlock, { kind: "chart" }>): string[][] {
+  const header = [block.title || "Chart", ...block.series.map((s) => s.name)];
+  const rows = block.labels.map((label, i) => [
+    label,
+    ...block.series.map((s) => {
+      const v = s.values[i];
+      return typeof v === "number" && Number.isFinite(v) ? String(v) : "";
+    }),
+  ]);
+  return [header, ...rows];
+}
 
 export interface DocumentSection {
   heading: string;
@@ -69,6 +91,8 @@ const MAX_BLOCKS_PER_SECTION = 30;
 const MAX_ITEMS = 40;
 const MAX_TABLE_ROWS = 30;
 const MAX_TABLE_COLS = 6;
+const MAX_CHART_LABELS = 12;
+const MAX_CHART_SERIES = 4;
 
 const clean = (value: unknown, max: number): string =>
   typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
@@ -119,6 +143,28 @@ export function parseDocumentSpec(raw: unknown): DocumentSpec {
                 .slice(0, MAX_TABLE_ROWS)
             : [];
           if (rows.length >= 2) blocks.push({ kind: "table", rows });
+        } else if (kind === "chart") {
+          // A chart is only kept when its data is complete: every series must
+          // carry exactly one finite number per label — a half-filled chart
+          // would render as a lie about the data.
+          const chart = blk.chart === "line" || blk.chart === "pie" ? blk.chart : "bar";
+          const labels = Array.isArray(blk.labels)
+            ? blk.labels.map((l) => clean(l, 60)).filter(Boolean).slice(0, MAX_CHART_LABELS)
+            : [];
+          const series = (Array.isArray(blk.series) ? blk.series : [])
+            .slice(0, MAX_CHART_SERIES)
+            .map((s) => {
+              const raw = s && typeof s === "object" ? (s as Record<string, unknown>) : {};
+              const values = Array.isArray(raw.values)
+                ? raw.values.slice(0, MAX_CHART_LABELS).map((v) => (typeof v === "number" && Number.isFinite(v) ? v : NaN))
+                : [];
+              return { name: clean(raw.name, 60) || "Series", values };
+            })
+            .filter((s) => s.values.length === labels.length && s.values.every((v) => Number.isFinite(v)));
+          if (labels.length >= 2 && series.length >= 1) {
+            const title = clean(blk.title, 120) || undefined;
+            blocks.push({ kind: "chart", chart, labels, series, ...(title ? { title } : {}) });
+          }
         }
       }
     }
@@ -150,7 +196,7 @@ export function buildDocumentPrompt(input: {
   audience?: string;
   language?: string;
   /** Deliverable format: shapes how the content should be structured. */
-  format?: "pdf" | "docx" | "xlsx";
+  format?: "pdf" | "docx" | "xlsx" | "pptx";
   material?: SourceMaterial;
   /**
    * Real Internet sources gathered this turn (cycle 3): the document must
@@ -170,7 +216,9 @@ export function buildDocumentPrompt(input: {
       ? " Deliverable format: XLSX (spreadsheet) — every section becomes one worksheet. Put real DATA into tables (a header row plus data rows); keep prose to short cell values, because long narratives do not belong in cells."
       : input.format === "docx"
         ? " Deliverable format: DOCX (Word) — use clear heading levels, real paragraphs, lists and tables; the layout engine maps your sections directly."
-        : " Deliverable format: PDF — a printed document with a cover page, flowing sections, lists and tables.";
+        : input.format === "pptx"
+          ? " Deliverable format: PPTX (PowerPoint presentation) — the cover becomes the title slide and every section becomes slides with a heading band. Keep each slide tight: 1-3 sentence paragraphs, 4-8 bullets, tables of at most 12 rows, and a real chart (bar/line/pie) wherever numeric comparison helps. Long sections continue automatically on « (suite) » slides — never truncate content."
+          : " Deliverable format: PDF — a printed document with a cover page, flowing sections, lists and tables.";
   const flavorLine =
     input.flavor === "saas"
       ? "You are authoring a platform administration report for a SaaS Super Admin console (institutions, subscriptions, operations)."
@@ -193,12 +241,13 @@ export function buildDocumentPrompt(input: {
   const system = `${flavorLine}
 You return ONLY one JSON object — no markdown fences, no commentary.
 The JSON shape is exactly:
-{"title": string, "subtitle"?: string, "cover"?: true|false, "sections": [{"heading": string, "blocks": [{"kind": "paragraph"|"subheading"|"bullets"|"numbered"|"table", "text"?: string, "items"?: string[], "rows"?: string[][]}]}]}
+{"title": string, "subtitle"?: string, "cover"?: true|false, "sections": [{"heading": string, "blocks": [{"kind": "paragraph"|"subheading"|"bullets"|"numbered"|"table"|"chart", "text"?: string, "items"?: string[], "rows"?: string[][], "chart"?: "bar"|"line"|"pie", "title"?: string, "labels"?: string[], "series"?: [{"name": string, "values": number[]}]}]}]}
 
 Rules:
 - Write COMPLETE, ready-to-deliver content: real prose in every paragraph, no placeholders, no TODO, no "content goes here", no lorem ipsum.
 - 2 to 8 sections (up to 12 for long documents); each section heading is a real title.
 - paragraphs carry the actual writing (2-6 sentences each); bullets/numbered lists carry concrete items; tables carry a header row and real data rows (2-6 columns).
+- A chart block carries REAL numbers: labels plus one finite value per label per series, lengths matching. Use bar/line/pie for numeric comparisons; use tables for text grids. Never dress an invented statistic up as a measured one.
 - Mathematics: write real notation as plain text, e.g. x², ½, √2, a² + b² = c², or LaTeX-style $\\frac{1}{2}$ — the layout engine renders the notation as typed.
 - ${language}${audience}${formatLine}${researchRule}
 - Keep the title under 120 characters.`;

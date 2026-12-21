@@ -102,10 +102,10 @@ function parseArgs(args: Record<string, unknown>): ParsedArgs {
 
 const kb = (bytes: number): string => `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
-const FORMAT_LABEL: Record<DocumentFormat, string> = { pdf: "PDF", docx: "DOCX", xlsx: "XLSX" };
+const FORMAT_LABEL: Record<DocumentFormat, string> = { pdf: "PDF", docx: "DOCX", xlsx: "XLSX", pptx: "PPTX" };
 
 function previewBlock(spec: DocumentSpec, qc: QcResult, filename: string, format: DocumentFormat): PreviewBlock {
-  const unitLabel = format === "pdf" ? "Pages" : format === "docx" ? "Paragraphs" : "Sheets";
+  const unitLabel = format === "pdf" ? "Pages" : format === "docx" ? "Paragraphs" : format === "pptx" ? "Slides" : "Sheets";
   const unitValue = format === "pdf" ? String(qc.pages) : String(qc.units ?? 0);
   return {
     kind: "analysis",
@@ -142,6 +142,10 @@ async function renderSpec(
   if (format === "xlsx") {
     const { renderDocumentXlsx } = await import("./xlsxWriter");
     return renderDocumentXlsx(spec, opts);
+  }
+  if (format === "pptx") {
+    const { renderDocumentPptx } = await import("./pptxWriter");
+    return renderDocumentPptx(spec, opts);
   }
   const { renderDocumentPdf } = await import("./reportPdf");
   return renderDocumentPdf(spec, opts);
@@ -249,7 +253,14 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
   const bytes = rendered.bytes;
   const pages = rendered.pages;
   const label = FORMAT_LABEL[format];
-  const unitCount = format === "pdf" ? `${pages}-page PDF` : format === "docx" ? "DOCX" : `${qc.units ?? 1}-sheet XLSX`;
+  const unitCount =
+    format === "pdf"
+      ? `${pages}-page PDF`
+      : format === "docx"
+        ? "DOCX"
+        : format === "pptx"
+          ? `${qc.units ?? 1}-slide PPTX`
+          : `${qc.units ?? 1}-sheet XLSX`;
 
   // ── Preview: real render + real inspection, zero writes ─────────────────
   if (isInPreviewScope()) {
@@ -320,7 +331,7 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
     summary:
       format === "pdf"
         ? `Produced "${spec.title}" — a validated ${pages}-page PDF (${saved.filename}, ${kb(saved.bytes)}) stored in the organization's private files. The download and preview links below are live.`
-        : `Produced "${spec.title}" — a validated ${label} (${saved.filename}, ${kb(saved.bytes)}, ${format === "docx" ? `${qc.units ?? 0} paragraphs` : `${qc.units ?? 0} sheets`}) stored in the organization's private files. The download link below is live.`,
+        : `Produced "${spec.title}" — a validated ${label} (${saved.filename}, ${kb(saved.bytes)}, ${format === "docx" ? `${qc.units ?? 0} paragraphs` : format === "pptx" ? `${qc.units ?? 0} slides` : `${qc.units ?? 0} sheets`}) stored in the organization's private files. The download link below is live.`,
     links,
   };
 }

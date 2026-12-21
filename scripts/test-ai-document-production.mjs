@@ -791,6 +791,285 @@ await test("the progress route serves the submitter's own row and nobody else's"
 
 /* ═══ 12. Regression: the pre-existing suites still describe the registry ══ */
 
+/* ═══ Cycle 4: PPTX — a real PowerPoint, reopened slide by slide ════════ */
+
+const PPTX_SPEC = {
+  title: "Présentation trimestrielle — Mathématiques Grade 5",
+  subtitle: "Bilan et plan d'action du premier trimestre 2026",
+  cover: true,
+  sections: [
+    {
+      heading: "Bilan du trimestre",
+      blocks: [
+        {
+          kind: "paragraph",
+          text: "Le premier trimestre en mathématiques confirme la progression des élèves de Grade 5 sur les fractions et le calcul mental. La participation aux évaluations formatives atteint 94 %, au-dessus de la visée de 90 % fixée en conseil pédagogique, et les remédiations des semaines 5 et 7 ont produit un gain mesurable sur l'objectif « comparer deux fractions ».",
+        },
+        {
+          kind: "bullets",
+          items: [
+            "Maîtrise des fractions en progression constante sur les quatre périodes observées.",
+            "Atelier rotatif : le levier le plus efficace pour les élèves en difficulté.",
+            "Suivi hebdomadaire individualisé pour les élèves les plus en difficulté.",
+          ],
+        },
+      ],
+    },
+    {
+      heading: "Résultats par compétence",
+      blocks: [
+        {
+          kind: "table",
+          rows: [
+            ["Compétence", "Maîtrise", "Tendance"],
+            ["Fractions", "82 %", "+4 points"],
+            ["Géométrie", "76 %", "+2 points"],
+            ["Calcul mental", "91 %", "+1 point"],
+          ],
+        },
+        {
+          kind: "chart",
+          chart: "bar",
+          title: "Maîtrise par compétence",
+          labels: ["Fractions", "Géométrie", "Calcul mental"],
+          series: [{ name: "Maîtrise", values: [82, 76, 91] }],
+        },
+      ],
+    },
+    {
+      heading: "Plan d'action du second trimestre",
+      blocks: [
+        {
+          kind: "numbered",
+          items: [
+            "Ateliers de fractions deux fois par semaine avec fiche de synthèse.",
+            "Résolution de problèmes en contexte réel dès la semaine 2.",
+            "Évaluation formative à la semaine 6 puis point de remédiation en semaine 7.",
+          ],
+        },
+        {
+          kind: "paragraph",
+          text: "Ce plan sera révisé à mi-trimestre à partir des données de progression collectées en classe, et la présentation sera rediffusée en conseil pédagogique avec la synthèse des mesures retenues pour chaque compétence travaillée.",
+        },
+      ],
+    },
+  ],
+};
+
+let pptxBytes = null;
+let pptxRow = null;
+
+await test("produce_document (pptx) stores a real presentation and QC reopens its slides", async () => {
+  const stages = [];
+  const outcome = await runTool("produce_document", { ...DOC_ARGS, format: "pptx" }, {
+    modelTransport: transportOf(PPTX_SPEC),
+    onProgress: async (e) => stages.push(e.stage),
+  });
+  ok(!outcome.error, `unexpected error: ${outcome.error?.message ?? ""}`);
+  eq(outcome.value.ok, true, JSON.stringify(outcome.value));
+
+  pptxRow = (shared.tables.get("ai_deliverables") ?? []).find((r) => r.format === "pptx");
+  ok(pptxRow, "a PPTX row exists");
+  eq(pptxRow.filename.endsWith(".pptx"), true, pptxRow.filename);
+  const stored = [...shared.storage.entries()].find(([p]) => p === pptxRow.path);
+  ok(stored, "the PPTX object is in the bucket");
+  pptxBytes = stored[1];
+  // ZIP package magic (a .pptx is an OOXML zip).
+  eq(pptxBytes[0], 0x50, "PK zip magic byte 1");
+  eq(pptxBytes[1], 0x4b, "PK zip magic byte 2");
+
+  // Independent reopen — the slides and the chart part really exist.
+  const JSZip = (await import("jszip")).default;
+  const zip = await JSZip.loadAsync(Buffer.from(pptxBytes));
+  const slideNames = Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f));
+  // cover + 3 sections; the chart section continues onto its own slide.
+  eq(slideNames.length, 5, `cover + 3 sections (+ chart slide), got: ${slideNames.join(", ")}`);
+  let slideText = "";
+  const decodeXml = (t) =>
+    t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+  for (const name of slideNames) {
+    const xml = await zip.files[name].async("string");
+    for (const m of xml.matchAll(/<a:t[^>]*>([^<]*)<\/a:t>/g)) slideText += decodeXml(m[1]) + "\n";
+  }
+  ok(slideText.includes("Présentation trimestrielle"), "title slide carries the title");
+  for (const heading of ["Bilan du trimestre", "Résultats par compétence", "Plan d'action du second trimestre"]) {
+    ok(slideText.includes(heading), `heading on its own slide: ${heading}`);
+  }
+  ok(slideText.includes("Fractions") && slideText.includes("82"), "table cells reach the slides");
+  ok(slideText.includes("Maîtrise des fractions"), "paragraph text reaches the slides");
+  const chartParts = Object.keys(zip.files).filter((f) => /^ppt\/charts\/chart\d+\.xml$/.test(f));
+  eq(chartParts.length, 1, `a real chart part must exist: ${chartParts.join(", ")}`);
+  const chartXml = decodeXml(await zip.files[chartParts[0]].async("string"));
+  ok(chartXml.includes("Fractions"), "chart carries its real category labels");
+
+  // The summary reports the true slide count — never a page or sheet count.
+  ok(/5 slides/.test(outcome.value.summary), outcome.value.summary);
+  ok(!/sheets/.test(outcome.value.summary), `no spreadsheet wording for slides: ${outcome.value.summary}`);
+  eq(outcome.value.links.length, 1, "download link only — PPTX has no browser preview");
+  eq(outcome.value.summary.includes("PPTX"), true, outcome.value.summary);
+  for (const stage of ["authoring", "constructing", "validating", "storing"]) {
+    ok(stages.includes(stage), `progress stage emitted: ${stage}`);
+  }
+
+  const evidenceDir = path.join(root, "evidence", "cycle4-pptx");
+  mkdirSync(evidenceDir, { recursive: true });
+  writeFileSync(path.join(evidenceDir, "presentation-trimestrielle-grade5.pptx"), pptxBytes);
+});
+
+await test("PPTX download: correct content type, exact bytes, no fake inline preview", async () => {
+  const res = await callRoute(pptxRow.id);
+  eq(res.status, 200);
+  ok(
+    res.headers.get("content-type")?.includes("presentationml"),
+    res.headers.get("content-type"),
+  );
+  ok((res.headers.get("content-disposition") ?? "").startsWith("attachment;"));
+  const body = new Uint8Array(await res.arrayBuffer());
+  ok(Buffer.from(body).equals(Buffer.from(pptxBytes)), "streamed PPTX identical to the stored object");
+
+  const inline = await callRoute(pptxRow.id, `http://localhost/api/ai/deliverables/${pptxRow.id}?view=1`);
+  eq(inline.status, 200);
+  ok((inline.headers.get("content-disposition") ?? "").startsWith("attachment;"), "no fake browser preview for slides");
+});
+
+await test("PPTX preview: real render + real slide inspection, zero writes", async () => {
+  const before = (shared.tables.get("ai_deliverables") ?? []).length;
+  const storageBefore = shared.storage.size;
+  const outcome = await executeTool(
+    { tool: "produce_document", args: { ...DOC_ARGS, format: "pptx" }, actor: ACTOR, scope: SCOPE, execute: false },
+    { hasPermission: async () => true, admin, supabase: requestClient, env: ENV, modelTransport: transportOf(PPTX_SPEC) },
+  ).then((v) => ({ value: v }), (e) => ({ error: e }));
+  ok(!outcome.error, `unexpected error: ${outcome.error?.message ?? ""}`);
+  eq(outcome.value.ok, true, JSON.stringify(outcome.value));
+  ok(/Preview only/i.test(outcome.value.summary), outcome.value.summary);
+  ok(/NOT saved/i.test(outcome.value.summary), "preview must say it was not saved");
+  ok(/5-slide PPTX/.test(outcome.value.summary), outcome.value.summary);
+  eq(outcome.value.preview?.kind, "analysis");
+  ok((outcome.value.preview?.sections?.[0]?.rows ?? []).some((r) => /Slides/.test(r.label)), JSON.stringify(outcome.value.preview));
+  eq((shared.tables.get("ai_deliverables") ?? []).length, before, "no row in preview");
+  eq(shared.storage.size, storageBefore, "no object in preview");
+});
+
+await test("SaaS context: produce_platform_report (pptx) stores under the platform org", async () => {
+  const outcome = await executeTool(
+    { tool: "produce_platform_report", args: { ...DOC_ARGS, format: "pptx" }, actor: SUPER_ACTOR, scope: SAAS_SCOPE, execute: true },
+    { hasPermission: async () => true, admin, supabase: requestClient, env: ENV, modelTransport: transportOf(PPTX_SPEC) },
+  ).then((v) => ({ value: v }), (e) => ({ error: e }));
+  ok(!outcome.error, `unexpected error: ${outcome.error?.message ?? ""}`);
+  eq(outcome.value.ok, true, JSON.stringify(outcome.value));
+  const row = (shared.tables.get("ai_deliverables") ?? []).find((r) => r.tool === "produce_platform_report" && r.format === "pptx");
+  ok(row, "the SaaS PPTX row exists");
+  eq(row.organization_id, PLATFORM_ORG, "tagged with the platform organization");
+  eq(row.filename.endsWith(".pptx"), true, row.filename);
+  const stored = [...shared.storage.entries()].find(([p]) => p === row.path);
+  ok(stored && stored[1][0] === 0x50 && stored[1][1] === 0x4b, "stored bytes are a real OOXML zip");
+});
+
+/* ═══ Cycle 4: a chart block reaches every format (never dropped) ═══════ */
+
+const CHART_SPEC = {
+  title: "Maîtrise des compétences",
+  cover: false,
+  sections: [
+    {
+      heading: "Synthèse chiffrée",
+      blocks: [
+        {
+          kind: "paragraph",
+          text: "Répartition de la maîtrise par compétence à la fin du trimestre, mesurée sur les évaluations formatives de la période. Les quatre compétences travaillées en classe entière sont représentées ci-dessous avec la part d'élèves ayant atteint l'objectif visé. Les écarts les plus nets s'observent entre le calcul mental, solidement maîtrisé, et la résolution de problèmes, qui reste le point d'appui du plan de remédiation du second trimestre.",
+        },
+        {
+          kind: "bullets",
+          items: [
+            "Calcul mental : objectif atteint par la très grande majorité de la classe, à consolider enRoutine quotidienne.",
+            "Résolution de problèmes : atelier hebdomadaire dédié dès la semaine 2 du second trimestre.",
+            "Géométrie : manipulations et schémas obligatoires pour ancrer les propriétés étudiées.",
+          ],
+        },
+        {
+          kind: "chart",
+          chart: "bar",
+          title: "Maîtrise par compétence",
+          labels: ["Fractions", "Géométrie", "Calcul mental", "Problèmes"],
+          series: [{ name: "Maîtrise", values: [82, 76, 91, 74] }],
+        },
+      ],
+    },
+  ],
+};
+
+await test("parseDocumentSpec: chart blocks parse with bounded labels and finite values", async () => {
+  const { parseDocumentSpec, chartRows } = requireCompiled(path.join(outDir, "out/lib/ai/production/authoring.js"));
+  const many = Array.from({ length: 15 }, (_, i) => `Sujet ${i + 1}`);
+  const parsed = parseDocumentSpec({
+    title: "T",
+    sections: [{
+      heading: "S",
+      blocks: [
+        { kind: "chart", chart: "line", title: "Tendance", labels: many, series: [{ name: "Série", values: many.map((_, i) => i) }] },
+        { kind: "chart", chart: "pie", labels: ["A", "B"], series: [{ name: "Part", values: [60, "oops"] }] },
+      ],
+    }],
+  });
+  const line = parsed.sections[0].blocks[0];
+  eq(line.kind, "chart");
+  ok(line.labels.length <= 12, `labels are bounded: ${line.labels.length}`);
+  ok(line.series[0].values.every((v) => typeof v === "number" && Number.isFinite(v)), "values stay finite");
+  // The pie whose series carried a corrupt value is DROPPED — a half-filled
+  // chart would render as a lie about the data.
+  eq(parsed.sections[0].blocks.length, 1, "the corrupt chart must never reach a renderer");
+  // The data-table fallback renders finite values and leaves corrupt ones blank.
+  const rows = chartRows({ kind: "chart", chart: "pie", labels: ["A", "B"], series: [{ name: "Part", values: [60, NaN] }] });
+  eq(rows[0], ["Chart", "Part"], "chart rows header");
+  eq(rows[1], ["A", "60"], "finite value rendered");
+  eq(rows[2][1], "", "a non-finite value renders as an empty cell, never a fake number");
+});
+
+await test("a chart block reaches DOCX, XLSX and PDF as its real data table", async () => {
+  const { renderDocumentDocx } = requireCompiled(path.join(outDir, "out/lib/ai/production/docxWriter.js"));
+  const { renderDocumentXlsx } = requireCompiled(path.join(outDir, "out/lib/ai/production/xlsxWriter.js"));
+  const { renderDocumentPdf } = requireCompiled(path.join(outDir, "out/lib/ai/production/reportPdf.js"));
+  const { validateDocumentDocx, validateDocumentXlsx, validateDocumentPdf } = requireCompiled(
+    path.join(outDir, "out/lib/ai/production/validate.js"),
+  );
+
+  const docx = await renderDocumentDocx(CHART_SPEC, { dateLabel: "18 décembre 2026" });
+  const docxQc = await validateDocumentDocx(docx.bytes, CHART_SPEC);
+  ok(docxQc.ok, `docx QC: ${docxQc.problems.join("; ")}`);
+  const mammoth = await import("mammoth");
+  const { value } = await mammoth.extractRawText({ buffer: Buffer.from(docx.bytes) });
+  ok(value.includes("Fractions") && value.includes("91"), `chart data reaches the DOCX: ${value.slice(0, 400)}`);
+
+  const xlsx = renderDocumentXlsx(CHART_SPEC, { dateLabel: "18 décembre 2026" });
+  const xlsxQc = await validateDocumentXlsx(xlsx.bytes, CHART_SPEC);
+  ok(xlsxQc.ok, `xlsx QC: ${xlsxQc.problems.join("; ")}`);
+  const XLSX = await import("@e965/xlsx");
+  const wb = XLSX.read(xlsx.bytes, { type: "array" });
+  const cells = wb.SheetNames.flatMap((n) =>
+    XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: "" }).flat(),
+  ).map(String);
+  ok(cells.some((c) => c.includes("Fractions")) && cells.some((c) => c.includes("74")), `chart data reaches the XLSX: ${cells.filter((c) => /Fractions|74/.test(c)).join(" | ")}`);
+
+  const pdf = await renderDocumentPdf(CHART_SPEC, { dateLabel: "18 décembre 2026" });
+  const pdfQc = await validateDocumentPdf(pdf.bytes, CHART_SPEC);
+  ok(pdfQc.ok, `pdf QC: ${pdfQc.problems.join("; ")}`);
+});
+
+await test("PPTX format plumbing: content type, filename and tool hints", async () => {
+  const { contentTypeFor, deliverableFilename } = requireCompiled(path.join(outDir, "out/lib/ai/production/store.js"));
+  eq(contentTypeFor("pptx"), "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+  ok(deliverableFilename("Rapport trimestriel", "pptx").endsWith(".pptx"), deliverableFilename("Rapport trimestriel", "pptx"));
+  const { TOOLS } = requireCompiled(path.join(outDir, "out/lib/ai/tools.js"));
+  const orgTool = TOOLS.find((t) => t.name === "produce_document");
+  const saasTool = TOOLS.find((t) => t.name === "produce_platform_report");
+  for (const tool of [orgTool, saasTool]) {
+    ok(tool, "the production tool exists");
+    ok(/pptx/.test(tool.modelHint ?? ""), `${tool.name} modelHint teaches pptx: ${tool.modelHint}`);
+    ok(/PPTX/.test(tool.description ?? ""), `${tool.name} description mentions PPTX`);
+    ok(/pptx/.test(String(tool.input?.properties?.format?.description ?? tool.args?.format?.description ?? "")), `${tool.name} format enum teaches pptx`);
+  }
+});
+
 await test("registry counts: 76 tools, both production tools included", () => {
   const { TOOLS, toolsForPermissions } = requireCompiled(path.join(outDir, "out/lib/ai/tools.js"));
   eq(TOOLS.length, 76);
