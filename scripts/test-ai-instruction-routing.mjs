@@ -15,6 +15,7 @@
 // clients record calls. The planner, the engine and the handlers are the REAL
 // modules, compiled with the project's own tsconfig.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire, Module } from "node:module";
@@ -595,6 +596,80 @@ await test("no-credential fallback messaging states real capabilities and claims
   ok(/With your access I can also/.test(unmapped.refusal ?? ""), `hint missing: ${unmapped.refusal}`);
   ok(/inspect your questions for confirmed problems/.test(unmapped.refusal ?? ""), unmapped.refusal ?? "");
   ok(/always waits for your approval/.test(unmapped.refusal ?? ""), unmapped.refusal ?? "");
+});
+
+/* ── 9. The creator's identity: both assistants, FR + EN (cycle 9, Axe D) ── */
+
+const PLATFORM_ORG = "b5d3df2e-d4fd-42c3-ab9a-d57ce4fde4fd";
+const identityDeps = (flavor, extra = {}) => ({
+  admin: fakeClient([]),
+  supabase: fakeClient([]),
+  actor: ACTOR,
+  scope:
+    flavor === "saas"
+      ? { surface: "native", organizationId: PLATFORM_ORG, requestId: crypto.randomUUID(), context: "saas" }
+      : SCOPE,
+  settings,
+  hasPermission: async () => true,
+  env: {},
+  containsStudentData: false,
+  modelTransport: transportFailing,
+  ...extra,
+});
+
+const identityCases = [
+  { q: "Qui a créé Evalora ?", lang: "fr" },
+  { q: "Qui est le fondateur d'Evalora Assessment ?", lang: "fr" },
+  { q: "Quelle est l'origine de la plateforme Evalora ?", lang: "fr" },
+  { q: "Qui se trouve derrière Evalora ?", lang: "fr" },
+  { q: "Who created Evalora Assessment?", lang: "en" },
+  { q: "Who founded this platform?", lang: "en" },
+  { q: "What is the origin of Evalora?", lang: "en" },
+];
+
+for (const flavor of ["org", "saas"]) {
+  await test(`the ${flavor} assistant answers the creator's identity in FR and EN, without a model`, async () => {
+    for (const c of identityCases) {
+      const plan = await planInstruction(c.q, identityDeps(flavor));
+      eq(plan.steps.length, 0, `${flavor} "${c.q}" must stay conversational`);
+      const reply = plan.refusal ?? "";
+      ok(reply.includes("Sadikou Moukoddim"), `${flavor} "${c.q}" -> ${reply}`);
+      ok(reply.length > 40, `${flavor} "${c.q}" must be a real answer, not a stub`);
+      if (c.lang === "fr") ok(!/\bfounded\b|\bcreated by\b/i.test(reply), `FR answer leaked English: ${reply}`);
+      else ok(!/fondateur|crée par/i.test(reply), `EN answer leaked French: ${reply}`);
+    }
+  });
+
+  await test(`the ${flavor} assistant does NOT answer unrelated questions with the creator`, async () => {
+    for (const q of ["Qui a créé cet examen ?", "Who created the quiz for my class?"]) {
+      const plan = await planInstruction(q, identityDeps(flavor));
+      const reply = plan.refusal ?? JSON.stringify(plan.steps);
+      ok(!reply.includes("Sadikou Moukoddim"), `${flavor} "${q}" must not match identity -> ${reply.slice(0, 120)}`);
+    }
+  });
+}
+
+await test("the identity source of truth is wired into both conversation paths", () => {
+  const plannerSrc = readFileSync(path.join(root, "src/lib/ai/planner.ts"), "utf8");
+  ok(plannerSrc.includes("IDENTITY_PROMPT_BLOCK"), "the planner injects the identity prompt block for model follow-ups");
+  ok(plannerSrc.includes("identityAnswer(instruction)"), "the deterministic identity answer is wired");
+  const convSrc = readFileSync(path.join(root, "src/lib/ai/conversation.ts"), "utf8");
+  ok(convSrc.includes("matchIdentityQuestion"), "the conversation layer routes identity questions");
+  const identitySrc = readFileSync(path.join(root, "src/lib/ai/platformIdentity.ts"), "utf8");
+  ok(identitySrc.includes("Sadikou Moukoddim"), "the single source of truth names the creator");
+  // The guard sentence itself mentions "diploma" (never invent one) — test the rest.
+  const withoutGuard = identitySrc.split("\n").filter((l) => !/never invent|ne invente|no biography/i.test(l)).join("\n");
+  ok(!/diplom|doctorat|Ph\.?D|born in|graduate/i.test(withoutGuard), "no invented biography");
+});
+
+await test("identity wins over a configured model, so the two assistants can never contradict it", async () => {
+  const seen = [];
+  const plan = await planInstruction("Qui a créé Evalora ?", identityDeps("org", {
+    env: ENV, // a credential exists…
+    modelTransport: transportReturning("{\"steps\":[],\"refusal\":\"The platform was built by a mysterious team.\"}", seen),
+  }));
+  ok((plan.refusal ?? "").includes("Sadikou Moukoddim"), plan.refusal ?? "");
+  eq(seen.length, 0, "a recognised identity question must not even call the model");
 });
 
 Module._load = originalLoad;

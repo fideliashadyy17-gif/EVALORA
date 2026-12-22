@@ -213,7 +213,7 @@ export function buildDocumentPrompt(input: {
     : " Write the document in the language of the request (French or English, matching the brief).";
   const formatLine =
     input.format === "xlsx"
-      ? " Deliverable format: XLSX (spreadsheet) — every section becomes one worksheet. Put real DATA into tables (a header row plus data rows); keep prose to short cell values, because long narratives do not belong in cells."
+      ? " Deliverable format: XLSX (spreadsheet) — every section becomes one worksheet. Put real DATA into tables (a header row plus data rows); keep prose to short cell values, because long narratives do not belong in cells. In numeric columns write REAL formulas as cell values starting with \"=\" (e.g. =AVERAGE(B2:B5), =SUM(C2:C10), =MAX(D2:D8), =STDEV(B2:B9)) - assume the table header is row 1 and data starts at row 2; never hardcode a result a formula should compute; write percentages as \"85 %\" and fractions as \"3/4\" (they become real numbers); add a chart block wherever a trend or comparison deserves a visual."
       : input.format === "docx"
         ? " Deliverable format: DOCX (Word) — use clear heading levels, real paragraphs, lists and tables; the layout engine maps your sections directly."
         : input.format === "pptx"
@@ -248,7 +248,9 @@ Rules:
 - 2 to 8 sections (up to 12 for long documents); each section heading is a real title.
 - paragraphs carry the actual writing (2-6 sentences each); bullets/numbered lists carry concrete items; tables carry a header row and real data rows (2-6 columns).
 - A chart block carries REAL numbers: labels plus one finite value per label per series, lengths matching. Use bar/line/pie for numeric comparisons; use tables for text grids. Never dress an invented statistic up as a measured one.
-- Mathematics: write real notation as plain text, e.g. x², ½, √2, a² + b² = c², or LaTeX-style $\\frac{1}{2}$ — the layout engine renders the notation as typed.
+- Mathematics: write EVERY formula, fraction, root, power, equation and inequality inside $…$ LaTeX spans (e.g. $\\frac{3}{4} + \\frac{2}{9}$, $\\sqrt{\\frac{16}{25}}$, $x^2 + y^2$, $\\frac{x}{5} = \\frac{3}{10}$) - every renderer composes these into real typeset maths. Never leave maths as a bare ambiguous string like "3/4" outside $…$, never write \\command outside the delimiters, and keep currency as plain words (e.g. 25 euros).
+- Pedagogy (worksheets, exercises, exams, course material): state the objective or instructions first; order exercises by increasing difficulty with sufficient data to solve each one; give unambiguous statements and verified answers in a structured answer key section (heading "Answer Key" / "Corrigé"); MCQ distractors must be plausible with exactly one correct option; never let a figure, table or wording give the answer away directly.
+- Coherence: respect the requested grade level, subject and program (IB/MYP or national programs, e.g. the Beninese program) and keep subject naming in the document's language - "Mathematics" in English, "Mathematiques" in French. Numbers, dates and terminology must stay consistent across sections.
 - ${language}${audience}${formatLine}${researchRule}
 - Keep the title under 120 characters.`;
 

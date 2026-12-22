@@ -15,7 +15,9 @@
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { embedPaperFonts, type PaperFonts } from "@/lib/pdfFonts";
 import { formatProseWithMath } from "@/lib/candidatePaperPdf";
-import { chartRows, type DocumentSpec } from "./authoring";
+import { splitProseMath, renderMathProse } from "@/lib/mathProse";
+import { drawMath, measureMath, parseMathLatex, type MathNode } from "@/lib/pdfMath";
+import { chartRows, type DocumentBlock, type DocumentSpec } from "./authoring";
 
 const A4: [number, number] = [595.28, 841.89];
 const MX = 56; // side margins
@@ -79,6 +81,153 @@ function wrapText(text: string, { font, size, width }: WrapOpts): string[] {
   return lines.length ? lines : [""];
 }
 
+/* ── Rich flow: words + composed mathematics (cycle 9, B.1) ────────────────
+ * A line that carries `$…$` maths is wrapped with its maths as unbreakable
+ * tokens and DRAWN composed — stacked fractions, true super/subscripts,
+ * radicals — while a line without maths is drawn exactly as before, so the
+ * layout of every existing document is unchanged. */
+
+type RichPart =
+  | { type: "text"; text: string; width: number }
+  | { type: "space"; width: number }
+  | { type: "math"; nodes: MathNode[]; width: number; ascent: number; descent: number };
+
+interface RichLine {
+  parts: RichPart[];
+  /** Paragraph gap marker (parity with wrapText's empty lines). */
+  gap?: boolean;
+}
+
+const spaceWidth = (font: PDFFont, size: number): number => font.widthOfTextAtSize(" ", size);
+
+/** Tokenise one text segment into words with their leading-space flags. */
+function textWords(value: string): { text: string; spaceBefore: boolean }[] {
+  const words: { text: string; spaceBefore: boolean }[] = [];
+  const pieces = value.split(/\s+/).filter(Boolean);
+  pieces.forEach((text, i) => words.push({ text, spaceBefore: i > 0 || /^\s/.test(value.slice(0, 1)) }));
+  // A leading space on the very first piece: split removes it, so recompute.
+  if (pieces.length && /^\s/.test(value)) words[0].spaceBefore = true;
+  return words;
+}
+
+/** Tokenise one paragraph (no newlines) into space-aware rich tokens. */
+function paragraphTokens(value: string, font: PDFFont, size: number): { part: RichPart; spaceBefore: boolean }[] {
+  const tokens: { part: RichPart; spaceBefore: boolean }[] = [];
+  let pendingSpace = false;
+  for (const seg of splitProseMath(value)) {
+    if (seg.kind === "text") {
+      // Spacing is read from the RAW segment: renderMathProse trims, which
+      // would erase the whitespace around a `$…$` span and glue e.g. "2/9and".
+      if (/^\s/.test(seg.value)) pendingSpace = true;
+      const cleaned = renderMathProse(seg.value);
+      if (!cleaned.trim()) {
+        if (/\s$/.test(seg.value)) pendingSpace = true;
+        continue;
+      }
+      const words = textWords(cleaned);
+      words.forEach((w, i) => {
+        tokens.push({
+          part: { type: "text", text: w.text, width: font.widthOfTextAtSize(w.text, size) },
+          spaceBefore: pendingSpace || w.spaceBefore || i > 0,
+        });
+        pendingSpace = false;
+      });
+      if (/\s$/.test(seg.value)) pendingSpace = true;
+    } else {
+      const nodes = parseMathLatex(seg.value);
+      const box = measureMath(nodes, font, size);
+      tokens.push({
+        part: { type: "math", nodes, width: box.width, ascent: box.ascent, descent: box.descent },
+        spaceBefore: pendingSpace,
+      });
+      pendingSpace = false;
+    }
+  }
+  return tokens;
+}
+
+/**
+ * Wrap `text` into rich lines at `width`. Text goes through the platform's
+ * normal math prose conversion first (currency guard, bare-LaTeX fallback),
+ * so only `$…$` spans become composed mathematics. Paragraph breaks become
+ * gap lines exactly like `wrapText`.
+ */
+function richWrap(text: string, font: PDFFont, size: number, width: number): RichLine[] {
+  const paragraphs = text.replace(/\r\n/g, "\n").split(/\n+/).map((p) => p.trim()).filter(Boolean);
+  const lines: RichLine[] = [];
+  paragraphs.forEach((para, pi) => {
+    if (pi > 0) lines.push({ parts: [], gap: true });
+    const tokens = paragraphTokens(para, font, size);
+    let current: RichPart[] = [];
+    let currentWidth = 0;
+    const flush = () => {
+      if (current.length) lines.push({ parts: current });
+      current = [];
+      currentWidth = 0;
+    };
+    for (const { part, spaceBefore } of tokens) {
+      const sw = spaceBefore && current.length ? spaceWidth(font, size) : 0;
+      if (current.length && currentWidth + sw + part.width > width) {
+        flush();
+        current.push(part);
+        currentWidth = part.width;
+        continue;
+      }
+      if (sw) {
+        current.push({ type: "space", width: sw });
+        currentWidth += sw;
+      }
+      current.push(part);
+      currentWidth += part.width;
+    }
+    flush();
+  });
+  return lines.length ? lines : [{ parts: [], gap: true }];
+}
+
+/** Does this text need the rich path at all? */
+const needsRich = (text: string): boolean => text.includes("$");
+
+function lineBox(line: RichLine, font: PDFFont, size: number): { ascent: number; descent: number } {
+  let ascent = 0;
+  let descent = 0;
+  let hasMath = false;
+  for (const part of line.parts) {
+    if (part.type === "math") {
+      hasMath = true;
+      ascent = Math.max(ascent, part.ascent);
+      descent = Math.max(descent, part.descent);
+    }
+  }
+  if (!hasMath) return { ascent: size, descent: 0 };
+  return { ascent: Math.max(size, ascent), descent: Math.max(size * 0.3, descent) };
+}
+
+function drawRichLine(
+  page: PDFPage,
+  line: RichLine,
+  opts: { x: number; baseline: number; font: PDFFont; size: number; color: ReturnType<typeof rgb> },
+): void {
+  // No maths on this line: draw it as ONE string, exactly like the flat path.
+  if (!line.parts.some((p) => p.type === "math")) {
+    const flat = line.parts.filter((p): p is Extract<RichPart, { type: "text" }> => p.type === "text").map((p) => p.text).join(" ");
+    if (flat) page.drawText(flat, { x: opts.x, y: opts.baseline, size: opts.size, font: opts.font, color: opts.color });
+    return;
+  }
+  let x = opts.x;
+  for (const part of line.parts) {
+    if (part.type === "text") {
+      if (part.text) page.drawText(part.text, { x, y: opts.baseline, size: opts.size, font: opts.font, color: opts.color });
+      x += part.width;
+    } else if (part.type === "space") {
+      x += part.width;
+    } else {
+      drawMath(page, part.nodes, { x, baseline: opts.baseline, font: opts.font, size: opts.size, color: opts.color });
+      x += part.width;
+    }
+  }
+}
+
 class FlowDoc {
   private readonly pdf: PDFDocument;
   private readonly fonts: PaperFonts;
@@ -121,13 +270,40 @@ class FlowDoc {
     const indent = opts.indent ?? 0;
     const width = opts.width ?? CONTENT_W - indent;
     const lead = size * 1.5;
-    const lines = wrapText(text, { font, size, width });
     let consumed = 0;
-    for (const l of lines) {
-      this.ensure(lead);
-      this.line(l, font, size, color, MX + indent, this.y - size);
-      this.y -= lead;
-      consumed += lead;
+    if (needsRich(text)) {
+      for (const line of richWrap(text, font, size, width)) {
+        if (line.gap) {
+          this.ensure(lead);
+          this.y -= lead;
+          consumed += lead;
+          continue;
+        }
+        const hasMath = line.parts.some((p) => p.type === "math");
+        if (!hasMath) {
+          const flat = line.parts.filter((p): p is Extract<RichPart, { type: "text" }> => p.type === "text").map((p) => p.text).join(" ");
+          this.ensure(lead);
+          this.line(flat, font, size, color, MX + indent, this.y - size);
+          this.y -= lead;
+          consumed += lead;
+          continue;
+        }
+        const box = lineBox(line, font, size);
+        const need = box.ascent + box.descent + 4;
+        this.ensure(need);
+        drawRichLine(this.page, line, { x: MX + indent, baseline: this.y - box.ascent, font, size, color });
+        const advance = Math.max(lead, need + 1);
+        this.y -= advance;
+        consumed += advance;
+      }
+    } else {
+      const lines = wrapText(text, { font, size, width });
+      for (const l of lines) {
+        this.ensure(lead);
+        this.line(l, font, size, color, MX + indent, this.y - size);
+        this.y -= lead;
+        consumed += lead;
+      }
     }
     this.y -= 4; // paragraph gap
     return consumed + 4;
@@ -169,16 +345,120 @@ class FlowDoc {
     const indent = 16;
     items.forEach((item, i) => {
       const prefix = numbered ? `${i + 1}.  ` : "•  ";
-      const lines = wrapText(item, { font: this.fonts.regular, size: BODY_SIZE, width: CONTENT_W - indent });
-      lines.forEach((l, li) => {
-        this.ensure(BODY_LEAD);
-        if (li === 0) this.line(prefix, this.fonts.regular, BODY_SIZE, numbered ? GRAY : GREEN, MX, this.y - BODY_SIZE);
-        this.line(l, this.fonts.regular, BODY_SIZE, INK, MX + indent, this.y - BODY_SIZE);
-        this.y -= BODY_LEAD;
-      });
+      if (needsRich(item)) {
+        let prefixDrawn = false;
+        richWrap(item, this.fonts.regular, BODY_SIZE, CONTENT_W - indent).forEach((line) => {
+          if (line.gap) return;
+          const hasMath = line.parts.some((p) => p.type === "math");
+          if (!hasMath) {
+            const flat = line.parts.filter((p): p is Extract<RichPart, { type: "text" }> => p.type === "text").map((p) => p.text).join(" ");
+            this.ensure(BODY_LEAD);
+            if (!prefixDrawn) { this.line(prefix, this.fonts.regular, BODY_SIZE, numbered ? GRAY : GREEN, MX, this.y - BODY_SIZE); prefixDrawn = true; }
+            this.line(flat, this.fonts.regular, BODY_SIZE, INK, MX + indent, this.y - BODY_SIZE);
+            this.y -= BODY_LEAD;
+            return;
+          }
+          const box = lineBox(line, this.fonts.regular, BODY_SIZE);
+          const need = box.ascent + box.descent + 4;
+          this.ensure(Math.max(BODY_LEAD, need));
+          // The prefix shares the CONTENT baseline (this.y - box.ascent), not the
+          // flat y - size one: with a tall fraction the two differ by up to 30pt
+          // and the number floated above its line.
+          if (!prefixDrawn) { this.line(prefix, this.fonts.regular, BODY_SIZE, numbered ? GRAY : GREEN, MX, this.y - box.ascent); prefixDrawn = true; }
+          drawRichLine(this.page, line, { x: MX + indent, baseline: this.y - box.ascent, font: this.fonts.regular, size: BODY_SIZE, color: INK });
+          this.y -= Math.max(BODY_LEAD, need + 1);
+        });
+      } else {
+        const lines = wrapText(item, { font: this.fonts.regular, size: BODY_SIZE, width: CONTENT_W - indent });
+        lines.forEach((l, li) => {
+          this.ensure(BODY_LEAD);
+          if (li === 0) this.line(prefix, this.fonts.regular, BODY_SIZE, numbered ? GRAY : GREEN, MX, this.y - BODY_SIZE);
+          this.line(l, this.fonts.regular, BODY_SIZE, INK, MX + indent, this.y - BODY_SIZE);
+          this.y -= BODY_LEAD;
+        });
+      }
       this.y -= 3;
     });
     this.y -= 4;
+  }
+
+  /**
+   * A real figure for chart blocks (cycle 9, A.2/B.1): horizontal bars with
+   * value labels, a baseline and a legend — pie specs render their shares as
+   * bars (the share values are the data; the figure stays editable in the
+   * source spec). Falls back to the readable table when there is no numeric
+   * series to draw.
+   */
+  chartFigure(block: Extract<DocumentBlock, { kind: "chart" }>): void {
+    const labels = block.labels ?? [];
+    const series = (block.series ?? []).filter((s) =>
+      (s.values ?? []).some((v) => typeof v === "number" && Number.isFinite(v)),
+    );
+    if (!labels.length || !series.length) {
+      this.table(chartRows(block));
+      return;
+    }
+    const numbers = series.flatMap((s) => s.values.map((v) => (typeof v === "number" && Number.isFinite(v) ? v : 0)));
+    const maxV = Math.max(...numbers, 1);
+    const grouped = series.length > 1;
+    const rowH = grouped ? 22 : 16;
+    const labelW = Math.min(140, CONTENT_W * 0.24);
+    const chartX = MX + labelW;
+    const chartW = Math.max(80, CONTENT_W - labelW - 46);
+    const titleH = block.title ? 18 : 0;
+    const legendH = grouped ? 14 : 0;
+    const totalH = titleH + legendH + labels.length * rowH + 8;
+    this.ensure(totalH + 4);
+    if (block.title) {
+      this.line(block.title, this.fonts.bold, 11, INK, MX, this.y - 11);
+      this.y -= titleH;
+    }
+    if (grouped) {
+      let chipX = MX;
+      const chipY = this.y - 9;
+      series.slice(0, 2).forEach((s, si) => {
+        this.page.drawRectangle({
+          x: chipX,
+          y: chipY,
+          width: 8,
+          height: 8,
+          color: si === 0 ? GREEN : GRAY,
+        });
+        this.line(s.name || `Series ${si + 1}`, this.fonts.regular, 8, GRAY, chipX + 12, chipY + 1);
+        chipX += 12 + Math.max(70, (s.name ?? "").length * 4.4 + 26);
+      });
+      this.y -= legendH;
+    }
+    const top = this.y;
+    const pct = block.chart === "pie" ? "%" : "";
+    labels.forEach((label, i) => {
+      const rowTop = this.y;
+      this.line(String(label), this.fonts.regular, 9, INK, MX, rowTop - (grouped ? 14 : 11));
+      series.slice(0, 2).forEach((s, si) => {
+        const v = s.values[i];
+        const num = typeof v === "number" && Number.isFinite(v) ? v : 0;
+        const w = Math.max(1.5, (num / maxV) * chartW);
+        const barH = grouped ? 6.5 : 9;
+        const barY = grouped ? rowTop - (si === 0 ? 15 : 7.5) : rowTop - 13;
+        this.page.drawRectangle({
+          x: chartX,
+          y: barY,
+          width: w,
+          height: barH,
+          color: si === 0 ? GREEN : GRAY,
+        });
+        this.line(`${num}${pct}`, this.fonts.regular, 8, GRAY, chartX + w + 4, barY + (grouped ? 0 : 1.5));
+      });
+      this.y -= rowH;
+    });
+    // Baseline axis under the bars.
+    this.page.drawLine({
+      start: { x: chartX, y: top },
+      end: { x: chartX, y: this.y + 2 },
+      thickness: 0.6,
+      color: HAIRLINE,
+    });
+    this.y -= 6;
   }
 
   table(rows: string[][]): void {
@@ -190,15 +470,29 @@ class FlowDoc {
     const padX = 5;
     const padY = 5;
 
-    const cellLines = (row: string[]): string[][] =>
-      Array.from({ length: cols }, (_, c) =>
-        wrapText(row[c] ?? "", { font: this.fonts.regular, size, width: colW - padX * 2 }),
-      );
+    const cellLines = (row: string[]): RichLine[][] =>
+      Array.from({ length: cols }, (_, c) => {
+        const text = row[c] ?? "";
+        if (needsRich(text)) return richWrap(text, this.fonts.regular, size, colW - padX * 2);
+        return wrapText(text, { font: this.fonts.regular, size, width: colW - padX * 2 }).map((l) => ({
+          parts: [{ type: "text" as const, text: l, width: 0 }],
+        }));
+      });
+
+    const cellHeight = (lines: RichLine[]): number =>
+      lines.reduce((sum, line) => {
+        if (line.gap) return sum + lead;
+        const hasMath = line.parts.some((p) => p.type === "math");
+        if (!hasMath) return sum + lead;
+        const box = lineBox(line, this.fonts.regular, size);
+        return sum + Math.max(lead, box.ascent + box.descent + 5);
+      }, 0);
 
     const drawRow = (row: string[], opts: { header: boolean; zebra: boolean }): void => {
       const lines = cellLines(row);
+      const heights = lines.map(cellHeight);
       const maxLines = Math.max(...lines.map((l) => Math.max(1, l.length)));
-      const rowH = maxLines * lead + padY * 2;
+      const rowH = Math.max(...lines.map((l, c) => heights[c])) + padY * 2;
       this.ensure(rowH);
       const top = this.y;
       const { header, zebra } = opts;
@@ -211,9 +505,24 @@ class FlowDoc {
       const color = header ? WHITE : INK;
       for (let c = 0; c < cols; c++) {
         const x = MX + c * colW + padX;
-        const cell = lines[c] ?? [""];
-        cell.slice(0, maxLines).forEach((l, li) => {
-          this.line(l, font, size, color, x, top - padY - size - li * lead);
+        const cell = lines[c] ?? [{ parts: [{ type: "text" as const, text: "", width: 0 }] }];
+        let cellY = top - padY;
+        cell.slice(0, maxLines + 2).forEach((line) => {
+          if (line.gap) {
+            cellY -= lead;
+            return;
+          }
+          const hasMath = line.parts.some((p) => p.type === "math");
+          if (!hasMath) {
+            const flat = line.parts.filter((p): p is Extract<RichPart, { type: "text" }> => p.type === "text").map((p) => p.text).join(" ");
+            this.line(flat, font, size, color, x, cellY - size);
+            cellY -= lead;
+            return;
+          }
+          const box = lineBox(line, font, size);
+          const need = box.ascent + box.descent + 4;
+          drawRichLine(this.page, line, { x, baseline: cellY - box.ascent, font, size, color });
+          cellY -= Math.max(lead, need + 1);
         });
         if (c > 0) {
           this.page.drawLine({
@@ -232,8 +541,7 @@ class FlowDoc {
 
     const rowHeightOf = (row: string[]): number => {
       const lines = cellLines(row);
-      const maxLines = Math.max(...lines.map((l) => Math.max(1, l.length)));
-      return maxLines * lead + padY * 2;
+      return Math.max(...lines.map((l, c) => cellHeight(l))) + padY * 2;
     };
 
     let headerDrawnForPage = -1;
@@ -245,6 +553,9 @@ class FlowDoc {
         if (this.y - rowHeightOf(row) < MB) this.newPage();
         if (headerDrawnForPage !== -1 && this.pageCount !== headerDrawnForPage) {
           drawRow(rows[0], { header: true, zebra: false });
+          // Remember the new page, otherwise EVERY row after the break would
+          // redraw its own header (seen as one header per chart row).
+          headerDrawnForPage = this.pageCount;
         }
       }
       drawRow(row, { header: isHeader, zebra: !isHeader && i % 2 === 0 });
@@ -362,7 +673,7 @@ export async function renderDocumentPdf(
       else if (block.kind === "bullets") flow.list(block.items, false);
       else if (block.kind === "numbered") flow.list(block.items, true);
       else if (block.kind === "table") flow.table(block.rows);
-      else if (block.kind === "chart") flow.table(chartRows(block));
+      else if (block.kind === "chart") flow.chartFigure(block);
     }
   }
 

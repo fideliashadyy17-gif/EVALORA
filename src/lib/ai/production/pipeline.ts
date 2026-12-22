@@ -26,6 +26,7 @@ import type { MarkingTransport } from "../../ai-marking";
 import type { ResearchFinding } from "../research";
 import type { ProgressEvent } from "../progress";
 import { modelDocumentPlan, type DocumentSpec } from "./authoring";
+import { runDocumentVerification } from "./verify";
 import {
   DOCUMENT_FORMATS,
   validateDocumentBytes,
@@ -186,6 +187,9 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
   let rendered!: { bytes: Uint8Array; pages: number };
   let qc!: QcResult;
   let correction: string[] = [];
+  // Honest record of the pre-render content review (Axe A.1): "passed",
+  // "inconclusive (…)" — never claimed when the stage did not run.
+  let verificationNote = "content review not run";
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     await emit({
@@ -230,6 +234,42 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
         );
       }
       throw error;
+    }
+
+    // ── A.1 controller: review the draft BEFORE anything is rendered ──────
+    // ok:false → correction pass (same bounded 2-attempt loop as QC findings);
+    // no verdict → inconclusive → production continues and the summary says so.
+    await emit({ stage: "verifying", detail: "Cross-checking calculations and answer keys" });
+    const verification = await runDocumentVerification(
+      spec,
+      {
+        title: args.title,
+        brief: args.brief,
+        documentType: args.documentType,
+        audience: args.audience,
+        language: args.language,
+        format,
+      },
+      {
+        env: input.env,
+        preferred: input.preferred,
+        transport: input.modelTransport,
+        material,
+        flavor: input.flavor,
+      },
+    );
+    verificationNote = verification.note;
+    if (verification.status === "issues") {
+      correction = verification.issues;
+      if (attempt === 2) {
+        const more = verification.issues.length > 1 ? `; ${verification.issues.length - 1} more issue(s)` : "";
+        throw new ToolError(
+          "internal",
+          `The document failed content verification (${verification.issues[0]}${more}). Nothing was saved, so there is no broken file to download.`,
+          "Retry the request; simplifying the brief occasionally helps the content pass review.",
+        );
+      }
+      continue;
     }
 
     await emit({ stage: "constructing", detail: `Building the ${FORMAT_LABEL[format]} file` });
@@ -301,7 +341,7 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
         provider,
         model,
       },
-      summary: `Preview only: "${spec.title}" renders as a ${unitCount} (${kb(bytes.length)}) and ${qc.visual ? qc.visual.note : "passed inspection"} — NOT saved. Run for real to store it and get the download link.`,
+      summary: `Preview only: "${spec.title}" renders as a ${unitCount} (${kb(bytes.length)}) and ${qc.visual ? qc.visual.note : "passed inspection"} — NOT saved. Content review: ${verificationNote}. Run for real to store it and get the download link.`,
       preview: previewBlock(spec, qc, filename, format),
     };
   }
@@ -356,7 +396,8 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
       (format === "pdf"
         ? `Produced "${spec.title}" — a validated ${pages}-page PDF (${saved.filename}, ${kb(saved.bytes)}) stored in the organization's private files. The download and preview links below are live.`
         : `Produced "${spec.title}" — a validated ${label} (${saved.filename}, ${kb(saved.bytes)}, ${format === "docx" ? `${qc.units ?? 0} paragraphs` : format === "pptx" ? `${qc.units ?? 0} slides` : `${qc.units ?? 0} sheets`}) stored in the organization's private files. The download link below is live.`) +
-      (qc.visual ? ` Inspection: ${qc.visual.note}.` : ""),
+      (qc.visual ? ` Inspection: ${qc.visual.note}.` : "") +
+      ` Content review: ${verificationNote}.`,
     links,
     ...(qc.visual?.warnings.length ? { warnings: qc.visual.warnings } : {}),
   };

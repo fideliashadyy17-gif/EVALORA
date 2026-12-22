@@ -601,7 +601,7 @@ await test("a sparse slide is caught by the visual audit — and the pipeline co
   const outcome = await runTool("produce_document", { ...DOC_ARGS, format: "pptx" }, { modelTransport: transport });
   ok(!outcome.error, `unexpected error: ${outcome.error?.message ?? ""}`);
   eq(outcome.value.ok, true, JSON.stringify(outcome.value));
-  eq(transport.calls.length, 2, "one nearly empty draft + one corrected draft");
+  eq(transport.calls.length, 4, "author + verify per attempt, two attempts");
   ok(
     /Inspection: (visual inspection: \d+ page image\(s\) rendered|layout-level inspection only)/.test(outcome.value.summary),
     outcome.value.summary,

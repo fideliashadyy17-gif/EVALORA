@@ -43,6 +43,7 @@ import {
   type FactsLike,
   type PendingClarification,
 } from "./conversation";
+import { IDENTITY_PROMPT_BLOCK, identityAnswer } from "./platformIdentity";
 import { ToolError, type ActorIdentity, type CallScope, type ToolResult } from "./types";
 import type { ProgressEmitter } from "./progress";
 import type { ResearchFinding } from "./research";
@@ -303,6 +304,10 @@ function planSystemPrompt(
       : "You are the assistant of EVALORA, a school assessment SaaS. You plan actions and answer the user.";
   return [
     identity,
+    // Official platform identity (cycle 9, Axe D) — same facts as the
+    // conversational prompt and the deterministic fallback, from the single
+    // source src/lib/ai/platformIdentity.ts.
+    "Platform identity: Evalora Assessment is an educational assessment platform developed and carried by a professional team; its CREATOR is Monsieur Sadikou Moukoddim (English: Mr. Sadikou Moukoddim). Its mission is modernising educational assessment, teaching and school management through digital technologies and artificial intelligence. Answer questions about who created / founded Evalora or where it comes from with these facts, in the user's language, never attributing the platform to anyone else and never inventing a biography, title or function for the creator.",
     "EVALORA's real modules: examinations and quizzes (draft \u2192 validation \u2192 publication), question banks, competitions with phases and generated questions, Live Classes (tutoring or group, draft or scheduled), proctoring reviews, students / classes / teachers / subjects, assessments and scores, results and grading, attendance registers, AI agents, and school administration.",
     "Answer in the user's language (French or English); mirror their wording. Short, misspelled or imprecise requests are normal \u2014 interpret them from context.",
     "Format your user-facing reply with light Markdown when it helps: ## headings, - bullet lists, **bold**, `code`, small | tables |, and $...$ LaTeX for formulas. Keep short answers as plain sentences; never wrap the whole reply in a code block.",
@@ -526,6 +531,14 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
     // paths below) — never from a generic conversational reply.
     !(deps.attachments ?? []).length;
   if (conversational) {
+    // Official platform identity (cycle 9, Axe D): answered from the single
+    // source of truth BEFORE any model call, in the question's language —
+    // the two assistants can never disagree, with or without a credential.
+    // The reference formulations are written as natural conversation, so the
+    // deterministic answer is also the natural one; the model keeps
+    // IDENTITY_PROMPT_BLOCK for follow-ups the matcher does not recognise.
+    const identity = identityAnswer(instruction);
+    if (identity) return { steps: [], strategy: "rules", refusal: identity };
     if (provider) {
       const answer = await conversationalAnswer(instruction, deps, provider, allowed, surface);
       if (answer) return { steps: [], strategy: "model", refusal: answer };
@@ -1546,7 +1559,9 @@ async function conversationalAnswer(
           : "You are EVALORA's workspace assistant, talking with a member of a school workspace. ") +
         "This message is CONVERSATION or a product-knowledge question — answer it naturally, warmly and concisely (2-4 sentences), in the user's language. " +
         "Never mention tools, permissions, JSON or planning. For 'what can you do', describe your real capabilities from this list, including analysing images and documents the user sends:\n" +
-        capabilityLine,
+        capabilityLine +
+        "\n\n" +
+        IDENTITY_PROMPT_BLOCK,
       user: `${renderConversationBlock(deps.history ?? [])}\n\n${instruction.slice(0, 4000)}`,
     },
     {

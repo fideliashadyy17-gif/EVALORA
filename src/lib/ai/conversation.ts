@@ -19,6 +19,8 @@
  * to remember context between consecutive messages, and none was made.
  */
 
+import { matchIdentityQuestion } from "./platformIdentity";
+
 export type ConversationLanguage = "fr" | "en";
 
 /**
@@ -685,6 +687,9 @@ export function isConversationalInstruction(text: string): boolean {
   const words = t.split(/\s+/).length;
   if (PHATIC_PATTERNS.some((re) => re.test(t)) && words <= 12) return true;
   if (IDENTITY_PATTERNS.some((re) => re.test(t)) && words <= 20) return true;
+  // Who created Evalora / where does it come from — direct or indirect,
+  // French or English (cycle 9, Axe D): conversation, never a tool plan.
+  if (matchIdentityQuestion(t)) return true;
   if (PRODUCT_PATTERNS.some((re) => re.test(t))) return true;
   // General explanations without any operational or data anchor.
   if (

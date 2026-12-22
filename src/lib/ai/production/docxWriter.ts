@@ -1,31 +1,49 @@
 /**
- * EVALORA AI CORE — DOCX renderer (cycle 2 format).
+ * EVALORA AI CORE — DOCX renderer (cycle 2 format, premium upgrade cycle 9).
  *
  * Flows a validated `DocumentSpec` into a real .docx package with the `docx`
- * library: cover page, styled headings, paragraphs, bullet/numbered lists,
- * bordered tables with a branded header row, and a footer with "Page x of y".
- * The bytes are then re-opened with mammoth (the platform's own DOCX reader)
- * by the validator — a document that cannot be read back is never delivered.
+ * library: cover page, styled headings, running header, table of contents
+ * (when the document has three or more sections, with Word's field update
+ * enabled on open), paragraphs, bullet/numbered lists, bordered tables with a
+ * branded header row, and a footer with "Page x of y". Headings keep with the
+ * next paragraph and table rows never split across pages. The bytes are then
+ * re-opened with mammoth (the platform's own DOCX reader) plus the equation
+ * text by the validator — a document that cannot be read back is never
+ * delivered.
  *
- * Math notation arrives as plain unicode text (x², ½, √2 …) exactly as the
- * model wrote it — Word renders it natively.
+ * Maths (cycle 9, B.1): `$…$` spans become NATIVE OMML equations built from
+ * the shared `pdfMath` parser — stacked fractions, radicals with degree,
+ * super/subscripts — so Word shows real equations (selectable, editable,
+ * re-typeset), not flat strings like "3/4". Prose runs keep `xml:space`
+ * preservation, so "Compute $\\frac{3}{4}$" reads with its spaces intact.
  */
 
 import {
   BorderStyle,
   Document,
   Footer,
+  Header,
   HeadingLevel,
+  Math as OMath,
+  MathComponent,
+  MathFraction,
+  MathRadical,
+  MathRun,
+  MathSubScript,
+  MathSuperScript,
   PageNumber,
   Packer,
   Paragraph,
   Table,
   TableCell,
+  TableOfContents,
   TableRow,
   TextRun,
   WidthType,
 } from "docx";
 import { chartRows, type DocumentSpec } from "./authoring";
+import { splitProseMath } from "../../mathProse";
+import { parseMathLatex, type MathNode } from "../../pdfMath";
 
 const BRAND = "0A5C36";
 const INK = "1A1F25";
@@ -41,6 +59,72 @@ const soft = (text: string): string =>
 interface RenderCtx {
   dateLabel: string;
   byline?: string;
+}
+
+interface RunStyle {
+  size: number;
+  color: string;
+  bold?: boolean;
+  italics?: boolean;
+}
+
+/* ── Native OMML maths (shared pdfMath AST → docx math components) ──────── */
+
+function mathToOmml(nodes: MathNode[]): MathComponent[] {
+  const out: MathComponent[] = [];
+  for (const node of nodes) {
+    if (node.kind === "text") {
+      if (node.value) out.push(new MathRun(node.value));
+    } else if (node.kind === "frac") {
+      out.push(
+        new MathFraction({
+          numerator: mathToOmml(node.num),
+          denominator: mathToOmml(node.den),
+          type: "stacked",
+        }),
+      );
+    } else if (node.kind === "sup") {
+      if (node.base.length) {
+        out.push(new MathSuperScript({ children: mathToOmml(node.base), superScript: mathToOmml(node.exp) }));
+      } else {
+        out.push(...mathToOmml(node.exp)); // degenerate `^2` with no base: show the exponent, never invent a base
+      }
+    } else if (node.kind === "sub") {
+      if (node.base.length) {
+        out.push(new MathSubScript({ children: mathToOmml(node.base), subScript: mathToOmml(node.index) }));
+      } else {
+        out.push(...mathToOmml(node.index));
+      }
+    } else if (node.kind === "sqrt") {
+      out.push(
+        new MathRadical({
+          children: mathToOmml(node.body),
+          ...(node.index && node.index.length ? { degree: mathToOmml(node.index) } : {}),
+        }),
+      );
+    }
+  }
+  return out;
+}
+
+/**
+ * Prose + maths as paragraph children: text runs for prose (spaces kept),
+ * native `m:oMath` for every `$…$` span. Falls back to a plain run so an
+ * empty paragraph still exists where the caller expects one.
+ */
+function richChildren(text: string, style: RunStyle): (TextRun | OMath)[] {
+  const out: (TextRun | OMath)[] = [];
+  for (const seg of splitProseMath(text)) {
+    if (seg.kind === "math" || seg.kind === "displayMath") {
+      const components = mathToOmml(parseMathLatex(seg.value));
+      if (components.length) out.push(new OMath({ children: components }));
+    } else {
+      const value = soft(seg.value);
+      if (value) out.push(new TextRun({ text: value, size: style.size, color: style.color, bold: style.bold, italics: style.italics }));
+    }
+  }
+  if (!out.length) out.push(new TextRun({ text: soft(text) || " ", size: style.size, color: style.color, bold: style.bold, italics: style.italics }));
+  return out;
 }
 
 function coverParagraphs(spec: DocumentSpec, ctx: RenderCtx): Paragraph[] {
@@ -96,14 +180,11 @@ function tableBlock(rows: string[][]): Table {
       margins: { top: 60, bottom: 60, left: 100, right: 100 },
       children: [
         new Paragraph({
-          children: [
-            new TextRun({
-              text: soft(text ?? ""),
-              bold: Boolean(opts.header),
-              color: opts.header ? "FFFFFF" : INK,
-              size: 19,
-            }),
-          ],
+          children: richChildren(text ?? "", {
+            size: 19,
+            color: opts.header ? "FFFFFF" : INK,
+            bold: Boolean(opts.header),
+          }),
         }),
       ],
     });
@@ -127,11 +208,13 @@ function tableBlock(rows: string[][]): Table {
     rows: [
       new TableRow({
         tableHeader: true,
+        cantSplit: true,
         children: pad(header).map((t) => cell(t, { header: true })),
       }),
       ...body.map(
         (row, i) =>
           new TableRow({
+            cantSplit: true,
             children: pad(row).map((t) => cell(t, { zebra: i % 2 === 1 })),
           }),
       ),
@@ -150,7 +233,7 @@ export async function renderDocumentDocx(
   const ctx: RenderCtx = { dateLabel: opts.dateLabel ?? "", byline: opts.byline };
   const withCover = spec.cover !== false;
 
-  const body: (Paragraph | Table)[] = [];
+  const body: (Paragraph | Table | TableOfContents)[] = [];
 
   if (withCover) {
     body.push(...coverParagraphs(spec, ctx));
@@ -173,10 +256,24 @@ export async function renderDocumentDocx(
     }
   }
 
+  // Table of contents for real documents (≥3 sections). Word fills the field
+  // on open (features.updateFields); LibreOffice refreshes on F9.
+  if (spec.sections.length >= 3) {
+    body.push(
+      new Paragraph({
+        spacing: { before: 120, after: 120 },
+        children: [new TextRun({ text: "Contents", bold: true, size: 26, color: BRAND })],
+      }),
+      new TableOfContents("Table of contents", { hyperlink: true, headingStyleRange: "1-1" }),
+      new Paragraph({ children: [], pageBreakBefore: true }),
+    );
+  }
+
   for (const section of spec.sections) {
     body.push(
       new Paragraph({
         heading: HeadingLevel.HEADING_1,
+        keepNext: true,
         spacing: { before: 320, after: 160 },
         children: [new TextRun({ text: soft(section.heading), bold: true, size: 30, color: BRAND })],
       }),
@@ -186,14 +283,15 @@ export async function renderDocumentDocx(
         body.push(
           new Paragraph({
             spacing: { after: 160, line: 300 },
-            children: [new TextRun({ text: soft(block.text), size: 22, color: INK })],
+            children: richChildren(block.text, { size: 22, color: INK }),
           }),
         );
       } else if (block.kind === "subheading") {
         body.push(
           new Paragraph({
+            keepNext: true,
             spacing: { before: 200, after: 100 },
-            children: [new TextRun({ text: soft(block.text), bold: true, size: 24, color: INK })],
+            children: richChildren(block.text, { size: 24, color: INK, bold: true }),
           }),
         );
       } else if (block.kind === "bullets") {
@@ -202,7 +300,7 @@ export async function renderDocumentDocx(
             new Paragraph({
               bullet: { level: 0 },
               spacing: { after: 80 },
-              children: [new TextRun({ text: soft(item), size: 22, color: INK })],
+              children: richChildren(item, { size: 22, color: INK }),
             }),
           );
         }
@@ -212,7 +310,7 @@ export async function renderDocumentDocx(
             new Paragraph({
               numbering: { reference: "evalora-numbered", level: 0 },
               spacing: { after: 80 },
-              children: [new TextRun({ text: soft(item), size: 22, color: INK })],
+              children: richChildren(item, { size: 22, color: INK }),
             }),
           );
         }
@@ -232,6 +330,8 @@ export async function renderDocumentDocx(
     creator: "EVALORA",
     title: spec.title,
     description: "Produced with EVALORA document production",
+    // Word refreshes the TOC/page fields when the reader opens the file.
+    features: { updateFields: true },
     numbering: {
       config: [
         {
@@ -250,7 +350,22 @@ export async function renderDocumentDocx(
     },
     sections: [
       {
-        properties: {},
+        properties: { titlePage: true },
+        headers: {
+          default: new Header({
+            children: [
+              new Paragraph({
+                border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: HAIRLINE } },
+                alignment: "right",
+                spacing: { after: 60 },
+                children: [
+                  new TextRun({ text: `EVALORA  ·  ${spec.title.slice(0, 60)}`, size: 16, color: GRAY }),
+                ],
+              }),
+            ],
+          }),
+          first: new Header({ children: [] }),
+        },
         footers: {
           default: new Footer({
             children: [
@@ -267,6 +382,7 @@ export async function renderDocumentDocx(
               }),
             ],
           }),
+          first: new Footer({ children: [] }),
         },
         children: body,
       },
