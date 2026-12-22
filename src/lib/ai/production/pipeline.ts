@@ -25,7 +25,7 @@ import { isInPreviewScope } from "@/lib/supabase/previewScope";
 import type { MarkingTransport } from "../../ai-marking";
 import type { ResearchFinding } from "../research";
 import type { ProgressEvent } from "../progress";
-import { modelDocumentPlan, type DocumentSpec } from "./authoring";
+import { modelDocumentPlan, type DocumentOutline, type DocumentSpec } from "./authoring";
 import { runDocumentVerification } from "./verify";
 import {
   DOCUMENT_FORMATS,
@@ -184,6 +184,9 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
   let spec!: DocumentSpec;
   let provider = "";
   let model = "";
+  // Completed outline reused by the correction pass (resume: the outline
+  // stage is never paid for twice in one production).
+  let outline: DocumentOutline | null = null;
   let rendered!: { bytes: Uint8Array; pages: number };
   let qc!: QcResult;
   let correction: string[] = [];
@@ -219,18 +222,27 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
           transport: input.modelTransport,
           material,
           flavor: input.flavor,
+          outline,
+          onDetail: (detail) => void emit({ stage: attempt === 1 ? "authoring" : "correcting", detail }),
         },
       );
       spec = authored.spec;
       provider = authored.provider;
       model = authored.model;
+      outline = authored.outline;
     } catch (error) {
       if (error instanceof CoreModelError) {
-        const code = error.code === "invalid_response" ? "internal" : "unconfigured";
+        // "unconfigured" is ONLY a missing credential. A timeout, an HTTP
+        // failure or an unreadable reply (cycle 10: the production journal
+        // recorded a 90 s authoring timeout as "unconfigured") is an internal
+        // failure of the model call and must say so.
+        const code = error.code === "unconfigured" ? "unconfigured" : "internal";
         throw new ToolError(
           code,
           `The document could not be authored: ${error.message}. Nothing was saved — no file exists to download.`,
-          "Retry in a moment; if it persists, check that an AI model is configured for this workspace.",
+          error.code === "unconfigured"
+            ? "Retry in a moment; if it persists, check that an AI model is configured for this workspace."
+            : "Retry in a moment; the model is configured but this request failed — nothing was written, so a retry starts clean.",
         );
       }
       throw error;
@@ -272,35 +284,56 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
       continue;
     }
 
-    await emit({ stage: "constructing", detail: `Building the ${FORMAT_LABEL[format]} file` });
-    rendered = await renderSpec(spec, format, {
-      byline: args.audience ? `Prepared for: ${args.audience}` : undefined,
-      dateLabel: input.now().toISOString().slice(0, 10),
-      documentType: args.documentType,
-    });
+    // Construction, structural validation and visual QC as one stage chain:
+    // a transient failure here resumes THIS chain with the same spec — the
+    // completed authoring and verification are not thrown away.
+    const renderAndInspect = async (): Promise<{ r: { bytes: Uint8Array; pages: number }; q: QcResult }> => {
+      await emit({ stage: "constructing", detail: `Building the ${FORMAT_LABEL[format]} file` });
+      const r = await renderSpec(spec, format, {
+        byline: args.audience ? `Prepared for: ${args.audience}` : undefined,
+        dateLabel: input.now().toISOString().slice(0, 10),
+        documentType: args.documentType,
+      });
 
-    await emit({ stage: "validating", detail: "Re-opening the file and inspecting it" });
-    qc = await validateDocumentBytes(rendered.bytes, spec, format);
+      await emit({ stage: "validating", detail: "Re-opening the file and inspecting it" });
+      const q = await validateDocumentBytes(r.bytes, spec, format);
 
-    // ── Visual/layout QC (cycle 5): layout audit always; rendered page
-    // analysis only when a real renderer is available — never faked. Errors
-    // enter the same correction pass as structural problems; warnings ride
-    // along as non-blocking findings.
-    {
-      const { runVisualQc } = await import("./visualQc");
-      const visual = await runVisualQc(rendered.bytes, spec, format);
-      const visualErrors = visual.issues.filter((i) => i.severity === "error");
-      if (visualErrors.length) {
-        qc.ok = false;
-        qc.problems.push(...visualErrors.map((i) => i.message));
+      // ── Visual/layout QC (cycle 5, its own reported stage in cycle 10):
+      // layout audit always; rendered page analysis only when a real renderer
+      // is available — never faked. Errors enter the same correction pass as
+      // structural problems; warnings ride along as non-blocking findings.
+      await emit({ stage: "visualqc", detail: "Inspecting layout and rendered pages" });
+      {
+        const { runVisualQc } = await import("./visualQc");
+        const visual = await runVisualQc(r.bytes, spec, format);
+        const visualErrors = visual.issues.filter((i) => i.severity === "error");
+        if (visualErrors.length) {
+          q.ok = false;
+          q.problems.push(...visualErrors.map((i) => i.message));
+        }
+        q.visual = {
+          level: visual.level,
+          ...(visual.renderer ? { renderer: visual.renderer } : {}),
+          ...(visual.pagesRendered !== undefined ? { pagesRendered: visual.pagesRendered } : {}),
+          warnings: visual.issues.filter((i) => i.severity === "warning").map((i) => i.message),
+          note: visual.note,
+        };
       }
-      qc.visual = {
-        level: visual.level,
-        ...(visual.renderer ? { renderer: visual.renderer } : {}),
-        ...(visual.pagesRendered !== undefined ? { pagesRendered: visual.pagesRendered } : {}),
-        warnings: visual.issues.filter((i) => i.severity === "warning").map((i) => i.message),
-        note: visual.note,
-      };
+      return { r, q };
+    };
+    try {
+      const first = await renderAndInspect();
+      rendered = first.r;
+      qc = first.q;
+    } catch (error) {
+      if (attempt === 1 && !(error instanceof ToolError)) {
+        await emit({ stage: "constructing", detail: "Retrying file construction (content already authored)" });
+        const second = await renderAndInspect();
+        rendered = second.r;
+        qc = second.q;
+      } else {
+        throw error;
+      }
     }
     if (qc.ok) break;
     correction = qc.problems;
@@ -348,9 +381,8 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
 
   // ── Store the validated file, then present real links ───────────────────
   await emit({ stage: "storing", detail: `Saving ${filename}` });
-  let saved;
-  try {
-    saved = await saveDeliverable(input.admin, {
+  const storeOnce = () =>
+    saveDeliverable(input.admin, {
       organizationId: input.organizationId,
       userId: input.userId,
       tool: input.toolName,
@@ -359,10 +391,39 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
       pages,
       format,
     });
-  } catch (error) {
+  let saved;
+  try {
+    saved = await storeOnce();
+  } catch (first) {
+    // One bounded retry for a TRANSIENT store failure only (network/timeout
+    // class). saveDeliverable is idempotent per attempt — unique object path,
+    // row after upload, object removed when the row fails — so a retry can
+    // never duplicate the document or leave an unaccounted file.
+    const transient = /network|timeout|fetch|ECONN|temporarily|unavailable|too many|\b50[234]\b/i.test(
+      first instanceof Error ? first.message : "",
+    );
+    if (!transient) {
+      throw new ToolError(
+        "internal",
+        `The document passed validation but could not be stored (${first instanceof Error ? first.message : "file store error"}). Nothing was saved.`,
+        "Retry in a moment.",
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300 + Math.floor(Math.random() * 400)));
+    try {
+      saved = await storeOnce();
+    } catch (second) {
+      throw new ToolError(
+        "internal",
+        `The document passed validation but could not be stored (${second instanceof Error ? second.message : "file store error"}). Nothing was saved.`,
+        "Retry in a moment.",
+      );
+    }
+  }
+  if (!saved) {
     throw new ToolError(
       "internal",
-      `The document passed validation but could not be stored (${error instanceof Error ? error.message : "file store error"}). Nothing was saved.`,
+      "The document passed validation but could not be stored. Nothing was saved.",
       "Retry in a moment.",
     );
   }
