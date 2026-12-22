@@ -17,12 +17,12 @@ export const dynamic = "force-dynamic";
 // for a single generation in the live runs, and a generator call may retry
 // once (90 s per attempt, providerManager.ts). Declare the ceiling here rather
 // than inherit an unknown project default.
-import { FUNCTION_MAX_DURATION_MS } from "@/lib/ai/executionBudget";
-
-// Single source for BOTH AI routes (cycle 11): the whole assistant turn —
-// planning, authoring, verification, visual QC, storage — must finish inside
-// this function lifetime. Mirrored explicitly on /admin/ai.
-export const maxDuration = FUNCTION_MAX_DURATION_MS / 1000;
+// Cycle 11: the whole assistant turn — planning, authoring, verification,
+// visual QC, storage — must finish inside this server-function lifetime.
+// Next.js requires a numeric LITERAL here (a computed expression fails the
+// build); test-cycle11 pins it to FUNCTION_MAX_DURATION_MS / 1000 from
+// src/lib/ai/executionBudget.ts, the single source both routes mirror.
+export const maxDuration = 300;
 
 /**
  * The native assistant.
