@@ -24,6 +24,7 @@ export const STAGE_LABELS: Record<string, string> = {
   planning: "Planning…",
   running: "Running…",
   authoring: "Writing content…",
+  verifying: "Cross-checking…",
   constructing: "Building the file…",
   validating: "Validating…",
   correcting: "Correcting…",

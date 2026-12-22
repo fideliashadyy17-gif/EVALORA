@@ -18,6 +18,7 @@ export type ProgressStage =
   | "planning"
   | "running"
   | "authoring"
+  | "verifying"
   | "constructing"
   | "validating"
   | "correcting"

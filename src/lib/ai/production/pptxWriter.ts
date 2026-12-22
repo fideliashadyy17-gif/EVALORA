@@ -14,6 +14,144 @@
 
 import type { DocumentSpec, DocumentSection, DocumentBlock } from "./authoring";
 import { chartRows } from "./authoring";
+import { renderMathProse, splitProseMath } from "../../mathProse";
+import { parseMathLatex, type MathNode } from "../../pdfMath";
+
+/* ── Maths on slides (cycle 9, B.1) ────────────────────────────────────────
+ * `$…$` spans become real slide text runs: super/subscripts are NATIVE
+ * PowerPoint runs (selectable, editable), fractions use the U+2044 fraction
+ * slash with parentheses wherever an operator would otherwise be ambiguous
+ * ("(a+b)⁄c"), radicals keep √ with the body parenthesised when compound.
+ * Stacked-shape fractions are deliberately NOT drawn: text runs keep the
+ * slides editable and layout-audited — a documented PPTX limitation.
+ */
+
+const SUP_CHARS: Record<string, string> = {
+  "0": "\u2070", "1": "\u00b9", "2": "\u00b2", "3": "\u00b3", "4": "\u2074",
+  "5": "\u2075", "6": "\u2076", "7": "\u2077", "8": "\u2078", "9": "\u2079",
+  a: "\u1d43", b: "\u1d47", c: "\u1d9c", d: "\u1d48", e: "\u1d49", i: "\u2071",
+  n: "\u207f", o: "\u1d52", p: "\u1d56", r: "\u1d63", s: "\u02e2", t: "\u1d57",
+  x: "\u2073", y: "\u02b8", "+": "\u207a", "-": "\u207b", "\u2212": "\u207b", "=": "\u207c",
+  "(": "\u207d", ")": "\u207e",
+};
+const SUB_CHARS: Record<string, string> = {
+  "0": "\u2080", "1": "\u2081", "2": "\u2082", "3": "\u2083", "4": "\u2084",
+  "5": "\u2085", "6": "\u2086", "7": "\u2087", "8": "\u2088", "9": "\u2089",
+  a: "\u2090", e: "\u2091", h: "\u2095", i: "\u1d62", j: "\u2c7c", k: "\u2096",
+  l: "\u2097", m: "\u2098", n: "\u2099", o: "\u2092", p: "\u209a", r: "\u2093",
+  s: "\u209b", t: "\u209c", x: "\u2093", "+": "\u208a", "-": "\u208b", "\u2212": "\u208b",
+};
+
+const mapChars = (text: string, table: Record<string, string>): string => {
+  let out = "";
+  let converted = true;
+  for (const ch of text) {
+    if (table[ch]) out += table[ch];
+    else if (/\s/.test(ch)) out += ch;
+    else {
+      converted = false;
+      break;
+    }
+  }
+  return converted ? out : "";
+};
+
+/** Operator characters that force parentheses inside a fraction. */
+const OPERATORS = /[+\u2212=<>]/;
+
+function linearMath(nodes: MathNode[]): string {
+  let out = "";
+  for (const node of nodes) {
+    if (node.kind === "text") {
+      out += node.value;
+    } else if (node.kind === "frac") {
+      const num = linearMath(node.num);
+      const den = linearMath(node.den);
+      const wrap = (s: string): string => (OPERATORS.test(s) && !/^\(.*\)$/.test(s) ? `(${s})` : s);
+      out += `${wrap(num)}\u2044${wrap(den)}`;
+    } else if (node.kind === "sup") {
+      const exp = mapChars(linearMath(node.exp), SUP_CHARS);
+      out += linearMath(node.base) + (exp || `^(${linearMath(node.exp)})`);
+    } else if (node.kind === "sub") {
+      const idx = mapChars(linearMath(node.index), SUB_CHARS);
+      out += linearMath(node.base) + (idx || `_${linearMath(node.index)}`);
+    } else if (node.kind === "sqrt") {
+      const body = linearMath(node.body);
+      const degree = node.index ? mapChars(linearMath(node.index), SUP_CHARS) : "";
+      const wrapped = body.length > 1 && /[^A-Za-z0-9)]/.test(body) ? `(${body})` : body;
+      out += `${degree}\u221a${wrapped}`.replace("\u221a", "\u221a"); // √
+    }
+  }
+  return out;
+}
+
+type SlideTextRun = { text: string; options?: Record<string, unknown> };
+
+/**
+ * Prose + maths as pptxgenjs runs. Top-level super/subscripts become native
+ * script runs; everything else is linearised into readable unicode maths.
+ */
+function mathRuns(text: string, base: Record<string, unknown> = {}): SlideTextRun[] {
+  const runs: SlideTextRun[] = [];
+  // renderMathProse trims, so the whitespace around a `$…$` span is tracked
+  // here — otherwise "simplify $\\frac{18}{24}$" prints as "simplify18⁄24".
+  let pendingSpace = false;
+  const push = (value: string, extra: Record<string, unknown> = {}) => {
+    if (!value) return;
+    if (pendingSpace) {
+      value = ` ${value}`;
+      pendingSpace = false;
+    }
+    runs.push({ text: value, options: { ...base, ...extra } });
+  };
+  for (const seg of splitProseMath(text)) {
+    if (seg.kind === "math" || seg.kind === "displayMath") {
+      for (const node of parseMathLatex(seg.value)) {
+        if (node.kind === "sup") {
+          push(linearMath(node.base));
+          const exp = mapChars(linearMath(node.exp), SUP_CHARS);
+          if (exp) push(exp, { superscript: true });
+          else push(`^(${linearMath(node.exp)})`);
+        } else if (node.kind === "sub") {
+          push(linearMath(node.base));
+          const idx = mapChars(linearMath(node.index), SUB_CHARS);
+          if (idx) push(idx, { subscript: true });
+          else push(`_(${linearMath(node.index)})`);
+        } else {
+          push(linearMath([node]));
+        }
+      }
+      pendingSpace = false; // math values are trimmed by the splitter
+    } else {
+      const raw = seg.value;
+      if (runs.length && /^\s/.test(raw)) pendingSpace = true;
+      // renderMathProse strips leftover `$` (the currency guard leaves
+      // "$0.625$" as text) and markdown emphasis, exactly like the PDF path.
+      const cleaned = renderMathProse(raw);
+      if (cleaned.trim()) push(cleaned);
+      if (/\s$/.test(raw)) pendingSpace = true;
+    }
+  }
+  if (!runs.length) push(" ");
+  return runs;
+}
+
+/** A cell/label keeps one linearised string (tables truncate per cell). */
+function linearText(text: string): string {
+  let out = "";
+  for (const seg of splitProseMath(text)) {
+    if (seg.kind === "math" || seg.kind === "displayMath") {
+      out += linearMath(parseMathLatex(seg.value));
+    } else {
+      // Keep the raw boundary spaces renderMathProse would trim away.
+      const raw = seg.value;
+      const lead = /^\s/.test(raw) ? " " : "";
+      const trail = /\s$/.test(raw) ? " " : "";
+      out += lead + renderMathProse(raw) + trail;
+    }
+  }
+  return out.replace(/\s+/g, " ").trim();
+}
 
 /* ── Institutional identity (shared with the DOCX renderer) ─────────────── */
 
@@ -166,7 +304,7 @@ export async function renderDocumentPptx(
         switch (block.kind) {
           case "paragraph": {
             const h = Math.min(approxHeight(block), CONTENT_BOTTOM - y);
-            slide.addText(block.text, {
+            slide.addText(mathRuns(block.text), {
               x: 0.55, y, w: 12.2, h, fontFace: "Arial", fontSize: 15, color: INK,
               margin: 0, valign: "top", lineSpacingMultiple: 1.12,
             });
@@ -174,7 +312,7 @@ export async function renderDocumentPptx(
             break;
           }
           case "subheading": {
-            slide.addText(block.text, {
+            slide.addText(mathRuns(block.text), {
               x: 0.55, y, w: 12.2, h: 0.4, fontFace: "Arial", fontSize: 16, bold: true,
               color: BRAND, margin: 0,
             });
@@ -185,7 +323,16 @@ export async function renderDocumentPptx(
           case "numbered": {
             const h = Math.min(approxHeight(block), CONTENT_BOTTOM - y);
             slide.addText(
-              block.items.map((t) => ({ text: truncate(t, 400), options: { bullet: block.kind === "numbered" ? { type: "number" } : { code: "2022" }, indentLevel: 0 } })),
+              block.items.map((t) => {
+                const runs = mathRuns(truncate(t, 400));
+                // The bullet belongs to the FIRST run of the item: the rest of
+                // the item's maths runs continue the same bulleted paragraph.
+                const [first, ...rest] = runs;
+                return [
+                  { ...first, options: { ...(first.options ?? {}), bullet: block.kind === "numbered" ? { type: "number" } : { code: "2022" }, indentLevel: 0 } },
+                  ...rest,
+                ];
+              }).flat(),
               {
                 x: 0.55, y, w: 12.2, h, fontFace: "Arial", fontSize: 14, color: INK,
                 margin: 0, valign: "top", lineSpacingMultiple: 1.1, paraSpaceAfter: 6,
@@ -200,7 +347,7 @@ export async function renderDocumentPptx(
             slide.addTable(
               rows.map((r, ri) =>
                 r.map((c) => ({
-                  text: truncate(c, 160),
+                  text: truncate(linearText(c), 160),
                   options: {
                     bold: ri === 0,
                     color: ri === 0 ? "FFFFFF" : INK,

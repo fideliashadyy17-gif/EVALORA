@@ -48,6 +48,23 @@ export type DocumentFormat = "pdf" | "docx" | "xlsx" | "pptx";
 
 export const DOCUMENT_FORMATS: DocumentFormat[] = ["pdf", "docx", "xlsx", "pptx"];
 
+/**
+ * L2 content check (cycle 9): LaTeX that survived to the delivered text would
+ * print as source instead of maths. Only unambiguous TeX shapes are flagged —
+ * a command run (`\frac`), a delimiter pair whose body carries `_ ^ \`
+ * (`$x^2$`), or a braced group (`_{`, `^{`) — so currency ("$25") and plain
+ * identifiers ("report_v2") never trip it.
+ */
+export function latexResidueProblem(text: string): string | null {
+  const command = text.match(/\\[a-zA-Z]{2,}/);
+  if (command) return `raw LaTeX survived into the document: "${command[0]}"`;
+  const delimiter = text.match(/\$\\|\$\{|\$\^|\$_|\^\{|\_\{/);
+  if (delimiter) return `a maths delimiter survived into the document: "${delimiter[0]}"`;
+  const pair = text.match(/\$([^$]{0,60})\$/);
+  if (pair && /[_^\\]/.test(pair[1])) return `inline maths delimiters survived into the document: "$${pair[1]}$"`;
+  return null;
+}
+
 /** Lowercase + strip combining marks + collapse space: tolerant of accents. */
 function norm(text: string): string {
   return text
@@ -155,6 +172,8 @@ export async function validateDocumentPdf(bytes: Uint8Array, spec: DocumentSpec)
     pages = text.pages;
     combined = text.combined;
     chars = combined.length;
+    const residue = latexResidueProblem(combined);
+    if (residue) problems.push(residue);
 
     if (pages < 1) problems.push("the PDF has no pages");
 
@@ -202,9 +221,24 @@ export async function validateDocumentDocx(bytes: Uint8Array, spec: DocumentSpec
   try {
     const mammoth = await import("mammoth");
     const { value } = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
-    chars = value.length;
+    // mammoth skips `m:oMath` entirely, so equation text is read straight
+    // from document.xml — otherwise a maths-heavy document would look "thin"
+    // and its equation text would escape the residue check.
+    let mathText = "";
+    try {
+      const JSZip = (await import("jszip")).default;
+      const zip = await JSZip.loadAsync(Buffer.from(bytes));
+      const docXml = await zip.file("word/document.xml")?.async("string");
+      if (docXml) mathText = Array.from(docXml.matchAll(/<m:t[^>]*>([^<]*)<\/m:t>/g), (m) => m[1]).join(" ");
+    } catch {
+      /* equation text is supplementary: mammoth's prose extraction still ran */
+    }
+    const fullText = `${value} ${mathText}`;
+    chars = fullText.length;
     units = value.split(/\n{2,}/).filter((p) => p.trim()).length;
-    const flat = norm(value);
+    const residue = latexResidueProblem(fullText);
+    if (residue) problems.push(residue);
+    const flat = norm(fullText);
 
     if (!flat.includes(norm(spec.title).slice(0, 40))) {
       problems.push(`the title "${spec.title}" does not appear in the document text`);
@@ -247,7 +281,43 @@ export async function validateDocumentXlsx(bytes: Uint8Array, spec: DocumentSpec
     }
     const combined = cellText.join(" ");
     chars = combined.length;
+    const residue = latexResidueProblem(combined);
+    if (residue) problems.push(residue);
     const flat = norm(combined);
+
+    // Cycle 9 (A.4): every "=" cell the spec asked for must exist as a REAL
+    // <f> formula in the sheet XML — a flattened value is a failed delivery —
+    // and every chart block must have its chart part.
+    try {
+      const JSZip = (await import("jszip")).default;
+      const zip = await JSZip.loadAsync(Buffer.from(bytes));
+      let formulaCount = 0;
+      let sheetXmlText = "";
+      for (const name of Object.keys(zip.files)) {
+        if (/^xl\/worksheets\/sheet\d+\.xml$/.test(name)) sheetXmlText += await zip.files[name].async("string");
+      }
+      formulaCount = (sheetXmlText.match(/<f>/g) ?? []).length;
+      // Column 0 is the label column (always text), so a "=" there is literal
+      // content by design — only value-column formulas must survive as <f>.
+      const expectedFormulas = spec.sections
+        .flatMap((s) => s.blocks)
+        .filter((b) => b.kind === "table")
+        .flatMap((b) => (b.kind === "table" ? b.rows : []))
+        .flatMap((row) => row.slice(1))
+        .filter((cell) => typeof cell === "string" && cell.startsWith("=") && cell.length > 1).length;
+      if (formulaCount < expectedFormulas) {
+        problems.push(`the spec asks for ${expectedFormulas} formula cell(s) but the file contains ${formulaCount}`);
+      }
+      const chartBlocks = spec.sections.flatMap((s) => s.blocks).filter((b) => b.kind === "chart");
+      if (chartBlocks.length) {
+        const chartParts = Object.keys(zip.files).filter((n) => /^xl\/charts\/chart\d+\.xml$/.test(n));
+        if (chartParts.length < chartBlocks.length) {
+          problems.push(`the spec asks for ${chartBlocks.length} chart(s) but the file contains ${chartParts.length}`);
+        }
+      }
+    } catch {
+      problems.push("the workbook package could not be re-opened for formula and chart inspection");
+    }
 
     if (units < 2) problems.push(`the workbook has only ${units} sheet — a document needs its cover and content`);
     if (!flat.includes(norm(spec.title).slice(0, 40))) {
@@ -299,6 +369,8 @@ export async function validateDocumentPptx(bytes: Uint8Array, spec: DocumentSpec
     }
     const combined = texts.join("\n");
     chars = combined.length;
+    const residue = latexResidueProblem(combined);
+    if (residue) problems.push(residue);
     const flat = norm(combined);
 
     const expectedMin = spec.sections.length + (spec.cover !== false ? 1 : 0);

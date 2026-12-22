@@ -24,12 +24,27 @@ export type XlsxCellStyle =
   | "number"
   | "integer"
   | "percent"
+  | "fraction"
   | "date"
   | "bold"
   | "center"
   | "wrap"
   | "title"
   | "subtitle";
+
+/** One chart series (cycle 9, A.4): name plus one value per category. */
+export interface XlsxChartSeries {
+  name: string;
+  values: number[];
+}
+
+/** A native chart anchored under a sheet's data (bar/line/pie). */
+export interface XlsxChart {
+  type: "bar" | "line" | "pie";
+  title?: string;
+  categories: string[];
+  series: XlsxChartSeries[];
+}
 
 export interface XlsxColumn {
   header: string;
@@ -50,6 +65,14 @@ export interface XlsxSheet {
   freezeHeader?: boolean;
   /** Add an autofilter over the header row (default true). */
   autofilter?: boolean;
+  /**
+   * Green→red colour scale over every numeric-style column with at least four
+   * values (cycle 9 conditional formatting). Opt-in: sheets that do not ask
+   * for it are byte-identical to before.
+   */
+  colorScale?: boolean;
+  /** A native chart anchored below the data (cycle 9). */
+  chart?: XlsxChart;
 }
 
 /* ── XML helpers ─────────────────────────────────────────────────────── */
@@ -86,6 +109,7 @@ const STYLE_INDEX: Record<XlsxCellStyle, number> = {
   number: 3,
   integer: 4,
   percent: 5,
+  fraction: 12,
   date: 6,
   bold: 7,
   center: 10,
@@ -94,11 +118,31 @@ const STYLE_INDEX: Record<XlsxCellStyle, number> = {
   subtitle: 9,
 };
 
+/** Styles whose cells are real numbers (auto-numeric conversion applies). */
+const NUMERIC_STYLES: ReadonlySet<XlsxCellStyle> = new Set(["number", "integer", "percent", "fraction"]);
+
 const COLUMN_STYLE_DEFAULT: XlsxCellStyle = "text";
 
-function cellXml(ref: string, value: XlsxCellValue, styleIndex: number): string {
+/** Style indices that carry real numbers (formula cells allowed). */
+const NUMERIC_STYLE_INDICES: ReadonlySet<number> = new Set([3, 4, 5, 12]);
+
+function cellXml(ref: string, value: XlsxCellValue, styleIndex: number, cachedFormula?: number | null): string {
   if (value === null || value === undefined || value === "") {
     return `<c r="${ref}" s="${styleIndex}"/>`;
+  }
+  // A string starting with "=" in a NUMERIC column is a REAL formula (cycle 9,
+  // A.4): written as <f> so Excel/Sheets recompute it, with a JS-evaluated
+  // cached <v> when the writer could evaluate it (single-range aggregates) so
+  // readers see a value even before the first recalculation (fullCalcOnLoad
+  // covers the rest). Text columns keep "=…" as literal text — a student's
+  // answer "=x+2" must never become a broken formula.
+  if (typeof value === "string" && value.length > 1 && value.startsWith("=") && NUMERIC_STYLE_INDICES.has(styleIndex)) {
+    const formula = value.slice(1);
+    const cached =
+      cachedFormula !== null && cachedFormula !== undefined && Number.isFinite(cachedFormula)
+        ? `<v>${cachedFormula}</v>`
+        : "";
+    return `<c r="${ref}" s="${styleIndex}"><f>${escapeXml(formula)}</f>${cached}</c>`;
   }
   if (value instanceof Date) {
     return `<c r="${ref}" s="${styleIndex}"><v>${excelDateSerial(value)}</v></c>`;
@@ -110,15 +154,137 @@ function cellXml(ref: string, value: XlsxCellValue, styleIndex: number): string 
   return `<c r="${ref}" s="${styleIndex}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(value)}</t></is></c>`;
 }
 
+/* ── Cycle 9: numeric coercion + formula evaluation ─────────────────────── */
+
+/** Column letter → 0-based index ("A" → 0). */
+function columnIndex(letter: string): number {
+  let n = 0;
+  for (const ch of letter.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
+  return n - 1;
+}
+
+/**
+ * Coerce a text cell to a real number when the column is numeric-styled.
+ * Leading-zero identifiers ("007") and >15-digit strings stay text — a school
+ * must never lose a student number to float rounding.
+ */
+function autoNumeric(value: XlsxCellValue, style: XlsxCellStyle): XlsxCellValue {
+  if (typeof value !== "string" || !NUMERIC_STYLES.has(style)) return value;
+  const trimmed = value.trim();
+  if (!trimmed) return value;
+  if (style === "fraction") {
+    const frac = /^(-?\d+)\s*\/\s*(\d+)$/.exec(trimmed);
+    if (frac) {
+      const denominator = Number(frac[2]);
+      if (denominator !== 0) return Number(frac[1]) / denominator;
+    }
+  }
+  if (style === "percent") {
+    const pct = /^(-?\d+(?:\.\d+)?)\s*%$/.exec(trimmed);
+    if (pct) return Number(pct[1]);
+  }
+  if (/^0\d/.test(trimmed)) return value; // leading-zero identifier
+  if (/^-?(0|[1-9]\d{0,14})(\.\d+)?$/.test(trimmed)) return Number(trimmed);
+  return value;
+}
+
+/** The numeric reading of a cell for formula evaluation (percent aware). */
+function numericValue(value: XlsxCellValue): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  const pct = /^(-?\d+(?:\.\d+)?)\s*%$/.exec(trimmed);
+  if (pct) return Number(pct[1]);
+  const frac = /^(-?\d+)\s*\/\s*(\d+)$/.exec(trimmed);
+  if (frac) {
+    const denominator = Number(frac[2]);
+    return denominator !== 0 ? Number(frac[1]) / denominator : null;
+  }
+  if (/^-?(0|[1-9]\d{0,14})(\.\d+)?$/.test(trimmed)) return Number(trimmed);
+  return null;
+}
+
+/**
+ * Rebind the model's row numbers to the real sheet. The authoring prompt tells
+ * the model that the table's HEADER is row 1; the produced sheet carries the
+ * document title and subtitle above it, so every `A1`-style reference shifts
+ * by `headerRow - 1` (0 when there are no title rows). Constants and function
+ * names are untouched — only `<letters><digits>` references move.
+ */
+function shiftFormulaRows(formula: string, delta: number): string {
+  if (!delta) return formula;
+  return formula.replace(/([A-Za-z]{1,3})(\d+)/g, (_m, col: string, row: string) => {
+    const shifted = Math.max(1, Number(row) + delta);
+    return `${col}${shifted}`;
+  });
+}
+
+/**
+ * Evaluate the aggregates the writer can honestly recompute itself:
+ * `SUM|AVERAGE|MEDIAN|MIN|MAX|COUNT|STDEV` over ONE rectangular range (any
+ * columns — a row average like `AVERAGE(B2:C2)` counts). Anything else
+ * returns null — the cell keeps its <f> without a cached value and Excel
+ * computes it on load (fullCalcOnLoad="1").
+ */
+function cachedFormulaValue(
+  formula: string,
+  rows: XlsxCellValue[][],
+  headerRow: number,
+): number | null {
+  const match = /^(SUM|AVERAGE|MEDIAN|MIN|MAX|COUNT|STDEV(?:\.S|\.P)?)\(([A-Z]{1,3})(\d+):([A-Z]{1,3})(\d+)\)$/i.exec(
+    formula.trim(),
+  );
+  if (!match) return null;
+  const fromRow = Math.min(Number(match[3]), Number(match[5]));
+  const toRow = Math.max(Number(match[3]), Number(match[5]));
+  const fromCol = Math.min(columnIndex(match[2]), columnIndex(match[4]));
+  const toCol = Math.max(columnIndex(match[2]), columnIndex(match[4]));
+  const numbers: number[] = [];
+  for (let rowNumber = fromRow; rowNumber <= toRow; rowNumber += 1) {
+    const dataIndex = rowNumber - headerRow - 1;
+    if (dataIndex < 0 || dataIndex >= rows.length) continue;
+    for (let col = fromCol; col <= toCol; col += 1) {
+      const n = numericValue(rows[dataIndex][col] ?? null);
+      if (n !== null) numbers.push(n);
+    }
+  }
+  if (!numbers.length) return null;
+  switch (match[1].toUpperCase()) {
+    case "SUM":
+      return numbers.reduce((a, b) => a + b, 0);
+    case "AVERAGE":
+      return numbers.reduce((a, b) => a + b, 0) / numbers.length;
+    case "MIN":
+      return Math.min(...numbers);
+    case "MAX":
+      return Math.max(...numbers);
+    case "COUNT":
+      return numbers.length;
+    case "MEDIAN": {
+      const sorted = [...numbers].sort((a, b) => a - b);
+      const mid = sorted.length >> 1;
+      return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    }
+    default: {
+      if (numbers.length < 2) return null;
+      const mean = numbers.reduce((a, b) => a + b, 0) / numbers.length;
+      const variance = numbers.reduce((a, b) => a + (b - mean) ** 2, 0) / (numbers.length - 1);
+      return Math.sqrt(variance);
+    }
+  }
+}
+
 /* ── Package parts ───────────────────────────────────────────────────── */
 
-const CONTENT_TYPES = (sheetCount: number) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+const CONTENT_TYPES = (sheetCount: number, chartCount: number) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
 <Default Extension="xml" ContentType="application/xml"/>
 <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
 <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
 ${Array.from({ length: sheetCount }, (_, index) => `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("\n")}
+${Array.from({ length: chartCount }, (_, index) => `<Override PartName="/xl/charts/chart${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>
+<Override PartName="/xl/drawings/drawing${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join("\n")}
 </Types>`;
 
 const ROOT_RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -134,10 +300,11 @@ ${Array.from({ length: sheetCount }, (_, index) => `<Relationship Id="rId${index
 
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<numFmts count="3">
+<numFmts count="4">
 <numFmt numFmtId="164" formatCode="0.00"/>
 <numFmt numFmtId="165" formatCode="0.0&quot;%&quot;"/>
 <numFmt numFmtId="166" formatCode="yyyy-mm-dd"/>
+<numFmt numFmtId="167" formatCode="# ?/?"/>
 </numFmts>
 <fonts count="5">
 <font><sz val="10"/><name val="Calibri"/><family val="2"/></font>
@@ -157,7 +324,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <border><left style="thin"><color rgb="FFD5DED8"/></left><right style="thin"><color rgb="FFD5DED8"/></right><top style="thin"><color rgb="FFD5DED8"/></top><bottom style="thin"><color rgb="FFD5DED8"/></bottom><diagonal/></border>
 </borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="12">
+<cellXfs count="13">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
@@ -170,9 +337,87 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top" wrapText="1"/></xf>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="167" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="top"/></xf>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
+
+/* ── Native chart parts (cycle 9, A.4) ──────────────────────────────────── */
+
+const CHART_NS = 'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"';
+const DRAWING_NS = 'xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"';
+const A_NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"';
+const R_NS = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+
+/**
+ * A real chart part with literal caches (no sheet formulas): Excel, LibreOffice
+ * and Sheets all render it, and readers that ignore drawings still see the
+ * data grid the chart was built from.
+ */
+function chartPartXml(chart: XlsxChart): string {
+  const categoryPoints = chart.categories
+    .map((category, index) => `<c:pt idx="${index}"><c:v>${escapeXml(String(category))}</c:v></c:pt>`)
+    .join("");
+  const seriesXml = chart.series
+    .map((series, index) => {
+      const valuePoints = series.values
+        .map((value, i) => `<c:pt idx="${i}"><c:v>${Number.isFinite(value) ? value : 0}</c:v></c:pt>`)
+        .join("");
+      return (
+        `<c:ser><c:idx val="${index}"/><c:order val="${index}"/>` +
+        `<c:tx><c:v>${escapeXml(series.name)}</c:v></c:tx>` +
+        `<c:cat><c:strLit><c:ptCount val="${chart.categories.length}"/>${categoryPoints}</c:strLit></c:cat>` +
+        `<c:val><c:numLit><c:ptCount val="${series.values.length}"/>${valuePoints}</c:numLit></c:val></c:ser>`
+      );
+    })
+    .join("");
+  const title = chart.title
+    ? `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr b="1" sz="1100"/></a:pPr>` +
+      `<a:r><a:rPr lang="en-US" b="1" sz="1100"/><a:t>${escapeXml(chart.title)}</a:t></a:r></a:p></c:rich></c:tx>` +
+      `<c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>`
+    : `<c:autoTitleDeleted val="1"/>`;
+  const axes =
+    chart.type === "pie"
+      ? ""
+      : `<c:catAx><c:axId val="111111111"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/>` +
+        `<c:axPos val="b"/><c:tickLblPos val="nextTo"/><c:crossAx val="222222222"/><c:crosses val="autoZero"/></c:catAx>` +
+        `<c:valAx><c:axId val="222222222"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/>` +
+        `<c:axPos val="l"/><c:majorGridlines/><c:tickLblPos val="nextTo"/><c:crossAx val="111111111"/><c:crosses val="autoZero"/></c:valAx>`;
+  const plot =
+    chart.type === "pie"
+      ? `<c:pieChart><c:varyColors val="1"/>${seriesXml}<c:firstSliceAng val="0"/></c:pieChart>`
+      : chart.type === "line"
+        ? `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${seriesXml}<c:marker val="1"/><c:axId val="111111111"/><c:axId val="222222222"/></c:lineChart>`
+        : `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${seriesXml}<c:gapWidth val="60"/><c:axId val="111111111"/><c:axId val="222222222"/></c:barChart>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<c:chartSpace ${CHART_NS} ${A_NS} ${R_NS}>
+<c:chart>${title}<c:plotArea><c:layout/>${plot}${axes}</c:plotArea><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>
+</c:chartSpace>`;
+}
+
+/** One graphicFrame anchored below the sheet's data rows. */
+function drawingPartXml(chartNumber: number, startRow: number): string {
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr ${DRAWING_NS} ${A_NS} ${R_NS}>
+<xdr:twoCellAnchor>
+<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${startRow}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>
+<xdr:to><xdr:col>9</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${startRow + 16}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>
+<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${chartNumber + 1}" name="Chart ${chartNumber}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>
+<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>
+<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart ${CHART_NS} r:id="rId1"/></a:graphicData></a:graphic>
+</xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>
+</xdr:wsDr>`;
+}
+
+const sheetDrawingRels = (chartNumber: number) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${chartNumber}.xml"/>
+</Relationships>`;
+
+const drawingChartRels = (chartNumber: number) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart${chartNumber}.xml"/>
+</Relationships>`;
 
 function sanitizeSheetName(name: string, used: Set<string>): string {
   const base = (name || "Sheet").replace(/[[\]:*?/\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 31) || "Sheet";
@@ -186,13 +431,31 @@ function sanitizeSheetName(name: string, used: Set<string>): string {
   return candidate;
 }
 
-function sheetXml(sheet: XlsxSheet): string {
+function sheetXml(sheet: XlsxSheet, chartNumber: number | null): string {
   const columns = sheet.columns;
   const titleRows = sheet.title ? 1 : 0;
   const subtitleRows = sheet.subtitle ? 1 : 0;
   const headerRow = titleRows + subtitleRows + 1;
   const lastColumn = columnName(Math.max(0, columns.length - 1));
   const rowsXml: string[] = [];
+
+  // Pass 1 — coerce numeric text per column style and pre-evaluate the
+  // aggregates the writer can honestly recompute, so each emitted cell
+  // carries its final value where one is known.
+  const prepared: { value: XlsxCellValue; cached: number | null }[][] = sheet.rows.map((row) =>
+    columns.map((column, colIndex) => {
+      const value = autoNumeric(row[colIndex], column.style ?? COLUMN_STYLE_DEFAULT);
+      const numericColumn = NUMERIC_STYLES.has(column.style ?? COLUMN_STYLE_DEFAULT);
+      if (numericColumn && typeof value === "string" && value.length > 1 && value.startsWith("=")) {
+        // Rebind the model's rows (header = row 1) to this sheet's real rows,
+        // then evaluate the REBOUND formula — the emitted <f> is the rebound
+        // one too, so Excel recomputes exactly what the cache shows.
+        const rebound = shiftFormulaRows(value.slice(1), headerRow - 1);
+        return { value: `=${rebound}`, cached: cachedFormulaValue(rebound, sheet.rows, headerRow) };
+      }
+      return { value, cached: null };
+    }),
+  );
 
   if (sheet.title) {
     rowsXml.push(
@@ -218,12 +481,11 @@ function sheetXml(sheet: XlsxSheet): string {
       .join("")}</row>`,
   );
 
-  sheet.rows.forEach((row, rowIndex) => {
+  prepared.forEach((row, rowIndex) => {
     const rowNumber = headerRow + rowIndex + 1;
-    const cells = columns.map((column, columnIndex) => {
-      const value = row[columnIndex];
+    const cells = columns.map((column, colIndex) => {
       const style = STYLE_INDEX[column.style ?? COLUMN_STYLE_DEFAULT];
-      return cellXml(`${columnName(columnIndex)}${rowNumber}`, value, style);
+      return cellXml(`${columnName(colIndex)}${rowNumber}`, row[colIndex].value, style, row[colIndex].cached);
     });
     rowsXml.push(`<row r="${rowNumber}">${cells.join("")}</row>`);
   });
@@ -253,8 +515,35 @@ function sheetXml(sheet: XlsxSheet): string {
       ? ""
       : `<autoFilter ref="A${headerRow}:${lastColumn}${Math.max(headerRow, lastRow)}"/>`;
 
+  // Conditional formatting (cycle 9): opt-in green→red scale over every
+  // numeric-style column that actually holds at least four values.
+  const conditional: string[] = [];
+  if (sheet.colorScale) {
+    columns.forEach((column, colIndex) => {
+      if (!NUMERIC_STYLES.has(column.style ?? COLUMN_STYLE_DEFAULT)) return;
+      let values = 0;
+      for (const row of prepared) {
+        if (numericValue(row[colIndex]?.value ?? null) !== null) values += 1;
+      }
+      if (values < 4) return;
+      const letter = columnName(colIndex);
+      conditional.push(
+        `<conditionalFormatting sqref="${letter}${headerRow + 1}:${letter}${lastRow}"><colorScale>` +
+          `<cfvo type="min"/><cfvo type="percentile" val="50"/><cfvo type="max"/>` +
+          `<color rgb="FFF8696B"/><color rgb="FFFFEB84"/><color rgb="FF63BE7B"/>` +
+          `</colorScale></conditionalFormatting>`,
+      );
+    });
+  }
+  const conditionalXml = conditional.join("");
+
+  // The chart's drawing anchor sits under the data (cycle 9, A.4).
+  const drawingXml = chartNumber
+    ? `<drawing r:id="rId1"/>`
+    : "";
+
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 <sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
 <dimension ref="A1:${lastColumn}${Math.max(headerRow, lastRow)}"/>
 <sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews>
@@ -263,8 +552,10 @@ function sheetXml(sheet: XlsxSheet): string {
 <sheetData>${rowsXml.join("")}</sheetData>
 ${autofilter}
 ${mergeXml}
+${conditionalXml}
 <pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>
 <pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>
+${drawingXml}
 </worksheet>`;
 }
 
@@ -372,16 +663,44 @@ export function buildXlsx(sheets: XlsxSheet[]): Buffer {
   if (!sheets.length) throw new Error("A workbook needs at least one worksheet.");
   const used = new Set<string>();
   const names = sheets.map((sheet) => sanitizeSheetName(sheet.name, used));
+
+  // Chart parts are numbered in sheet order; each chart gets its own drawing.
+  const chartNumbers = new Map<number, number>();
+  let chartCount = 0;
+  sheets.forEach((sheet, index) => {
+    if (sheet.chart && sheet.chart.series.length && sheet.chart.categories.length) {
+      chartCount += 1;
+      chartNumbers.set(index, chartCount);
+    }
+  });
+
   const entries: ZipEntry[] = [
-    { name: "[Content_Types].xml", data: Buffer.from(CONTENT_TYPES(sheets.length), "utf8") },
+    { name: "[Content_Types].xml", data: Buffer.from(CONTENT_TYPES(sheets.length, chartCount), "utf8") },
     { name: "_rels/.rels", data: Buffer.from(ROOT_RELS, "utf8") },
     { name: "xl/workbook.xml", data: Buffer.from(WORKBOOK(names), "utf8") },
     { name: "xl/_rels/workbook.xml.rels", data: Buffer.from(WORKBOOK_RELS(sheets.length), "utf8") },
     { name: "xl/styles.xml", data: Buffer.from(STYLES, "utf8") },
-    ...sheets.map((sheet, index) => ({
-      name: `xl/worksheets/sheet${index + 1}.xml`,
-      data: Buffer.from(sheetXml(sheet), "utf8"),
-    })),
+    ...sheets.map((sheet, index) => {
+      const chartNumber = chartNumbers.get(index) ?? null;
+      return {
+        name: `xl/worksheets/sheet${index + 1}.xml`,
+        data: Buffer.from(sheetXml(sheet, chartNumber), "utf8"),
+      };
+    }),
   ];
+
+  for (const [sheetIndex, chartNumber] of chartNumbers) {
+    const sheet = sheets[sheetIndex];
+    const chart = sheet.chart!;
+    const titleRows = (sheet.title ? 1 : 0) + (sheet.subtitle ? 1 : 0);
+    const startRow = titleRows + 1 + sheet.rows.length; // one row under the data
+    entries.push(
+      { name: `xl/charts/chart${chartNumber}.xml`, data: Buffer.from(chartPartXml(chart), "utf8") },
+      { name: `xl/drawings/drawing${chartNumber}.xml`, data: Buffer.from(drawingPartXml(chartNumber, startRow), "utf8") },
+      { name: `xl/worksheets/_rels/sheet${sheetIndex + 1}.xml.rels`, data: Buffer.from(sheetDrawingRels(chartNumber), "utf8") },
+      { name: `xl/drawings/_rels/drawing${chartNumber}.xml.rels`, data: Buffer.from(drawingChartRels(chartNumber), "utf8") },
+    );
+  }
+
   return zipFiles(entries);
 }

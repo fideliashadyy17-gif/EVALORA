@@ -72,6 +72,8 @@ export async function auditPdfLayout(bytes: Uint8Array, spec: DocumentSpec): Pro
       // viewer simply hides it. Text whose box leaves the page is lost ink.
       let lastOnPage: { y: number; str: string } | null = null;
       let flagged = false;
+      // Cycle 9 (L3): every text run's conservative box, for overlap + tiny-text.
+      const boxes: { x0: number; y0: number; x1: number; y1: number; size: number; str: string }[] = [];
       for (const item of items) {
         const str = item.str ?? "";
         const t = item.transform ?? [0, 0, 0, 0, 0, 0];
@@ -79,6 +81,7 @@ export async function auditPdfLayout(bytes: Uint8Array, spec: DocumentSpec): Pro
         const y = t[5];
         const w = item.width ?? 0;
         const h = item.height ?? t[3] ?? 0;
+        const size = Math.abs(t[3]) || h;
         if (x < -0.5 || y - h < -0.5 || x + w > viewport.width + 0.5 || y > viewport.height + 0.5) {
           issues.push({
             code: "pdf_out_of_bounds",
@@ -88,7 +91,46 @@ export async function auditPdfLayout(bytes: Uint8Array, spec: DocumentSpec): Pro
           flagged = true;
           break; // one report per page is enough to drive a correction
         }
+        if (w > 0 && h > 0) {
+          // Baseline-anchored box: descender to ascender. Stacked-fraction runs
+          // sit on different baselines, so their boxes stay disjoint — only a
+          // real collision (overprinting lines, a stray overlay) reaches 50%.
+          boxes.push({ x0: x, y0: y - h * 0.3, x1: x + w, y1: y + h * 0.8, size, str });
+        }
+        if (size > 0 && size < 6) {
+          issues.push({
+            code: "pdf_tiny_text",
+            severity: "warning",
+            message: `page ${n}: text is printed at ${size.toFixed(1)}pt ("${str.slice(0, 40)}") — below the 6pt readability floor`,
+          });
+        }
         if (!lastOnPage || y < lastOnPage.y) lastOnPage = { y, str };
+      }
+      // Overlapping text: two runs whose boxes share more than half of the
+      // smaller box are printing on top of each other — unreadable on screen
+      // and in print.
+      if (!flagged) {
+        outer: for (let a = 0; a < boxes.length; a++) {
+          for (let b = a + 1; b < boxes.length; b++) {
+            const p = boxes[a];
+            const q = boxes[b];
+            const ix = Math.min(p.x1, q.x1) - Math.max(p.x0, q.x0);
+            const iy = Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0);
+            if (ix <= 0.5 || iy <= 0.5) continue;
+            const intersection = ix * iy;
+            const areaP = (p.x1 - p.x0) * (p.y1 - p.y0);
+            const areaQ = (q.x1 - q.x0) * (q.y1 - q.y0);
+            const smaller = Math.min(areaP, areaQ);
+            if (smaller > 0 && intersection > 0.5 * smaller) {
+              issues.push({
+                code: "pdf_text_overlap",
+                severity: "error",
+                message: `page ${n}: two text runs print on top of each other ("${p.str.slice(0, 28)}" over "${q.str.slice(0, 28)}")`,
+              });
+              break outer;
+            }
+          }
+        }
       }
       // Text completely outside the page never reaches getTextContent (pdfjs
       // filters it out — verified: a line at y=-60 returns no item at all), so
@@ -435,7 +477,10 @@ export async function auditXlsxLayout(bytes: Uint8Array): Promise<VisualIssue[]>
       merges.push({ c0: colIndex(m[1]), r0: Number(m[2]), c1: colIndex(m[3]), r1: Number(m[4]) });
     }
     const cells = new Map<string, { text: string; style: number }>();
-    for (const m of xml.matchAll(/<c r="([A-Z]+)(\d+)"(?: s="(\d+)")?[^>]*>([\s\S]*?)<\/c>|<c r="([A-Z]+)(\d+)"(?: s="(\d+)")?\s*\/>/g)) {
+    // `[^>/]` (not `[^>]`) keeps the first branch from swallowing a
+    // self-closing `<c …/>` and then running to the NEXT cell's `</c>` — that
+    // latent bug used to attribute one cell's text (and style) to its neighbour.
+    for (const m of xml.matchAll(/<c r="([A-Z]+)(\d+)"(?: s="(\d+)")?[^>/]*>([\s\S]*?)<\/c>|<c r="([A-Z]+)(\d+)"(?: s="(\d+)")?\s*\/>/g)) {
       const letters = m[1] ?? m[5];
       const rowNum = m[2] ?? m[6];
       if (!letters || !rowNum) continue;

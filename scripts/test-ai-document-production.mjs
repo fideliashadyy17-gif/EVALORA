@@ -446,7 +446,7 @@ await test("a draft that fails page-by-page QC is corrected once, then delivered
   const outcome = await runTool("produce_document", DOC_ARGS, { modelTransport: transport });
   ok(!outcome.error, `unexpected error: ${outcome.error?.message ?? ""}`);
   eq(outcome.value.ok, true, JSON.stringify(outcome.value));
-  eq(transport.calls.length, 2, "one failed draft + one corrected draft");
+  eq(transport.calls.length, 4, "author + verify per attempt, two attempts");
 });
 
 await test("when QC keeps failing, nothing is stored and the failure is honest", async () => {
@@ -458,7 +458,7 @@ await test("when QC keeps failing, nothing is stored and the failure is honest",
   eq(res.code, "internal");
   ok(/quality control/i.test(res.summary ?? res.detail ?? res.message ?? ""), res.summary ?? res.detail ?? res.message);
   eq((shared.tables.get("ai_deliverables") ?? []).length, before, "no row written");
-  eq(transport.calls.length, 2, "both attempts were made before refusing");
+  eq(transport.calls.length, 4, "author + verify on both attempts before refusing");
 });
 
 /* ═══ 4. Honest limitation: no model credential → unconfigured, no file ═══ */
@@ -653,7 +653,7 @@ await test("DOCX quality control corrects a thin draft exactly once", async () =
   const outcome = await runTool("produce_document", { ...DOC_ARGS, format: "docx" }, { modelTransport: transport });
   ok(!outcome.error, `unexpected error: ${outcome.error?.message ?? ""}`);
   eq(outcome.value.ok, true);
-  eq(transport.calls.length, 2, "one failed draft + one corrected draft");
+  eq(transport.calls.length, 4, "author + verify per attempt, two attempts");
   eq((shared.tables.get("ai_deliverables") ?? []).length, before + 1, "exactly one corrected file stored");
 });
 

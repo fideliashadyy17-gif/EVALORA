@@ -153,7 +153,8 @@ function load(file, stubs = {}) {
   return m.exports;
 }
 
-const conversation = load('src/lib/ai/conversation.ts');
+const platformIdentity = load('src/lib/ai/platformIdentity.ts');
+const conversation = load('src/lib/ai/conversation.ts', { './platformIdentity': platformIdentity });
 const types = load('src/lib/ai/types.ts');
 const { SAAS_HANDLERS } = load('src/lib/ai/saasTools.ts', { './types': types });
 // composeTranscriptReply is pure; the planner is only needed to run a turn.
