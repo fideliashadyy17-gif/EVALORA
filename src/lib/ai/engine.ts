@@ -25,6 +25,7 @@ import { createHash } from "node:crypto";
 import { approvalRequired, riskOf } from "./risk";
 import { getTool } from "./tools";
 import { failureOf, journalStatusFor, ToolError, type ActorIdentity, type CallScope, type ToolResult } from "./types";
+import { deadlineFrom } from "./executionBudget";
 import type { ProgressEvent } from "./progress";
 import { bindExaminationReference, runTool, type ToolRuntime } from "./handlers";
 import { blockWritesForPreview, runInPreviewScope } from "../supabase/previewScope";
@@ -157,6 +158,12 @@ export interface EngineDeps {
   supabase: SupabaseClient;
   env?: NodeJS.ProcessEnv;
   now?: () => Date;
+  /**
+   * Absolute ms deadline for the WHOLE server function lifetime, set at
+   * server-action entry (cycle 11). Tools that stage long work budget
+   * against it so the turn always finishes inside `maxDuration`.
+   */
+  deadlineAt?: number;
   /** Injected model transport for tests. */
   modelTransport?: ToolRuntime["modelTransport"];
   /**
@@ -674,6 +681,21 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
 
   const startedAt = Date.now();
 
+  // Cycle 11: the journal id reaches the composer through the progress row
+  // the moment it is created - a turn that dies later still showed its real
+  // execution id while it ran. Progress is observability: never fatal.
+  const publishExecutionId = async (id: string | null): Promise<void> => {
+    if (!id) return;
+    try {
+      await deps.admin
+        .from("ai_execution_progress")
+        .update({ execution_id: id })
+        .eq("id", request.scope.requestId);
+    } catch {
+      /* best-effort */
+    }
+  };
+
   const insertExecution = async (status: "started" | "awaiting_approval"): Promise<string | null> => {
     // A preview writes nothing — not even a journal row. The journal records
     // executions; a described-but-not-executed step is not one.
@@ -721,6 +743,7 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
     // The row exists before the claim so the approval can name the execution
     // it authorises.
     executionId = await insertExecution("awaiting_approval");
+    await publishExecutionId(executionId);
     const approval = await obtainApproval(deps, request, executionId, tool);
     if ("pending" in approval) {
       if (executionId) {
@@ -760,6 +783,7 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
     }
   } else {
     executionId = await insertExecution("started");
+    await publishExecutionId(executionId);
   }
 
   if (!executionId && risk === "sensitive") {
@@ -811,6 +835,7 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
     sourceMaterial: deps.sourceMaterial,
     research: deps.research,
     onProgress: deps.onProgress,
+    deadlineAt: deps.deadlineAt ?? deadlineFrom(startedAt),
   };
 
   try {

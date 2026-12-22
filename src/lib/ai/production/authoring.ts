@@ -26,6 +26,8 @@ import {
   aiProviderStatus,
   type ModelReply,
 } from "../provider";
+import { GENERATOR_TIMEOUT_MS } from "../providerManager";
+import { MIN_OPERATION_SLICE_MS, authoringBudgetMs, callTimeoutMs } from "../executionBudget";
 import type { MarkingTransport } from "../../ai-marking";
 import { hasSourceMaterial, type SourceMaterial } from "../sourceMaterial";
 import type { ResearchFinding } from "../research";
@@ -91,6 +93,22 @@ export interface DocumentAuthoringOptions {
   outline?: DocumentOutline | null;
   /** Wall-clock budget for the whole authoring operation (tests inject a small one). */
   budgetMs?: number;
+  /**
+   * Cycle 11: whole-turn server deadline. When present, every model call's
+   * timeout is `min(configured, safe remaining incl. retry/backoff)` and
+   * authoring stops before the post-authoring reserve (verification, render,
+   * visual QC, storage) would be at risk.
+   */
+  deadlineAt?: number;
+  /** Correction pass: ONLY these 1-based section numbers are re-authored. */
+  correctSections?: number[];
+  /** The approved draft the correction pass preserves untouched sections from. */
+  priorSpec?: DocumentSpec;
+  /**
+   * Injected provider-manager for tests only (same seam as ModelCallOptions):
+   * lets a suite observe the per-call timeout the deadline computed.
+   */
+  manager?: NonNullable<Parameters<typeof callModel>[1]>["manager"];
 }
 
 /**
@@ -334,7 +352,7 @@ ${shape}`;
 }
 
 const OUTLINE_RULE = `- You are the OUTLINE stage: return ONLY the outline JSON described above — heading, intent and numbering for each section. Do NOT write section content and do NOT return blocks.
-- Plan 2 to 8 sections (up to 12 for long documents), in reading order, that together cover the brief completely; each "intent" must be specific enough that a different writer cannot drift from the brief; "numbering" states where numbered content continues (e.g. "exercises continue at item 5", "answer key mirrors exercises 1-8").
+- Plan 2 to 6 sections, in reading order, that together cover the brief completely — group related content into complete, dense sections (the server execution window allows about six authoring calls; never omit brief content to reduce the count). each "intent" must be specific enough that a different writer cannot drift from the brief; "numbering" states where numbered content continues (e.g. "exercises continue at item 5", "answer key mirrors exercises 1-8").
 - The outline fixes the title, subtitle, terminology and mathematical notation for every later stage.`;
 
 const SECTION_RULE = `- You write EXACTLY ONE section — the one named below — and return only its blocks; ignore any rule here about how many sections the document has.
@@ -442,9 +460,17 @@ async function planInSections(
 ): Promise<{ spec: DocumentSpec; provider: string; model: string; outline: DocumentOutline }> {
   const env = options.env ?? process.env;
   const startedAt = Date.now();
-  const budgetMs = options.budgetMs ?? 300_000;
+  // Cycle 11: the authoring slice of the whole-turn deadline — everything
+  // left except the reserve for verification, rendering, visual QC and
+  // storage. An explicit budgetMs (tests) still wins.
+  const budgetMs =
+    options.budgetMs ?? (options.deadlineAt ? authoringBudgetMs(options.deadlineAt) : 300_000);
+  const softDeadline = startedAt + budgetMs;
   const checkBudget = (stage: string) => {
-    if (Date.now() - startedAt > budgetMs) {
+    const left = softDeadline - Date.now();
+    // Stop STARTING new work once less than one safe slice remains: the next
+    // call must not be what pushes the turn past the server function cap.
+    if (left < MIN_OPERATION_SLICE_MS) {
       throw new CoreModelError(
         "provider",
         `authoring ran past its ${Math.round(budgetMs / 1000)}s time budget at the ${stage} stage`,
@@ -461,6 +487,11 @@ async function planInSections(
           transport: options.transport,
           maxChars,
           purpose: "generator",
+          // Cycle 11: never ask for more than the safe remaining authoring
+          // time (retry + backoff included) — the configured limit is the
+          // ceiling, the deadline is the truth.
+          timeoutMs: callTimeoutMs(GENERATOR_TIMEOUT_MS, softDeadline),
+          ...(options.manager ? { manager: options.manager } : {}),
           // ONE retry per stage: the budget, not stacked attempts, bounds the
           // whole operation (still within the cycle-10 cap of two retries).
           retries: 1,
@@ -498,8 +529,23 @@ async function planInSections(
 
   const sections: DocumentSection[] = [];
   const priorHeadings: string[] = [];
+  // Cycle 11 targeted correction: preserve every section the reviewer did
+  // NOT flag — same bytes, same numbering, same cross-references — and spend
+  // the budget only on the defective ones.
+  const priorSpec =
+    options.priorSpec && options.priorSpec.sections.length === outline.sections.length
+      ? options.priorSpec
+      : null;
+  const only = options.correctSections?.length
+    ? new Set(options.correctSections.map((n) => n - 1).filter((i) => i >= 0 && i < outline.sections.length))
+    : null;
   for (let i = 0; i < outline.sections.length; i++) {
     const plan = outline.sections[i];
+    if (priorSpec && only && !only.has(i)) {
+      sections.push(priorSpec.sections[i]);
+      priorHeadings.push(priorSpec.sections[i].heading);
+      continue;
+    }
     checkBudget(`section ${i + 1}/${outline.sections.length}`);
     options.onDetail?.(`Writing section ${i + 1}/${outline.sections.length}: ${plan.heading}`);
     const prompt = buildSectionPrompt(input, outline, i, priorHeadings);

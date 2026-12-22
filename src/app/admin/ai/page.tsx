@@ -8,6 +8,12 @@ import { AdminAiSubNav } from "./AdminAiSubNav";
 
 export const metadata: Metadata = { title: "AI operations assistant" };
 export const dynamic = "force-dynamic";
+// Cycle 11: declare the SAME server-function ceiling as /dashboard/ai — the
+// observed production kill was ~300 s on both routes (Vercel default; Hobby
+// max is 300 s and the project plan cannot be read from here, so we never
+// configure a duration the platform may not honour). Every AI turn budgets
+// against this window — see src/lib/ai/executionBudget.ts.
+export const maxDuration = 300;
 
 /**
  * The SaaS Super Admin assistant.

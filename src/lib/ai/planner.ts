@@ -76,6 +76,8 @@ export interface PlanResult {
 export interface PlannerDeps {
   admin: SupabaseClient;
   supabase: SupabaseClient;
+  /** Whole-turn server deadline forwarded to every step (cycle 11). */
+  deadlineAt?: number;
   actor: ActorIdentity;
   scope: CallScope;
   settings: AiOrgSettings;
@@ -1233,6 +1235,7 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
         sourceMaterial,
         research: research.length ? research : undefined,
         onProgress: deps.onProgress,
+        deadlineAt: deps.deadlineAt,
       },
     );
     // Cycle 5 — confirm the real outcome (row/status) before anything
