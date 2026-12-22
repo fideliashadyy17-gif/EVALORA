@@ -27,7 +27,7 @@ import {
   type ModelReply,
 } from "../provider";
 import { GENERATOR_TIMEOUT_MS } from "../providerManager";
-import { MIN_OPERATION_SLICE_MS, authoringBudgetMs, callTimeoutMs } from "../executionBudget";
+import { MIN_OPERATION_SLICE_MS, authoringBudgetMs, callTimeoutMs, deadlineFrom } from "../executionBudget";
 import type { MarkingTransport } from "../../ai-marking";
 import { hasSourceMaterial, type SourceMaterial } from "../sourceMaterial";
 import type { ResearchFinding } from "../research";
@@ -464,7 +464,8 @@ async function planInSections(
   // left except the reserve for verification, rendering, visual QC and
   // storage. An explicit budgetMs (tests) still wins.
   const budgetMs =
-    options.budgetMs ?? (options.deadlineAt ? authoringBudgetMs(options.deadlineAt) : 300_000);
+    options.budgetMs ??
+    (options.deadlineAt ? authoringBudgetMs(options.deadlineAt) : authoringBudgetMs(deadlineFrom(startedAt)));
   const softDeadline = startedAt + budgetMs;
   const checkBudget = (stage: string) => {
     const left = softDeadline - Date.now();

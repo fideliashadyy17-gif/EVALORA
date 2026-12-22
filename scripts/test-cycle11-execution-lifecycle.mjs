@@ -710,7 +710,7 @@ const budget = await import(path.join(outDir, "out/lib/ai/executionBudget.js"));
 await test("budget math: one deadline, reserves, and min(configured, safe remaining)", () => {
   const start = 1_000_000;
   const d = budget.deadlineFrom(start);
-  eq(d, start + budget.FUNCTION_MAX_DURATION_MS - budget.RESPONSE_MARGIN_MS, "deadline = start + 300s - 15s response margin");
+  eq(d, start + budget.FUNCTION_MAX_DURATION_MS - budget.RESPONSE_MARGIN_MS, "deadline = start + window - 15s response margin");
   // Authoring may never touch the post-authoring reserve.
   eq(budget.authoringBudgetMs(d, d - 200_000), 200_000 - budget.POST_AUTHORING_RESERVE_MS, "reserve excluded");
   // Per-request clamp: configured limit is the ceiling, the deadline the truth;
@@ -724,13 +724,13 @@ await test("budget math: one deadline, reserves, and min(configured, safe remain
 await test("both AI routes declare the same server-function ceiling", () => {
   const admin = readFileSync(path.join(root, "src/app/admin/ai/page.tsx"), "utf8");
   const dash = readFileSync(path.join(root, "src/app/dashboard/ai/page.tsx"), "utf8");
-  ok(/export const maxDuration = 300;/.test(admin), "admin route declares maxDuration = 300");
-  ok(/export const maxDuration = 300;/.test(dash), "dashboard route declares maxDuration = 300 (Next requires a literal)");
+  ok(/export const maxDuration = 600;/.test(admin), "admin route declares maxDuration = 600");
+  ok(/export const maxDuration = 600;/.test(dash), "dashboard route declares maxDuration = 600 (Next requires a literal)");
   const budgetSrc = readFileSync(path.join(root, "src/lib/ai/executionBudget.ts"), "utf8");
   const shared = Number(/FUNCTION_MAX_DURATION_MS = (\d[\d_]*)/.exec(budgetSrc)?.[1]?.replace(/_/g, ""));
-  eq(shared, 300_000, "shared constant is 300s");
+  eq(shared, 600_000, "shared constant is 600s (Cycle 12, Pro verified)");
   // The literals on both routes must equal the shared constant / 1000.
-  eq(300, shared / 1000, "route literals match the shared budget");
+  eq(600, shared / 1000, "route literals match the shared budget");
 });
 
 await test("every authoring request timeout is clamped to the safe remaining budget", async () => {
@@ -818,7 +818,8 @@ await test("targeted correction re-authors ONLY the attributed section; the rest
 });
 
 await test("reconcileStaleExecutions: a function kill can never leave a permanent `started`", async () => {
-  const oldIso = new Date(Date.now() - 400_000).toISOString();
+  // Older than staleAfterMs() (= window + 30 s) whatever the window is.
+  const oldIso = new Date(Date.now() - budget.staleAfterMs() - 60_000).toISOString();
   const freshIso = new Date().toISOString();
   const staleP = "11111111-1111-4111-8111-111111111111";
   const staleE = "22222222-2222-4222-8222-222222222222";

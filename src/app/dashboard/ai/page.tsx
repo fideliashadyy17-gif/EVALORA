@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 // Next.js requires a numeric LITERAL here (a computed expression fails the
 // build); test-cycle11 pins it to FUNCTION_MAX_DURATION_MS / 1000 from
 // src/lib/ai/executionBudget.ts, the single source both routes mirror.
-export const maxDuration = 300;
+export const maxDuration = 600;
 
 /**
  * The native assistant.

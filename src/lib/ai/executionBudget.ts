@@ -8,6 +8,11 @@
  * rendering, visual QC and storage — journal stuck at `started`, and the
  * composers showed a generic "could not reach the assistant" error.
  *
+ * Cycle 12: the project plan was verified in the Vercel dashboard (Pro,
+ * function ceiling 800 s), so the window is extended to 600 s — a measured
+ * middle ground: 6 sections at Arena's observed 40–100 s/section fit inside
+ * the 510 s authoring slice with the full QC reserve intact.
+ *
  * This module is the single source of truth for that window:
  * - `deadlineFrom(turnStartedAt)` — one absolute deadline for the WHOLE
  *   turn (set at server-action entry, BEFORE planning, so pre-tool time
@@ -21,14 +26,19 @@
  * Measured numbers (production runs 2026-12-21/22): post-authoring phases
  * (verify → render → validate → visual QC → store) took ≈ 15–30 s; a
  * section call ≈ 15–40 s; Arena planning ≈ 8 s typical, up to ~77 s of
- * pre-tool overhead observed once. Never raise the platform ceiling we
- * cannot verify: Vercel Hobby max = 300 s, Pro max = 800 s — the connected
- * API token cannot read the project's plan, so we configure only the
- * 300 s that production has proven it honours.
+ * pre-tool overhead observed once, and 40–100 s/section in the slow
+ * window of 2026-12-22 evening (why600 s, not 300: at 100 s/section a
+ * 6-section document cannot finish a 205 s authoring slice honestly).
+ * Platform ceiling verified on the Vercel dashboard (cycle 12): Pro plan,
+ * maxDuration allowed up to 800 s — 600 s is configured, never more.
  */
 
-/** Matches `maxDuration` on /admin/ai and /dashboard/ai — configure together. */
-export const FUNCTION_MAX_DURATION_MS = 300_000;
+/**
+ * Matches `maxDuration` on /admin/ai and /dashboard/ai — configure together
+ * (all three are pinned to the same value by test-cycle11). Pro plan,
+ * verified: the platform accepts up to 800 s; 600 s is the Cycle-12 window.
+ */
+export const FUNCTION_MAX_DURATION_MS = 600_000;
 
 /** Serialise the final response + last journal/progress writes after storage. */
 export const RESPONSE_MARGIN_MS = 15_000;
