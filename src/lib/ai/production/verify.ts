@@ -25,6 +25,8 @@
  */
 
 import { callModel, extractJsonObject, type ModelReply } from "../provider";
+import { PLANNER_TIMEOUT_MS } from "../providerManager";
+import { callTimeoutMs } from "../executionBudget";
 import type { MarkingTransport } from "../../ai-marking";
 import type { DocumentSpec } from "./authoring";
 import type { SourceMaterial } from "../sourceMaterial";
@@ -45,12 +47,14 @@ export interface VerifyOptions {
   transport?: MarkingTransport | undefined;
   material?: SourceMaterial | undefined;
   flavor?: string | undefined;
+  /** Cycle 11: clamp this call to the safe remaining turn budget. */
+  deadlineAt?: number | undefined;
 }
 
 export type VerificationOutcome =
   | { status: "ok"; note: string }
   | { status: "inconclusive"; note: string }
-  | { status: "issues"; issues: string[]; note: string };
+  | { status: "issues"; issues: string[]; sections?: number[]; note: string };
 
 /** Spec payloads are capped: the reviewer sees structure + all content, not megabytes. */
 const MAX_SPEC_CHARS = 20_000;
@@ -65,8 +69,9 @@ Check, in order:
 
 Reply with ONLY a JSON object, no prose, no markdown fences:
 {"ok": true} when nothing worth fixing was found, or
-{"ok": false, "issues": ["short actionable finding 1", "finding 2"]}
-Write each issue in the language of the document. Never invent findings to appear diligent; if the content is sound, return ok:true. If you cannot verify something, leave it out of the issues rather than guessing.`;
+{"ok": false, "issues": [{"section": 3, "problem": "short actionable finding"}, {"section": 0, "problem": "document-wide finding"}]}
+"section" is the 1-based number of the draft's sections array (cite the EXACT section that must be rewritten; use 0 only for findings that span the whole document). The correction pass rewrites ONLY the sections you cite, so a wrong number rewrites the wrong content — double-check it against the section headings.
+Write each problem in the language of the document. Never invent findings to appear diligent; if the content is sound, return ok:true. If you cannot verify something, leave it out of the issues rather than guessing.`;
 
 function buildUserPrompt(request: VerifyRequest, spec: DocumentSpec): string {
   const original = [
@@ -84,7 +89,8 @@ function buildUserPrompt(request: VerifyRequest, spec: DocumentSpec): string {
     json.length > MAX_SPEC_CHARS
       ? `${json.slice(0, MAX_SPEC_CHARS)}\n… (spec truncated for review; the structure and most content are above)`
       : json;
-  return `${original}\n\nDrafted document JSON:\n${specBlock}`;
+  const sectionList = spec.sections.map((s, i) => `${i + 1}. ${s.heading}`).join("\n");
+  return `${original}\n\nSections (cite these numbers):\n${sectionList}\n\nDrafted document JSON:\n${specBlock}`;
 }
 
 /**
@@ -106,6 +112,9 @@ export async function runDocumentVerification(
         transport: options.transport,
         maxChars: 40_000,
         purpose: "planner",
+        ...(options.deadlineAt
+          ? { timeoutMs: callTimeoutMs(PLANNER_TIMEOUT_MS, options.deadlineAt) }
+          : {}),
         // Same declaration the author call used: the brief travels under the
         // planner's flag; material only when it exists and was declared.
         containsStudentData: Boolean(options.material?.containsStudentData),
@@ -134,13 +143,33 @@ export async function runDocumentVerification(
   if (verdict && typeof verdict === "object" && !Array.isArray(verdict)) {
     const v = verdict as { ok?: unknown; issues?: unknown };
     if (v.ok === false) {
-      const issues = Array.isArray(v.issues)
-        ? v.issues.filter((i): i is string => typeof i === "string" && i.trim().length > 0).map((i) => i.trim())
-        : [];
+      // Cycle 11: findings may be objects {section, problem} so the
+      // correction pass rewrites ONLY the defective sections. Plain strings
+      // (legacy doubles, older prompts) stay valid and simply carry no
+      // attribution → the pipeline falls back to the full bounded re-author.
+      const issues: string[] = [];
+      const sections: number[] = [];
+      for (const item of Array.isArray(v.issues) ? v.issues : []) {
+        if (typeof item === "string" && item.trim()) {
+          issues.push(item.trim());
+          continue;
+        }
+        if (item && typeof item === "object" && !Array.isArray(item)) {
+          const o = item as { section?: unknown; problem?: unknown; text?: unknown; finding?: unknown };
+          const problem = [o.problem, o.text, o.finding].find(
+            (x): x is string => typeof x === "string" && x.trim().length > 0,
+          );
+          if (!problem) continue;
+          const n = typeof o.section === "number" && Number.isInteger(o.section) ? o.section : 0;
+          issues.push(n >= 1 ? `Section ${n}: ${problem.trim()}` : problem.trim());
+          if (n >= 1 && !sections.includes(n)) sections.push(n);
+        }
+      }
       if (issues.length > 0) {
         return {
           status: "issues",
           issues: issues.slice(0, 8),
+          ...(sections.length ? { sections: sections.sort((a, b) => a - b) } : {}),
           note: `content review found ${issues.length} issue(s)`,
         };
       }

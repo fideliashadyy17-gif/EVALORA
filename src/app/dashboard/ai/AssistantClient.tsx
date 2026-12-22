@@ -23,6 +23,11 @@ import {
 } from "@/components/assistant/AssistantWorkspace";
 import { AssistantMarkdown } from "@/components/assistant/AssistantMarkdown";
 import { approveAssistantAction, runAssistant, type AssistantTurn } from "./actions";
+import {
+  stageLine,
+  startExecutionProgressPoll,
+  type ExecutionProgressView,
+} from "@/components/assistant/executionProgress";
 
 export interface QuickRights {
   exams: boolean;
@@ -244,6 +249,8 @@ export function AssistantClient({
   const [turns, setTurns] = useState<AssistantTurn[]>([]);
   const [pending, startTransition] = useTransition();
   const requestId = useRef<string | null>(null);
+  // Live stage + real execution id while this turn runs (cycle 11).
+  const [progress, setProgress] = useState<ExecutionProgressView | null>(null);
   const latestConversation = turns.at(-1)?.conversation;
 
   const submit = (mode: "preview" | "execute", textOverride?: string) => {
@@ -252,6 +259,8 @@ export function AssistantClient({
     if (!requestId.current) requestId.current = crypto.randomUUID();
     const id = requestId.current;
     startTransition(async () => {
+      setProgress({ status: "running", stage: "connecting" });
+      const stopProgress = startExecutionProgressPoll(id, setProgress);
       let turn: AssistantTurn;
       try {
         turn = await runAssistant({
@@ -278,6 +287,8 @@ export function AssistantClient({
           errorKind: "transmission",
         };
       }
+      stopProgress();
+      setProgress(null);
       setTurns((current) => [turn, ...current]);
       if (!turn.error) {
         setInstruction("");
@@ -335,6 +346,12 @@ export function AssistantClient({
               Nothing is created or changed by “Preview”.
             </span>
           </div>
+          {pending && progress && (
+            <p className="mt-2 text-[11px] text-ink-soft">
+              {stageLine(progress)}
+              {progress.executionId ? ` · Exec ${String(progress.executionId).slice(0, 8)}` : ""}
+            </p>
+          )}
         </div>
         {turns.map((turn, index) => (
           <EmbeddedTurn key={`${turn.instruction}-${index}`} turn={turn} canApproveSensitive={canApproveSensitive} />

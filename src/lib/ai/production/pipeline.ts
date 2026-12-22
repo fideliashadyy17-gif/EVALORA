@@ -26,6 +26,16 @@ import type { MarkingTransport } from "../../ai-marking";
 import type { ResearchFinding } from "../research";
 import type { ProgressEvent } from "../progress";
 import { modelDocumentPlan, type DocumentOutline, type DocumentSpec } from "./authoring";
+import {
+  MIN_OPERATION_SLICE_MS,
+  POST_AUTHORING_RESERVE_MS,
+  RENDER_GATE_MS,
+  STORE_GATE_MS,
+  VERIFY_GATE_MS,
+  authoringBudgetMs,
+  deadlineFrom,
+  remainingMs,
+} from "../executionBudget";
 import { runDocumentVerification } from "./verify";
 import {
   DOCUMENT_FORMATS,
@@ -54,6 +64,8 @@ export interface DocumentProductionInput {
   /** Real execution progress for this submission (see progress.ts). */
   onProgress?: (event: ProgressEvent) => void | Promise<void>;
   now: () => Date;
+  /** Whole-turn server deadline (cycle 11); defaults to now + safe window. */
+  deadlineAt?: number;
   args: Record<string, unknown>;
 }
 
@@ -170,6 +182,23 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
     }
   };
 
+  // Cycle 11: one deadline for the whole turn; every phase below checks it
+  // BEFORE starting, so the function always ends inside `maxDuration` with a
+  // truthful terminal state instead of being killed mid-stage.
+  // `input.now()` is the document's DATE LABEL (fixtures pin it); the budget
+  // runs on the real wall clock — otherwise a pinned date would put the
+  // deadline in the past and every direct call would fail honestly but wrongly.
+  const deadlineAt = input.deadlineAt ?? deadlineFrom(Date.now());
+  const need = (gateMs: number, what: string): void => {
+    if (remainingMs(deadlineAt) < gateMs) {
+      throw new ToolError(
+        "internal",
+        `Not enough of the server execution budget remains for ${what} — stopping safely before it starts. Nothing was saved, so there is no broken file to download.`,
+        "Retry the request; the pipeline stops early with an honest message instead of letting the server function be killed mid-run.",
+      );
+    }
+  };
+
   const material = materialForCall(input.sourceMaterial, args.fromAttachments);
   if (args.fromAttachments && !material) {
     throw new ToolError(
@@ -190,6 +219,10 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
   let rendered!: { bytes: Uint8Array; pages: number };
   let qc!: QcResult;
   let correction: string[] = [];
+  // Section numbers the reviewer attributed issues to (cycle 11): only those
+  // are re-authored on the correction pass; every other section is preserved
+  // byte-for-byte from the approved draft. Undefined → full re-author.
+  let correctionSections: number[] | undefined;
   // Honest record of the pre-render content review (Axe A.1): "passed",
   // "inconclusive (…)" — never claimed when the stage did not run.
   let verificationNote = "content review not run";
@@ -203,6 +236,7 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
           : `Fixing ${correction.length} quality-control finding(s)`,
     });
     try {
+      need(POST_AUTHORING_RESERVE_MS + MIN_OPERATION_SLICE_MS, "document authoring");
       const authored = await modelDocumentPlan(
         {
           title: args.title,
@@ -223,6 +257,14 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
           material,
           flavor: input.flavor,
           outline,
+          deadlineAt,
+          budgetMs: authoringBudgetMs(deadlineAt),
+          // Targeted correction keeps the APPROVED draft: on attempt 2 the
+          // current spec (attempt 1's) travels along, untouched except for
+          // the attributed sections.
+          ...(attempt > 1 && correctionSections?.length
+            ? { correctSections: correctionSections, priorSpec: spec }
+            : {}),
           onDetail: (detail) => void emit({ stage: attempt === 1 ? "authoring" : "correcting", detail }),
         },
       );
@@ -252,6 +294,7 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
     // ok:false → correction pass (same bounded 2-attempt loop as QC findings);
     // no verdict → inconclusive → production continues and the summary says so.
     await emit({ stage: "verifying", detail: "Cross-checking calculations and answer keys" });
+    need(VERIFY_GATE_MS, "content verification");
     const verification = await runDocumentVerification(
       spec,
       {
@@ -268,11 +311,13 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
         transport: input.modelTransport,
         material,
         flavor: input.flavor,
+        deadlineAt,
       },
     );
     verificationNote = verification.note;
     if (verification.status === "issues") {
       correction = verification.issues;
+      correctionSections = verification.sections;
       if (attempt === 2) {
         const more = verification.issues.length > 1 ? `; ${verification.issues.length - 1} more issue(s)` : "";
         throw new ToolError(
@@ -288,6 +333,7 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
     // a transient failure here resumes THIS chain with the same spec — the
     // completed authoring and verification are not thrown away.
     const renderAndInspect = async (): Promise<{ r: { bytes: Uint8Array; pages: number }; q: QcResult }> => {
+      need(RENDER_GATE_MS, "file construction, structural validation and visual QC");
       await emit({ stage: "constructing", detail: `Building the ${FORMAT_LABEL[format]} file` });
       const r = await renderSpec(spec, format, {
         byline: args.audience ? `Prepared for: ${args.audience}` : undefined,
@@ -337,6 +383,9 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
     }
     if (qc.ok) break;
     correction = qc.problems;
+    // Layout findings are not section-attributed: the safe fallback is the
+    // full bounded re-author this loop always did.
+    correctionSections = undefined;
     if (attempt === 2) {
       throw new ToolError(
         "internal",
@@ -380,6 +429,7 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
   }
 
   // ── Store the validated file, then present real links ───────────────────
+  need(STORE_GATE_MS, "storage of the finished file");
   await emit({ stage: "storing", detail: `Saving ${filename}` });
   const storeOnce = () =>
     saveDeliverable(input.admin, {

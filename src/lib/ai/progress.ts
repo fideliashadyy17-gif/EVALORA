@@ -12,6 +12,7 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { staleAfterMs } from "./executionBudget";
 
 export type ProgressStage =
   | "starting"
@@ -84,6 +85,42 @@ export function terminalProgressFor(executed: {
     detail: executed.length ? `${executed.length} operation(s) completed` : "Reply ready",
     status: "done",
   };
+}
+
+/**
+ * Cycle 11 - self-healing lifecycle: a function killed at the platform cap
+ * cannot write its own terminal state, so nothing else would ever clear it.
+ * Entry points (a new turn, the progress poll) run this first: rows still
+ * `running`/`started` from BEFORE the safe window are marked failed with the
+ * truthful reason. Idempotent, bounded, never throws.
+ */
+export async function reconcileStaleExecutions(admin: SupabaseClient): Promise<void> {
+  const cutoff = new Date(Date.now() - staleAfterMs()).toISOString();
+  try {
+    await admin
+      .from("ai_execution_progress")
+      .update({
+        status: "failed",
+        stage: "failed",
+        detail: "The server execution reached its time limit and was terminated - nothing further ran for this attempt.",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("status", "running")
+      .lt("updated_at", cutoff);
+    await admin
+      .from("ai_executions")
+      .update({
+        status: "failed",
+        error_code: "internal",
+        error_message:
+          "Execution reached the server function time limit and was terminated before finishing. Nothing was saved from this attempt.",
+        latency_ms: staleAfterMs(),
+      })
+      .eq("status", "started")
+      .lt("created_at", cutoff);
+  } catch {
+    /* observability and repair never break the operation */
+  }
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

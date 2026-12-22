@@ -43,7 +43,8 @@ import type { ExecutionOutcome } from "@/lib/ai/engine";
 import { ToolError } from "@/lib/ai/types";
 import { subjectScopeGate } from "@/lib/ai/subjectScope";
 import { decideApprovalForAssistant } from "@/lib/ai/approvals";
-import { progressWriter, terminalProgressFor } from "@/lib/ai/progress";
+import { progressWriter, reconcileStaleExecutions, terminalProgressFor } from "@/lib/ai/progress";
+import { deadlineFrom } from "@/lib/ai/executionBudget";
 
 /**
  * What the page already knows, in the shape the deterministic rules read.
@@ -324,6 +325,12 @@ export async function runAssistant(input: {
   // execution points (planner, steps, document pipeline), polled by the
   // composer while this turn runs. Never simulated.
   const emit = progressWriter(admin, { id: requestId, organizationId: org.id, userId: ctx.user.id });
+  // Cycle 11: one hard deadline for the WHOLE server function lifetime
+  // (matches `maxDuration` on this route) - set before planning, so every
+  // stage budgets against the same clock. Also self-heals rows a previous
+  // function kill could not finalise.
+  const deadlineAt = deadlineFrom(Date.now());
+  await reconcileStaleExecutions(admin);
 
   // ── Execute the instruction ─────────────────────────────────────────
   let executed: AssistantTurn["executed"] = [];
@@ -354,6 +361,7 @@ export async function runAssistant(input: {
         hasPermission,
         onProgress: emit,
         subjectScope: subjectScopeGate(admin, org.id, ctx.user.id),
+        deadlineAt,
         context: [renderContextForModel(context, 3000), pageContextText].join("\n\n"),
         facts: factsFromPage(pageContext),
         // The school's real catalogue, so a short answer like "CE2" resolves to
@@ -497,6 +505,7 @@ export async function runAssistantTool(input: {
   }
   const supabase = await createClient();
   const admin = createAdminClient();
+  const deadlineAt = deadlineFrom(Date.now());
   const outcome = await executeTool(
     {
       tool: input.tool,
@@ -512,6 +521,7 @@ export async function runAssistantTool(input: {
       // policies do not apply to it either. Same resolver the agent routes use —
       // one rule for the dashboard, the API and MCP.
       subjectScope: subjectScopeGate(admin, org.id, ctx.user.id),
+      deadlineAt,
       admin,
       supabase,
       modelTransport: undefined,
@@ -646,6 +656,9 @@ export async function runSaaSAssistant(input: {
   // Real execution progress for this submission (same engine, SaaS context):
   // written only at actual execution points, polled by the composer.
   const emit = progressWriter(admin, { id: requestId, organizationId: platformOrg.id, userId: ctx.user.id });
+  // Cycle 11: same whole-turn deadline and self-healing as the org assistant.
+  const deadlineAt = deadlineFrom(Date.now());
+  await reconcileStaleExecutions(admin);
 
   let executed: AssistantTurn["executed"] = [];
   let reply = "";
@@ -667,6 +680,7 @@ export async function runSaaSAssistant(input: {
         hasPermission,
         onProgress: emit,
         subjectScope: subjectScopeGate(admin, platformOrg.id, ctx.user.id),
+        deadlineAt,
         context:
           "You are in the SaaS Super Admin console of Evalora. You help with platform operations: registered institutions, subscriptions, plans, global usage, statistics and operational issues. Every fact must come from the platform tools\u2019 results, never from guesses. This console never touches organization content (classes, questions, examinations): those are the organization workspace\u2019s business.",
         catalog: { classes: [], subjects: [] },

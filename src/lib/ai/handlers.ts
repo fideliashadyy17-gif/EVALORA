@@ -70,6 +70,8 @@ export interface ToolRuntime {
   settings: AiOrgSettings;
   env: NodeJS.ProcessEnv;
   now: () => Date;
+  /** Whole-turn server deadline (cycle 11, see executionBudget.ts). */
+  deadlineAt?: number;
   modelTransport?: MarkingTransport;
   /**
    * Permission check for a caller authenticated WITHOUT a browser cookie.
@@ -5432,6 +5434,7 @@ async function produceDocument(runtime: ToolRuntime, args: Record<string, unknow
     research: runtime.research,
     onProgress: runtime.onProgress,
     now: runtime.now,
+    deadlineAt: runtime.deadlineAt,
     args,
   });
 }
@@ -5463,6 +5466,7 @@ async function producePlatformReport(runtime: ToolRuntime, args: Record<string, 
     research: runtime.research,
     onProgress: runtime.onProgress,
     now: runtime.now,
+    deadlineAt: runtime.deadlineAt,
     args,
   });
 }

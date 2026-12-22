@@ -782,7 +782,10 @@ export function AssistantWorkspace({
                         <Dot /> <Dot delay={150} /> <Dot delay={300} />
                       </span>
                       {/* Real stage from the server's execution points. */}
-                      <span>{stageLine(progress)}</span>
+                      <span>
+                        {stageLine(progress)}
+                        {progress?.executionId ? ` · Exec ${String(progress.executionId).slice(0, 8)}` : ""}
+                      </span>
                     </span>
                   </div>
                 </div>

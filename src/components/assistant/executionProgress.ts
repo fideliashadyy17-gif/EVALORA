@@ -15,6 +15,8 @@ export interface ExecutionProgressView {
   detail?: string | null;
   stepsDone?: number | null;
   stepsTotal?: number | null;
+  /** The real ai_executions id, as soon as the journal row exists (cycle 11). */
+  executionId?: string | null;
 }
 
 /** Short composer/button labels per real server stage. */
