@@ -725,8 +725,12 @@ await test("both AI routes declare the same server-function ceiling", () => {
   const admin = readFileSync(path.join(root, "src/app/admin/ai/page.tsx"), "utf8");
   const dash = readFileSync(path.join(root, "src/app/dashboard/ai/page.tsx"), "utf8");
   ok(/export const maxDuration = 300;/.test(admin), "admin route declares maxDuration = 300");
-  ok(/FUNCTION_MAX_DURATION_MS \/ 1000/.test(dash), "dashboard route derives maxDuration from the shared constant");
-  ok(/FUNCTION_MAX_DURATION_MS = 300_000/.test(readFileSync(path.join(root, "src/lib/ai/executionBudget.ts"), "utf8")), "shared constant is 300s");
+  ok(/export const maxDuration = 300;/.test(dash), "dashboard route declares maxDuration = 300 (Next requires a literal)");
+  const budgetSrc = readFileSync(path.join(root, "src/lib/ai/executionBudget.ts"), "utf8");
+  const shared = Number(/FUNCTION_MAX_DURATION_MS = (\d[\d_]*)/.exec(budgetSrc)?.[1]?.replace(/_/g, ""));
+  eq(shared, 300_000, "shared constant is 300s");
+  // The literals on both routes must equal the shared constant / 1000.
+  eq(300, shared / 1000, "route literals match the shared budget");
 });
 
 await test("every authoring request timeout is clamped to the safe remaining budget", async () => {
