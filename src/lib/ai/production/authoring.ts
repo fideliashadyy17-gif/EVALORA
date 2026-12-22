@@ -491,6 +491,9 @@ async function planInSections(
           // time (retry + backoff included) — the configured limit is the
           // ceiling, the deadline is the truth.
           timeoutMs: callTimeoutMs(GENERATOR_TIMEOUT_MS, softDeadline),
+          // Retries count against the SAME slice: the manager never starts
+          // an attempt that could run past the authoring deadline.
+          deadlineAt: softDeadline,
           ...(options.manager ? { manager: options.manager } : {}),
           // ONE retry per stage: the budget, not stacked attempts, bounds the
           // whole operation (still within the cycle-10 cap of two retries).

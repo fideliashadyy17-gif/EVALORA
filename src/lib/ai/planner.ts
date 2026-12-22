@@ -616,6 +616,7 @@ export async function planInstruction(instruction: string, deps: PlannerDeps): P
         preferred: { provider: provider.provider, model: provider.model },
         transport: deps.modelTransport,
         containsStudentData: deps.containsStudentData,
+        deadlineAt: deps.deadlineAt,
       },
     );
     const parsed = extractJsonObject(reply.text) as Record<string, unknown>;
@@ -1509,6 +1510,7 @@ async function answerFromAttachments(
       preferred: { provider: provider.provider, model: provider.model },
       transport: deps.modelTransport,
       containsStudentData: deps.containsStudentData,
+      deadlineAt: deps.deadlineAt,
     },
   );
   const answer = String(answered.text ?? "").trim();
@@ -1572,6 +1574,7 @@ async function conversationalAnswer(
       preferred: { provider: provider.provider, model: provider.model },
       transport: deps.modelTransport,
       containsStudentData: false,
+      deadlineAt: deps.deadlineAt,
     },
   );
   const answer = String(answered.text ?? "").trim();

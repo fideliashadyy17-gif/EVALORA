@@ -122,6 +122,14 @@ export interface ProviderRequest {
   purpose?: "planner" | "generator";
   /** Per-call ceiling. Defaults to 30 s. */
   timeoutMs?: number;
+  /**
+   * Whole-turn deadline (epoch ms). Cycle 11: stacked per-attempt timeouts
+   * blew the 300 s function wall in production (two 64 s attempts inside one
+   * "clamped" section call) with the journal still `started`. When set, every
+   * attempt — retry included — shrinks its timeout to the safe remainder and
+   * attempts starve once the remainder cannot fit the 5 s floor.
+   */
+  deadlineAt?: number;
   /** Retries per provider for transient failures. Defaults to 2. */
   retries?: number;
   /**
@@ -311,6 +319,16 @@ const BREAKER_COOLDOWN_MS = 60_000;
  */
 export const GENERATOR_TIMEOUT_MS = 120_000;
 export const PLANNER_TIMEOUT_MS = 30_000;
+/**
+ * Cycle 11 deadline margin for a single attempt: an attempt must leave this
+ * much of the turn deadline untouched so verification, QC, storage and the
+ * reply still fit. Mirrors the retry/backoff allowance in ./executionBudget
+ * (the single source for the turn budget) — kept local because six
+ * build/test scripts transpile THIS file standalone and their module seam
+ * cannot resolve a sibling TS module; test-cycle11 pins the two equal.
+ */
+export const ATTEMPT_DEADLINE_MARGIN_MS = 5_000;
+
 /** Transient-failure retries per request. The cycle-10 cap is TWO retries. */
 export const GENERATOR_RETRIES = 2;
 export const PLANNER_RETRIES = 2;
@@ -770,9 +788,27 @@ export async function generateWithProviders(
       const isLastModel = mi === models.length - 1;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      // Cycle 11 budget rule: a retry may only START while safe time remains,
+      // and each attempt's timeout is the smaller of the configured ceiling
+      // and the safe remainder — attempts never stack past the turn deadline.
+      const left = request.deadlineAt != null ? request.deadlineAt - now() : null;
+      const thisTimeout =
+        left == null
+          ? timeoutMs
+          : left <= ATTEMPT_DEADLINE_MARGIN_MS + 1_000
+            ? 0
+            : Math.min(timeoutMs, Math.max(ATTEMPT_DEADLINE_MARGIN_MS, left - ATTEMPT_DEADLINE_MARGIN_MS));
+      if (thisTimeout <= 0) {
+        lastFailure = {
+          provider: spec.id,
+          kind: "timeout",
+          message: `${spec.label}: not enough of the server execution budget left to start another attempt.`,
+        };
+        break;
+      }
       const started = now();
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const timer = setTimeout(() => controller.abort(), thisTimeout);
       try {
         const response = await fetchImpl(urlFor(spec, model, apiKey, env), {
           method: "POST",
@@ -879,7 +915,7 @@ export async function generateWithProviders(
           provider: spec.id,
           kind: aborted ? "timeout" : "provider_error",
           message: aborted
-            ? `${spec.label} did not answer within ${timeoutMs}ms.`
+            ? `${spec.label} did not answer within ${thisTimeout}ms.`
             : `${spec.label} could not be reached: ${SAFE_REASON(String((error as Error)?.message ?? error))}`,
         };
         attempts.push({ provider: spec.id, model, ok: false, ms, failure });

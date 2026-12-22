@@ -141,6 +141,8 @@ export interface ModelCallOptions {
    */
   timeoutMs?: number;
   retries?: number;
+  /** Whole-turn deadline forwarded to the manager (see ProviderRequest). */
+  deadlineAt?: number;
   /**
    * Whether the request carries identifiable student data — names, marks,
    * answers, attendance, scripts.
@@ -231,6 +233,7 @@ export async function callModel(
       containsStudentData: options.containsStudentData,
       ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
       ...(options.retries !== undefined ? { retries: options.retries } : {}),
+      ...(options.deadlineAt !== undefined ? { deadlineAt: options.deadlineAt } : {}),
     },
     env,
   );
