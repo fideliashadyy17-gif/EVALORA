@@ -43,7 +43,7 @@ import type { ExecutionOutcome } from "@/lib/ai/engine";
 import { ToolError } from "@/lib/ai/types";
 import { subjectScopeGate } from "@/lib/ai/subjectScope";
 import { decideApprovalForAssistant } from "@/lib/ai/approvals";
-import { progressWriter } from "@/lib/ai/progress";
+import { progressWriter, terminalProgressFor } from "@/lib/ai/progress";
 
 /**
  * What the page already knows, in the shape the deterministic rules read.
@@ -456,21 +456,10 @@ export async function runAssistant(input: {
     }
   }
 
-  // Terminal progress state for this submission: delivered, or held for the
-  // human approval that nothing may bypass.
-  if (executed.some((e) => e.code === "approval_required")) {
-    await emit({
-      stage: "awaiting_approval",
-      detail: "A human approval is required — nothing has been changed",
-      status: "awaiting_approval",
-    });
-  } else {
-    await emit({
-      stage: "complete",
-      detail: executed.length ? `${executed.length} operation(s) completed` : "Reply ready",
-      status: "done",
-    });
-  }
+  // Terminal progress state for this submission (cycle 10, truthful): only
+  // real successes count as completed — a failed operation ends the row as
+  // `failed` with its own detail, never as a success.
+  await emit(terminalProgressFor(executed));
 
   return {
     instruction,
@@ -732,19 +721,9 @@ export async function runSaaSAssistant(input: {
   }
 
   if (!failure) {
-    if (executed.some((e) => e.code === "approval_required")) {
-      await emit({
-        stage: "awaiting_approval",
-        detail: "A human approval is required — nothing has been changed",
-        status: "awaiting_approval",
-      });
-    } else {
-      await emit({
-        stage: "complete",
-        detail: executed.length ? `${executed.length} operation(s) completed` : "Reply ready",
-        status: "done",
-      });
-    }
+    // Same truthful terminal state as the organization assistant: a failed
+    // operation is reported as failed, never as "completed".
+    await emit(terminalProgressFor(executed));
   }
 
   return {

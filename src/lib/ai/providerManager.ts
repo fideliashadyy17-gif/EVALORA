@@ -136,6 +136,8 @@ export interface ProviderRequest {
   now?: () => number;
   /** Injectable sleep for tests, so backoff does not slow the suite. */
   sleep?: (ms: number) => Promise<void>;
+  /** Injectable jitter source for tests (defaults to Math.random). */
+  random?: () => number;
   /** Restrict to these providers (tests, or an org preference). */
   only?: ProviderId[];
   /**
@@ -297,8 +299,21 @@ export interface BreakerState {
 }
 const BREAKER_THRESHOLD = 3;
 const BREAKER_COOLDOWN_MS = 60_000;
-/** Per-attempt budget for "generator" calls (whole-paper authoring). */
-const GENERATOR_TIMEOUT_MS = 90_000;
+/**
+ * Per-attempt budget for "generator" calls (whole-paper authoring).
+ *
+ * Cycle 10, measured on production: a small organization worksheet completed
+ * its whole pipeline in 46.7 s and a four-page worksheet with a refresher in
+ * 129.1 s, while the single-shot authoring of a large study guide exceeded
+ * the old 90 s ceiling twice and failed. 120 s gives the observed authoring
+ * range headroom without raising the planner budget (a planner answer is
+ * observed at ~8 s; its 30 s ceiling stays).
+ */
+export const GENERATOR_TIMEOUT_MS = 120_000;
+export const PLANNER_TIMEOUT_MS = 30_000;
+/** Transient-failure retries per request. The cycle-10 cap is TWO retries. */
+export const GENERATOR_RETRIES = 2;
+export const PLANNER_RETRIES = 2;
 const breakers = new Map<ProviderId, BreakerState>();
 
 export function breakerFor(id: ProviderId): BreakerState {
@@ -613,13 +628,26 @@ export async function generateWithProviders(
   const fetchImpl = request.fetchImpl ?? fetch;
   const attempts: ProviderAttempt[] = [];
   const purpose = request.purpose ?? "planner";
-  // Authoring a whole paper is a long generation (up to 16k tokens): observed
-  // live, Arena AI needed more than 30 s for four questions, so three 30 s
-  // attempts all timed out. A generator call gets a budget sized for writing,
-  // and one retry — a slow generation tends to be slow again. Planner calls
-  // keep the short budget. Explicit values always win.
-  const timeoutMs = request.timeoutMs ?? (purpose === "generator" ? GENERATOR_TIMEOUT_MS : 30_000);
-  const maxRetries = request.retries ?? (purpose === "generator" ? 1 : 2);
+  // Authoring a whole paper is a long generation (up to 16k tokens): measured
+  // on production in cycle 10 (46.7 s and 129.1 s end-to-end for worksheets;
+  // a large study guide blew the old 90 s ceiling twice). A generator call
+  // gets the measured 120 s budget and up to two transient retries; planner
+  // calls keep the short 30 s budget. Explicit values always win.
+  const timeoutMs = request.timeoutMs ?? (purpose === "generator" ? GENERATOR_TIMEOUT_MS : PLANNER_TIMEOUT_MS);
+  const maxRetries = request.retries ?? (purpose === "generator" ? GENERATOR_RETRIES : PLANNER_RETRIES);
+  const random = request.random ?? Math.random;
+
+  /**
+   * Exponential backoff WITH jitter, so parallel workers that hit the same
+   * transient failure do not retry in lockstep: half the base is guaranteed,
+   * the other half is random. A server-provided Retry-After is honoured as
+   * the floor and still gets a small random tail.
+   */
+  const backoffFor = (attempt: number, retryAfterMs?: number): number => {
+    if (retryAfterMs && retryAfterMs > 0) return Math.floor(retryAfterMs + random() * 250);
+    const base = Math.min(2 ** attempt * 500, 4000);
+    return Math.floor(base / 2 + random() * (base / 2 + 1));
+  };
 
   const resolve = resolveOrder(env, {
     allowPaid: request.allowPaid ?? paidAllowed(env),
@@ -789,8 +817,7 @@ export async function generateWithProviders(
           }
 
           if (transient && attempt < maxRetries) {
-            const backoff = failure.retryAfterMs ?? Math.min(2 ** attempt * 500, 4000);
-            await sleep(backoff);
+            await sleep(backoffFor(attempt, failure.retryAfterMs));
             continue; // same model, next attempt
           }
           break; // move on — the next model, or the next provider
@@ -809,7 +836,7 @@ export async function generateWithProviders(
           lastFailure = failure;
           countFailure(true);
           if (attempt < maxRetries) {
-            await sleep(Math.min(2 ** attempt * 500, 4000));
+            await sleep(backoffFor(attempt));
             continue;
           }
           break;
@@ -859,7 +886,7 @@ export async function generateWithProviders(
         lastFailure = failure;
         countFailure(true);
         if (attempt < maxRetries) {
-          await sleep(Math.min(2 ** attempt * 500, 4000));
+          await sleep(backoffFor(attempt));
           continue;
         }
         break;

@@ -135,6 +135,13 @@ export interface ModelCallOptions {
   /** "planner" for tool planning, "generator" for exam content. */
   purpose?: "planner" | "generator";
   /**
+   * Per-attempt timeout and transient retries for the manager path. Callers
+   * that measure their own operation (document authoring) pass these; every
+   * other call keeps the purpose defaults from the provider manager.
+   */
+  timeoutMs?: number;
+  retries?: number;
+  /**
    * Whether the request carries identifiable student data — names, marks,
    * answers, attendance, scripts.
    *
@@ -222,6 +229,8 @@ export async function callModel(
       purpose: options.purpose ?? "planner",
       // Undefined stays undefined: the manager treats "unknown" as student data.
       containsStudentData: options.containsStudentData,
+      ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+      ...(options.retries !== undefined ? { retries: options.retries } : {}),
     },
     env,
   );

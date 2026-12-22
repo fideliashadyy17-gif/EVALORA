@@ -49,6 +49,7 @@ const {
   generateWithProviders, resolveOrder, providerStatus, paidAllowed,
   resetBreakers, resetUsage, recentUsage, clearCache, providerKey,
   modelsFor, freeOnlyModelsSatisfied, breakerFor,
+  GENERATOR_TIMEOUT_MS, PLANNER_TIMEOUT_MS, GENERATOR_RETRIES, PLANNER_RETRIES,
 } = mgr;
 
 let count = 0;
@@ -289,7 +290,11 @@ await test('Retry-After is respected when the provider sends it', async () => {
     baseRequest({ fetchImpl: f, retries: 1, sleep: async (ms) => waits.push(ms) }),
     { [ARENA_KEY]: 'g' },
   );
-  eq(waits, [7000]);
+  // Cycle 10: Retry-After stays the floor and gains a jittered tail (≤250 ms).
+  ok(
+    waits.length === 1 && waits[0] >= 7000 && waits[0] <= 7250,
+    `retry-after 7 s must be honoured with jitter, got ${JSON.stringify(waits)}`,
+  );
 });
 
 await test('every provider failing returns a structured failure, never throws', async () => {
@@ -385,8 +390,8 @@ await test('a generator call gets the authoring budget; a planner call the short
   resetBreakers(); clearCache();
   const gen = timeoutFetch();
   const g = await generateWithProviders(baseRequest({ fetchImpl: gen, purpose: 'generator', user: 'paper' }), env);
-  eq(gen.calls.length, 2, 'generator: one retry');
-  ok(/within 90000ms/.test(g.failure?.message ?? ''), `generator budget is 90 s: ${g.failure?.message}`);
+  eq(gen.calls.length, 3, 'generator: the cycle-10 cap of two retries');
+  ok(/within 120000ms/.test(g.failure?.message ?? ''), `generator budget is the measured 120 s: ${g.failure?.message}`);
   resetBreakers(); clearCache();
   const plan = timeoutFetch();
   const pl = await generateWithProviders(baseRequest({ fetchImpl: plan, purpose: 'planner', user: 'plan' }), env);
@@ -397,6 +402,57 @@ await test('a generator call gets the authoring budget; a planner call the short
   const ex = await generateWithProviders(baseRequest({ fetchImpl: explicit, purpose: 'generator', timeoutMs: 1234, retries: 0, user: 'x' }), env);
   eq(explicit.calls.length, 1, 'explicit retries win');
   ok(/within 1234ms/.test(ex.failure?.message ?? ''), 'explicit timeout wins');
+});
+
+/* ── Cycle 10: measured timeouts, the retry cap, jittered backoff ──────── */
+
+await test('the cycle-10 timeout and retry contract is pinned', () => {
+  eq(GENERATOR_TIMEOUT_MS, 120000, 'generator budget (measured: 46.7 s and 129.1 s end-to-end, large docs past 90 s)');
+  eq(PLANNER_TIMEOUT_MS, 30000, 'planner budget unchanged (observed ~8 s answers)');
+  eq(GENERATOR_RETRIES, 2, 'generator: maximum two transient retries');
+  eq(PLANNER_RETRIES, 2, 'planner: maximum two transient retries');
+});
+
+await test('backoff is exponential WITH jitter: half the base guaranteed, the rest random', async () => {
+  const run = async (random) => {
+    resetBreakers(); clearCache();
+    const waits = [];
+    const f = fakeFetch({
+      'api.arena.ai': (_e, n) => (n <= 2 ? json(503, 'busy') : openaiWireOk('after two retries')),
+    });
+    const r = await generateWithProviders(
+      baseRequest({ fetchImpl: f, retries: 2, sleep: async (ms) => waits.push(ms), random }),
+      { [ARENA_KEY]: 'g' },
+    );
+    eq(r.ok, true);
+    eq(f.calls.length, 3, 'two retries = three attempts');
+    return waits;
+  };
+  // Three attempts sleep twice: after attempt 0 (base 500) and attempt 1 (base 1000).
+  // random() = 0 → the guaranteed floor: base/2 each time.
+  eq(await run(() => 0), [250, 500], 'floor of equal jitter');
+  // random() → 1 → essentially the full base (500, 1000).
+  const high = await run(() => 0.9999999);
+  ok(high[0] >= 499 && high[0] <= 500, `attempt 0 near base, got ${high[0]}`);
+  ok(high[1] >= 999 && high[1] <= 1000, `attempt 1 near base, got ${high[1]}`);
+  // And every wait sits inside its attempt's [base/2, base] window.
+  const mid = await run(() => 0.5);
+  const bases = [500, 1000];
+  mid.forEach((ms, i) => ok(ms >= bases[i] / 2 && ms <= bases[i], `wait ${ms} outside [${bases[i] / 2}, ${bases[i]}]`));
+});
+
+await test('an empty response is retried with the same jittered backoff', async () => {
+  resetBreakers(); clearCache();
+  const waits = [];
+  const f = fakeFetch({
+    'api.arena.ai': (_e, n) => (n === 1 ? json(200, { choices: [{ message: { content: '' } }] }) : openaiWireOk('second')),
+  });
+  const r = await generateWithProviders(
+    baseRequest({ fetchImpl: f, retries: 1, sleep: async (ms) => waits.push(ms), random: () => 0 }),
+    { [ARENA_KEY]: 'g' },
+  );
+  eq(r.ok, true);
+  eq(waits, [250], 'empty response: one jittered wait (base 500 at floor)');
 });
 
 await test('the breaker closes again after the cool-down', async () => {

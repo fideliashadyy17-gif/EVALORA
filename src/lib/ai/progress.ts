@@ -21,6 +21,7 @@ export type ProgressStage =
   | "verifying"
   | "constructing"
   | "validating"
+  | "visualqc"
   | "correcting"
   | "storing"
   | "complete"
@@ -39,6 +40,51 @@ export interface ProgressEvent {
 }
 
 export type ProgressEmitter = (event: ProgressEvent) => Promise<void>;
+
+/**
+ * The terminal progress event for a finished turn (cycle 10): only REAL
+ * successes count as completed. A turn whose operations all failed ends as
+ * `failed` with the first failure's detail — a failed document generation
+ * must never be shown as "complete / N operation(s) completed". Preview
+ * refusals (`not_executed`) are not failures: nothing was meant to run.
+ */
+export function terminalProgressFor(executed: {
+  ok: boolean;
+  code?: string | null;
+  detail?: string | null;
+}[]): ProgressEvent {
+  if (executed.some((e) => e.code === "approval_required")) {
+    return {
+      stage: "awaiting_approval",
+      detail: "A human approval is required — nothing has been changed",
+      status: "awaiting_approval",
+    };
+  }
+  const failures = executed.filter((e) => !e.ok && e.code !== "not_executed");
+  const okCount = executed.filter((e) => e.ok).length;
+  if (failures.length && okCount === 0) {
+    const first = failures[0];
+    return {
+      stage: "failed",
+      detail:
+        first.detail ||
+        (first.code ? `The operation failed (${first.code}).` : "The operation failed."),
+      status: "failed",
+    };
+  }
+  if (failures.length) {
+    return {
+      stage: "complete",
+      detail: `${okCount} of ${executed.length} operation(s) completed`,
+      status: "done",
+    };
+  }
+  return {
+    stage: "complete",
+    detail: executed.length ? `${executed.length} operation(s) completed` : "Reply ready",
+    status: "done",
+  };
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
