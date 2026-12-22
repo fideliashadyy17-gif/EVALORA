@@ -866,6 +866,69 @@ await test("slow Arena responses still finish inside a healthy deadline", async 
   eq(outcome.value.ok, true, JSON.stringify(outcome.value).slice(0, 200));
 });
 
+await test("provider retries never stack past the turn deadline", async () => {
+  const pm = requireCompiled(path.join(outDir, "out/lib/ai/providerManager.js"));
+  const ENV_KEY = { ARENA_API_KEY: "arena_test_key" };
+  // The attempt margin lives beside the manager (standalone-transpile seam)
+  // but must stay identical to the turn-budget constant.
+  eq(pm.ATTEMPT_DEADLINE_MARGIN_MS, budget.RETRY_BACKOFF_ALLOWANCE_MS, "attempt margin mirrors the budget module");
+  let calls = 0;
+  const hangingFetch = (_url, init) => {
+    calls += 1;
+    return new Promise((_resolve, reject) => {
+      init.signal.addEventListener("abort", () => {
+        const error = new Error("aborted");
+        error.name = "AbortError";
+        reject(error);
+      });
+    });
+  };
+  const base = {
+    system: "test",
+    user: "test",
+    sleep: async () => {},
+    fetchImpl: hangingFetch,
+    // The manager defaults to "carries student data"; without this opt-in the
+    // privacy gate blocks the request before any fetch (same as the
+    // provider-manager suite's baseRequest).
+    containsStudentData: false,
+  };
+
+  // (a) Without a deadline nothing changes: the configured timeout applies.
+  calls = 0;
+  const plain = await pm.generateWithProviders(
+    { ...base, timeoutMs: 40, retries: 0 },
+    ENV_KEY,
+  );
+  eq(plain.ok, false);
+  ok(calls >= 1, "without deadlineAt the attempt still runs");
+  ok(/did not answer within 40ms/.test(plain.failure?.message ?? ""), plain.failure?.message);
+
+  // (b) A deadline that fits ONE floor attempt: the first attempt gets the
+  // safe remainder, the retry is starved — exactly one fetch, total bounded.
+  calls = 0;
+  const startedB = Date.now();
+  const bounded = await pm.generateWithProviders(
+    { ...base, timeoutMs: 60_000, retries: 2, deadlineAt: Date.now() + 6_200 },
+    ENV_KEY,
+  );
+  const elapsedB = Date.now() - startedB;
+  eq(bounded.ok, false);
+  eq(calls, 1, "exactly one attempt — the retry never started");
+  ok(/server execution budget/.test(bounded.failure?.message ?? ""), bounded.failure?.message);
+  ok(elapsedB < 7_000, `bounded run took ${elapsedB}ms (< 7s)`);
+
+  // (c) Deadline already inside the guard: zero attempts, instant truth.
+  calls = 0;
+  const starved = await pm.generateWithProviders(
+    { ...base, timeoutMs: 60_000, retries: 2, deadlineAt: Date.now() + 1_000 },
+    ENV_KEY,
+  );
+  eq(starved.ok, false);
+  eq(calls, 0, "no fetch may start without safe time");
+  ok(/server execution budget/.test(starved.failure?.message ?? ""), starved.failure?.message);
+});
+
 /* ═══ Evidence: render both reference PDFs when a page renderer exists ═════ */
 
 await test("evidence: both reference PDFs are written and (when possible) rendered", async () => {

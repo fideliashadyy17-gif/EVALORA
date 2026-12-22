@@ -113,7 +113,10 @@ export async function runDocumentVerification(
         maxChars: 40_000,
         purpose: "planner",
         ...(options.deadlineAt
-          ? { timeoutMs: callTimeoutMs(PLANNER_TIMEOUT_MS, options.deadlineAt) }
+          ? {
+              timeoutMs: callTimeoutMs(PLANNER_TIMEOUT_MS, options.deadlineAt),
+              deadlineAt: options.deadlineAt,
+            }
           : {}),
         // Same declaration the author call used: the brief travels under the
         // planner's flag; material only when it exists and was declared.
