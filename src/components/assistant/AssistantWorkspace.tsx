@@ -33,6 +33,15 @@ import {
   type ExecutionProgressView,
 } from "./executionProgress";
 import { useFormatting } from "@/components/formatting/FormattingProvider";
+import {
+  MAX_CLIENT_ATTACHMENTS,
+  base64SizeLabel,
+  classifyFiles,
+  downscaleImageToBudget,
+  formatFileSize,
+  readFileAsBase64,
+  textPreviewOf,
+} from "./attachmentInput";
 
 export interface AssistantTurnItem {
   tool: string;
@@ -111,7 +120,11 @@ interface PendingAttachment {
   dataUri?: string;
   dataBase64?: string;
   sizeLabel: string;
+  /** Honest per-file read state shown while the browser decodes the bytes. */
+  status: "reading" | "ready" | "error";
   error?: string;
+  /** Short readable excerpt for TXT/CSV/Markdown attachments. */
+  preview?: string;
 }
 
 type SavedConversation = {
@@ -122,9 +135,7 @@ type SavedConversation = {
   conversation?: unknown;
 };
 
-export const MAX_ATTACHMENTS = 4;
-const MAX_IMAGE_EDGE = 1600;
-const IMAGE_JPEG_QUALITY = 0.82;
+export const MAX_ATTACHMENTS = MAX_CLIENT_ATTACHMENTS;
 
 /* ── Persistence budget ─────────────────────────────────────────────── */
 
@@ -203,9 +214,11 @@ function speechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
   return (w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null) as (new () => SpeechRecognitionLike) | null;
 }
 
-function pickSpeechLanguage(): string {
+export type SpeechLanguage = "fr-FR" | "en-US";
+
+function defaultSpeechLanguage(): SpeechLanguage {
   const lang = typeof navigator !== "undefined" ? navigator.language || "fr-FR" : "fr-FR";
-  return lang;
+  return lang.toLowerCase().startsWith("fr") ? "fr-FR" : "en-US";
 }
 
 /* ── The workspace ───────────────────────────────────────────────────── */
@@ -260,9 +273,44 @@ export function AssistantWorkspace({
   // Feature-detected after mount: rendering this from `typeof window` during
   // SSR would make the mic's title differ between server and client HTML.
   const [speechSupported, setSpeechSupported] = useState<boolean | null>(null);
+  // Explicit French/English dictation choice (Arena has no audio endpoint, so
+  // dictation is the browser's own speech recognizer — its language must be
+  // selectable rather than silently inherited from the OS locale).
+  const [speechLang, setSpeechLang] = useState<SpeechLanguage>("fr-FR");
+  const [micPermission, setMicPermission] = useState<"unknown" | "granted" | "denied" | "prompt">("unknown");
+  const [previewAttachment, setPreviewAttachment] = useState<PendingAttachment | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const dragDepth = useRef(0);
+  const stopRequested = useRef(false);
   useEffect(() => {
     setSpeechSupported(Boolean(speechRecognitionCtor()));
-  }, []);
+    const initialLang = defaultSpeechLanguage();
+    setSpeechLang(initialLang);
+    try {
+      const stored = window.localStorage.getItem(`${storageKey}.voice`) as SpeechLanguage | null;
+      if (stored === "fr-FR" || stored === "en-US") setSpeechLang(stored);
+    } catch {
+      /* storage unavailable */
+    }
+    const permissions = (navigator as Navigator & { permissions?: { query: (d: { name: string }) => Promise<{ state: string; onchange?: (() => void) | null }> } }).permissions;
+    if (permissions?.query) {
+      permissions
+        .query({ name: "microphone" })
+        .then((status) => {
+          setMicPermission(
+            status.state === "granted" || status.state === "denied" || status.state === "prompt"
+              ? status.state
+              : "unknown",
+          );
+          status.onchange = () => setMicPermission(
+            status.state === "granted" || status.state === "denied" || status.state === "prompt"
+              ? status.state
+              : "unknown",
+          );
+        })
+        .catch(() => undefined);
+    }
+  }, [storageKey]);
   const conversationState = useRef<unknown>(undefined);
   const requestId = useRef<string | null>(null);
   const lastText = useRef("");
@@ -329,20 +377,24 @@ export function AssistantWorkspace({
       const text = (textOverride ?? instruction).trim();
       // Any non-empty message ("Hi", "OK", "?") and any attachment-only
       // message can be sent — length three was never a meaningful threshold.
-      if (!text && !attachments.length) return;
+      // Never send while a file is still being read: that would silently drop it.
+      if ((!text && !attachments.length) || attachments.some((a) => a.status === "reading")) return;
       if (lastText.current !== text || !requestId.current) {
         requestId.current = crypto.randomUUID();
         lastText.current = text;
       }
       const id = requestId.current;
-      const snapshot = attachments.map((a) => ({
-        name: a.name,
-        kind: a.kind,
-        mime: a.mime,
-        ...(a.sizeLabel ? { sizeLabel: a.sizeLabel } : {}),
-        ...(a.dataUri ? { dataUri: a.dataUri } : {}),
-        ...(a.dataBase64 ? { dataBase64: a.dataBase64 } : {}),
-      }));
+      stopRequested.current = false;
+      const snapshot = attachments
+        .filter((a) => a.status === "ready" && (a.dataUri || a.dataBase64))
+        .map((a) => ({
+          name: a.name,
+          kind: a.kind,
+          mime: a.mime,
+          ...(a.sizeLabel ? { sizeLabel: a.sizeLabel } : {}),
+          ...(a.dataUri ? { dataUri: a.dataUri } : {}),
+          ...(a.dataBase64 ? { dataBase64: a.dataBase64 } : {}),
+        }));
       startTransition(async () => {
         // Live execution progress: poll the real progress row for this
         // submission while the action runs — stages come from the server's
@@ -384,6 +436,26 @@ export function AssistantWorkspace({
         // is now the source of truth.
         stopProgress();
         setProgress(null);
+        if (stopRequested.current) {
+          // Honest stop: server execution runs at its own boundaries; anything
+          // already finished stays, the composer keeps the text and files for
+          // an immediate retry with a FRESH requestId.
+          stopRequested.current = false;
+          requestId.current = null;
+          setTurns((prev) => [
+            ...prev,
+            {
+              instruction: text,
+              reply: "",
+              strategy: "rules",
+              executed: [],
+              error:
+                "Stopped. The server may still finish the current operation before it reaches its next stop point — check your workspace before sending this again.",
+              errorKind: "operation",
+            },
+          ]);
+          return;
+        }
         // The files this message carried become cards in the thread — with the
         // server's truthful note when it really read them, and without one
         // when it refused (nothing was extracted, so nothing is claimed). An
@@ -414,6 +486,30 @@ export function AssistantWorkspace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [instruction, attachments, mode, submitAction, pagePath],
   );
+
+  /**
+   * Cooperative stop. Marks this submission's real progress row `cancelled`
+   * so the server stops before its next operation, stops polling immediately,
+   * and keeps the composer's text and files ready for a relaunch.
+   */
+  const stopRun = useCallback(() => {
+    const id = requestId.current;
+    stopRequested.current = true;
+    setProgress({ status: "cancelled", stage: "cancelled", detail: "Stopping…" });
+    if (id) {
+      fetch(`/api/ai/cancel/${id}`, { method: "POST", cache: "no-store" }).catch(() => undefined);
+    }
+  }, []);
+
+  /** Relaunch the last failed/stopped instruction with the exact same files. */
+  const retryLast = useCallback(() => {
+    const last = turns.at(-1);
+    if (!last || pending) return;
+    setInstruction(last.instruction);
+    requestId.current = null;
+    lastText.current = "";
+    run(last.instruction);
+  }, [turns, pending, run]);
 
   /**
    * "Approve and run for real": decide FIRST (server-side, authority
@@ -466,6 +562,12 @@ export function AssistantWorkspace({
       );
       return;
     }
+    if (micPermission === "denied") {
+      setVoiceNote(
+        "Microphone access is blocked for this site. Allow it in your browser's address bar or site settings, then press the microphone again. You can still type or paste your instruction.",
+      );
+      return;
+    }
     if (listening) {
       // Second click stops immediately. The safety net below guarantees the
       // "Listening…" state ends even if the browser never fires onend.
@@ -477,7 +579,7 @@ export function AssistantWorkspace({
     preSpeechText.current = textareaRef.current?.value ?? "";
     baseTranscript.current = textareaRef.current?.value ? `${textareaRef.current.value.trim()} ` : "";
     const rec = new Ctor();
-    rec.lang = pickSpeechLanguage();
+    rec.lang = speechLang;
     rec.continuous = true;
     rec.interimResults = true;
     rec.onresult = (event) => {
@@ -539,7 +641,7 @@ export function AssistantWorkspace({
         `Listening could not start (${error instanceof Error ? error.message : "the browser refused"}). Press the microphone to try again.`,
       );
     }
-  }, [listening]);
+  }, [listening, speechLang, micPermission]);
 
   const cancelListening = useCallback(() => {
     heardSpeech.current = true; // no "no speech" note — this is deliberate
@@ -595,64 +697,100 @@ export function AssistantWorkspace({
     }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text.slice(0, 4000));
-    utterance.lang = pickSpeechLanguage();
+    utterance.lang = speechLang;
     utterance.onend = () => setSpeakingIndex(null);
     window.speechSynthesis.speak(utterance);
     setSpeakingIndex(index);
-  }, [speakingIndex]);
+  }, [speakingIndex, speechLang]);
 
   /* ── Attachments: real files, honest limits ──────────────────────── */
-  const addImages = useCallback(async (files: FileList | null) => {
-    if (!files?.length) return;
-    for (const file of Array.from(files)) {
-      setAttachments((prev) => {
-        if (prev.length >= MAX_ATTACHMENTS) return prev;
-        return [...prev, { id: crypto.randomUUID(), name: file.name, kind: "image", mime: file.type, sizeLabel: `${Math.round(file.size / 1024)} KB` }];
-      });
-      try {
-        const dataUri = await downscaleImage(file);
-        // The canvas re-encodes to JPEG: from here on the attachment IS a
-        // JPEG, whatever the original file was, and its size is the size sent.
-        const sentMime = /^data:([^;,]+)[;,]/.exec(dataUri)?.[1] ?? "image/jpeg";
-        const sentKb = Math.max(1, Math.round(((dataUri.length - dataUri.indexOf(",") - 1) * 3) / 4 / 1024));
-        setAttachments((prev) =>
-          prev.map((a) =>
-            a.name === file.name && !a.dataUri && !a.dataBase64 ? { ...a, dataUri, mime: sentMime, sizeLabel: `${sentKb} KB` } : a,
-          ),
-        );
-      } catch {
-        setAttachments((prev) =>
-          prev.map((a) => (a.name === file.name && !a.dataUri && !a.dataBase64 ? { ...a, error: "could not be read" } : a)),
-        );
-      }
+  const attachmentsRef = useRef<PendingAttachment[]>([]);
+  useEffect(() => {
+    attachmentsRef.current = attachments;
+  }, [attachments]);
+  const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
+
+  const ingestFiles = useCallback((incoming: File[]) => {
+    if (!incoming.length) return;
+    const { accepted, rejected } = classifyFiles(incoming, attachmentsRef.current.length);
+    if (rejected.length) {
+      setAttachmentNotice(
+        rejected.map((r) => `«${r.name}»: ${r.reason}`).join(" · "),
+      );
     }
+    const placeholders: PendingAttachment[] = accepted.map(({ file, kind }) => ({
+      id: crypto.randomUUID(),
+      name: file.name,
+      kind,
+      mime: file.type,
+      sizeLabel: formatFileSize(file.size),
+      status: "reading",
+    }));
+    if (!placeholders.length) return;
+    attachmentsRef.current = [...attachmentsRef.current, ...placeholders].slice(0, MAX_ATTACHMENTS);
+    setAttachments(attachmentsRef.current);
+
+    accepted.forEach(({ file, kind }, index) => {
+      const id = placeholders[index].id;
+      const work: Promise<Partial<PendingAttachment>> =
+        kind === "image"
+          ? downscaleImageToBudget(file).then((dataUri) => {
+              const sentMime = /^data:([^;,]+)[;,]/.exec(dataUri)?.[1] ?? "image/jpeg";
+              return { dataUri, mime: sentMime, sizeLabel: base64SizeLabel(dataUri.slice(dataUri.indexOf(",") + 1)) };
+            })
+          : readFileAsBase64(file).then((dataBase64) => ({
+              dataBase64,
+              preview: textPreviewOf(file.name, dataBase64),
+            }));
+      work
+        .then((patch) => {
+          setAttachments((prev) =>
+            prev.map((a) => (a.id === id ? { ...a, ...patch, status: "ready" as const } : a)),
+          );
+        })
+        .catch((error: unknown) => {
+          const reason = error instanceof Error ? error.message : "could not be read";
+          setAttachments((prev) =>
+            prev.map((a) => (a.id === id ? { ...a, status: "error" as const, error: reason } : a)),
+          );
+        });
+    });
   }, []);
 
-  const addDocuments = useCallback((files: FileList | null) => {
-    if (!files?.length) return;
-    for (const file of Array.from(files)) {
-      if (attachments.length >= MAX_ATTACHMENTS) break;
-      const id = crypto.randomUUID();
-      setAttachments((prev) => [
-        ...prev,
-        { id, name: file.name, kind: "document", mime: file.type, sizeLabel: `${Math.round(file.size / 1024)} KB` },
-      ]);
-      const reader = new FileReader();
-      reader.onload = () => {
-        const result = String(reader.result ?? "");
-        const base64 = result.includes(",") ? result.slice(result.indexOf(",") + 1) : result;
-        setAttachments((prev) => prev.map((a) => (a.id === id ? { ...a, dataBase64: base64 } : a)));
-      };
-      reader.onerror = () => {
-        setAttachments((prev) => prev.map((a) => (a.id === id ? { ...a, error: "could not be read" } : a)));
-      };
-      reader.readAsDataURL(file);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attachments.length]);
+  const addImages = useCallback(
+    (files: FileList | null) => ingestFiles(Array.from(files ?? [])),
+    [ingestFiles],
+  );
+  const addDocuments = useCallback(
+    (files: FileList | null) => ingestFiles(Array.from(files ?? [])),
+    [ingestFiles],
+  );
 
   const removeAttachment = useCallback((id: string) => {
     setAttachments((prev) => prev.filter((a) => a.id !== id));
+  }, []);
+
+  const handleDrop = useCallback(
+    (event: React.DragEvent) => {
+      event.preventDefault();
+      dragDepth.current = 0;
+      setDragOver(false);
+      ingestFiles(Array.from(event.dataTransfer?.files ?? []));
+    },
+    [ingestFiles],
+  );
+
+  const handleDragEnter = useCallback((event: React.DragEvent) => {
+    if (!Array.from(event.dataTransfer?.types ?? []).includes("Files")) return;
+    event.preventDefault();
+    dragDepth.current += 1;
+    setDragOver(true);
+  }, []);
+
+  const handleDragLeave = useCallback((event: React.DragEvent) => {
+    event.preventDefault();
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (dragDepth.current === 0) setDragOver(false);
   }, []);
 
   const startNew = () => {
@@ -695,10 +833,34 @@ export function AssistantWorkspace({
     const hour = new Date().getHours();
     setGreeting(hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening");
   }, []);
-  const canSend = (instruction.trim().length > 0 || attachments.length > 0) && !pending;
+  const canSend =
+    (instruction.trim().length > 0 || attachments.length > 0) &&
+    !attachments.some((a) => a.status === "reading") &&
+    !pending;
 
   return (
-    <div className="relative min-h-[calc(100vh-4.5rem)]">
+    <div
+      className="relative min-h-[calc(100vh-4.5rem)]"
+      onDragEnter={handleDragEnter}
+      onDragOver={(e) => {
+        if (Array.from(e.dataTransfer?.types ?? []).includes("Files")) e.preventDefault();
+      }}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {dragOver && (
+        <div
+          data-testid="ai-drop-overlay"
+          className="pointer-events-none absolute inset-4 z-40 flex items-center justify-center rounded-3xl border-2 border-dashed border-emerald-600 bg-white/90 text-center shadow-2xl backdrop-blur"
+        >
+          <div className="px-6">
+            <p className="font-serif text-xl text-evergreen-950">Drop your files here</p>
+            <p className="mt-1 text-sm text-evergreen-800/80">
+              PDF, Word, Excel, PowerPoint, images or text · up to {MAX_ATTACHMENTS} files (2 MB per document)
+            </p>
+          </div>
+        </div>
+      )}
       {/* Soft aurora backdrop — CSS only, no images. */}
       <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -top-32 right-[-10%] h-[32rem] w-[32rem] rounded-full bg-gradient-to-br from-emerald-200/50 via-amber-100/40 to-sky-200/40 blur-3xl" />
@@ -771,6 +933,7 @@ export function AssistantWorkspace({
                       ? (approvalId) => approveVia(approvalId, turn.instruction)
                       : undefined
                   }
+                  onRetry={turn.error ? retryLast : undefined}
                 />
               ))}
               {pending && (
@@ -796,6 +959,15 @@ export function AssistantWorkspace({
 
         {/* ── Composer ──────────────────────────────────────────── */}
         <div className="sticky bottom-0 pb-4">
+          {attachmentNotice && (
+            <div className="mb-2 rounded-xl border border-rose-300/60 bg-rose-50 px-4 py-2 text-sm text-rose-900">
+              <span data-testid="ai-attachment-notice">{attachmentNotice}</span>
+              <button type="button" className="ml-2 font-semibold underline" onClick={() => setAttachmentNotice(null)}>
+                Dismiss
+              </button>
+            </div>
+          )}
+
           {voiceNote && (
             <div className="mb-2 rounded-xl border border-amber-300/60 bg-amber-50 px-4 py-2 text-sm text-amber-900">
               {voiceNote}
@@ -808,7 +980,7 @@ export function AssistantWorkspace({
           {listening && (
             <div className="mb-2 flex items-center gap-2 rounded-xl border border-rose-300/60 bg-rose-50 px-4 py-2 text-sm font-medium text-rose-800">
               <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-rose-600" />
-              Listening — speak now (browser speech recognition). Your words appear in the composer and stay editable.
+              Listening — speak now ({speechLang === "fr-FR" ? "Français" : "English"}, browser speech recognition). Your words appear in the composer and stay editable.
             </div>
           )}
 
@@ -817,10 +989,19 @@ export function AssistantWorkspace({
               {attachments.map((a) => (
                 <div
                   key={a.id}
-                  className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-sm shadow-sm ${
-                    a.error ? "border-rose-300 bg-rose-50 text-rose-800" : "border-emerald-200 bg-white/90 text-evergreen-900"
+                  className={`relative flex items-center gap-2 overflow-hidden rounded-xl border px-3 py-1.5 text-sm shadow-sm ${
+                    a.status === "error"
+                      ? "border-rose-300 bg-rose-50 text-rose-800"
+                      : "border-emerald-200 bg-white/90 text-evergreen-900"
                   }`}
                 >
+                  {a.status === "reading" && (
+                    <span
+                      aria-hidden
+                      data-testid="ai-file-progress"
+                      className="absolute inset-x-0 bottom-0 h-0.5 animate-pulse bg-emerald-600"
+                    />
+                  )}
                   {a.kind === "image" && a.dataUri ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={a.dataUri} alt="" className="h-8 w-8 rounded-lg object-cover" />
@@ -828,7 +1009,19 @@ export function AssistantWorkspace({
                     <span aria-hidden className="text-evergreen-700">{a.kind === "image" ? <ImageGlyph /> : <DocGlyph />}</span>
                   )}
                   <span className="max-w-[10rem] truncate">{a.name}</span>
-                  <span className="text-xs text-evergreen-700/70">{a.error ?? a.sizeLabel}</span>
+                  <span className="text-xs text-evergreen-700/70">
+                    {a.status === "reading" ? "Reading…" : a.error ?? a.sizeLabel}
+                  </span>
+                  {a.status === "ready" && (
+                    <button
+                      type="button"
+                      onClick={() => setPreviewAttachment(a)}
+                      title={`Preview ${a.name}`}
+                      className="text-xs font-semibold text-emerald-800 underline-offset-2 hover:underline"
+                    >
+                      Preview
+                    </button>
+                  )}
                   <button type="button" onClick={() => removeAttachment(a.id)} aria-label={`Remove ${a.name}`} className="text-evergreen-700/60 hover:text-rose-600">
                     ✕
                   </button>
@@ -851,19 +1044,32 @@ export function AssistantWorkspace({
                   ? "Listening… speak now (the transcript is editable)"
                   : surface === "saas"
                     ? "Ask about institutions, subscriptions, plans, usage or issues…"
-                    : "Write an instruction, or attach a photo of an exercise…"
+                    : "Write an instruction, attach files or drop them here…"
               }
               className="w-full resize-none border-0 bg-transparent px-3 py-2 text-[15px] text-evergreen-950 outline-none placeholder:text-evergreen-700/50"
             />
             <div className="flex flex-wrap items-center gap-2 px-1 pb-1">
-              <input ref={fileInputRef} type="file" accept="image/*" multiple hidden onChange={(e) => addImages(e.target.files)} />
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={(e) => {
+                  addImages(e.target.files);
+                  e.target.value = "";
+                }}
+              />
               <input
                 ref={docInputRef}
                 type="file"
                 accept=".pdf,.docx,.xlsx,.pptx,.txt,.csv,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain"
                 multiple
                 hidden
-                onChange={(e) => addDocuments(e.target.files)}
+                onChange={(e) => {
+                  addDocuments(e.target.files);
+                  e.target.value = "";
+                }}
               />
               <ComposerButton
                 onClick={toggleListening}
@@ -871,13 +1077,44 @@ export function AssistantWorkspace({
                 title={
                   speechSupported === false
                     ? "Speech input is not available in this browser"
-                    : listening
-                      ? "Stop listening (keeps the transcript)"
-                      : "Speak (browser speech recognition)"
+                    : micPermission === "denied"
+                      ? "Microphone blocked — allow it in your browser settings"
+                      : listening
+                        ? "Stop listening (keeps the transcript)"
+                        : `Speak in ${speechLang === "fr-FR" ? "French" : "English"} (browser speech recognition)`
                 }
               >
                 <MicGlyph pulsing={listening} />
               </ComposerButton>
+              {/* Explicit French/English dictation choice: the browser's
+                  recognizer is language-bound, and this deployment cannot
+                  guess the language from the operating system alone. */}
+              <div
+                role="group"
+                aria-label="Dictation language"
+                title="Dictation language (French / English)"
+                className="flex rounded-full bg-evergreen-900/5 p-0.5 text-xs font-medium"
+              >
+                {(["fr-FR", "en-US"] as const).map((lang) => (
+                  <button
+                    key={lang}
+                    type="button"
+                    onClick={() => {
+                      setSpeechLang(lang);
+                      try {
+                        window.localStorage.setItem(`${storageKey}.voice`, lang);
+                      } catch {
+                        /* storage unavailable */
+                      }
+                    }}
+                    aria-pressed={speechLang === lang}
+                    title={lang === "fr-FR" ? "Dictation in French" : "Dictation in English"}
+                    className={`rounded-full px-2 py-1 transition ${speechLang === lang ? "bg-white text-evergreen-900 shadow" : "text-evergreen-700"}`}
+                  >
+                    {lang === "fr-FR" ? "FR" : "EN"}
+                  </button>
+                ))}
+              </div>
               {listening && (
                 <>
                   <button
@@ -898,14 +1135,31 @@ export function AssistantWorkspace({
                   </button>
                 </>
               )}
-              <ComposerButton onClick={() => fileInputRef.current?.click()} title="Attach an image (sent to the model as vision input)">
+              <ComposerButton
+                onClick={() => fileInputRef.current?.click()}
+                title="Attach an image (sent to the model as vision input)"
+              >
                 <ImageGlyph />
               </ComposerButton>
-              <ComposerButton onClick={() => docInputRef.current?.click()} title="Attach a document (PDF, DOCX, XLSX, PPTX, TXT — read server-side)">
+              <ComposerButton
+                onClick={() => docInputRef.current?.click()}
+                title="Attach a document (PDF, DOCX, XLSX, PPTX, TXT — read server-side)"
+              >
                 <DocGlyph />
               </ComposerButton>
 
               <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                {pending && (
+                  <button
+                    type="button"
+                    onClick={stopRun}
+                    data-testid="ai-stop-button"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-rose-300 bg-rose-50 px-3.5 py-2 text-sm font-semibold text-rose-800 transition hover:bg-rose-100"
+                    title="Stop before the next operation runs"
+                  >
+                    Stop
+                  </button>
+                )}
                 {showModeToggle ? (
                   <div className="flex rounded-full bg-evergreen-900/5 p-0.5 text-xs font-medium">
                     <button
@@ -932,18 +1186,68 @@ export function AssistantWorkspace({
                   disabled={!canSend}
                   className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-emerald-700 to-emerald-900 px-5 py-2.5 text-sm font-semibold text-white shadow-md transition enabled:hover:from-emerald-800 enabled:hover:to-emerald-950 disabled:opacity-40"
                 >
-                  {pending ? stageLabel(progress?.stage) : "Send"}
+                  {pending
+                    ? progress?.stage && progress.stage !== "connecting"
+                      ? stageLabel(progress.stage)
+                      : "Working…"
+                    : "Send"}
                   <SendGlyph />
                 </button>
               </div>
             </div>
           </div>
           <p className="mt-1.5 text-center text-[11px] text-evergreen-700/60">
-            Enter inserts a line · ⌘/Ctrl + Enter sends · replies can be read aloud with the speaker on each message · voice and files
-            use your browser and are never stored
+            Enter inserts a line · ⌘/Ctrl + Enter sends · drag &amp; drop files · replies can be read aloud · voice and files stay in your browser
           </p>
         </div>
       </div>
+
+      {/* Honest local preview of the file about to be sent. */}
+      {previewAttachment && (
+        <div
+          role="dialog"
+          aria-label={`Preview ${previewAttachment.name}`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-evergreen-950/60 p-4"
+          onClick={() => setPreviewAttachment(null)}
+        >
+          <div
+            className="max-h-[85vh] w-full max-w-2xl overflow-auto rounded-2xl border border-evergreen-900/10 bg-white p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate font-semibold text-evergreen-950">{previewAttachment.name}</p>
+                <p className="text-xs text-evergreen-700/70">
+                  {previewAttachment.sizeLabel} · {previewAttachment.kind === "image" ? "image" : "document"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewAttachment(null)}
+                className="rounded-full border border-evergreen-900/10 px-3 py-1 text-sm text-evergreen-800 hover:bg-evergreen-50"
+              >
+                Close
+              </button>
+            </div>
+            {previewAttachment.kind === "image" && previewAttachment.dataUri ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={previewAttachment.dataUri}
+                alt={previewAttachment.name}
+                className="mx-auto max-h-[65vh] max-w-full rounded-xl object-contain"
+              />
+            ) : previewAttachment.preview ? (
+              <pre className="whitespace-pre-wrap break-words rounded-xl bg-evergreen-50 p-4 font-mono text-xs leading-relaxed text-evergreen-900">
+                {previewAttachment.preview}
+              </pre>
+            ) : (
+              <p className="rounded-xl bg-evergreen-50 p-4 text-sm text-evergreen-800">
+                Ready to send. This format is parsed on the server — the assistant will read its content and report what it found.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1063,20 +1367,6 @@ function Dot({ delay = 0 }: { delay?: number }) {
       style={{ animationDelay: `${delay}ms` }}
     />
   );
-}
-
-async function downscaleImage(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file).catch(() => null);
-  if (!bitmap) throw new Error("unreadable image");
-  const scale = Math.min(1, MAX_IMAGE_EDGE / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("no canvas");
-  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close?.();
-  return canvas.toDataURL("image/jpeg", IMAGE_JPEG_QUALITY);
 }
 
 /* ── Small inline glyphs (no icon library) ──────────────────────────── */

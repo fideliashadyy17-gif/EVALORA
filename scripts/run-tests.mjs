@@ -49,6 +49,7 @@ const browserSuites = new Set([
   "test-shared-browser-sequential-browser.mjs",
   "test-cron-sweep-routes.mjs",
   "test-assistant-composer-ui.mjs",
+  "test-ai-workspace-ui-v3.mjs",
   "screenshot-exam-browser.mjs",
 ]);
 

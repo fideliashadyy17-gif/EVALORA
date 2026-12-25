@@ -100,6 +100,8 @@ export interface DocumentAuthoringOptions {
    * visual QC, storage) would be at risk.
    */
   deadlineAt?: number;
+  /** Cooperative stop signal, checked between sections and before outlining. */
+  isCancelled?: () => Promise<boolean>;
   /** Correction pass: ONLY these 1-based section numbers are re-authored. */
   correctSections?: number[];
   /** The approved draft the correction pass preserves untouched sections from. */
@@ -544,6 +546,9 @@ async function planInSections(
     ? new Set(options.correctSections.map((n) => n - 1).filter((i) => i >= 0 && i < outline.sections.length))
     : null;
   for (let i = 0; i < outline.sections.length; i++) {
+    if (options.isCancelled && (await options.isCancelled())) {
+      throw new Error("Stopped by the user before the document was completed; nothing was saved.");
+    }
     const plan = outline.sections[i];
     if (priorSpec && only && !only.has(i)) {
       sections.push(priorSpec.sections[i]);
@@ -599,6 +604,9 @@ export async function modelDocumentPlan(
   options: DocumentAuthoringOptions,
 ): Promise<{ spec: DocumentSpec; provider: string; model: string; outline: DocumentOutline | null }> {
   const env = options.env ?? process.env;
+  if (options.isCancelled && (await options.isCancelled())) {
+    throw new Error("Stopped by the user before authoring began; nothing was saved.");
+  }
   // Same provider gate as modelExamPlan: an injected transport still needs a
   // configured provider identity; without any credential the honest answer is
   // `unconfigured`, never a fabricated document.

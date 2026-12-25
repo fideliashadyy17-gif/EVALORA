@@ -107,12 +107,14 @@ export function AssistantTurnCard({
   speaking,
   onSpeak,
   onApprove,
+  onRetry,
 }: {
   turn: AssistantTurn;
   index: number;
   speaking: boolean;
   onSpeak: () => void;
   onApprove?: (approvalId: string) => void;
+  onRetry?: () => void;
 }) {
   return (
     <div className="space-y-3">
@@ -145,6 +147,17 @@ export function AssistantTurnCard({
               </div>
             )}
             {turn.error}
+            {onRetry && (
+              <div className="mt-2">
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="rounded-full border border-rose-300 bg-white px-3 py-1 text-xs font-semibold text-rose-900 transition hover:bg-rose-100"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
           </div>
         </div>
       ) : (

@@ -202,6 +202,8 @@ export interface EngineDeps {
    * does not observe (tests, direct calls).
    */
   onProgress?: (event: ProgressEvent) => void | Promise<void>;
+  /** Cooperative stop signal, checked at real execution boundaries. */
+  isCancelled?: () => Promise<boolean>;
 }
 
 /**
@@ -432,6 +434,18 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
   const tool = getTool(request.tool);
   if (!tool) throw new ToolError("unsupported", `There is no tool named "${request.tool}".`);
   const risk = riskOf(request.tool);
+  if (deps.isCancelled && (await deps.isCancelled())) {
+    return {
+      tool: request.tool,
+      risk,
+      executionId: null,
+      ok: false,
+      code: "cancelled",
+      detail: "Stopped by you before this operation ran. Nothing further was changed.",
+      summary: "",
+      data: {},
+    };
+  }
   const now = (deps.now ?? (() => new Date()))();
 
   // ── Identity of the request client ───────────────────────────────────
@@ -835,6 +849,7 @@ export async function executeTool(request: ExecutionRequest, deps: EngineDeps): 
     sourceMaterial: deps.sourceMaterial,
     research: deps.research,
     onProgress: deps.onProgress,
+    isCancelled: deps.isCancelled,
     deadlineAt: deps.deadlineAt ?? deadlineFrom(startedAt),
   };
 
