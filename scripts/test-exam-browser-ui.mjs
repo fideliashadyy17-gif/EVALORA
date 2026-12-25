@@ -137,25 +137,49 @@ ok(
 // implements it. Removing one is a regression.
 const collection = read("src/components/ModuleCollection.tsx");
 const orgActions = [
-  '"Manage"',
-  '"Inspect"',
+  "Gérer",
+  "Inspecter",
   "Monitor",
   "Resume",
   'value="open"',
   'value="closed"',
   "Rapport",
   "Insights",
-  "Gérer",
   "setExamStatus",
   "pauseExam",
   "ModuleCollection",
+  "ExamBrowserFilters",
+  "CompetitionBrowser",
+  "ExamPagination",
 ];
-ok("organisation page: existing actions are preserved", orgActions.every((a) => orgPage.includes(a)));
-const adminActions = ["deleteExamAsAdmin", "adminSetExamStatus", "registerClassForExam", "enterOrgWorkspace", "CandidatePaperDownloadButton", "ModuleCollection"];
+ok("organisation page: every old action and control is inside the one collection", orgActions.every((a) => orgPage.includes(a)));
+const adminActions = [
+  "adminSetExamStatus",
+  "registerClassForExam",
+  "enterOrgWorkspace",
+  "CandidatePaperDownloadButton",
+  "Manage / candidates / marking",
+  "Access link &amp; code",
+  "Print paper",
+  "Results &amp; Candidate Links",
+  "ModuleCollection",
+  "ExamBrowserFilters",
+  "CompetitionBrowser",
+  "ExamPagination",
+];
 ok(
-  "Super Admin page: existing actions are preserved",
+  "Super Admin page: every old action and control is inside the one collection",
   adminActions.every((a) => adminPage.includes(a)),
 );
+ok(
+  "both dashboards render one list, one search and one filter surface",
+  (orgPage.match(/<ModuleCollection/g) ?? []).length === 1 &&
+    (adminPage.match(/<ModuleCollection/g) ?? []).length === 1 &&
+    !orgPage.includes("DashboardTableContainer") &&
+    !orgPage.includes("<DataTable") &&
+    !adminPage.includes("<Table"),
+);
+ok("collection supports server-driven search, competition grouping, empty state and footer", collection.includes("serverSearch") && collection.includes("customRows") && collection.includes("emptyState") && collection.includes("footer"));
 
 // ---- deletion moved to the shared 30-day trash, with explicit confirmations ---
 ok("deletion uses the shared trash collection on both pages", orgPage.includes('kind="exam"') && adminPage.includes('kind="exam"') && collection.includes("Tout sélectionner"));

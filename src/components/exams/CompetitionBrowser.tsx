@@ -1,8 +1,13 @@
+"use client";
+
 import Link from "next/link";
 import { Badge, Card } from "@/components/ui";
+import { useFormatting } from "@/components/formatting/FormattingProvider";
+import { useModuleSelection } from "@/components/ModuleSelectionContext";
 import { relationCount } from "@/lib/requestUtils";
 import { groupCompetitions, type GroupableExam } from "@/lib/examCompetitionGroups";
 import { Trophy, Users, Layers, TriangleAlert } from "lucide-react";
+import type { ReactNode } from "react";
 
 /**
  * The Competitions view.
@@ -50,42 +55,59 @@ function Paper({
   hrefBase,
   formatDate,
   grade,
+  actions,
 }: {
   exam: CompetitionRow;
   hrefBase: string;
   formatDate: (value: string | null | undefined) => string;
   grade?: string | null;
+  actions?: ReactNode;
 }) {
+  const selection = useModuleSelection();
   const candidates = relationCount(exam.exam_candidates);
   const attempts = exam.exam_attempts ?? [];
   const submitted = attempts.filter((a) => a.status !== "in_progress").length;
   const gradeName = grade ?? one(exam.classes)?.name;
   const subject = one(exam.subjects)?.name;
+  const isSelected = Boolean(selection?.selected.includes(exam.id));
 
   return (
-    <li>
-      <Link
-        href={`${hrefBase}/${exam.id}`}
-        className="group -mx-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-lg px-2 py-1.5 transition-colors hover:bg-[#f7faf7]"
-      >
-        <span className="min-w-0">
-          <span className="block truncate text-sm font-medium text-[#062518] underline-offset-2 group-hover:underline">
-            {exam.title}
+    <li className={isSelected ? "rounded-lg bg-emerald-50/60" : ""}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {selection?.canDelete && (
+          <input
+            type="checkbox"
+            checked={isSelected}
+            disabled={selection.busy}
+            onChange={() => selection.toggleOne(exam.id)}
+            aria-label={`Sélectionner ${exam.title}`}
+            className="h-4 w-4 shrink-0 accent-[#0b2b1e]"
+          />
+        )}
+        <Link
+          href={`${hrefBase}/${exam.id}`}
+          className="group -mx-2 flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-lg px-2 py-1.5 transition-colors hover:bg-[#f7faf7]"
+        >
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-medium text-[#062518] underline-offset-2 group-hover:underline">
+              {exam.title}
+            </span>
+            <span className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-ink-soft">
+              {subject && <span>{subject}</span>}
+              {gradeName && <span>{gradeName}</span>}
+              {exam.created_at && <span>{formatDate(exam.created_at)}</span>}
+            </span>
           </span>
-          <span className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-ink-soft">
-            {subject && <span>{subject}</span>}
-            {gradeName && <span>{gradeName}</span>}
-            {exam.created_at && <span>{formatDate(exam.created_at)}</span>}
+          <span className="flex shrink-0 items-center gap-2 text-[11px] tabular-nums text-ink-soft">
+            <span>
+              {candidates} candidate{candidates === 1 ? "" : "s"}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{submitted} submitted</span>
           </span>
-        </span>
-        <span className="flex shrink-0 items-center gap-2 text-[11px] tabular-nums text-ink-soft">
-          <span>
-            {candidates} candidate{candidates === 1 ? "" : "s"}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>{submitted} submitted</span>
-        </span>
-      </Link>
+        </Link>
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-6 pb-1 text-xs font-medium">{actions}</div>}
     </li>
   );
 }
@@ -94,13 +116,18 @@ export function CompetitionBrowser({
   rows,
   hrefBase,
   formatDate,
+  rowActions,
 }: {
   rows: CompetitionRow[];
   /** Where an individual examination lives, e.g. "/dashboard/exams" or "/admin/examinations". */
   hrefBase: string;
-  /** Workspace-configured date formatter, so the cards match the rest of the page. */
-  formatDate: (value: string | null | undefined) => string;
+  /** Workspace-configured date formatter; defaults to the provider's locale. */
+  formatDate?: (value: string | null | undefined) => string;
+  /** Per-examination actions (status, links, downloads …) rendered inside each group. */
+  rowActions?: Record<string, ReactNode>;
 }) {
+  const { date: fmtDate } = useFormatting();
+  const fmt = formatDate ?? ((v) => (v ? fmtDate(v) : "—"));
   const groups = groupCompetitions(rows);
 
   if (groups.length === 0) return null;
@@ -162,8 +189,9 @@ export function CompetitionBrowser({
                       key={exam.id}
                       exam={exam}
                       hrefBase={hrefBase}
-                      formatDate={formatDate}
+                      formatDate={fmt}
                       grade={phase.grade}
+                      actions={rowActions?.[exam.id]}
                     />
                   ))}
                 </ul>
@@ -185,7 +213,7 @@ export function CompetitionBrowser({
                 </p>
                 <ul className="mt-2 space-y-1.5">
                   {(group.unstaged as CompetitionRow[]).map((exam) => (
-                    <Paper key={exam.id} exam={exam} hrefBase={hrefBase} formatDate={formatDate} />
+                    <Paper key={exam.id} exam={exam} hrefBase={hrefBase} formatDate={fmt} actions={rowActions?.[exam.id]} />
                   ))}
                 </ul>
               </div>
@@ -210,7 +238,7 @@ export function CompetitionBrowser({
                 </p>
                 <ul className="mt-2 space-y-1.5">
                   {(group.ambiguous as CompetitionRow[]).map((exam) => (
-                    <Paper key={exam.id} exam={exam} hrefBase={hrefBase} formatDate={formatDate} />
+                    <Paper key={exam.id} exam={exam} hrefBase={hrefBase} formatDate={fmt} actions={rowActions?.[exam.id]} />
                   ))}
                 </ul>
               </div>

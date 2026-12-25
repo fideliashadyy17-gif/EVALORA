@@ -29,6 +29,8 @@ const { renderToStaticMarkup } = require("react-dom/server");
 const mockRequire = (mod) => {
   if (mod === "@/components/formatting/FormattingProvider") return { useFormatting: () => ({ date: (v) => v ? new Date(v).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" }) : "—" }) };
   if (mod === "@/components/ModuleBulkBar") return bulkMod.exports;
+  if (mod === "@/components/ModuleSelectionContext") return { ModuleSelectionContext: { Provider: ({ children }) => children } };
+  if (mod === "next/navigation") return { usePathname: () => "/dashboard/exams", useRouter: () => ({ replace: () => {} }), useSearchParams: () => new URLSearchParams("") };
   if (mod === "lucide-react") {
     return new Proxy({}, { get: (_t, name) => (props) => React.createElement("span", { "data-icon": String(name), ...props }) });
   }
@@ -91,9 +93,11 @@ const fixture = path.join(OUT, "fixture.html");
 writeFileSync(fixture, page);
 
 const executablePath = await chromium.executablePath();
-const browser = await playwright.launch({ executablePath, args: chromium.args });
-try {
-  for (const [label, width, height] of [["desktop", 1440, 900], ["mobile", 360, 780]]) {
+// @sparticuz/chromium runs --single-process; a fresh browser per viewport
+// avoids the renderer teardown that occurs when reusing one for a second context.
+for (const [label, width, height] of [["desktop", 1440, 900], ["mobile", 360, 780]]) {
+  const browser = await playwright.launch({ executablePath, args: chromium.args });
+  try {
     const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
     const tab = await ctx.newPage();
     tab.on("pageerror", (e) => console.log("PAGEERROR", e.message));
@@ -203,8 +207,8 @@ try {
     await tab.screenshot({ path: path.join(OUT, `module-collection-${label}-cards.png`), fullPage: false });
     console.log(`  ✓ ${label}: search, select-all (12), card view, 0px page overflow`);
     await ctx.close();
+  } finally {
+    await browser.close();
   }
-} finally {
-  await browser.close();
 }
 console.log(`\nScreenshots + UI checks written to ${OUT}`);

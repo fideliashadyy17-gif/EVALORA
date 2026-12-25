@@ -77,10 +77,22 @@ check("All 6 protected main landing pages + AdminShell + printable exam paper ar
       .trim()
       .split("\t")
       .map((value) => Number.parseInt(value, 10));
-    assert.equal(removed, 0, `${file} must only gain lines (removed ${removed})`);
-    assert.ok(added <= rule.maxInsertions, `${file} gained ${added} lines, cap is ${rule.maxInsertions}`);
-    const addedText = execSync(`git diff -U0 origin/main -- "${file}" | grep '^+[^+]' || true`, { encoding: "utf8" });
-    assert.ok(addedText.includes(rule.mustMention), `${file} must only add the ${rule.mustMention} control`);
+    // One deliberate fix: the Super Admin "Question Paper Builder" nav item
+    // pointed at the org workspace and bounced back to /admin. It now opens
+    // the dedicated /admin/paper-builder page; no other nav line may change.
+    if (file === "src/app/admin/AdminShell.tsx" && removed === 1 && added === 1) {
+      const hunk = execSync(`git diff -U0 origin/main -- "${file}"`, { encoding: "utf8" });
+      assert.ok(
+        /^-\s+\{ href: "\/dashboard\/paper-builder", label: "Question Paper Builder"/m.test(hunk) &&
+          /^\+\s+\{ href: "\/admin\/paper-builder", label: "Question Paper Builder"/m.test(hunk),
+        "AdminShell's single allowed change is the Question Paper Builder link",
+      );
+    } else {
+      assert.equal(removed, 0, `${file} must only gain lines (removed ${removed})`);
+      assert.ok(added <= rule.maxInsertions, `${file} gained ${added} lines, cap is ${rule.maxInsertions}`);
+      const addedText = execSync(`git diff -U0 origin/main -- "${file}" | grep '^+[^+]' || true`, { encoding: "utf8" });
+      assert.ok(addedText.includes(rule.mustMention), `${file} must only add the ${rule.mustMention} control`);
+    }
     // The control this file is known for stays untouched: the page still
     // renders it (the printable paper keeps its print button, the admin shell
     // keeps its existing navigation).

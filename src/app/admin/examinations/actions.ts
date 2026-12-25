@@ -8,7 +8,6 @@ import { normalizeExamLanguage } from "@/lib/examLanguage";
 import { scoreAnswerDetailed } from "@/lib/scoring";
 import { computeAttemptScoreWithAdjustments } from "@/lib/scoreAdjustmentsServer";
 import { createAdminClient } from "@/lib/supabase/server";
-import { moveToTrash, parseIds } from "@/lib/moduleTrash";
 import { resolveAssessmentConfig, resolveExamDefaults } from "@/lib/assessmentConfig";
 import { authorizeSecurityRecovery } from "@/lib/examSecurityServer";
 import { genCode } from "@/lib/utils";
@@ -771,16 +770,6 @@ export async function updateExamLockdownAsAdmin(formData: FormData) {
   revalidatePath("/admin/examinations");
   revalidatePath(`/dashboard/exams/${examId}`);
   redirect(`${back}${back.includes("?") ? "&" : "?"}ok=lockdown`);
-}
-
-export async function deleteExamAsAdmin(formData: FormData) {
-  const back = safeBack(formData);
-  const ids = parseIds([formData.get("id") ?? formData.get("exam_id")]);
-  const result = await moveToTrash("admin", "exam", ids);
-  revalidatePath("/admin/examinations");
-  redirect(result.ok
-    ? `${back}${back.includes("?") ? "&" : "?"}ok=trashed`
-    : `${back}${back.includes("?") ? "&" : "?"}e=${encodeURIComponent(result.error)}`);
 }
 
 export async function regradeAttemptAsAdmin(formData: FormData) {

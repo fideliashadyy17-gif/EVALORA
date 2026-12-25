@@ -53,7 +53,11 @@ for (const [name, page, actions, kind, scope] of surfaces) {
     assert.ok(p.includes(`kind=${kind}`), `${name} passes its module kind`);
     assert.ok(p.includes(`scope=${scope}`), `${name} passes its dashboard scope`);
     assert.ok(p.includes("is(\"deleted_at\", null)"), `${name} filters out trashed rows`);
-    assert.ok(a.includes("moveToTrash("), `${name} routes deletion through moveToTrash`);
+    const api = read("src/app/api/module-trash/route.ts");
+    assert.ok(
+      a.includes("moveToTrash(") || (p.includes("ModuleCollection") && api.includes("moveToTrash(")),
+      `${name} routes deletion through moveToTrash`,
+    );
   });
 }
 

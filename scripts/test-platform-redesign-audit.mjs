@@ -49,7 +49,9 @@ const harnessPages = walkedPages.filter((p) => p.startsWith("src/app/dev/"));
 // 17 adds the AI assistant workspace harness, added after this census was
 // pinned (9c5db00e): the shipping AssistantWorkspace in both its busy and
 // empty states, so the browser checks drive the same markup a teacher gets.
-assert.equal(harnessPages.length, 17, `expected 17 harness pages, found ${harnessPages.length}`);
+// 18 adds the unified examination harness (/dev/exam-unified): the hydrated
+// collection for both Examination dashboards, used for desktop/mobile proof.
+assert.equal(harnessPages.length, 18, `expected 18 harness pages, found ${harnessPages.length}`);
 assert.ok(
   readFileSync("src/app/dev/layout.tsx", "utf8").includes('process.env.EVALORA_DEV_HARNESS !== "1"'),
   "the dev harness must stay gated behind an explicit opt-in",
@@ -88,7 +90,9 @@ check("route inventory accounts for all 222 page.tsx routes (104 admin, 78 dashb
   //      work: /admin/ai (the SaaS assistant), /admin/ai/agents (external
   //      agent credentials), /admin/ai/approvals (the approval queue) and
   //      /admin/ai/activity (the operation journal).
-  assert.equal(adminPages.length, 108, `expected 108 admin pages, found ${adminPages.length}`);
+  // 109 = 108 + /admin/paper-builder, the Super Admin Question Paper Builder
+  //      (the org /dashboard/paper-builder link bounced Super Admins to /admin).
+  assert.equal(adminPages.length, 109, `expected 109 admin pages, found ${adminPages.length}`);
   // 57 = 46 + /dashboard/monitoring + /dashboard/exams/links + /dashboard/exams/[id]/hints
   //      + /dashboard/exams/[id]/adjustments (controlled score adjustments)
   //      + /dashboard/score-adjustments (the single workspace Score Adjustment studio;
@@ -155,9 +159,9 @@ check("route inventory accounts for all 222 page.tsx routes (104 admin, 78 dashb
   //   hub, new, manage, room, the [id] console and the public invitation
   //   landing) + /verify-certificate (the public certificate check).
   assert.equal(otherPages.length, 47, `expected 47 public/student/portal pages, found ${otherPages.length}`);
-  // 239 product routes (108 admin + 84 dashboard + 47 other); the seventeen
+  // 240 product routes (109 admin + 84 dashboard + 47 other); the seventeen
   // harness pages are counted separately at the top.
-  assert.equal(allPages.length, 239);
+  assert.equal(allPages.length, 240);
 });
 
 check("the landing page counts the question types the registry actually offers", () => {

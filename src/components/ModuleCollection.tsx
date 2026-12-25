@@ -1,9 +1,11 @@
 "use client";
 
 import { ModuleBulkBar } from "@/components/ModuleBulkBar";
+import { ModuleSelectionContext } from "@/components/ModuleSelectionContext";
 import { useFormatting } from "@/components/formatting/FormattingProvider";
-import { CheckCircle2, Clock3, LayoutGrid, List, Loader2, RotateCcw, Search, ShieldAlert, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { CheckCircle2, Clock3, LayoutGrid, List, Loader2, MoreHorizontal, RotateCcw, Search, ShieldAlert, Trash2, X } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export type CollectionRow = {
   id: string;
@@ -15,6 +17,12 @@ export type CollectionRow = {
   href?: string;
   /** Extra actions (edit, duplicate, publish, go live …) rendered in both views. */
   actions?: React.ReactNode;
+  /** Secondary actions tucked behind a compact "…" menu per row. */
+  menuActions?: React.ReactNode;
+  /** Optional short note under the status pill (e.g. "2 sitting now"). */
+  statusNote?: string;
+  /** Optional completion percentage, rendered as a progress bar. */
+  progress?: number;
 };
 
 export type TrashEntry = {
@@ -44,6 +52,38 @@ interface ModuleCollectionProps {
   canPurge?: boolean;
   defaultView?: "table" | "cards";
   initialTrash?: TrashEntry[];
+  /** Search writes `q` to the URL so the server filters the whole result set. */
+  serverSearch?: boolean;
+  searchPlaceholder?: string;
+  /** Alternative row renderer (e.g. competition event/phase grouping). */
+  customRows?: React.ReactNode;
+  /** Contextual empty state with a creation CTA. */
+  emptyState?: React.ReactNode;
+  /** Pagination rendered inside the same collection surface. */
+  footer?: React.ReactNode;
+}
+
+/** Inline expandable "…" menu: never clipped by a scrollable table wrapper. */
+function RowMore({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="inline-flex flex-col items-end gap-1.5">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-label="Plus d'actions"
+        className="inline-flex items-center gap-1 rounded-lg border border-evergreen-900/10 bg-[#f7faf7] px-2 py-1 text-xs font-medium text-ink-soft hover:text-ink"
+      >
+        <MoreHorizontal className="h-3.5 w-3.5" /> …
+      </button>
+      {open && (
+        <span className="flex flex-col items-end gap-1.5 rounded-xl border border-evergreen-900/15 bg-white p-2.5 shadow-sm">
+          {children}
+        </span>
+      )}
+    </span>
+  );
 }
 
 const statusTone = (s: string) =>
@@ -64,11 +104,46 @@ export function ModuleCollection({
   canPurge = canDelete,
   defaultView = "table",
   initialTrash = [],
+  serverSearch = false,
+  searchPlaceholder,
+  customRows,
+  emptyState,
+  footer,
 }: ModuleCollectionProps) {
   const { date: fmtDate } = useFormatting();
+  const router = useRouter();
+  const pathname = usePathname();
+  const urlParams = useSearchParams();
+  const urlQuery = urlParams?.get("q") ?? "";
   const [view, setView] = useState<"table" | "cards">(defaultView);
   const [sort, setSort] = useState("recent");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(serverSearch ? urlQuery : "");
+  const searchDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // One search box, one source of truth: with serverSearch it drives `q` in the
+  // URL (debounced), so Postgres filters the entire set, not just this page.
+  useEffect(() => {
+    if (!serverSearch) return;
+    setSearch(urlQuery);
+  }, [serverSearch, urlQuery]);
+
+  useEffect(() => () => {
+    if (searchDebounce.current) clearTimeout(searchDebounce.current);
+  }, []);
+
+  const onSearchChange = (value: string) => {
+    setSearch(value);
+    if (!serverSearch) return;
+    if (searchDebounce.current) clearTimeout(searchDebounce.current);
+    searchDebounce.current = setTimeout(() => {
+      const next = new URLSearchParams(urlParams?.toString() ?? "");
+      if (value.trim()) next.set("q", value.trim());
+      else next.delete("q");
+      next.delete("page");
+      const qs = next.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    }, 300);
+  };
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +169,7 @@ export function ModuleCollection({
   }, [filterKey, sort, search]);
 
   const visible = useMemo(() => {
-    const term = search.trim().toLowerCase();
+    const term = serverSearch ? "" : search.trim().toLowerCase();
     const list = term
       ? rows.filter((r) => `${r.title} ${r.subtitle} ${r.meta} ${r.badges.join(" ")}`.toLowerCase().includes(term))
       : [...rows];
@@ -102,7 +177,7 @@ export function ModuleCollection({
     if (sort === "za") list.sort((a, b) => b.title.localeCompare(a.title, "fr"));
     if (sort === "status") list.sort((a, b) => a.status.localeCompare(b.status));
     return list;
-  }, [rows, sort, search]);
+  }, [rows, sort, search, serverSearch]);
 
   const visibleIds = useMemo(() => visible.map((r) => r.id), [visible]);
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.includes(id));
@@ -199,9 +274,15 @@ export function ModuleCollection({
     });
   };
 
+  const selection = useMemo(
+    () => ({ selected, toggleOne, busy, canDelete }),
+    [selected, busy, canDelete],
+  );
+
   return (
+    <ModuleSelectionContext.Provider value={selection}>
     <div className="space-y-4">
-      {/* Toolbar: instant search, readable filters, sorting, card/table toggle, trash */}
+      {/* Toolbar: one search, readable filters, sorting, card/table toggle, trash */}
       <div className="rounded-2xl border border-evergreen-900/[0.08] bg-white p-3 shadow-sm sm:p-4">
         <div className="flex flex-wrap items-center gap-2">
           {canDelete && (
@@ -221,13 +302,13 @@ export function ModuleCollection({
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-soft" />
             <input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Recherche instantanée…"
-              aria-label="Recherche instantanée"
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder={searchPlaceholder ?? (serverSearch ? "Rechercher titre ou code d'accès…" : "Recherche instantanée…")}
+              aria-label={serverSearch ? "Rechercher" : "Recherche instantanée"}
               className="h-9 w-full min-w-0 rounded-lg border border-evergreen-900/10 bg-white pl-9 pr-8 text-xs outline-none focus:border-evergreen-700/40 focus:ring-2 focus:ring-evergreen-700/10"
             />
             {search && (
-              <button type="button" onClick={() => setSearch("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-soft hover:text-ink" aria-label="Effacer la recherche">
+              <button type="button" onClick={() => onSearchChange("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-soft hover:text-ink" aria-label="Effacer la recherche">
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
@@ -262,6 +343,7 @@ export function ModuleCollection({
           <button
             type="button"
             onClick={openTrash}
+            aria-label="Ouvrir la corbeille"
             className="inline-flex items-center gap-1.5 rounded-lg border border-evergreen-900/10 bg-white px-3 py-2 text-xs font-medium text-ink-soft transition hover:border-evergreen-700/30 hover:text-ink"
           >
             <Trash2 className="h-3.5 w-3.5" /> Corbeille
@@ -278,13 +360,17 @@ export function ModuleCollection({
       )}
 
       {visible.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-evergreen-900/15 bg-white px-6 py-14 text-center">
-          <Clock3 className="mx-auto h-7 w-7 text-ink-soft" />
-          <p className="mt-3 font-display text-base font-semibold text-evergreen-950">Aucun élément à afficher</p>
-          <p className="mt-1 text-sm text-ink-soft">
-            {search ? "Aucun résultat pour cette recherche instantanée." : "Ajustez les filtres ou créez un premier élément."}
-          </p>
-        </div>
+        emptyState ?? (
+          <div className="rounded-2xl border border-dashed border-evergreen-900/15 bg-white px-6 py-14 text-center">
+            <Clock3 className="mx-auto h-7 w-7 text-ink-soft" />
+            <p className="mt-3 font-display text-base font-semibold text-evergreen-950">Aucun élément à afficher</p>
+            <p className="mt-1 text-sm text-ink-soft">
+              {search ? "Aucun résultat pour cette recherche." : "Ajustez les filtres ou créez un premier élément."}
+            </p>
+          </div>
+        )
+      ) : customRows ? (
+        customRows
       ) : (
         <>
           {/* Mobile: compact cards with zero horizontal overflow */}
@@ -298,6 +384,7 @@ export function ModuleCollection({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ring-1 ${statusTone(r.status)}`}>{r.status}</span>
+                      {r.statusNote && <span className="text-[10px] font-medium text-evergreen-800">{r.statusNote}</span>}
                       {r.badges.slice(0, 2).map((b) => <span key={b} className="rounded bg-stone-100 px-1.5 py-0.5 text-[10px] text-stone-700">{b}</span>)}
                     </div>
                     <h3 className="mt-2 font-display text-[15px] font-semibold leading-snug text-[#062518]">
@@ -305,8 +392,14 @@ export function ModuleCollection({
                     </h3>
                     {r.subtitle && <p className="mt-1 line-clamp-2 text-xs text-ink-soft">{r.subtitle}</p>}
                     <p className="mt-2 text-[11px] font-medium text-ink">{r.meta}</p>
+                    {typeof r.progress === "number" && (
+                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-evergreen-950/[0.09]">
+                        <div className="h-full rounded-full bg-evergreen-700" style={{ width: `${Math.max(0, Math.min(100, r.progress))}%` }} />
+                      </div>
+                    )}
                     <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-evergreen-900/[0.07] pt-2.5 text-xs font-medium">
                       {r.actions}
+                      {r.menuActions && <RowMore>{r.menuActions}</RowMore>}
                       {canDelete && (
                         <button type="button" disabled={busy} onClick={() => { setSelected([r.id]); void requestDelete(); }} className="ml-auto text-red-700 underline-offset-2 hover:underline">Corbeille</button>
                       )}
@@ -355,9 +448,15 @@ export function ModuleCollection({
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize ring-1 ${statusTone(r.status)}`}>{r.status}</span>
+                    {r.statusNote && <p className="mt-1 text-[11px] font-medium text-evergreen-800">{r.statusNote}</p>}
                   </td>
                   <td className="px-4 py-3 text-xs text-ink-soft">
                     <p className="font-medium text-ink">{r.meta}</p>
+                    {typeof r.progress === "number" && (
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-evergreen-950/[0.08]">
+                        <div className="h-full rounded-full bg-evergreen-700" style={{ width: `${Math.max(0, Math.min(100, r.progress))}%` }} />
+                      </div>
+                    )}
                     {r.badges.length > 0 && (
                       <div className="mt-1 flex flex-wrap gap-1">
                         {r.badges.map((b) => <span key={b} className="rounded-md bg-stone-100 px-1.5 py-0.5 text-[10px] font-medium text-stone-700">{b}</span>)}
@@ -367,6 +466,7 @@ export function ModuleCollection({
                   <td className="px-4 py-3 text-right">
                     <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs font-medium">
                       {r.actions}
+                      {r.menuActions && <RowMore>{r.menuActions}</RowMore>}
                       {canDelete && (
                         <button type="button" disabled={busy} onClick={() => {
                           setSelected([r.id]);
@@ -392,6 +492,7 @@ export function ModuleCollection({
                         <input type="checkbox" checked={selected.includes(r.id)} onChange={() => toggleOne(r.id)} disabled={busy} aria-label={`Sélectionner ${r.title}`} className="h-4 w-4 accent-[#0b2b1e]" />
                       )}
                       <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize ring-1 ${statusTone(r.status)}`}>{r.status}</span>
+                      {r.statusNote && <span className="text-[10px] font-medium text-evergreen-800">{r.statusNote}</span>}
                     </div>
                     <span className="text-[11px] text-ink-soft tabular-nums">{r.meta}</span>
                   </div>
@@ -399,6 +500,11 @@ export function ModuleCollection({
                 {r.href ? <a href={r.href} className="hover:text-evergreen-800 hover:underline underline-offset-2">{r.title}</a> : r.title}
               </h3>
               {r.subtitle && <p className="mt-1 line-clamp-2 flex-1 text-xs leading-relaxed text-ink-soft">{r.subtitle}</p>}
+              {typeof r.progress === "number" && (
+                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-evergreen-950/[0.08]">
+                  <div className="h-full rounded-full bg-evergreen-700" style={{ width: `${Math.max(0, Math.min(100, r.progress))}%` }} />
+                </div>
+              )}
               {r.badges.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-1">
                   {r.badges.map((b) => <span key={b} className="rounded-md bg-stone-100 px-1.5 py-0.5 text-[10px] font-medium text-stone-700">{b}</span>)}
@@ -406,6 +512,7 @@ export function ModuleCollection({
               )}
               <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-evergreen-900/[0.07] pt-3 text-xs font-medium">
                 {r.actions}
+                {r.menuActions && <RowMore>{r.menuActions}</RowMore>}
                 {canDelete && (
                   <button type="button" disabled={busy} onClick={() => { setSelected([r.id]); void requestDelete(); }} className="ml-auto text-red-700 underline-offset-2 hover:underline disabled:opacity-50">Corbeille</button>
                 )}
@@ -417,6 +524,8 @@ export function ModuleCollection({
           )}
         </>
       )}
+
+      {footer}
 
       {canDelete && (
         <ModuleBulkBar
@@ -564,5 +673,6 @@ export function ModuleCollection({
         </div>
       )}
     </div>
+    </ModuleSelectionContext.Provider>
   );
 }

@@ -164,7 +164,7 @@ const GROUPS: NavGroup[] = [
     items: [
       { href: "/admin/questions", label: "Question Bank", labelKey: "admin.questionBank", icon: Library },
       { href: "/admin/quizzes", label: "Quiz Dashboard / Manage Quizzes", labelKey: "admin.manageQuizzes", icon: PenSquare },
-      { href: "/dashboard/paper-builder", label: "Question Paper Builder", labelKey: "admin.paperBuilder", icon: FileCheck2 },
+      { href: "/admin/paper-builder", label: "Question Paper Builder", labelKey: "admin.paperBuilder", icon: FileCheck2 },
       { href: "/admin/questions/new", label: "Create Question", labelKey: "admin.createQuestion", icon: Plus, secondary: true },
       { href: "/admin/quizzes/new", label: "Create Quiz", labelKey: "admin.createQuiz", icon: Plus, secondary: true },
       { href: "/admin/questions/categories", label: "Question Categories", labelKey: "admin.questionCategories", icon: Tags, secondary: true },
