@@ -177,12 +177,25 @@ export function ModuleCollection({
     [trash, kind],
   );
 
-  const requestDelete = () => {
+  const requestDelete = async () => {
     const chosen = rows.filter((r) => selected.includes(r.id));
+    const ids = chosen.map((r) => r.id);
+    let counts = new Map<string, { results: number; references: number }>();
+    try {
+      const res = await fetch("/api/module-trash", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ operation: "inspect", scope, kind, ids }),
+      });
+      if (res.ok) {
+        const body = (await res.json()) as { items?: { id: string; results: number; references: number }[] };
+        counts = new Map((body.items ?? []).map((i) => [i.id, { results: i.results, references: i.references }]));
+      }
+    } catch { /* confirmation still opens; server re-verifies rights before deleting */ }
     setConfirm({
       kind: "delete",
       step: 1,
-      rows: chosen.map((r) => ({ id: r.id, title: r.title, results: 0, references: 0 })),
+      rows: chosen.map((r) => ({ id: r.id, title: r.title, ...(counts.get(r.id) ?? { results: 0, references: 0 }) })),
     });
   };
 
@@ -295,7 +308,7 @@ export function ModuleCollection({
                     <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-evergreen-900/[0.07] pt-2.5 text-xs font-medium">
                       {r.actions}
                       {canDelete && (
-                        <button type="button" disabled={busy} onClick={() => setConfirm({ kind: "delete", step: 1, rows: [{ id: r.id, title: r.title, results: 0, references: 0 }] })} className="ml-auto text-red-700 underline-offset-2 hover:underline">Corbeille</button>
+                        <button type="button" disabled={busy} onClick={() => { setSelected([r.id]); void requestDelete(); }} className="ml-auto text-red-700 underline-offset-2 hover:underline">Corbeille</button>
                       )}
                     </div>
                   </div>
@@ -356,7 +369,8 @@ export function ModuleCollection({
                       {r.actions}
                       {canDelete && (
                         <button type="button" disabled={busy} onClick={() => {
-                          setConfirm({ kind: "delete", step: 1, rows: [{ id: r.id, title: r.title, results: 0, references: 0 }] });
+                          setSelected([r.id]);
+                          void requestDelete();
                         }} className="text-red-700 underline-offset-2 hover:underline disabled:opacity-50">
                           Corbeille
                         </button>
@@ -393,9 +407,7 @@ export function ModuleCollection({
               <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-evergreen-900/[0.07] pt-3 text-xs font-medium">
                 {r.actions}
                 {canDelete && (
-                  <button type="button" disabled={busy} onClick={() => {
-                    setConfirm({ kind: "delete", step: 1, rows: [{ id: r.id, title: r.title, results: 0, references: 0 }] });
-                  }} className="ml-auto text-red-700 underline-offset-2 hover:underline disabled:opacity-50">Corbeille</button>
+                  <button type="button" disabled={busy} onClick={() => { setSelected([r.id]); void requestDelete(); }} className="ml-auto text-red-700 underline-offset-2 hover:underline disabled:opacity-50">Corbeille</button>
                 )}
               </div>
 
