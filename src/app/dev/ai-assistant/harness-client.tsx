@@ -323,18 +323,27 @@ export function AssistantHarness({
   limited,
   surface,
   live = false,
+  scopeKey,
 }: {
   limited: boolean;
   surface: "org" | "saas";
   live?: boolean;
+  scopeKey?: string;
 }) {
+  const orgStorageKey = scopeKey ? `${STORAGE_KEY}.${scopeKey}` : STORAGE_KEY;
   useState(() => {
     // Live mode starts from an empty workspace: every turn on screen is real.
     if (typeof window !== "undefined" && !live) {
       if (surface === "saas") {
         seedStorage(SAAS_STORAGE_KEY, [{ id: "harness-saas-1", title: "Platform health check", turns: seededSaasTurns() }]);
       } else {
-        seedStorage(STORAGE_KEY, [{ id: "harness-thread-1", title: "Examen de mathématiques et compétition", turns: seededTurns() }]);
+        seedStorage(orgStorageKey, [{
+          id: "harness-thread-1",
+          title: scopeKey
+            ? `Tenant ${scopeKey} — Examen de mathématiques et compétition`
+            : "Examen de mathématiques et compétition",
+          turns: seededTurns(),
+        }]);
       }
     }
     return 0;
@@ -372,6 +381,7 @@ export function AssistantHarness({
 
   return (
     <AssistantClient
+      scopeKey={scopeKey}
       canApproveSensitive={true}
       modelConfigured={true}
       providerLabel="Arena AI"

@@ -20,15 +20,17 @@ export const metadata: Metadata = { title: "Assistant workspace — harness" };
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ state?: string; surface?: string; live?: string }>;
+  searchParams: Promise<{ state?: string; surface?: string; live?: string; scope?: string }>;
 }) {
   const sp = await searchParams;
   const live = sp.live === "1" && Boolean(process.env.EVALORA_DEV_HARNESS_LIVE_URL);
+  const scope = typeof sp.scope === "string" && /^[a-zA-Z0-9._:-]{1,80}$/.test(sp.scope) ? sp.scope : undefined;
   return (
     <AssistantHarness
       limited={sp.state === "limited"}
       surface={sp.surface === "saas" ? "saas" : "org"}
       live={live}
+      scopeKey={scope}
     />
   );
 }
