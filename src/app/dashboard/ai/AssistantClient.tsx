@@ -211,6 +211,7 @@ export function AssistantClient({
   quickRights,
   embedded = false,
   actions,
+  scopeKey,
 }: {
   canApproveSensitive: boolean;
   modelConfigured: boolean;
@@ -231,6 +232,13 @@ export function AssistantClient({
    * so they always use runAssistant and approveAssistantAction.
    */
   actions?: { run: typeof runAssistant; approve: typeof approveAssistantAction };
+  /**
+   * Tenant + user partition for browser-persisted conversations and voice
+   * preference. Production pages pass `${org.id}.${user.id}` so switching
+   * organization (or user) in the same browser never replays another
+   * institution's saved threads. The gated dev harness omits it.
+   */
+  scopeKey?: string;
 }) {
   const pathname = usePathname();
   const quickActions: QuickAction[] = QUICK_ACTIONS.filter((a) => !quickRights || quickRights[a.right]).map((a) => ({
@@ -365,7 +373,7 @@ export function AssistantClient({
       <AssistantWorkspace
         surface="org"
         userName={userName || "there"}
-        storageKey={STORAGE_KEY}
+        storageKey={scopeKey ? `${STORAGE_KEY}.${scopeKey}` : STORAGE_KEY}
         submitAction={submitAction}
         // Only a user who may approve (ai.manage_agents) gets the chat's
         // approve button; everyone else keeps the advisory text.

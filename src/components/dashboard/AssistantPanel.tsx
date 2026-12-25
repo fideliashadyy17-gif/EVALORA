@@ -64,6 +64,7 @@ export async function AssistantPanel({
       </div>
       <AssistantClient
         embedded
+        scopeKey={`${org.id}.${ctx.user.id}`}
         canApproveSensitive={canApproveSensitive}
         modelConfigured={provider.configured}
         providerLabel={provider.configured ? provider.provider : "not configured"}

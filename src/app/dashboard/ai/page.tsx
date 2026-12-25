@@ -133,6 +133,7 @@ export default async function AiAssistantPage() {
         providerLabel={aiProviders.configured ? aiProviders.order.join(" → ") : "not configured"}
         userName={ctx.profile.full_name ?? ctx.user.email}
         quickRights={quickRights}
+        scopeKey={`${org.id}.${ctx.user.id}`}
       />
     </div>
   );
