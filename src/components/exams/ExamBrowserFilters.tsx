@@ -2,10 +2,10 @@
 
 import { EXAM_CATEGORIES, type ExamCategoryKey } from "@/lib/examTaxonomy";
 import { PAGE_SIZES, type PageSize } from "@/lib/examBrowserQuery";
-import { CalendarDays, Loader2, Search, X } from "lucide-react";
+import { CalendarDays, Loader2, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useMemo, useTransition } from "react";
 
 export interface ExamFilterCounts {
   all: number;
@@ -64,14 +64,6 @@ export function ExamBrowserFilters({
   const [pending, startTransition] = useTransition();
 
   const current = useMemo(() => new URLSearchParams(params.toString()), [params]);
-  const [term, setTerm] = useState(current.get("q") ?? "");
-  const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Keep the box in step when the URL changes underneath us (back/forward,
-  // "reset all", a tab click that clears the search).
-  useEffect(() => {
-    setTerm(current.get("q") ?? "");
-  }, [current]);
 
   const push = useCallback(
     (mutate: (next: URLSearchParams) => void) => {
@@ -87,27 +79,6 @@ export function ExamBrowserFilters({
     [current, pathname, router],
   );
 
-  const onSearch = useCallback(
-    (value: string) => {
-      setTerm(value);
-      if (debounce.current) clearTimeout(debounce.current);
-      // 300 ms: long enough to avoid a round trip per keystroke, short enough
-      // that the list feels live.
-      debounce.current = setTimeout(() => {
-        push((next) => {
-          const trimmed = value.trim();
-          if (trimmed) next.set("q", trimmed);
-          else next.delete("q");
-        });
-      }, 300);
-    },
-    [push],
-  );
-
-  useEffect(() => () => {
-    if (debounce.current) clearTimeout(debounce.current);
-  }, []);
-
   const activeFilters = ["subject", "class", "status", "org", "from", "to"].filter((k) => current.get(k));
   const hasAny = Boolean(current.get("q")) || activeFilters.length > 0;
 
@@ -118,7 +89,7 @@ export function ExamBrowserFilters({
     });
 
   return (
-    <div className="rounded-2xl border border-evergreen-950/[0.09] bg-white shadow-[0_1px_2px_rgba(6,37,24,0.03)]">
+    <div className="rounded-xl">
       {/* Category tabs — real counts, computed server-side over the whole scope. */}
       <div className="flex flex-wrap items-center gap-1 border-b border-evergreen-950/[0.07] px-2.5 pt-2.5" role="tablist" aria-label="Examination categories">
         {EXAM_CATEGORIES.map((cat) => {
@@ -156,29 +127,8 @@ export function ExamBrowserFilters({
         {pending && <Loader2 className="ml-1 mb-1 h-3.5 w-3.5 animate-spin self-end text-ink-soft" aria-label="Updating" />}
       </div>
 
-      <div className="flex flex-col gap-2.5 px-3 py-3 lg:flex-row lg:items-center">
-        <div className="relative flex-1 lg:max-w-sm">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-soft" aria-hidden="true" />
-          <input
-            type="search"
-            value={term}
-            onChange={(e) => onSearch(e.target.value)}
-            placeholder="Search title or access code…"
-            aria-label="Search examinations by title or access code"
-            className="h-9 w-full rounded-lg border border-evergreen-950/[0.12] bg-white pl-8 pr-8 text-xs text-evergreen-950 placeholder:text-ink-soft/70 focus:border-evergreen-600 focus:outline-none focus:ring-1 focus:ring-evergreen-600"
-          />
-          {term && (
-            <button
-              type="button"
-              onClick={() => onSearch("")}
-              aria-label="Clear search"
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-ink-soft hover:text-evergreen-900"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-
+      <div className="flex flex-col gap-2.5 px-2 py-3 lg:flex-row lg:items-center">
+        {/* Search lives once, in the collection toolbar above (writes `q`). */}
         <div className="flex flex-wrap items-center gap-2">
           {subjects.length > 0 && (
             <select

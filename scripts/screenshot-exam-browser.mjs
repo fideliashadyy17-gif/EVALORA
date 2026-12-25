@@ -46,16 +46,25 @@ function ok(label, condition, detail = "") {
   }
 }
 
-const browser = await playwright.launch({
-  args: [...chromium.args, "--no-sandbox", "--disable-dev-shm-usage"],
-  executablePath: await chromium.executablePath(),
-  headless: true,
-});
+// @sparticuz/chromium runs --single-process: a fresh browser per phase avoids
+// the renderer teardown that otherwise hits after several navigations.
+const executablePath = await chromium.executablePath();
+const launch = () =>
+  playwright.launch({
+    args: [...chromium.args, "--no-sandbox", "--disable-dev-shm-usage"],
+    executablePath,
+    headless: true,
+  });
+
+let browser = await launch();
+let page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+const restart = async (width, height) => {
+  await browser.close();
+  browser = await launch();
+  page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+};
 
 try {
-  // One page, resized per viewport: @sparticuz/chromium runs --single-process,
-  // and opening a second page in that mode tears the browser down.
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 
   // ── The list view, every viewport ────────────────────────────────────
   for (const vp of VIEWPORTS) {
@@ -104,7 +113,7 @@ try {
 
   // ── The competition view: the structure must be legible ──────────────
   {
-    await page.setViewportSize({ width: 1440, height: 1000 });
+    await restart(1440, 1000);
     // NOT `networkidle`: the app keeps a long-lived request open (session
     // refresh / live polling), so "no network activity for 500ms" never becomes
     // true and the navigation times out with the page fully rendered. Wait for
@@ -186,7 +195,7 @@ try {
 
   // ── The empty state ──────────────────────────────────────────────────
   {
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await restart(1440, 900);
     await page.goto(`${BASE}/dev/exam-browser?state=empty`, { waitUntil: "domcontentloaded", timeout: 90_000 });
     const body = await page.locator("body").innerText();
     ok("empty state: names the situation", body.includes("No examinations match these filters"));

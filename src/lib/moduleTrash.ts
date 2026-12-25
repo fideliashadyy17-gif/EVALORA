@@ -453,5 +453,6 @@ function revalidatePaths(kind: ModuleKind, scope: TrashScope) {
     revalidatePath("/dashboard/quizzes");
     revalidatePath("/dashboard/paper-builder");
     revalidatePath("/admin/quizzes");
+    revalidatePath("/admin/paper-builder");
   }
 }

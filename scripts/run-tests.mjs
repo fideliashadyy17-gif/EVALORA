@@ -52,6 +52,7 @@ const browserSuites = new Set([
   "test-ai-workspace-ui-v3.mjs",
   "screenshot-exam-browser.mjs",
   "screenshot-module-ui.mjs",
+  "screenshot-exam-unified.mjs",
 ]);
 
 /**
