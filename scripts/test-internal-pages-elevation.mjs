@@ -181,6 +181,15 @@ const APPROVED_MIGRATIONS = [
   // key writes only (free=false, premium/institution=true) — no DROP, no
   // DELETE, no row loss; each plan keeps every key it already had.
   "supabase/migrations/20261221140000_live_class_plan_module.sql",
+  // 2026-12-25: additive 30-day trash + single-operation purge for
+  // Examination, Paper Builder and Quiz on both dashboards. Adds deleted_*
+  // columns to quizzes (already present on exams), the module_trash_items
+  // ledger, restrictive hide_trashed_* SELECT policies so trashed items
+  // disappear for students, indexes, and service-role-only set-based purge
+  // RPCs. No existing row, column or policy is deleted or rewritten.
+  "supabase/migrations/20261225060000_module_trash_and_bulk.sql",
+  "supabase/migrations/20261225060001_module_trash_purge_indexes.sql",
+  "supabase/migrations/20261225060002_fix_purge_view.sql",
 ];
 
 check("Zero undeclared database migrations introduced", () => {

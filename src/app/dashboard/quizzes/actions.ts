@@ -8,6 +8,7 @@ import { getEntitlementFor } from "@/lib/entitlements";
 import { defaultLiveSessionSettings } from "@/lib/live";
 import { isFeatureEnabledFor } from "@/lib/platform";
 import { createClient } from "@/lib/supabase/server";
+import { moveToTrash, parseIds } from "@/lib/moduleTrash";
 import { savePaperForActor, QuizSchema as PaperQuizSchema } from "@/lib/services/paperAuthoring";
 import { genCode } from "@/lib/utils";
 import { revalidatePath } from "next/cache";
@@ -75,12 +76,10 @@ export async function duplicateQuiz(formData: FormData) {
 }
 
 export async function deleteQuiz(formData: FormData) {
-  const ctx = await requireUser();
-  const org = activeOrg(ctx);
-  if (!org || !(await canOperate(ctx, org.id, "quizzes.delete", "quizzes"))) redirect("/dashboard/quizzes");
-  const supabase = await createClient();
-  await supabase.from("quizzes").delete().eq("id", String(formData.get("id"))).eq("organization_id", org.id);
+  const result = await moveToTrash("dashboard", "quiz", parseIds([formData.get("id")]));
   revalidatePath("/dashboard/quizzes");
+  if (!result.ok) redirect(`/dashboard/quizzes?e=${encodeURIComponent(result.error)}`);
+  redirect("/dashboard/quizzes?ok=trashed");
 }
 
 export async function setQuizStatus(formData: FormData) {

@@ -5,7 +5,10 @@ import { ExamPagination } from "@/components/exams/ExamPagination";
 import { CompetitionBrowser, type CompetitionRow } from "@/components/exams/CompetitionBrowser";
 import { ExamCategoryBadge } from "@/components/exams/ExamCategoryBadge";
 import { EXAM_CATEGORIES, parseExamCategory } from "@/lib/examTaxonomy";
-import { DeleteExamDialog } from "@/components/DeleteExamDialog";
+import { deleteExamAsAdmin } from "./actions";
+import { ModuleCollection, type CollectionRow, type TrashEntry } from "@/components/ModuleCollection";
+import { listTrash } from "@/lib/moduleTrash";
+import { firstRel, relationCount } from "@/lib/requestUtils";
 import { CandidatePaperDownloadButton } from "@/components/CandidatePaperDownloadButton";
 import { parseLockdownSettings } from "@/lib/lockdown";
 import { registerClassForExam } from "../actions/academics";
@@ -16,7 +19,6 @@ import { Archive, CheckCircle2, FileCheck2, ShieldAlert, ShieldCheck, Video } fr
 import type { Metadata } from "next";
 import Link from "next/link";
 import { adminSetExamStatus } from "../actions";
-import { deleteExamAsAdmin } from "./actions";
 import { Table } from "../ui";
 import { requestFormatter } from "@/lib/formattingRequest";
 import { ADMIN_EXAM_LIST_COLUMNS, applyCategory, applyDateRange, clampPage, parseDateRange, parsePageSize } from "@/lib/examBrowserQuery";
@@ -142,6 +144,7 @@ export default async function AdminExaminations({
     { count: openCount },
     { count: scheduledCount },
     { count: closedCount },
+    trashResult,
   ] = await Promise.all([
     listQuery,
     admin.from("organizations").select("id, name").order("name").limit(500),
@@ -155,6 +158,7 @@ export default async function AdminExaminations({
     admin.from("exams").select("id", { count: "exact", head: true }).is("deleted_at", null).eq("status", "open"),
     admin.from("exams").select("id", { count: "exact", head: true }).is("deleted_at", null).in("status", ["scheduled", "paused"]),
     admin.from("exams").select("id", { count: "exact", head: true }).is("deleted_at", null).eq("status", "closed"),
+    listTrash("admin"),
   ]);
 
   const counts: ExamFilterCounts = {
@@ -173,6 +177,30 @@ export default async function AdminExaminations({
 
   const categoryLabel = EXAM_CATEGORIES.find((c) => c.key === category)?.label ?? "All examinations";
   const rows = exams ?? [];
+  const examItems: CollectionRow[] = rows.map((e) => {
+    const settings = (e.settings ?? {}) as Record<string, unknown>;
+    const attempts = (e.exam_attempts as { status: string }[]) ?? [];
+    const candidates = relationCount(e.exam_candidates);
+    const submitted = attempts.filter((a) => a.status !== "in_progress").length;
+    const inProgress = attempts.filter((a) => a.status === "in_progress").length;
+    const isArchived = Boolean(e.deleted_at || settings.archived);
+    const org = firstRel(e.organizations as { name: string } | { name: string }[] | null);
+    return {
+      id: e.id,
+      title: e.title,
+      subtitle: `${org?.name ?? "—"} · Code ${e.access_code}`,
+      status: isArchived ? "archived" : e.status ?? "draft",
+      meta: `${e.duration_minutes} min · ${submitted}/${candidates} rendus${inProgress ? ` · ${inProgress} en cours` : ""} · ${fmtDateTime(e.starts_at ?? e.created_at)}`,
+      badges: [String(org?.name ?? ""), ...(Boolean(settings.proctoring) ? ["Proctored"] : [])].filter(Boolean),
+      href: `/admin/examinations/${e.id}`,
+      actions: (
+        <>
+          <Link href={`/admin/examinations/${e.id}`} className="font-semibold text-evergreen-700 underline-offset-2 hover:underline">Gérer</Link>
+          <Link href={`/admin/examinations/results?exam=${e.id}`} className="text-ink-soft underline-offset-2 hover:underline">Résultats</Link>
+        </>
+      ),
+    };
+  });
   return (
     <>
       <PageTitle
@@ -225,6 +253,16 @@ export default async function AdminExaminations({
         organisation, subject, class, status and page-size filters. Every
         control writes the URL, so all of the work stays in Postgres.
       */}
+      <ModuleCollection
+        scope="admin"
+        kind="exam"
+        rows={examItems}
+        filterKey={`${sp.q ?? ""}|${sp.status ?? ""}|${sp.org ?? ""}|${category}|${safePage}|${pageSize}`}
+        canDelete
+        defaultView="table"
+        initialTrash={(trashResult.ok ? trashResult.data.rows : []) as TrashEntry[]}
+      />
+
       <ExamBrowserFilters
         counts={counts}
         category={category}
@@ -347,16 +385,7 @@ export default async function AdminExaminations({
                         <button className="text-xs font-medium text-evergreen-700 underline-offset-2 hover:underline">Apply</button>
                       </form>
                     )}
-                    <DeleteExamDialog
-                      examId={e.id}
-                      examTitle={e.title}
-                      accessCode={e.access_code}
-                      attemptCount={attemptCount}
-                      candidateCount={candidateCount}
-                      action={deleteExamAsAdmin}
-                      back="/admin/examinations"
-                      triggerVariant="outline"
-                    />
+
                   </div>
                 </td>
               </tr>

@@ -4,6 +4,7 @@ import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperate } from "@/lib/operationalAccess";
 import { getCapabilities } from "@/lib/capabilities";
 import { createClient } from "@/lib/supabase/server";
+import { moveToTrash, parseIds } from "@/lib/moduleTrash";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -20,7 +21,7 @@ async function guardBuilder(permission: string) {
 export async function duplicatePaper(formData: FormData) {
   const { ctx, org, supabase } = await guardBuilder("paper_builder.create");
   const id = String(formData.get("id") ?? "");
-  const { data: src } = await supabase.from("quizzes").select("*").eq("id", id).eq("organization_id", org.id).single();
+  const { data: src } = await supabase.from("quizzes").select("*").eq("id", id).eq("organization_id", org.id).is("deleted_at", null).single();
   if (!src) redirect("/dashboard/paper-builder");
   const { data: copy } = await supabase
     .from("quizzes")
@@ -56,9 +57,8 @@ export async function publishPaper(formData: FormData) {
 }
 
 export async function archivePaper(formData: FormData) {
-  const { org, supabase } = await guardBuilder("paper_builder.delete");
-  const id = String(formData.get("id") ?? "");
-  await supabase.from("quizzes").update({ status: "archived", updated_at: new Date().toISOString() }).eq("id", id).eq("organization_id", org.id);
+  const result = await moveToTrash("dashboard", "paper", parseIds([formData.get("id")]));
   revalidatePath("/dashboard/paper-builder");
-  redirect("/dashboard/paper-builder");
+  if (!result.ok) redirect(`/dashboard/paper-builder?e=${encodeURIComponent(result.error)}`);
+  redirect("/dashboard/paper-builder?ok=trashed");
 }

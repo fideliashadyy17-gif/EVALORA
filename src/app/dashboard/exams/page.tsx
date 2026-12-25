@@ -5,7 +5,8 @@ import {
   DashboardTableContainer,
 } from "@/components/dashboard/DashboardPage";
 import { Badge, ButtonLink, Card, DataTable } from "@/components/ui";
-import { DeleteExamDialog } from "@/components/DeleteExamDialog";
+import { ModuleCollection, type CollectionRow, type TrashEntry } from "@/components/ModuleCollection";
+import { listTrash } from "@/lib/moduleTrash";
 import { parseLockdownSettings } from "@/lib/lockdown";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
@@ -29,7 +30,7 @@ import { EXAM_CATEGORIES, parseExamCategory } from "@/lib/examTaxonomy";
 import { Archive, Calendar, Clock3, FileCheck2, ShieldCheck, Users, Video } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { deleteExam, pauseExam, setExamStatus } from "./actions";
+import { pauseExam, setExamStatus } from "./actions";
 import { requestFormatter } from "@/lib/formattingRequest";
 
 export const metadata: Metadata = { title: "Examinations" };
@@ -92,11 +93,11 @@ export default async function ExamsPage({
    * organisation user must never see another tenant's examination.
    */
   const scoped = () =>
-    supabase.from("exams").select(EXAM_LIST_COLUMNS, { count: "exact" }).eq("organization_id", org.id);
+    supabase.from("exams").select(EXAM_LIST_COLUMNS, { count: "exact" }).eq("organization_id", org.id).is("deleted_at", null);
 
   /** The same tenant pin, head-only: a number and no rows. */
   const scopedCount = () =>
-    supabase.from("exams").select("id", { count: "exact", head: true }).eq("organization_id", org.id);
+    supabase.from("exams").select("id", { count: "exact", head: true }).eq("organization_id", org.id).is("deleted_at", null);
 
   /**
    * The search, subject, class and status terms, shared by the list and every
@@ -187,6 +188,7 @@ export default async function ExamsPage({
     statusLive,
     statusUpcoming,
     statusClosed,
+    trashResult,
   ] = await Promise.all([
     listQuery,
     countFor("all"),
@@ -199,6 +201,7 @@ export default async function ExamsPage({
     statusCount("live"),
     statusCount("upcoming"),
     statusCount("closed"),
+    listTrash("dashboard", org.id, "exam"),
   ]);
 
   const openCount = statusLive.count ?? 0;
@@ -248,6 +251,39 @@ export default async function ExamsPage({
 
   const categoryLabel = EXAM_CATEGORIES.find((c) => c.key === category)?.label ?? "All examinations";
   const hasActiveFilters = Boolean(sp.q?.trim() || sp.status || sp.subject || sp.class || category !== "all");
+
+  const examItems: CollectionRow[] = rows.map((e) => {
+    const settings = (e.settings ?? {}) as Record<string, unknown>;
+    const attempts = (e.exam_attempts as { status: string }[]) ?? [];
+    const candidates = relationCount(e.exam_candidates);
+    const submitted = attempts.filter((a) => a.status !== "in_progress").length;
+    const inProgress = attempts.filter((a) => a.status === "in_progress").length;
+    const isArchived = Boolean(e.deleted_at || settings.archived);
+    const isLive = e.status === "open" || e.status === "paused";
+    const paperTitle = firstRel(e.quizzes as { title: string } | { title: string }[] | null)?.title ?? "—";
+    return {
+      id: e.id,
+      title: e.title,
+      subtitle: `Paper: ${paperTitle}${perms.canViewCodes ? ` · Code ${e.access_code}` : ""}`,
+      status: isArchived ? "archived" : e.status ?? "draft",
+      meta: `${e.duration_minutes} min · ${submitted}/${candidates} rendus${inProgress ? ` · ${inProgress} en cours` : ""} · ${fmtDateTime(e.starts_at ?? e.created_at)}`,
+      badges: [
+        ...EXAM_CATEGORIES.filter((c) => c.key === category).map((c) => c.label),
+        ...(Boolean(settings.proctoring) ? ["Proctored"] : []),
+        ...(Boolean(settings.lockdown) ? ["Lockdown"] : []),
+      ],
+      href: `/dashboard/exams/${e.id}`,
+      actions: (
+        <>
+          <Link href={`/dashboard/exams/${e.id}`} className="font-semibold text-evergreen-700 underline-offset-2 hover:underline">{perms.canEdit ? "Gérer" : "Inspecter"}</Link>
+          {isLive && examMonitoringEnabled && <Link href={`/dashboard/exams/${e.id}/monitor`} className="text-evergreen-700 underline-offset-2 hover:underline">Monitor</Link>}
+          <Link href={`/dashboard/reports/exam/${e.id}`} className="text-ink-soft underline-offset-2 hover:underline">Rapport</Link>
+          <Link href={`/dashboard/exams/${e.id}/insights`} className="text-ink-soft underline-offset-2 hover:underline">Insights</Link>
+        </>
+      ),
+    };
+  });
+
 
   return (
     <div className="space-y-6">
@@ -342,6 +378,16 @@ export default async function ExamsPage({
           Video proctoring is a Premium feature. Start a trial or upgrade in <Link className="font-semibold underline" href="/dashboard/billing">Billing</Link>.
         </p>
       )}
+
+      <ModuleCollection
+        scope="dashboard"
+        kind="exam"
+        rows={examItems}
+        filterKey={`${sp.q ?? ""}|${sp.status ?? ""}|${sp.subject ?? ""}|${sp.class ?? ""}|${sp.from ?? ""}|${sp.to ?? ""}|${category}|${safePage}|${pageSize}`}
+        canDelete={perms.canDelete}
+        defaultView="table"
+        initialTrash={(trashResult.ok ? trashResult.data.rows : []) as TrashEntry[]}
+      />
 
       <ExamBrowserFilters
         counts={counts}
@@ -556,16 +602,7 @@ export default async function ExamsPage({
                               >
                                 Insights
                               </Link>
-                              {perms.canDelete && (
-                                <DeleteExamDialog
-                                  examId={e.id}
-                                  examTitle={e.title}
-                                  accessCode={e.access_code}
-                                  attemptCount={attempts.length}
-                                  candidateCount={candidates}
-                                  action={deleteExam}
-                                />
-                              )}
+
                             </div>
                           </div>
                         </td>
@@ -672,18 +709,6 @@ export default async function ExamsPage({
                           <button className="px-1.5 text-xs font-medium text-red-700 hover:underline">Close</button>
                         </form>
                       )
-                    )}
-                    {perms.canDelete && (
-                      <div className="ml-auto">
-                        <DeleteExamDialog
-                          examId={e.id}
-                          examTitle={e.title}
-                          accessCode={e.access_code}
-                          attemptCount={attempts.length}
-                          candidateCount={candidates}
-                          action={deleteExam}
-                        />
-                      </div>
                     )}
                   </div>
                 </Card>

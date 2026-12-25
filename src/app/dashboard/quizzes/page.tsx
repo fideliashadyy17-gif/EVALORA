@@ -1,20 +1,16 @@
 import { PageNavigation } from "@/components/PageNavigation";
-import {
-  DashboardEmptyState,
-  DashboardFilterBar,
-  DashboardMetricStrip,
-  DashboardPageHeader,
-} from "@/components/dashboard/DashboardPage";
-import { Badge, Button, ButtonLink, Card, Input, Select } from "@/components/ui";
+import { DashboardMetricStrip, DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { Badge, ButtonLink } from "@/components/ui";
+import { ModuleCollection, type CollectionRow, type TrashEntry } from "@/components/ModuleCollection";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { canOperateMany } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { relationCount } from "@/lib/requestUtils";
-import { PenSquare, Play } from "lucide-react";
+import { listTrash } from "@/lib/moduleTrash";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { deleteQuiz, duplicateQuiz, setQuizStatus, startSession } from "./actions";
+import { duplicateQuiz, setQuizStatus, startSession } from "./actions";
 import { requestFormatter } from "@/lib/formattingRequest";
 
 export const metadata: Metadata = { title: "Quiz Studio" };
@@ -24,8 +20,6 @@ export default async function QuizzesPage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const ctx = await requireUser();
   const org = activeOrg(ctx)!;
-  // Configured date, time and number profile (Platform Control Center →
-  // Presentation), resolved once per request from the session's own organization.
   const { dateTime: fmtDateTime } = await requestFormatter(org?.id ?? null);
   const supabase = await createClient();
   const [{ entitlement }, perms] = await Promise.all([
@@ -44,18 +38,62 @@ export default async function QuizzesPage({ searchParams }: { searchParams: Prom
     .from("quizzes")
     .select("id, title, description, status, updated_at, quiz_questions(count), quiz_sessions(count)", { count: "exact" })
     .eq("organization_id", org.id)
+    .is("deleted_at", null)
     .order("updated_at", { ascending: false });
-  if (sp.q?.trim()) quizQuery = quizQuery.ilike("title", `%${sp.q.trim()}%`);
+  if (sp.q?.trim()) quizQuery = quizQuery.ilike("title", `%${sp.q.trim().replace(/[%,()*]/g, " ")}%`);
   if (sp.status) quizQuery = quizQuery.eq("status", sp.status);
   const [
     { data: quizzes, count: quizTotal },
     { count: publishedQuizzes },
     { count: liveSessions },
+    trashResult,
   ] = await Promise.all([
     quizQuery.range((page - 1) * pageSize, page * pageSize - 1),
-    supabase.from("quizzes").select("id", { count: "exact", head: true }).eq("organization_id", org.id).eq("status", "published"),
+    supabase.from("quizzes").select("id", { count: "exact", head: true }).eq("organization_id", org.id).is("deleted_at", null).eq("status", "published"),
     supabase.from("quiz_sessions").select("id", { count: "exact", head: true }).eq("organization_id", org.id).in("status", ["lobby", "live"]),
+    listTrash("dashboard", org.id, "quiz"),
   ]);
+
+  const items: CollectionRow[] = (quizzes ?? []).map((q) => {
+    const nQ = relationCount(q.quiz_questions);
+    const nS = relationCount(q.quiz_sessions);
+    return {
+      id: q.id,
+      title: q.title,
+      subtitle: q.description || "Aucune description fournie.",
+      status: q.status ?? "draft",
+      meta: `${nQ} questions · ${nS} session${nS > 1 ? "s" : ""} · Maj ${fmtDateTime(q.updated_at)}`,
+      badges: q.status === "published" ? ["Prêt pour examination"] : [],
+      href: `/dashboard/quizzes/${q.id}`,
+      actions: (
+        <>
+          {perms.canHost && q.status === "published" && nQ > 0 && (
+            <form action={startSession} className="inline-flex items-center gap-1">
+              <input type="hidden" name="quiz_id" value={q.id} />
+              <select name="mode" aria-label="Mode de session" className="h-7 rounded border border-evergreen-900/15 bg-white px-1 text-[11px]">
+                <option value="synchronized">Sync</option>
+                <option value="self_paced">Libre</option>
+              </select>
+              <button className="font-semibold text-evergreen-800 underline-offset-2 hover:underline">Go live</button>
+            </form>
+          )}
+          <Link href={`/dashboard/quizzes/${q.id}`} className="font-semibold text-evergreen-700 underline-offset-2 hover:underline">
+            {perms.canEdit ? "Éditer" : "Inspecter"}
+          </Link>
+          {perms.canCreate && (
+            <form action={duplicateQuiz} className="inline"><input type="hidden" name="id" value={q.id} /><button className="text-ink-soft underline-offset-2 hover:underline">Dupliquer</button></form>
+          )}
+          {perms.canEdit && (
+            <form action={setQuizStatus} className="inline">
+              <input type="hidden" name="id" value={q.id} />
+              <input type="hidden" name="status" value={q.status === "published" ? "draft" : "published"} />
+              <button className="text-gold-800 underline-offset-2 hover:underline">{q.status === "published" ? "Dépublier" : "Publier"}</button>
+            </form>
+          )}
+        </>
+      ),
+    };
+  });
 
   return (
     <div className="space-y-6">
@@ -66,14 +104,8 @@ export default async function QuizzesPage({ searchParams }: { searchParams: Prom
         badge={<Badge tone="green">{quizTotal ?? 0} total</Badge>}
         actions={
           <>
-            <ButtonLink href="/dashboard/questions" variant="outline" className="text-xs">
-              Question bank
-            </ButtonLink>
-            {perms.canCreate && (
-              <ButtonLink href="/dashboard/quizzes/new" variant="primary" className="text-xs">
-                New quiz
-              </ButtonLink>
-            )}
+            <ButtonLink href="/dashboard/questions" variant="outline" className="text-xs">Question bank</ButtonLink>
+            {perms.canCreate && <ButtonLink href="/dashboard/quizzes/new" variant="primary" className="text-xs">New quiz</ButtonLink>}
           </>
         }
       />
@@ -91,136 +123,45 @@ export default async function QuizzesPage({ searchParams }: { searchParams: Prom
         ]}
       />
 
-      <DashboardFilterBar>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {[
-              ["", "All statuses"],
-              ["published", "Published"],
-              ["draft", "Draft"],
-              ["archived", "Archived"],
-            ].map(([val, label]) => {
-              const active = (sp.status ?? "") === val;
-              const href = val
-                ? `/dashboard/quizzes?status=${val}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`
-                : sp.q
-                  ? `/dashboard/quizzes?q=${encodeURIComponent(sp.q)}`
-                  : "/dashboard/quizzes";
-              return (
-                <Link
-                  key={val || "all"}
-                  href={href}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    active
-                      ? "bg-[#0b2b1e] text-white shadow-sm"
-                      : "bg-white text-ink-soft ring-1 ring-evergreen-950/[0.08] hover:text-[#062518]"
-                  }`}
-                >
-                  {label}
-                </Link>
-              );
-            })}
-          </div>
-          <form method="get" className="flex flex-wrap items-center gap-2">
-            {sp.status && <input type="hidden" name="status" value={sp.status} />}
-            <Input
-              name="q"
-              defaultValue={sp.q ?? ""}
-              placeholder="Search quiz title…"
-              aria-label="Search quizzes"
-              className="h-9 min-w-[200px] py-1 text-xs sm:w-64"
-            />
-            <Button type="submit" variant="outline" className="h-9 px-3 py-1 text-xs">Search</Button>
-            {(sp.q || sp.status) && (
-              <Link href="/dashboard/quizzes" className="text-xs font-medium text-evergreen-800 underline underline-offset-2">
-                Clear
-              </Link>
-            )}
-          </form>
-        </div>
-      </DashboardFilterBar>
-
-      {(quizzes ?? []).length === 0 ? (
-        <DashboardEmptyState
-          icon={<PenSquare className="h-5 w-5" />}
-          title={sp.q || sp.status ? "No quizzes match these filters" : "No quizzes yet"}
-          description={sp.q || sp.status ? "Try another search or clear the status filter." : "Build your first quiz or examination paper from your question bank."}
-          action={perms.canCreate ? <ButtonLink href="/dashboard/quizzes/new">Create your first quiz</ButtonLink> : undefined}
-        />
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {(quizzes ?? []).map((q) => {
-            const nQ = relationCount(q.quiz_questions);
-            const nS = relationCount(q.quiz_sessions);
-            return (
-              <Card key={q.id} className="flex flex-col p-5 transition-colors hover:border-evergreen-700/25">
-                <div className="flex items-center justify-between gap-2">
-                  <Badge tone={q.status === "published" ? "green" : "gray"}>{q.status}</Badge>
-                  <span className="tabular-nums text-xs font-medium text-ink-soft">
-                    {nQ} Qs · {nS} session{nS === 1 ? "" : "s"}
-                  </span>
-                </div>
-                <h2 className="mt-3 font-display text-[16.5px] font-semibold leading-snug text-[#062518]">
-                  <Link href={`/dashboard/quizzes/${q.id}`} className="hover:text-evergreen-800 hover:underline underline-offset-2">
-                    {q.title}
+      <ModuleCollection
+        scope="dashboard"
+        kind="quiz"
+        rows={items}
+        filterKey={`${sp.q ?? ""}|${sp.status ?? ""}|${page}`}
+        canDelete={perms.canDelete}
+        defaultView="cards"
+        initialTrash={(trashResult.ok ? trashResult.data.rows : []) as TrashEntry[]}
+        filterSlots={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                ["", "All statuses"],
+                ["published", "Published"],
+                ["draft", "Draft"],
+                ["archived", "Archived"],
+              ].map(([val, label]) => {
+                const active = (sp.status ?? "") === val;
+                const href = val
+                  ? `/dashboard/quizzes?status=${val}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`
+                  : sp.q
+                    ? `/dashboard/quizzes?q=${encodeURIComponent(sp.q)}`
+                    : "/dashboard/quizzes";
+                return (
+                  <Link key={val || "all"} href={href} className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${active ? "bg-[#0b2b1e] text-white shadow-sm" : "bg-white text-ink-soft ring-1 ring-evergreen-950/[0.08] hover:text-[#062518]"}`}>
+                    {label}
                   </Link>
-                </h2>
-                <p className="mt-1.5 line-clamp-2 flex-1 text-[13px] leading-relaxed text-ink-soft">
-                  {q.description || "No description provided."}
-                </p>
-                <p className="mt-3 tabular-nums text-[11.5px] text-ink-soft">Updated {fmtDateTime(q.updated_at)}</p>
-
-                <div className="mt-4 space-y-2.5 border-t border-evergreen-950/[0.07] pt-3.5">
-                  {perms.canHost && q.status === "published" && nQ > 0 && (
-                    <form action={startSession} className="flex gap-2">
-                      <input type="hidden" name="quiz_id" value={q.id} />
-                      <Select name="mode" aria-label="Session pacing mode" className="h-9 flex-1 py-1 text-xs">
-                        <option value="synchronized">Host-paced (sync)</option>
-                        <option value="self_paced">Self-paced</option>
-                      </Select>
-                      <Button type="submit" className="h-9 px-3 py-1 text-xs">
-                        <Play className="mr-1 h-3 w-3" aria-hidden="true" /> Go live
-                      </Button>
-                    </form>
-                  )}
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium">
-                    <Link href={`/dashboard/quizzes/${q.id}`} className="font-semibold text-evergreen-800 underline-offset-2 hover:underline">
-                      {perms.canEdit ? "Edit & preview" : "Inspect"}
-                    </Link>
-                    {perms.canCreate && (
-                      <form action={duplicateQuiz}>
-                        <input type="hidden" name="id" value={q.id} />
-                        <button className="text-ink-soft underline-offset-2 hover:text-[#062518] hover:underline">Duplicate</button>
-                      </form>
-                    )}
-                    {perms.canEdit && (
-                      q.status !== "published" ? (
-                        <form action={setQuizStatus}>
-                          <input type="hidden" name="id" value={q.id} />
-                          <input type="hidden" name="status" value="published" />
-                          <button className="text-amber-800 underline-offset-2 hover:underline">Publish</button>
-                        </form>
-                      ) : (
-                        <form action={setQuizStatus}>
-                          <input type="hidden" name="id" value={q.id} />
-                          <input type="hidden" name="status" value="draft" />
-                          <button className="text-ink-soft underline-offset-2 hover:text-[#062518] hover:underline">Unpublish</button>
-                        </form>
-                      )
-                    )}
-                    {perms.canDelete && (
-                      <form action={deleteQuiz} className="ml-auto">
-                        <input type="hidden" name="id" value={q.id} />
-                        <button className="text-red-700 underline-offset-2 hover:underline">Delete</button>
-                      </form>
-                    )}
-                  </div>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      )}
+                );
+              })}
+            </div>
+            <form method="get" className="ml-auto flex flex-wrap items-center gap-2">
+              {sp.status && <input type="hidden" name="status" value={sp.status} />}
+              <input name="q" defaultValue={sp.q ?? ""} placeholder="Search quiz title…" aria-label="Search quizzes" className="h-9 min-w-[180px] rounded-lg border border-evergreen-900/10 bg-white px-3 text-xs sm:w-56" />
+              <button type="submit" className="h-9 rounded-lg border border-evergreen-900/15 bg-[#f7faf7] px-3 text-xs font-medium hover:bg-stone-100">Search</button>
+              {(sp.q || sp.status) && <Link href="/dashboard/quizzes" className="text-xs font-medium text-evergreen-800 underline underline-offset-2">Clear</Link>}
+            </form>
+          </div>
+        }
+      />
 
       <PageNavigation
         page={page}
