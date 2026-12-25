@@ -2,6 +2,12 @@
 /**
  * Build-time live proof that the configured Arena AI key actually answers.
  *
+ * This check is informational: a failure prints a loud warning and writes an
+ * honest report (`conclusion: "failed"`), but NEVER blocks a deployment. Arena
+ * credits, model availability and network blips must not prevent shipping an
+ * unrelated fix. The blocking real-AI gate lives in CI, in
+ * `.github/workflows/live-provider-check.yml` and `live-ai-verification.yml`.
+ *
  * Why this runs during `next build` rather than in the sandbox:
  *
  *   The development sandbox used to configure EVALORA has no route to
@@ -342,21 +348,23 @@ if (out.conclusion !== "verified") {
   console.log(`Failure kind: ${answer?.failure?.kind ?? "none"} — ${answer?.failure?.message ?? "(no message)"}`);
 }
 
-// Fail the build loudly rather than ship a deployment whose AI is silently dead.
+// Warn loudly rather than block the deployment: the report says "failed", so
+// nobody can mistake a warning for evidence that AI works, while a billing or
+// provider outage cannot stop a release. The real-AI gate is enforced in CI.
 if (!verified) {
   const kind = answer?.failure?.kind ?? "";
-  console.error("\nArena AI live proof FAILED. Refusing to produce a deployment that claims AI works.");
+  console.warn(
+    "\n⚠️  Arena AI live proof FAILED — warning only; the build and deployment continue. " +
+      "AI is UNVERIFIED for this build (CI live-AI checks still gate releases).",
+  );
   if (kind === "timeout") {
-    console.error(`Arena AI accepted the model but did not answer within ${process.env.AI_CORE_PROBE_TIMEOUT_MS ?? 30000}ms.`);
-    console.error("That is a real round-trip exceeding the budget, not a rejected key.");
-    console.error("Re-run once; if it recurs, the workspace is rate limited or the model is slow.");
+    console.warn(`Arena AI accepted the model but did not answer within ${process.env.AI_CORE_PROBE_TIMEOUT_MS ?? 30000}ms.`);
+    console.warn("That is a real round-trip exceeding the budget, not a rejected key.");
   } else if (kind === "auth") {
-    console.error("The key was REJECTED by Arena AI. It is wrong, revoked, or lacks access to this model.");
+    console.warn("The key was REJECTED by Arena AI. It is wrong, revoked, or lacks access to this model.");
   } else if (kind === "payment_required") {
-    console.error("The workspace is out of credits. Add funds at https://platform.arena.ai/dashboard and re-run.");
+    console.warn("The workspace is out of credits. Add funds at https://platform.arena.ai/dashboard.");
   } else if (["provider_error", "rate_limited", "quota_exhausted"].includes(kind)) {
-    console.error(`The failure was '${kind}', which may be transient. Re-run the build;`);
-    console.error("if you must ship anyway, set AI_CORE_SKIP_LIVE_PROOF=1 and treat AI as unverified.");
+    console.warn(`The failure was '${kind}', which may be transient.`);
   }
-  process.exit(1);
 }

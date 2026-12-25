@@ -2,16 +2,15 @@
 /**
  * Regression test for scripts/verify-arena-build.mjs — the build-time live proof.
  *
- * That script runs inside `next build` and decides whether a deployment is
- * produced at all. If it ever degraded into "prints ✓ and exits 0 regardless",
- * every future deployment would claim working AI on no evidence — the exact
- * failure this project already spent effort removing. So its states are pinned
- * here, tested through the real script with a stubbed fetch.
+ * That script runs at the start of `next build` as an informational proof. A
+ * failed Arena call must NOT block a deployment, but must NEVER be reported as
+ * "verified" either: the report and output have to state honestly that AI is
+ * unverified. The blocking real-AI gate lives in CI workflows.
  *
  * The states that matter:
  *
  *   1. No key        → skip, exit 0, conclusion "unavailable" (never "verified")
- *   2. Key + failure → exit 1, conclusion "failed"        (never a false pass)
+ *   2. Key + failure → warn, exit 0, conclusion "failed"      (never a false pass)
  *   3. Key + answer  → exit 0, conclusion "verified"      (only with a real reply)
  *
  * State 3 is proven where a real reply can exist — Vercel's build, with real
@@ -91,19 +90,22 @@ check(
   "output states it is not a pass",
 );
 
-/* ── 2. Key present but unusable: must fail, never pass ─────────────── */
+/* ── 2. Key present but unusable: must warn, never block or pass ──────── */
 
 // Deliberately a syntactically valid but rejected key. On a runner with egress
 // the gateway answers 401; in a sandbox with no route to api.arena.ai the call
-// fails on the network. Both must produce a controlled failure — never a pass.
+// fails on the network. Both must produce a controlled warning with an honest
+// "failed" report — never a pass, and never a blocked deployment.
 const badKey = run({ ...cleanEnv, AI_CORE_ARENA_API_KEY: "sk-arena-INVALID-PATH-TEST-0000000000000" }, "badkey");
-check("bad key: exit code is 1", badKey.status === 1, `exit ${badKey.status}`);
+check("bad key: exit code is 0 (warning, deployment not blocked)", badKey.status === 0, `exit ${badKey.status}`);
 check(
   "bad key: it failed deliberately, not by crashing",
   badKey.report !== null &&
     !/ReferenceError|TypeError|SyntaxError|is not defined/.test(badKey.output) &&
-    /Arena AI live proof FAILED/.test(badKey.output),
-  badKey.report ? "report written, controlled failure" : "NO REPORT — script crashed",
+    /Arena AI live proof FAILED/.test(badKey.output) &&
+    /warning only/.test(badKey.output) &&
+    /UNVERIFIED/.test(badKey.output),
+  badKey.report ? "report written, controlled warning" : "NO REPORT — script crashed",
 );
 check(
   "bad key: conclusion is 'failed'",
@@ -177,9 +179,11 @@ check(
   "an auth failure is excluded from the retry list",
 );
 check(
-  "a failed proof still fails the build after the retry",
-  /if \(!verified\) \{[\s\S]{0,1200}process\.exit\(1\)/.test(verifierSource),
-  "the gate still exits non-zero",
+  "a failed proof warns without failing the build",
+  /if \(!verified\) \{[\s\S]{0,1200}\}/.test(verifierSource) &&
+    !/if \(!verified\)[\s\S]{0,1200}process\.exit\(1\)/.test(verifierSource) &&
+    /warning only/.test(verifierSource),
+  "warning, no non-zero exit",
 );
 
 check(
