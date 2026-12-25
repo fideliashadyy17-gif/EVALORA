@@ -1,4 +1,4 @@
-import { parseIds, resolveTrashActor, moveToTrash, restoreFromTrash, purgeFromTrash, listTrash, type ModuleKind, type TrashScope } from "@/lib/moduleTrash";
+import { inspectItemReferences, parseIds, resolveTrashActor, moveToTrash, restoreFromTrash, purgeFromTrash, listTrash, type ModuleKind, type TrashScope } from "@/lib/moduleTrash";
 import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -39,11 +39,34 @@ export async function POST(request: Request) {
   const scope = SCOPES.includes(body.scope as TrashScope) ? (body.scope as TrashScope) : "dashboard";
   const operation = String(body.operation ?? "");
   const ids = parseIds(body.ids);
-  if (!["trash", "restore", "purge"].includes(operation)) {
+  if (!["inspect", "trash", "restore", "purge"].includes(operation)) {
     return NextResponse.json({ error: "Opération inconnue." }, { status: 400 });
   }
   if (!ids.length) return NextResponse.json({ error: "Aucun élément sélectionné." }, { status: 400 });
   try {
+    if (operation === "inspect") {
+      const auth = await resolveTrashActor(scope);
+      if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: 403 });
+      const kind = KINDS.includes(body.kind as ModuleKind) ? (body.kind as ModuleKind) : null;
+      if (!kind) return NextResponse.json({ error: "Type d'élément invalide." }, { status: 400 });
+      const { admin, orgIds } = auth.data;
+      const table = kind === "exam" ? "exams" : "quizzes";
+      const { data: owned, error: readError } = await admin
+        .from(table)
+        .select("id, title")
+        .in("id", ids)
+        .in("organization_id", orgIds);
+      if (readError) return NextResponse.json({ error: readError.message }, { status: 403 });
+      const refs = await inspectItemReferences(admin, kind, ids);
+      return NextResponse.json({
+        items: (owned ?? []).map((r: { id: string; title: string }) => ({
+          id: r.id,
+          title: r.title,
+          results: refs.get(r.id)?.results ?? 0,
+          references: refs.get(r.id)?.references ?? 0,
+        })),
+      });
+    }
     if (operation === "restore") {
       const result = await restoreFromTrash(scope, ids);
       return NextResponse.json(result.ok ? result.data : { error: result.error }, { status: result.ok ? 200 : 403 });

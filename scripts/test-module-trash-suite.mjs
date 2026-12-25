@@ -85,7 +85,9 @@ check("bulk UI: checkboxes, select all, counter/action bar, views, sorting, sear
   assert.ok(bulk.includes("Tout sélectionner"), "select all in bar");
 });
 check("API accepts only known operations and limits batch size", () => {
-  assert.ok(api.includes('["trash", "restore", "purge"]'), "operation allowlist");
+  assert.ok(api.includes('["inspect", "trash", "restore", "purge"]'), "operation allowlist");
+  assert.ok(ui.includes('operation: "inspect"'), "confirmation fetches exact results/reference counts");
+  assert.ok(core.includes("inspectItemReferences"), "server inspects references");
   assert.ok(core.includes(".slice(0, 200)"), "batch cap");
   assert.ok(core.includes("autoPurgeExpiredTrash"), "automatic 30-day purge");
 });
