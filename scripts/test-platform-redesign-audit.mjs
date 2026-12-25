@@ -51,7 +51,10 @@ const harnessPages = walkedPages.filter((p) => p.startsWith("src/app/dev/"));
 // empty states, so the browser checks drive the same markup a teacher gets.
 // 18 adds the unified examination harness (/dev/exam-unified): the hydrated
 // collection for both Examination dashboards, used for desktop/mobile proof.
-assert.equal(harnessPages.length, 18, `expected 18 harness pages, found ${harnessPages.length}`);
+// 19 adds the organization dashboard redesign harness (/dev/org-dashboard):
+// the shipping DashboardChrome + OrgDashboardHero rendered before/after across
+// desktop/mobile for two organizations, used for visual regression proof.
+assert.equal(harnessPages.length, 19, `expected 19 harness pages, found ${harnessPages.length}`);
 assert.ok(
   readFileSync("src/app/dev/layout.tsx", "utf8").includes('process.env.EVALORA_DEV_HARNESS !== "1"'),
   "the dev harness must stay gated behind an explicit opt-in",
