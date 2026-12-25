@@ -63,6 +63,8 @@ export interface DocumentProductionInput {
   research?: ResearchFinding[];
   /** Real execution progress for this submission (see progress.ts). */
   onProgress?: (event: ProgressEvent) => void | Promise<void>;
+  /** Cooperative stop signal, checked across the authoring pipeline. */
+  isCancelled?: () => Promise<boolean>;
   now: () => Date;
   /** Whole-turn server deadline (cycle 11); defaults to now + safe window. */
   deadlineAt?: number;
@@ -258,6 +260,7 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
           flavor: input.flavor,
           outline,
           deadlineAt,
+          isCancelled: input.isCancelled,
           budgetMs: authoringBudgetMs(deadlineAt),
           // Targeted correction keeps the APPROVED draft: on attempt 2 the
           // current spec (attempt 1's) travels along, untouched except for
@@ -429,6 +432,9 @@ export async function runDocumentProduction(input: DocumentProductionInput): Pro
   }
 
   // ── Store the validated file, then present real links ───────────────────
+  if (input.isCancelled && (await input.isCancelled())) {
+    throw new ToolError("internal", "Stopped by the user before the finished file was saved; nothing was stored.");
+  }
   need(STORE_GATE_MS, "storage of the finished file");
   await emit({ stage: "storing", detail: `Saving ${filename}` });
   const storeOnce = () =>

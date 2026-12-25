@@ -29,7 +29,7 @@ export type ProgressStage =
   | "failed"
   | "awaiting_approval";
 
-export type ProgressStatus = "running" | "done" | "failed" | "awaiting_approval";
+export type ProgressStatus = "running" | "done" | "failed" | "awaiting_approval" | "cancelled";
 
 export interface ProgressEvent {
   stage: ProgressStage;
@@ -124,6 +124,27 @@ export async function reconcileStaleExecutions(admin: SupabaseClient): Promise<v
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Cooperative stop: the composer's Stop button marks this submission's
+ * progress row `cancelled`; the server checks this at its real execution
+ * boundaries (before planning, before each step, between document sections)
+ * and stops without starting new work. An in-flight model call finishes its
+ * current request — stopping is honest about that boundary.
+ */
+export async function isCancelled(admin: SupabaseClient, requestId: string): Promise<boolean> {
+  if (!UUID.test(requestId)) return false;
+  try {
+    const { data } = await admin
+      .from("ai_execution_progress")
+      .select("status")
+      .eq("id", requestId)
+      .maybeSingle();
+    return (data as { status?: string } | null)?.status === "cancelled";
+  } catch {
+    return false;
+  }
+}
 
 function statusFor(event: ProgressEvent): ProgressStatus {
   if (event.status) return event.status;

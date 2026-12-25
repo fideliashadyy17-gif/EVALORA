@@ -43,7 +43,7 @@ import type { ExecutionOutcome } from "@/lib/ai/engine";
 import { ToolError } from "@/lib/ai/types";
 import { subjectScopeGate } from "@/lib/ai/subjectScope";
 import { decideApprovalForAssistant } from "@/lib/ai/approvals";
-import { progressWriter, reconcileStaleExecutions, terminalProgressFor } from "@/lib/ai/progress";
+import { isCancelled, progressWriter, reconcileStaleExecutions, terminalProgressFor } from "@/lib/ai/progress";
 import { deadlineFrom } from "@/lib/ai/executionBudget";
 
 /**
@@ -360,6 +360,7 @@ export async function runAssistant(input: {
         settings,
         hasPermission,
         onProgress: emit,
+        isCancelled: () => isCancelled(admin, requestId),
         subjectScope: subjectScopeGate(admin, org.id, ctx.user.id),
         deadlineAt,
         context: [renderContextForModel(context, 3000), pageContextText].join("\n\n"),
@@ -466,8 +467,13 @@ export async function runAssistant(input: {
 
   // Terminal progress state for this submission (cycle 10, truthful): only
   // real successes count as completed — a failed operation ends the row as
-  // `failed` with its own detail, never as a success.
-  await emit(terminalProgressFor(executed));
+  // `failed` with its own detail, never as a success. A user-initiated stop
+  // keeps its `cancelled` status rather than being marked "complete".
+  if (await isCancelled(admin, requestId)) {
+    await emit({ stage: "failed", detail: "Stopped by the user.", status: "cancelled" });
+  } else {
+    await emit(terminalProgressFor(executed));
+  }
 
   return {
     instruction,
@@ -679,6 +685,7 @@ export async function runSaaSAssistant(input: {
         settings,
         hasPermission,
         onProgress: emit,
+        isCancelled: () => isCancelled(admin, requestId),
         subjectScope: subjectScopeGate(admin, platformOrg.id, ctx.user.id),
         deadlineAt,
         context:
@@ -736,8 +743,13 @@ export async function runSaaSAssistant(input: {
 
   if (!failure) {
     // Same truthful terminal state as the organization assistant: a failed
-    // operation is reported as failed, never as "completed".
-    await emit(terminalProgressFor(executed));
+    // operation is reported as failed, never as "completed"; a user stop stays
+    // `cancelled`.
+    if (await isCancelled(admin, requestId)) {
+      await emit({ stage: "failed", detail: "Stopped by the user.", status: "cancelled" });
+    } else {
+      await emit(terminalProgressFor(executed));
+    }
   }
 
   return {

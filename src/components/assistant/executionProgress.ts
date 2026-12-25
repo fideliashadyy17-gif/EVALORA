@@ -34,6 +34,7 @@ export const STAGE_LABELS: Record<string, string> = {
   storing: "Saving…",
   complete: "Delivered",
   failed: "Stopped",
+  cancelled: "Stopping…",
   awaiting_approval: "Needs approval…",
 };
 
@@ -71,6 +72,7 @@ export function startExecutionProgressPoll(
       if (res.ok) {
         const row = (await res.json()) as ExecutionProgressView;
         if (!stopped) onUpdate(row);
+        if (row.status === "cancelled") return;
       }
     } catch {
       /* transient: the next tick retries */

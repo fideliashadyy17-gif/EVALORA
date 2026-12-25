@@ -78,6 +78,8 @@ export interface PlannerDeps {
   supabase: SupabaseClient;
   /** Whole-turn server deadline forwarded to every step (cycle 11). */
   deadlineAt?: number;
+  /** Cooperative stop signal, checked before planning and before each step. */
+  isCancelled?: () => Promise<boolean>;
   actor: ActorIdentity;
   scope: CallScope;
   settings: AiOrgSettings;
@@ -482,7 +484,42 @@ export function intentFamily(instruction: string): string | null {
   return hits.size === 1 ? [...hits][0] : null;
 }
 
+/**
+ * A competition always targets a REAL class of this school. When the teacher
+ * names a class-shaped label that is not in the school's catalogue (live run
+ * 51161603625 / EP1: "for EP1 students" in a school with CE2, CP, …), never
+ * let the model substitute a different class, create the class, or invent an
+ * assessment instead: ask which class they mean, with the real catalogue, and
+ * create nothing.
+ */
+function unknownCompetitionClassQuestion(instruction: string, context: string): string | null {
+  if (intentFamily(instruction) !== "create_competition" || !asksToCreate(instruction)) return null;
+  const catalogueLine = /(?:^|\n)Classes:\s*([^\n]+)/i.exec(context)?.[1];
+  if (!catalogueLine) return null;
+  const catalogue = catalogueLine
+    .split(/[;,]/)
+    .map((part) => part.replace(/\[[^\]]*\]/g, "").trim())
+    .filter(Boolean);
+  if (!catalogue.length) return null;
+  const known = new Set(catalogue.map((c) => c.toLowerCase()));
+  const labels = new Set<string>();
+  const labelRe = /\b(AP1\s*\([AB]{1,2}\)|CE[12]|CP|CI|CM[12]|KG|Grade\s*\d{1,2}|[A-Z]{1,4}\d{1,2})\b/g;
+  for (const match of instruction.matchAll(labelRe)) labels.add(match[1].replace(/\s+/g, " ").trim());
+  if (!labels.size) return null;
+  if ([...labels].some((label) => known.has(label.toLowerCase()))) return null;
+  // Prefer the label introduced by "for/pour/in/dans" (the class targeted),
+  // not a level mentioned inside the competition's title.
+  const target = /(?:for|pour|dans|in)\s+(?:the\s+|les\s+|la\s+|le\s+|des\s+)?(?:élèves\s+|eleves\s+|students?\s+|pupils?\s+|classe\s+|class\s+)?((?:AP1\s*\([AB]{1,2}\)|CE[12]|CP|CI|CM[12]|KG|Grade\s*\d{1,2}|[A-Z]{1,4}\d{1,2}))\b/i.exec(instruction)?.[1];
+  const asked = (target ? target.replace(/\s+/g, " ").trim() : [...labels][0]) ?? [...labels][0];
+  if (known.has(asked.toLowerCase())) return null;
+  return `«${asked}» is not a class in this school. Which class do you mean? The classes are: ${catalogue.join(", ")}.`;
+}
+
 export async function planInstruction(instruction: string, deps: PlannerDeps): Promise<PlanResult> {
+  const classQuestion = unknownCompetitionClassQuestion(instruction, deps.context ?? "");
+  if (classQuestion) {
+    return { steps: [], strategy: "rules", refusal: classQuestion };
+  }
   const allowed = await permittedTools(deps);
   const allowedNames = new Set(allowed.map((t) => t.name));
   const provider = resolveCoreProvider(deps.env ?? process.env, {
@@ -1153,6 +1190,11 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
   const resumeHeld = Boolean(deps.approvalId && deps.heldStep && approvalTool && deps.heldStep.tool === approvalTool);
   // Real progress: the planner is about to choose the operations (a resumed
   // approval does not re-plan — the step loop below reports it as running).
+  const cancelledReply =
+    "Stopped by you. No new operation was started; anything completed before you pressed Stop remains as it was.";
+  if (deps.isCancelled && (await deps.isCancelled())) {
+    return { plan: { steps: [], strategy: "rules", refusal: cancelledReply }, outcomes: [] };
+  }
   if (!resumeHeld) {
     await deps.onProgress?.({ stage: "planning", detail: "Choosing the operations for this request" });
   }
@@ -1199,6 +1241,11 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
   do {
     roundFailed = false;
     for (const [stepIndex, step] of stepsQueue.entries()) {
+    if (deps.isCancelled && (await deps.isCancelled())) {
+      planSoFar = { ...planSoFar, steps: [], refusal: cancelledReply };
+      roundFailed = true;
+      break;
+    }
     // Real progress: this exact step is starting, with its position in the plan.
     await deps.onProgress?.({
       stage: "running",
@@ -1236,6 +1283,7 @@ export async function runInstruction(instruction: string, deps: PlannerDeps): Pr
         sourceMaterial,
         research: research.length ? research : undefined,
         onProgress: deps.onProgress,
+        isCancelled: deps.isCancelled,
         deadlineAt: deps.deadlineAt,
       },
     );

@@ -110,6 +110,8 @@ export interface ToolRuntime {
    * correcting → storing here. Absent when the caller does not observe.
    */
   onProgress?: (event: ProgressEvent) => void | Promise<void>;
+  /** Cooperative stop signal; long pipelines check it between units of work. */
+  isCancelled?: () => Promise<boolean>;
 }
 
 /**
@@ -5433,6 +5435,7 @@ async function produceDocument(runtime: ToolRuntime, args: Record<string, unknow
     sourceMaterial: runtime.sourceMaterial,
     research: runtime.research,
     onProgress: runtime.onProgress,
+    isCancelled: runtime.isCancelled,
     now: runtime.now,
     deadlineAt: runtime.deadlineAt,
     args,
@@ -5465,6 +5468,7 @@ async function producePlatformReport(runtime: ToolRuntime, args: Record<string, 
     sourceMaterial: runtime.sourceMaterial,
     research: runtime.research,
     onProgress: runtime.onProgress,
+    isCancelled: runtime.isCancelled,
     now: runtime.now,
     deadlineAt: runtime.deadlineAt,
     args,
