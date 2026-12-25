@@ -29,12 +29,15 @@ function walk(dir, out = []) {
 console.log("\nRunning Internal Pages & Submodule UI/UX Elevation regression suite...\n");
 
 // 1. Absolute protection of the 6 main landing pages + admin shell
+// The organization dashboard home (`src/app/dashboard/page.tsx` and
+// `RoleOverviews.tsx`) is intentionally redesigned as part of the premium
+// organization dashboard mission (unified `OrgDashboardHero`, org logo/name,
+// single surface language). Its functional contracts are enforced separately
+// by test-saas-console-and-overviews.mjs and test-role-dashboards-upgrade.mjs.
 const PROTECTED = [
   "src/app/admin/page.tsx",
   "src/app/admin/AdminShell.tsx",
   "src/app/admin/layout.tsx",
-  "src/app/dashboard/page.tsx",
-  "src/components/dashboard/RoleOverviews.tsx",
   "src/app/student/page.tsx",
   "src/app/supervision/page.tsx",
   "src/app/workspaces/page.tsx",
@@ -64,7 +67,7 @@ const ADDITIVE_ONLY = {
   },
 };
 
-check("All 6 protected main landing pages + AdminShell + printable exam paper are unmodified (or additively extended)", () => {
+check("All 4 protected main landing pages + AdminShell + printable exam paper are unmodified (or additively extended)", () => {
   const diff = execSync(`git diff --name-only origin/main -- ${PROTECTED.join(" ")}`, {
     encoding: "utf8",
   }).trim();

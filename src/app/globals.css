@@ -3222,3 +3222,311 @@ body:has(.messenger-panel) .exam-workspace {
   line-height: 1.45;
   text-align: left;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Organization Dashboard — Unified Premium Design System (.dashboard-chrome)
+   One visual language for every organization: shell, home hero, menu, cards,
+   KPI strips, tables and charts. Only org name / slug / logo / role / data vary.
+   Super Admin (.admin-console) keeps its distinct obsidian/brass language.
+   ═══════════════════════════════════════════════════════════════════════════ */
+.dashboard-chrome {
+  --org-bg: #f4f6f2;
+  --org-surface: #ffffff;
+  --org-surface-soft: #f8faf7;
+  --org-surface-tint: #eef4ee;
+  --org-border: rgb(6 53 31 / 0.1);
+  --org-border-strong: rgb(6 53 31 / 0.18);
+  --org-ink: #062518;
+  --org-ink-soft: #50645a;
+  --org-forest: #0b2b1e;
+  --org-forest-deep: #061c13;
+  --org-emerald: #0a5c36;
+  --org-gold: #dfc46c;
+  --org-radius: 1rem;
+  --org-radius-sm: 0.625rem;
+  --org-shadow: 0 1px 2px rgb(6 37 24 / 0.04), 0 12px 28px -22px rgb(6 37 24 / 0.28);
+  background: var(--org-bg);
+}
+
+/* Neutralize mixed legacy utility surfaces inside org workspaces */
+.dashboard-chrome [class*="bg-paper"],
+.dashboard-chrome [class*="bg-cream"] {
+  background-color: var(--org-surface);
+}
+.dashboard-chrome [class*="rounded-2xl"],
+.dashboard-chrome .evalora-card,
+.dashboard-chrome .evalora-stat-card,
+.dashboard-chrome .dashboard-metric-strip,
+.dashboard-chrome dl[class*="grid"] {
+  border-radius: var(--org-radius);
+  border-color: var(--org-border);
+  box-shadow: var(--org-shadow);
+}
+.dashboard-chrome [class*="shadow-lg"] {
+  box-shadow: var(--org-shadow);
+}
+.dashboard-chrome .workspace-content {
+  background: var(--org-bg);
+}
+
+/* ── Unified home hero (single variant for all organization roles) ───────── */
+.org-hero {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgb(223 196 108 / 0.3);
+  border-radius: var(--org-radius);
+  background: linear-gradient(125deg, var(--org-forest-deep) 0%, var(--org-forest) 52%, #0f4531 100%);
+  color: #f4f8f5;
+  box-shadow: 0 18px 44px -28px rgb(4 24 16 / 0.65);
+  padding: 1.35rem 1.5rem;
+}
+@media (min-width: 640px) {
+  .org-hero { padding: 1.6rem 1.85rem; }
+}
+.org-hero__glow {
+  pointer-events: none;
+  position: absolute;
+  top: -7rem;
+  right: -5rem;
+  width: 22rem;
+  height: 22rem;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgb(223 196 108 / 0.2) 0%, rgb(223 196 108 / 0) 70%);
+}
+.org-hero__inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.org-hero__identity {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid rgb(255 255 255 / 0.12);
+}
+.org-hero__logo {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.75rem;
+  background: #ffffff;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.2), inset 0 0 0 1px rgb(223 196 108 / 0.35);
+  overflow: hidden;
+}
+.org-hero__logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 0.3rem;
+}
+.org-hero__logo-fallback {
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--org-forest);
+}
+.org-hero__org {
+  min-width: 0;
+  flex: 1;
+}
+.org-hero__org-name {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+}
+.org-hero__org-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.3rem;
+}
+.org-hero__eyebrow,
+.org-hero__plan,
+.org-hero__status {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  padding: 0.15rem 0.6rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.org-hero__eyebrow {
+  border: 1px solid rgb(223 196 108 / 0.35);
+  background: rgb(223 196 108 / 0.16);
+  color: #f1d888;
+}
+.org-hero__plan {
+  border: 1px solid rgb(255 255 255 / 0.18);
+  background: rgb(255 255 255 / 0.09);
+  color: #e3efe7;
+}
+.org-hero__status {
+  color: #b8d3c2;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+.org-hero__body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+@media (min-width: 1024px) {
+  .org-hero__body { flex-direction: row; align-items: flex-end; justify-content: space-between; }
+}
+.org-hero__title {
+  margin: 0;
+  font-family: var(--font-display, inherit);
+  font-size: clamp(1.45rem, 2.4vw, 1.95rem);
+  font-weight: 650;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+}
+.org-hero__description {
+  margin: 0.45rem 0 0;
+  max-width: 60ch;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: #c4dacb;
+}
+.org-hero__meta { margin-top: 0.75rem; }
+.org-hero__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.org-hero__tags-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #a9c9b7;
+}
+.org-hero__tag {
+  border: 1px solid rgb(255 255 255 / 0.16);
+  background: rgb(255 255 255 / 0.09);
+  border-radius: 0.4rem;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: #ffffff;
+}
+.org-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.org-hero__btn {
+  min-height: 2.5rem;
+  border-radius: var(--org-radius-sm);
+}
+
+/* ── Unified organization identity in topbars ───────────────────────────── */
+.dashboard-org-topbar__identity {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.45rem;
+  background: var(--org-surface-tint);
+  box-shadow: inset 0 0 0 1px var(--org-border);
+  overflow: hidden;
+}
+.dashboard-org-topbar__logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 0.15rem;
+}
+.dashboard-org-topbar__monogram {
+  font-size: 0.625rem;
+  font-weight: 800;
+  color: var(--org-emerald);
+}
+.dashboard-mobile-identity {
+  text-decoration: none;
+}
+.dashboard-mobile-identity__logo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px rgb(223 196 108 / 0.4);
+  overflow: hidden;
+}
+.dashboard-mobile-identity__img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 0.15rem;
+}
+.dashboard-mobile-identity__monogram {
+  font-size: 0.6875rem;
+  font-weight: 800;
+  color: var(--org-forest);
+}
+.dashboard-mobile-identity__name {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: #ffffff;
+  max-width: 40vw;
+}
+.dashboard-mobile-identity__sub {
+  font-size: 0.625rem;
+  color: #a9c9b7;
+  text-transform: capitalize;
+  max-width: 40vw;
+}
+
+/* ── Unified KPI cards, section headers and card surfaces ───────────────── */
+.dashboard-chrome dl[class*="grid"] > div {
+  padding: 1rem 1.15rem;
+  transition: background-color 140ms ease;
+}
+.dashboard-chrome dl[class*="grid"] > div:hover {
+  background: var(--org-surface-soft);
+}
+.dashboard-chrome dl[class*="grid"] dt {
+  color: var(--org-ink-soft);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+}
+.dashboard-chrome dl[class*="grid"] dd span:first-child {
+  color: var(--org-ink);
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+.dashboard-chrome .org-hero + dl[class*="grid"],
+.dashboard-chrome .org-hero ~ section {
+  scroll-margin-top: 4.5rem;
+}
+.dashboard-chrome .dashboard-sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgb(223 196 108 / 0.24);
+}
+.dashboard-chrome .dashboard-nav-group-btn {
+  letter-spacing: 0.1em;
+}

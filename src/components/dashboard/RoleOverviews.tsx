@@ -10,6 +10,11 @@ import {
 } from "@/components/charts/InteractiveCharts";
 import { DashboardMetricStrip } from "@/components/dashboard/DashboardPage";
 import {
+  OrgDashboardHero,
+  ORG_HERO_PRIMARY_CTA,
+  ORG_HERO_SECONDARY_CTA,
+} from "@/components/dashboard/OrgDashboardHero";
+import {
   WorkspaceLive,
   WorkspaceQueue,
   WorkspaceUpcoming,
@@ -22,7 +27,6 @@ import {
   Award,
   BookOpen,
   CheckCircle2,
-  ClipboardCheck,
   FileCheck2,
   FileText,
   FunctionSquare,
@@ -30,8 +34,6 @@ import {
   Layers,
   Plus,
   Radio,
-  ShieldAlert,
-  Sparkles,
   Trophy,
 } from "lucide-react";
 import Link from "next/link";
@@ -70,6 +72,8 @@ export interface RoleCompetitionSummary {
 
 export interface SharedRoleOverviewProps {
   orgName: string;
+  orgSlug?: string;
+  orgLogoUrl?: string | null;
   planName: string;
   firstName: string;
   degradedMetrics: boolean;
@@ -180,77 +184,44 @@ export function TeacherDashboardOverview(props: TeacherOverviewProps) {
     <div className="space-y-6">
       <SharedBanners moduleBlocked={props.moduleBlocked} degradedMetrics={props.degradedMetrics} />
 
-      {/* Teacher Hero Banner */}
-      <section className="relative overflow-hidden rounded-2xl border border-evergreen-900/12 bg-gradient-to-br from-[#07271b] via-[#0b3a28] to-[#0e4a33] px-6 py-6 text-white shadow-lg sm:px-7">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-14 -top-14 h-52 w-52 rounded-full bg-gold-400/12 blur-2xl"
-        />
-        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-2xl">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-300/30 bg-gold-400/15 px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#f2d679]">
-                <Sparkles className="h-3 w-3" aria-hidden="true" />
-                Teacher Workspace
-              </span>
-              <span className="text-xs font-medium text-emerald-100/80">
-                {orgName} · {planName}
-              </span>
+      <OrgDashboardHero
+        orgName={orgName}
+        orgSlug={props.orgSlug}
+        orgLogoUrl={props.orgLogoUrl}
+        eyebrow="Teacher Workspace"
+        planName={planName}
+        title={`Good to see you, ${firstName}`}
+        description="Track your assigned classes, pending scripts, upcoming examinations, homework deadlines, and learner performance in one place."
+        meta={
+          mySubjects.length > 0 ? (
+            <div data-testid="my-subjects" className="org-hero__tags">
+              <span className="org-hero__tags-label">Subjects:</span>
+              {mySubjects.map((s) => (
+                <span key={s.id} className="org-hero__tag">{s.name}</span>
+              ))}
             </div>
-            <h1 className="mt-2.5 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-              Good to see you, {firstName}
-            </h1>
-            <p className="mt-1.5 max-w-xl text-xs leading-relaxed text-emerald-100/85 sm:text-sm">
-              Track your assigned classes, pending scripts, upcoming examinations, homework deadlines, and learner
-              performance in one place.
-            </p>
-            {mySubjects.length > 0 && (
-              <div data-testid="my-subjects" className="mt-3 flex flex-wrap items-center gap-1.5">
-                <span className="text-[10.5px] font-semibold uppercase tracking-wider text-emerald-200/75">
-                  Subjects:
-                </span>
-                {mySubjects.map((s) => (
-                  <span
-                    key={s.id}
-                    className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white"
-                  >
-                    {s.name}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
+          ) : undefined
+        }
+        actions={
+          <>
             {perms.canCreateExam && (
-              <Link
-                href="/dashboard/exams/new"
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#e2c25f] px-3.5 py-2 text-xs font-bold text-evergreen-950 shadow-sm transition hover:bg-[#ebd07c]"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                New exam
+              <Link href="/dashboard/exams/new" className={ORG_HERO_PRIMARY_CTA}>
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" /> New exam
               </Link>
             )}
             {perms.canCreateQuiz && (
-              <Link
-                href="/dashboard/quizzes/new"
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                New quiz
+              <Link href="/dashboard/quizzes/new" className={ORG_HERO_SECONDARY_CTA}>
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" /> New quiz
               </Link>
             )}
             {perms.canCreateQuestion && (
-              <Link
-                href="/dashboard/questions/new"
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
-              >
+              <Link href="/dashboard/questions/new" className={ORG_HERO_SECONDARY_CTA}>
                 Add question
               </Link>
             )}
-          </div>
-        </div>
-      </section>
+          </>
+        }
+      />
 
       {/* Primary KPI Strip */}
       <DashboardMetricStrip
@@ -536,45 +507,30 @@ export function SupervisorDashboardOverview(props: SupervisorOverviewProps) {
     <div className="space-y-6">
       <SharedBanners moduleBlocked={props.moduleBlocked} degradedMetrics={props.degradedMetrics} />
 
-      <section className="relative overflow-hidden rounded-2xl border border-evergreen-900/12 bg-gradient-to-br from-[#0a1f1c] via-[#0d2f29] to-[#0f3f35] px-6 py-6 text-white shadow-lg sm:px-7">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/30 bg-emerald-400/15 px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.14em] text-emerald-200">
-                <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-                Proctor &amp; Supervision Console
-              </span>
-              {inProgressAttemptsCount > 0 && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-200">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-300" />
-                  {fmtNum(inProgressAttemptsCount)} active sitting{inProgressAttemptsCount === 1 ? "" : "s"}
-                </span>
-              )}
-            </div>
-            <h1 className="mt-2.5 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-              Live examination watch · {firstName}
-            </h1>
-            <p className="mt-1.5 max-w-xl text-xs text-emerald-100/85 sm:text-sm">
-              Monitor live sittings in {orgName}, triage integrity observations, and process retake requests cleanly.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href="/dashboard/monitoring"
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#e2c25f] px-3.5 py-2 text-xs font-bold text-evergreen-950 shadow-sm transition hover:bg-[#ebd07c]"
-            >
-              <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-              Live monitoring
+      <OrgDashboardHero
+        orgName={orgName}
+        orgSlug={props.orgSlug}
+        orgLogoUrl={props.orgLogoUrl}
+        eyebrow="Proctor & Supervision Console"
+        planName={props.planName}
+        statusLabel={
+          inProgressAttemptsCount > 0
+            ? `${fmtNum(inProgressAttemptsCount)} active sitting${inProgressAttemptsCount === 1 ? "" : "s"}`
+            : undefined
+        }
+        title={`Live examination watch · ${firstName}`}
+        description={`Monitor live sittings in ${orgName}, triage integrity observations, and process retake requests cleanly.`}
+        actions={
+          <>
+            <Link href="/dashboard/monitoring" className={ORG_HERO_PRIMARY_CTA}>
+              <Radio className="h-3.5 w-3.5" aria-hidden="true" /> Live monitoring
             </Link>
-            <Link
-              href="/dashboard/proctoring"
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
-            >
+            <Link href="/dashboard/proctoring" className={ORG_HERO_SECONDARY_CTA}>
               Proctoring ledger
             </Link>
-          </div>
-        </div>
-      </section>
+          </>
+        }
+      />
 
       <DashboardMetricStrip
         items={[
@@ -707,36 +663,25 @@ export function CorrectorDashboardOverview(props: CorrectorOverviewProps) {
     <div className="space-y-6">
       <SharedBanners moduleBlocked={props.moduleBlocked} degradedMetrics={props.degradedMetrics} />
 
-      <section className="relative overflow-hidden rounded-2xl border border-evergreen-900/12 bg-gradient-to-br from-[#0b261e] via-[#10382b] to-[#134636] px-6 py-6 text-white shadow-lg sm:px-7">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-300/30 bg-gold-400/15 px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#f2d679]">
-              <ClipboardCheck className="h-3 w-3" aria-hidden="true" />
-              Examiner &amp; Marking Workbench
-            </span>
-            <h1 className="mt-2.5 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-              Marking queue · {firstName}
-            </h1>
-            <p className="mt-1.5 max-w-xl text-xs text-emerald-100/85 sm:text-sm">
-              Focus on open manual scripts, criterion moderation, and consistent grading across {orgName}.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href="/dashboard/results"
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#e2c25f] px-3.5 py-2 text-xs font-bold text-evergreen-950 shadow-sm transition hover:bg-[#ebd07c]"
-            >
+      <OrgDashboardHero
+        orgName={orgName}
+        orgSlug={props.orgSlug}
+        orgLogoUrl={props.orgLogoUrl}
+        eyebrow="Examiner & Marking Workbench"
+        planName={props.planName}
+        title={`Marking queue · ${firstName}`}
+        description={`Focus on open manual scripts, criterion moderation, and consistent grading across ${orgName}.`}
+        actions={
+          <>
+            <Link href="/dashboard/results" className={ORG_HERO_PRIMARY_CTA}>
               Open results &amp; grading
             </Link>
-            <Link
-              href="/dashboard/myp-results"
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
-            >
+            <Link href="/dashboard/myp-results" className={ORG_HERO_SECONDARY_CTA}>
               MYP results
             </Link>
-          </div>
-        </div>
-      </section>
+          </>
+        }
+      />
 
       <DashboardMetricStrip
         items={[
@@ -843,48 +788,32 @@ export function OrganizerDashboardOverview(props: OrganizerOverviewProps) {
     <div className="space-y-6">
       <SharedBanners moduleBlocked={props.moduleBlocked} degradedMetrics={props.degradedMetrics} />
 
-      <section className="relative overflow-hidden rounded-2xl border border-evergreen-900/12 bg-gradient-to-br from-[#082419] via-[#0d3927] to-[#124d34] px-6 py-6 text-white shadow-lg sm:px-7">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-300/30 bg-gold-400/15 px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#f2d679]">
-              <Trophy className="h-3 w-3" aria-hidden="true" />
-              Events &amp; Competitions Hub
-            </span>
-            <h1 className="mt-2.5 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-              Welcome back, {firstName}
-            </h1>
-            <p className="mt-1.5 max-w-xl text-xs text-emerald-100/85 sm:text-sm">
-              Host live quiz rooms, manage academic competitions, and curate questions for {orgName}.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href="/dashboard/competitions"
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#e2c25f] px-3.5 py-2 text-xs font-bold text-evergreen-950 shadow-sm transition hover:bg-[#ebd07c]"
-            >
-              <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
-              Competitions
+      <OrgDashboardHero
+        orgName={orgName}
+        orgSlug={props.orgSlug}
+        orgLogoUrl={props.orgLogoUrl}
+        eyebrow="Events & Competitions Hub"
+        planName={props.planName}
+        title={`Welcome back, ${firstName}`}
+        description={`Host live quiz rooms, manage academic competitions, and curate questions for ${orgName}.`}
+        actions={
+          <>
+            <Link href="/dashboard/competitions" className={ORG_HERO_PRIMARY_CTA}>
+              <Trophy className="h-3.5 w-3.5" aria-hidden="true" /> Competitions
             </Link>
             {perms.canCreateQuiz && (
-              <Link
-                href="/dashboard/quizzes/new"
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                New quiz
+              <Link href="/dashboard/quizzes/new" className={ORG_HERO_SECONDARY_CTA}>
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" /> New quiz
               </Link>
             )}
             {perms.canCreateQuestion && (
-              <Link
-                href="/dashboard/questions/new"
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
-              >
+              <Link href="/dashboard/questions/new" className={ORG_HERO_SECONDARY_CTA}>
                 Add question
               </Link>
             )}
-          </div>
-        </div>
-      </section>
+          </>
+        }
+      />
 
       <DashboardMetricStrip
         items={[
