@@ -141,9 +141,11 @@ check("RoleOverviews defines 4 distinct purpose-built non-admin Overviews", () =
   }
   assert.ok(roleOverviews.includes('data-testid="my-subjects"'));
   assert.ok(roleOverviews.includes("My assigned classes"));
-  assert.ok(roleOverviews.includes("Proctor &amp; Supervision Console"));
-  assert.ok(roleOverviews.includes("Examiner &amp; Marking Workbench"));
-  assert.ok(roleOverviews.includes("Events &amp; Competitions Hub"));
+  assert.ok(roleOverviews.includes("eyebrow=\"Proctor & Supervision Console\""));
+  assert.ok(roleOverviews.includes("eyebrow=\"Examiner & Marking Workbench\""));
+  assert.ok(roleOverviews.includes("eyebrow=\"Events & Competitions Hub\""));
+  assert.ok(roleOverviews.includes("<OrgDashboardHero"));
+  assert.ok(dashPage.includes("<OrgDashboardHero"));
   assert.ok(roleOverviews.includes("perms.canHostSession"));
 });
 

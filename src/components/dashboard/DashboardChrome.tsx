@@ -751,11 +751,21 @@ export function DashboardChrome({
       {/* Main Content Column */}
       <div className="flex min-w-0 flex-col">
         {/* Desktop Top Utility Header */}
-        <header className="sticky top-0 z-30 hidden h-14 items-center justify-between border-b border-evergreen-950/[0.08] bg-white/92 px-6 backdrop-blur-md lg:flex">
+        <header className="dashboard-org-topbar sticky top-0 z-30 hidden h-14 items-center justify-between border-b border-evergreen-950/[0.08] bg-white/92 px-6 backdrop-blur-md lg:flex">
           <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[13px]">
+            <span className="dashboard-org-topbar__identity" title={orgName}>
+              {orgLogoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={orgLogoUrl} alt="" className="dashboard-org-topbar__logo" />
+              ) : (
+                <span className="dashboard-org-topbar__monogram">
+                  {orgName.slice(0, 2).toUpperCase()}
+                </span>
+              )}
+            </span>
             <Link
               href="/dashboard"
-              className="truncate font-medium text-ink-soft transition-colors hover:text-evergreen-900"
+              className="truncate font-semibold text-evergreen-950 transition-colors hover:text-evergreen-800"
             >
               {orgName}
             </Link>
@@ -779,13 +789,24 @@ export function DashboardChrome({
 
         {/* Mobile Topbar */}
         <header className="dashboard-mobile-header sticky top-0 z-40 flex h-[60px] items-center justify-between gap-2 border-b px-3.5 lg:hidden">
-          <div className="min-w-0">
-            <Logo
-              variant="light"
-              href="/dashboard"
-              className="gap-2 [&_img]:h-7 [&_img]:w-7 [&>span>span:first-child]:text-[15px] [&>span>span:first-child]:tracking-[0.12em] [&>span>span:last-child]:hidden"
-            />
-          </div>
+          <Link href="/dashboard" className="dashboard-mobile-identity flex min-w-0 items-center gap-2">
+            <span className="dashboard-mobile-identity__logo" title={orgName}>
+              {orgLogoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={orgLogoUrl} alt="" className="dashboard-mobile-identity__img" />
+              ) : (
+                <span className="dashboard-mobile-identity__monogram">
+                  {orgName.slice(0, 2).toUpperCase()}
+                </span>
+              )}
+            </span>
+            <span className="min-w-0">
+              <span className="dashboard-mobile-identity__name block truncate">{orgName}</span>
+              <span className="dashboard-mobile-identity__sub block truncate">
+                {workspaceLabel(orgRole)}
+              </span>
+            </span>
+          </Link>
           <div className="flex shrink-0 items-center gap-1.5">
             <LanguageSwitcher compact variant="dark" />
             {notificationsEnabled && (

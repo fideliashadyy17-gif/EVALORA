@@ -5,6 +5,7 @@ import {
   SegmentedBarChart,
 } from "@/components/charts/InteractiveCharts";
 import { DashboardMetricStrip } from "@/components/dashboard/DashboardPage";
+import { OrgDashboardHero } from "@/components/dashboard/OrgDashboardHero";
 import {
   CorrectorDashboardOverview,
   OrganizerDashboardOverview,
@@ -120,6 +121,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     orgExamsRes,
     questionTypesRes,
     attendanceRes,
+    orgBrandRes,
   ] = await Promise.all([
     supabase.rpc("workspace_overview", { p_org: org.id }),
     getEntitlementFor(supabase, ctx, org.id).catch(() => ({
@@ -163,6 +165,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       .limit(120),
     supabase.from("questions").select("type").eq("organization_id", org.id).limit(5000),
     supabase.from("attendance_records").select("status").eq("organization_id", org.id).limit(2000),
+    supabase.from("organizations").select("logo_url").eq("id", org.id).maybeSingle(),
   ]);
 
   const isFounder = org.role === "school_founder";
@@ -381,12 +384,15 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   const role = org.role;
   const firstName = ctx.profile.full_name?.split(" ")[0] || "there";
+  const orgLogoUrl = (orgBrandRes?.data?.logo_url as string | null | undefined) ?? null;
 
   // Dedicated role-tailored Overviews for non-owner/admin staff roles.
   // Owner, Admin, and School Founder keep the completed PR #210 Executive Overview untouched.
   if (role === "teacher" || role === "supervisor" || role === "corrector" || role === "organizer") {
     const sharedProps = {
       orgName: org.name,
+      orgSlug: org.slug,
+      orgLogoUrl,
       planName: entitlement.planName,
       firstName,
       degradedMetrics,
@@ -613,73 +619,72 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </p>
       )}
 
-      {/* 1. Concise Executive Greeting Header */}
-      <section className="flex flex-col gap-4 border-b border-evergreen-950/[0.08] pb-5 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="green">
-              {isFounder
-                ? "Institutional Supervision"
-                : isSchoolAdmin
-                  ? "School Administration"
-                  : "Assessment Workspace"}
-            </Badge>
-            <Badge tone="gold">{entitlement.planName} plan</Badge>
-            <span className="text-xs text-ink-soft">
-              {entitlement.status === "trialing" && entitlement.trialEndsAt
-                ? `Trial until ${fmtDate(entitlement.trialEndsAt)}`
-                : entitlement.status === "active" && entitlement.currentPeriodEnd
-                  ? `Active until ${fmtDate(entitlement.currentPeriodEnd)}`
-                  : "Active"}
-            </span>
-          </div>
-          <h1 className="mt-2 font-display text-[1.7rem] font-semibold leading-tight tracking-[-0.025em] text-[#062518] sm:text-[2rem]">
-            Welcome back, {ctx.profile.full_name?.split(" ")[0] || "there"}
-          </h1>
-          <p className="mt-0.5 text-xs text-ink-soft">
-            {org.name}
-            {classesCount > 0 ? ` · ${fmtNum(classesCount)} classes` : ""}
+      {/* 1. Unified premium organization home hero */}
+      <OrgDashboardHero
+        orgName={org.name}
+        orgSlug={org.slug}
+        orgLogoUrl={orgLogoUrl}
+        eyebrow={
+          isFounder
+            ? "Institutional Supervision"
+            : isSchoolAdmin
+              ? "School Administration"
+              : "Assessment Workspace"
+        }
+        planName={`${entitlement.planName} plan`}
+        statusLabel={
+          entitlement.status === "trialing" && entitlement.trialEndsAt
+            ? `Trial until ${fmtDate(entitlement.trialEndsAt)}`
+            : entitlement.status === "active" && entitlement.currentPeriodEnd
+              ? `Active until ${fmtDate(entitlement.currentPeriodEnd)}`
+              : "Active"
+        }
+        title={`Welcome back, ${ctx.profile.full_name?.split(" ")[0] || "there"}`}
+        description={
+          <>
+            {classesCount > 0 ? `${fmtNum(classesCount)} classes` : "Your institution"}
             {studentsCount > 0 ? ` · ${fmtNum(studentsCount)} students` : ""}
             {bands.averagePct != null ? ` · ${bands.averagePct.toFixed(1)}% graded mean` : ""}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {perms.canCreateQuestion && (
-            <ButtonLink href="/dashboard/questions/new" variant="outline" className="text-xs">
-              <Plus className="h-3.5 w-3.5" aria-hidden /> Question
-            </ButtonLink>
-          )}
-          {perms.canCreateQuiz && (
-            <ButtonLink href="/dashboard/quizzes/new" variant="outline" className="text-xs">
-              <Plus className="h-3.5 w-3.5" aria-hidden /> Quiz
-            </ButtonLink>
-          )}
-          {perms.canCreateExam && (
-            <ButtonLink href="/dashboard/exams/new" variant="primary" className="text-xs">
-              <Plus className="h-3.5 w-3.5" aria-hidden /> Schedule exam
-            </ButtonLink>
-          )}
-          {perms.canViewBilling && (
-            <ButtonLink href="/dashboard/billing" variant="ghost" className="text-xs">
-              Plan &amp; billing
-            </ButtonLink>
-          )}
-          {isFounder && (
-            <>
-              <ButtonLink href="/supervision" variant="gold" className="text-xs">
-                Executive summary
+          </>
+        }
+        actions={
+          <>
+            {perms.canCreateQuestion && (
+              <ButtonLink href="/dashboard/questions/new" variant="outline" className="org-hero__btn">
+                <Plus className="h-3.5 w-3.5" aria-hidden /> Question
               </ButtonLink>
-              <ButtonLink href="/dashboard/results" variant="outline" className="text-xs">
-                Results &amp; validation
+            )}
+            {perms.canCreateQuiz && (
+              <ButtonLink href="/dashboard/quizzes/new" variant="outline" className="org-hero__btn">
+                <Plus className="h-3.5 w-3.5" aria-hidden /> Quiz
               </ButtonLink>
-              <ButtonLink href="/dashboard/exams" variant="outline" className="text-xs">
-                Examinations
+            )}
+            {perms.canCreateExam && (
+              <ButtonLink href="/dashboard/exams/new" variant="primary" className="org-hero__btn">
+                <Plus className="h-3.5 w-3.5" aria-hidden /> Schedule exam
               </ButtonLink>
-            </>
-          )}
-        </div>
-      </section>
+            )}
+            {perms.canViewBilling && (
+              <ButtonLink href="/dashboard/billing" variant="ghost" className="org-hero__btn">
+                Plan &amp; billing
+              </ButtonLink>
+            )}
+            {isFounder && (
+              <>
+                <ButtonLink href="/supervision" variant="gold" className="org-hero__btn">
+                  Executive summary
+                </ButtonLink>
+                <ButtonLink href="/dashboard/results" variant="outline" className="org-hero__btn">
+                  Results &amp; validation
+                </ButtonLink>
+                <ButtonLink href="/dashboard/exams" variant="outline" className="org-hero__btn">
+                  Examinations
+                </ButtonLink>
+              </>
+            )}
+          </>
+        }
+      />
 
       {(degradedMetrics || workspace.degraded) && (
         <div role="status" className="rounded-xl border border-amber-500/35 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-950">
