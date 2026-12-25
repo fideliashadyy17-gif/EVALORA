@@ -9,6 +9,7 @@ import { isPlanLimitError, withinLimit } from "@/lib/entitlements";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { moduleEnabled } from "@/lib/modules";
 import { audit } from "@/lib/admin";
+import { moveToTrash, parseIds } from "@/lib/moduleTrash";
 import { resolveAssessmentConfig, resolveExamDefaults } from "@/lib/assessmentConfig";
 import { AiMarkingError, describeAiMarking, suggestCriterionMarks, type MarkingCriterion } from "@/lib/ai-marking";
 import { computeAttemptScoreWithAdjustments } from "@/lib/scoreAdjustmentsServer";
@@ -292,102 +293,12 @@ export async function updateExamCalculator(formData: FormData) {
 }
 
 export async function deleteExam(formData: FormData) {
-  const ctx = await requireUser();
-  const org = activeOrg(ctx);
   const id = String(formData.get("id") ?? "");
-  // Refusals stay on the list and say why. A bare redirect to /dashboard/exams
-  // left the user looking at an unchanged page with no message at all.
-  if (!org || (org.status !== "active" && ctx.profile.platform_role !== "super_admin")) redirect("/dashboard/exams?e=delete_forbidden");
-  if (!(await canOperate(ctx, org.id, "exams.delete", "examinations"))) redirect("/dashboard/exams?e=delete_forbidden");
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) redirect("/dashboard/exams?e=delete");
-
-  // Strictly protect official benchmark examinations
-  if (id === "cd000000-0000-4000-8000-000000000002" || id === "ce000000-0000-4000-8000-000000000002") {
-    redirect("/dashboard/exams?e=protected_benchmark");
-  }
-
-  const supabase = await createClient();
-  const admin = createAdminClient();
-
-  // Verify exam belongs to this organization (strict tenant isolation)
-  const { data: exam, error: examError } = await supabase
-    .from("exams")
-    .select("id, title, settings, organization_id")
-    .eq("id", id)
-    .eq("organization_id", org.id)
-    .maybeSingle();
-
-  if (examError) {
-    console.error(
-      `[dashboard/exams] could not read examination ${id}: ${examError.code ?? "no-code"} ${examError.message ?? ""}`,
-    );
-    redirect("/dashboard/exams?e=delete");
-  }
-  if (!exam) redirect("/dashboard/exams?e=delete_notfound");
-
-  // Check whether candidate attempts or submissions exist
-  const { count: attemptCount } = await admin
-    .from("exam_attempts")
-    .select("id", { count: "exact", head: true })
-    .eq("exam_id", id);
-
-  const attempts = attemptCount ?? 0;
-
-  if (attempts === 0) {
-    // Empty exam without attempts: perform clean permanent deletion of empty
-    // shell & links. These are best-effort: several are also removed by the
-    // cascade when the examination row goes, so a failure here must not be
-    // reported as a failed deletion — but it must not vanish silently either.
-    for (const table of ["proctoring_rooms", "exam_rubric_links", "exam_candidates", "exam_messages", "exam_presence"]) {
-      const { error } = await admin.from(table).delete().eq("exam_id", id);
-      if (error) {
-        console.warn(
-          `[dashboard/exams] pre-delete cleanup of ${table} for ${id} failed: ${error.code ?? "no-code"} ${error.message ?? ""}`,
-        );
-      }
-    }
-
-    const { error: delError } = await admin.from("exams").delete().eq("id", id).eq("organization_id", org.id);
-    // A refused delete must never read as a completed one: the row is still
-    // present, so record why and tell the user, rather than redirecting quietly.
-    if (delError) {
-      console.error(
-        `[dashboard/exams] permanent delete refused for ${id}: ${delError.code ?? "no-code"} ${delError.message ?? ""}`,
-      );
-      redirect("/dashboard/exams?e=delete");
-    }
-
-    revalidatePath("/dashboard/exams");
-    redirect("/dashboard/exams?ok=deleted");
-  } else {
-    // Exam contains historical student submissions/grades:
-    // Safe soft-delete / archival to protect academic records from cascading deletion!
-    const currentSettings = (exam.settings ?? {}) as Record<string, unknown>;
-    const now = new Date().toISOString();
-
-    const { error: archiveError } = await admin
-      .from("exams")
-      .update({
-        deleted_at: now,
-        deleted_by: ctx.user.id,
-        deletion_reason: "Archived via workspace exam deletion",
-        status: "closed",
-        settings: {
-          ...currentSettings,
-          archived: true,
-          deleted: true,
-          deleted_at: now,
-          deleted_by: ctx.user.id,
-        },
-      })
-      .eq("id", id)
-      .eq("organization_id", org.id);
-
-    if (archiveError) redirect("/dashboard/exams?e=delete");
-
-    revalidatePath("/dashboard/exams");
-    redirect("/dashboard/exams?ok=archived");
-  }
+  const result = await moveToTrash("dashboard", "exam", parseIds([id]));
+  revalidatePath("/dashboard/exams");
+  redirect(result.ok
+    ? "/dashboard/exams?ok=trashed"
+    : `/dashboard/exams?e=${encodeURIComponent(result.error)}`);
 }
 
 export async function addCandidate(formData: FormData) {

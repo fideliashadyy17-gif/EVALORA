@@ -135,6 +135,7 @@ ok(
 // ---- every existing action survives ---------------------------------------
 // Every row action the previous page offered, by the text or handler that
 // implements it. Removing one is a regression.
+const collection = read("src/components/ModuleCollection.tsx");
 const orgActions = [
   '"Manage"',
   '"Inspect"',
@@ -142,23 +143,24 @@ const orgActions = [
   "Resume",
   'value="open"',
   'value="closed"',
-  "Report",
+  "Rapport",
   "Insights",
-  "deleteExam",
-  "DeleteExamDialog",
+  "Gérer",
   "setExamStatus",
   "pauseExam",
+  "ModuleCollection",
 ];
 ok("organisation page: existing actions are preserved", orgActions.every((a) => orgPage.includes(a)));
-const adminActions = ["AdminPaper", "adminSetExamStatus", "deleteExamAsAdmin", "DeleteExamDialog", "registerClassForExam", "enterOrgWorkspace", "CandidatePaperDownloadButton"];
+const adminActions = ["deleteExamAsAdmin", "adminSetExamStatus", "registerClassForExam", "enterOrgWorkspace", "CandidatePaperDownloadButton", "ModuleCollection"];
 ok(
   "Super Admin page: existing actions are preserved",
-  adminActions.every((a) => adminPage.includes(a) || a === "AdminPaper"),
+  adminActions.every((a) => adminPage.includes(a)),
 );
 
-// ---- deletion behaviour is untouched --------------------------------------
-ok("deletion dialog is imported, not reimplemented", orgPage.includes('from "@/components/DeleteExamDialog"') && adminPage.includes('from "@/components/DeleteExamDialog"'));
-ok("the deletion dialog is not modified by this change", !read("src/components/DeleteExamDialog.tsx").includes("examBrowser"));
+// ---- deletion moved to the shared 30-day trash, with explicit confirmations ---
+ok("deletion uses the shared trash collection on both pages", orgPage.includes('kind="exam"') && adminPage.includes('kind="exam"') && collection.includes("Tout sélectionner"));
+ok("bulk deletion verifies rights server-side per id", read("src/lib/moduleTrash.ts").includes("canOperate(actor, row.organization_id, permission"));
+ok("the legacy deletion dialog is not modified by this change", !read("src/components/DeleteExamDialog.tsx").includes("examBrowser"));
 
 // ---- no local full-table fetch -------------------------------------------
 ok("organisation page does not fetch every row", !/\.limit\(\s*[1-9]\d{3,}\s*\)/.test(orgPage));

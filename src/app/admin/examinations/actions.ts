@@ -8,6 +8,7 @@ import { normalizeExamLanguage } from "@/lib/examLanguage";
 import { scoreAnswerDetailed } from "@/lib/scoring";
 import { computeAttemptScoreWithAdjustments } from "@/lib/scoreAdjustmentsServer";
 import { createAdminClient } from "@/lib/supabase/server";
+import { moveToTrash, parseIds } from "@/lib/moduleTrash";
 import { resolveAssessmentConfig, resolveExamDefaults } from "@/lib/assessmentConfig";
 import { authorizeSecurityRecovery } from "@/lib/examSecurityServer";
 import { genCode } from "@/lib/utils";
@@ -773,110 +774,15 @@ export async function updateExamLockdownAsAdmin(formData: FormData) {
 }
 
 export async function deleteExamAsAdmin(formData: FormData) {
-  const ctx = await requireSuperAdmin();
-  const admin = createAdminClient();
-  const examId = fstr(formData, "id", 60) ?? fstr(formData, "exam_id", 60);
   const back = safeBack(formData);
-  if (!examId) go(back, "e=not_found");
-
-  // Strictly protect official platform benchmark examinations
-  if (examId === "cd000000-0000-4000-8000-000000000002" || examId === "ce000000-0000-4000-8000-000000000002") {
-    go(back, "e=protected_benchmark");
-  }
-
-  const { data: exam, error: examError } = await admin
-    .from("exams")
-    .select("id, title, organization_id, settings")
-    .eq("id", examId)
-    .maybeSingle();
-
-  if (examError || !exam) go(back, "e=not_found");
-
-  // Check whether candidate attempts or submissions exist
-  const { count: attemptCount } = await admin
-    .from("exam_attempts")
-    .select("id", { count: "exact", head: true })
-    .eq("exam_id", examId);
-
-  const attempts = attemptCount ?? 0;
-
-  if (attempts === 0) {
-    // Empty exam without attempts: perform clean permanent deletion of empty
-    // shell & links. Best-effort, and never silent: the migration cascade would
-    // remove most of these anyway, so a failure is logged, not fatal.
-    for (const table of ["proctoring_rooms", "exam_rubric_links", "exam_candidates", "exam_messages", "exam_presence"]) {
-      const { error } = await admin.from(table).delete().eq("exam_id", examId);
-      if (error) {
-        console.warn(
-          `[admin/examinations] pre-delete cleanup of ${table} for ${examId} failed: ${error.code ?? "no-code"} ${error.message ?? ""}`,
-        );
-      }
-    }
-
-    const { error: delError } = await admin.from("exams").delete().eq("id", examId);
-    // Never let a refused delete look like a completed one: the row is still
-    // there, so say which failure it was instead of redirecting silently.
-    if (delError) {
-      console.error(
-        `[admin/examinations] permanent delete refused for ${examId}: ${delError.code ?? "no-code"} ${delError.message ?? ""}`,
-      );
-      go(back, "e=delete_failed");
-    }
-
-    await audit(ctx, "exam.deleted_permanent_by_admin", "exams", examId, exam.organization_id, {
-      title: exam.title,
-      attempts: 0,
-    });
-
-    revalidatePath("/admin/examinations");
-    revalidatePath("/dashboard/exams");
-    redirect(`${back}${back.includes("?") ? "&" : "?"}ok=deleted`);
-  } else {
-    // Exam contains historical student submissions/grades:
-    // Safe soft-delete / archival to protect academic records from cascading deletion!
-    const currentSettings = (exam.settings ?? {}) as Record<string, unknown>;
-    const now = new Date().toISOString();
-
-    const { error: archiveError } = await admin
-      .from("exams")
-      .update({
-        deleted_at: now,
-        deleted_by: ctx.user.id,
-        deletion_reason: "Archived via Owner Control Center exam deletion",
-        status: "closed",
-        settings: {
-          ...currentSettings,
-          archived: true,
-          deleted: true,
-          deleted_at: now,
-          deleted_by: ctx.user.id,
-        },
-      })
-      .eq("id", examId);
-
-    if (archiveError) {
-      console.error(
-        `[admin/examinations] archive refused for ${examId}: ${archiveError.code ?? "no-code"} ${archiveError.message ?? ""}`,
-      );
-      go(back, "e=archive_failed");
-    }
-
-    await audit(ctx, "exam.archived_by_admin", "exams", examId, exam.organization_id, {
-      title: exam.title,
-      attempts,
-    });
-
-    revalidatePath("/admin/examinations");
-    revalidatePath("/dashboard/exams");
-    redirect(`${back}${back.includes("?") ? "&" : "?"}ok=archived`);
-  }
+  const ids = parseIds([formData.get("id") ?? formData.get("exam_id")]);
+  const result = await moveToTrash("admin", "exam", ids);
+  revalidatePath("/admin/examinations");
+  redirect(result.ok
+    ? `${back}${back.includes("?") ? "&" : "?"}ok=trashed`
+    : `${back}${back.includes("?") ? "&" : "?"}e=${encodeURIComponent(result.error)}`);
 }
 
-/**
- * Super Admin auditable regrading of a single candidate attempt.
- * Evaluates all objective and mathematical equivalence answers using the latest engine,
- * preserves human marker overrides, and records history in grade_change_log and audit_logs.
- */
 export async function regradeAttemptAsAdmin(formData: FormData) {
   const ctx = await requireSuperAdmin();
   const admin = createAdminClient();

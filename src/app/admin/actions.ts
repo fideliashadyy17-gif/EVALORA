@@ -1,6 +1,7 @@
 "use server";
 
 import { requireSuperAdmin } from "@/lib/auth";
+import { moveToTrash, parseIds } from "@/lib/moduleTrash";
 import { audit as sharedAudit } from "@/lib/admin";
 import { FEATURE_DEFAULTS, type FeatureKey } from "@/lib/platform";
 import { questionPublishError } from "@/lib/questionValidation";
@@ -240,15 +241,9 @@ export async function adminSetQuizStatus(formData: FormData) {
 }
 
 export async function adminDeleteQuiz(formData: FormData) {
-  await requireSuperAdmin();
-  const admin = createAdminClient();
-  const id = String(formData.get("id"));
-  if (formData.get("confirm") !== "on") redirect("/admin/quizzes?e=confirm");
-  const { data: q } = await admin.from("quizzes").select("id, organization_id, title").eq("id", id).maybeSingle();
-  await admin.from("quizzes").delete().eq("id", id);
-  await audit("quiz.deleted_by_admin", "quizzes", id, q?.organization_id ?? null, { title: q?.title ?? null });
+  const result = await moveToTrash("admin", "quiz", parseIds([formData.get("id")]));
   revalidatePath("/admin/quizzes");
-  redirect("/admin/quizzes?saved=1");
+  redirect(result.ok ? "/admin/quizzes?ok=trashed" : `/admin/quizzes?e=${encodeURIComponent(result.error)}`);
 }
 
 export async function adminSetQuestionStatus(formData: FormData) {

@@ -51,6 +51,7 @@ const browserSuites = new Set([
   "test-assistant-composer-ui.mjs",
   "test-ai-workspace-ui-v3.mjs",
   "screenshot-exam-browser.mjs",
+  "screenshot-module-ui.mjs",
 ]);
 
 /**

@@ -1,4 +1,6 @@
 import { AdminQuizzesSubNav } from "@/components/admin/AdminPage";
+import { ModuleCollection, type CollectionRow, type TrashEntry } from "@/components/ModuleCollection";
+import { listTrash } from "@/lib/moduleTrash";
 import { PageNavigation } from "@/components/PageNavigation";
 import { Badge, Button, ButtonLink, Input, PageTitle, Select, StatCard } from "@/components/ui";
 import { enterOrgWorkspace } from "../actions/orgs";
@@ -7,7 +9,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { CheckCircle2, FileEdit, PlayCircle } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { adminDeleteQuiz, adminSetQuizStatus } from "../actions";
+import { adminSetQuizStatus } from "../actions";
 import { Table } from "../ui";
 import { requestFormatter } from "@/lib/formattingRequest";
 
@@ -33,19 +35,46 @@ export default async function AdminQuizzes({
   let query = admin
     .from("quizzes")
     .select("*, organizations(name), quiz_questions(count)", { count: "exact" })
+    .is("deleted_at", null)
     .order("created_at", { ascending: false });
   if (sp.status) query = query.eq("status", sp.status);
   if (sp.q) query = query.ilike("title", `%${sp.q}%`);
   if (sp.org) query = query.eq("organization_id", sp.org);
   const head = { count: "exact" as const, head: true };
-  const [{ data: pageRows, count: quizTotal }, { data: orgList }, totalQuizzes, publishedQuizzes, draftQuizzes] = await Promise.all([
+  const [{ data: pageRows, count: quizTotal }, { data: orgList }, totalQuizzes, publishedQuizzes, draftQuizzes, trashResult] = await Promise.all([
     query.range((page - 1) * pageSize, page * pageSize - 1),
     admin.from("organizations").select("id, name").order("name").limit(500),
     admin.from("quizzes").select("id", head).then((r) => r.count ?? 0),
     admin.from("quizzes").select("id", head).eq("status", "published").then((r) => r.count ?? 0),
     admin.from("quizzes").select("id", head).eq("status", "draft").then((r) => r.count ?? 0),
+    listTrash("admin"),
   ]);
 
+  const orgNames: Record<string, string> = Object.fromEntries((orgList ?? []).map((o) => [o.id, o.name]));
+  const quizItems: CollectionRow[] = (pageRows ?? []).map((q) => ({
+    id: q.id,
+    title: q.title,
+    subtitle: orgNames[q.organization_id] ?? "—",
+    status: q.status ?? "draft",
+    meta: `${(q.quiz_questions as { count: number }[] | null)?.[0]?.count ?? 0} questions · Maj ${fmtDate(q.updated_at)}`,
+    badges: [orgNames[q.organization_id] ?? ""].filter(Boolean),
+    actions: (
+      <>
+        <form action={enterOrgWorkspace} className="inline">
+          <input type="hidden" name="organization_id" value={q.organization_id} />
+          <input type="hidden" name="next" value={`/dashboard/quizzes/${q.id}`} />
+          <button className="font-semibold text-evergreen-700 underline-offset-2 hover:underline">Ouvrir / éditer →</button>
+        </form>
+        <form action={adminSetQuizStatus} className="inline-flex items-center gap-1">
+          <input type="hidden" name="id" value={q.id} />
+          <select name="status" defaultValue={q.status} aria-label="Changer le statut" className="h-7 rounded border border-evergreen-900/15 bg-white px-1 text-[11px]">
+            <option value="draft">draft</option><option value="published">published</option><option value="archived">archived</option>
+          </select>
+          <button className="text-evergreen-700 underline-offset-2 hover:underline">Appliquer</button>
+        </form>
+      </>
+    ),
+  }));
   return (
     <>
       <PageTitle
@@ -90,54 +119,29 @@ export default async function AdminQuizzes({
         <Link href="/admin/quizzes" className="inline-flex min-h-11 items-center text-sm font-medium text-evergreen-800 underline underline-offset-2">Clear</Link>
       </form>
 
-      <Table head={["Quiz", "Organization", "Questions", "Status", "Updated", "Change status", "Delete"]}>
-        {(pageRows ?? []).map((q) => (
-          <tr key={q.id}>
-            <td className="font-medium">
-              {q.title}
-              <span className="mt-1 flex gap-3 text-xs font-normal">
-                <form action={enterOrgWorkspace} className="inline">
-                  <input type="hidden" name="organization_id" value={q.organization_id} />
-                  <input type="hidden" name="next" value={`/dashboard/quizzes/${q.id}`} />
-                  <button className="font-medium text-evergreen-700 underline-offset-2 hover:underline">Open / edit / host →</button>
-                </form>
-                <form action={enterOrgWorkspace} className="inline">
-                  <input type="hidden" name="organization_id" value={q.organization_id} />
-                  <input type="hidden" name="next" value="/dashboard/quizzes" />
-                  <button className="font-medium text-gold-800 underline-offset-2 hover:underline">Quiz Studio</button>
-                </form>
-              </span>
-            </td>
-            <td className="text-ink-soft">{(q.organizations as { name?: string } | null)?.name ?? "—"}</td>
-            <td className="tabular-nums">{(q.quiz_questions as { count: number }[] | null)?.[0]?.count ?? 0}</td>
-            <td><Badge tone={tone(q.status)}>{q.status}</Badge></td>
-            <td className="text-ink-soft">{fmtDate(q.updated_at)}</td>
-            <td>
-              <form action={adminSetQuizStatus} className="flex items-center gap-1.5">
-                <input type="hidden" name="id" value={q.id} />
-                <select name="status" defaultValue={q.status} className="rounded-lg border border-evergreen-900/55 bg-white px-2 py-1.5 text-xs">
-                  <option value="draft">draft</option>
-                  <option value="published">published</option>
-                  <option value="archived">archived</option>
-                </select>
-                <button className="text-xs font-medium text-evergreen-700 underline-offset-2 hover:underline">Apply</button>
-              </form>
-            </td>
-            <td>
-              <form action={adminDeleteQuiz} className="flex items-center gap-2">
-                <input type="hidden" name="id" value={q.id} />
-                <label className="flex items-center gap-1 text-xs text-ink-soft">
-                  <input type="checkbox" name="confirm" required className="h-4 w-4 accent-red-700" /> sure?
-                </label>
-                <button className="text-sm font-medium text-red-700 underline-offset-2 hover:underline">Delete</button>
-              </form>
-            </td>
-          </tr>
-        ))}
-        {(pageRows ?? []).length === 0 && (
-          <tr><td colSpan={7} className="px-4 py-8 text-center text-ink-soft">No quizzes match this filter.</td></tr>
-        )}
-      </Table>
+      <ModuleCollection
+        scope="admin"
+        kind="quiz"
+        rows={quizItems}
+        filterKey={`${sp.q ?? ""}|${sp.status ?? ""}|${sp.org ?? ""}|${page}`}
+        canDelete
+        defaultView="table"
+        initialTrash={(trashResult.ok ? trashResult.data.rows : []) as TrashEntry[]}
+        filterSlots={
+          <form method="get" className="flex flex-wrap items-center gap-2">
+            <input name="q" defaultValue={sp.q ?? ""} placeholder="Rechercher un quiz…" aria-label="Rechercher un quiz" className="h-9 min-w-[160px] flex-1 rounded-lg border border-evergreen-900/10 bg-white px-3 text-xs sm:max-w-xs" />
+            <select name="status" defaultValue={sp.status ?? ""} aria-label="Filtrer par statut" className="h-9 rounded-lg border border-evergreen-900/10 bg-white px-2.5 text-xs">
+              <option value="">Tous les statuts</option><option value="published">Publié</option><option value="draft">Brouillon</option><option value="archived">Archivé</option>
+            </select>
+            <select name="org" defaultValue={sp.org ?? ""} aria-label="Filtrer par organisation" className="h-9 rounded-lg border border-evergreen-900/10 bg-white px-2.5 text-xs">
+              <option value="">Toutes les organisations</option>{(orgList ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+            <button type="submit" className="h-9 rounded-lg border border-evergreen-900/15 bg-[#f7faf7] px-3 text-xs font-medium hover:bg-stone-100">Filtrer</button>
+            <Link href="/admin/quizzes" className="text-xs font-medium text-evergreen-800 underline underline-offset-2">Réinitialiser</Link>
+          </form>
+        }
+      />
+
       <PageNavigation page={page} pageSize={pageSize} total={quizTotal ?? 0} pathname="/admin/quizzes" query={{ q: sp.q, status: sp.status, org: sp.org }} label="quizzes" />
     </>
   );
