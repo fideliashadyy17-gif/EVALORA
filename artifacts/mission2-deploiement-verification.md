@@ -4,6 +4,7 @@
 - Branche de session : `arena/fa247366-evalora` (depuis `fc13c0a…` / `main`).
 - PR #429 « Unified organization dashboard + Oak competition data integrity & review reports » → **fusionnée dans `main`** (`06eeba3`, 2026-12-25T17:12:28Z), 20 fichiers / +1 141 −236.
 - Suite à `npm test` complet sur la version fusionnée : recensement des harness passé de 18 → 19 (`/dev/org-dashboard` ajouté par #429) ; correction du contrat dans `scripts/test-platform-redesign-audit.mjs` via PR #430 → **fusionnée** (`1ceebfb…`).
+- Le rapport de livraison lui-même a été fusionné via PR #431 (`883ea4ff…`).
 - `npm test` complet après la correction : **339 suites passées / 1 failed / 19 skipped — 14 975 checks** ; la seule suite en échec avant correction était justement `test-platform-redesign-audit.mjs` (`actual: 19, expected: 18`). Après correction : `node scripts/test-platform-redesign-audit.mjs` → **297 checks passés**. Aucune autre régression.
 
 ## 2. Vérification locale du build fusionné
@@ -17,10 +18,10 @@
 
 ## 4. Vérification du site en ligne (GitHub Actions)
 Workflow « Production version — which build is live on each domain » (`442777091`) exécuté à plusieurs reprises après la fusion :
-- `evalora-edu.online` : `{"ok":true,"status":"healthy","build":{"commit":"1ceebfb418dd","ref":"main","env":"production"}}` (17:33:00Z → 17:43:17Z).
-- `ois.evalora-edu.online` : identique, `build_commit: 1ceebfb418dd`, `build_env: production`.
-- `vercel status: success https://vercel.com/starboyboy2017-cells-projects/evalora/3dTyzMaPv9UPUatEB2RNPBFX9Yvn`.
-- Un second déploiement Vercel reste `pending` en parallèle (rollout asynchrone) ; les deux domaines servent déjà le commit fusionné `1ceebfb418dd` et répondent `healthy`.
+- `evalora-edu.online` : `{"ok":true,"status":"healthy","build":{"commit":"883ea4ff5293","ref":"main","env":"production"}}` (dernier sondage après PR #431).
+- `ois.evalora-edu.online` : identique, `build_commit: 883ea4ff5293`, `build_env: production`.
+- `vercel status: success https://vercel.com/starboyboy2017-cells-projects/evalora/HmJBBek9jsz5r24rZAsPoRXSWUVc` (déploiement précédent `3dTyzMaPv9UPUatEB2RNPBFX9Yvn` également `success` sur `1ceebfb418dd`).
+- Un second déploiement Vercel reste `pending` en parallèle (rollout asynchrone) ; les deux domaines servent déjà le commit fusionné `883ea4ff5293` et répondent `healthy`.
 - « Security — daily production sentinel » (`51823345143`) : **succès** sur `1ceebfb…`.
 - « Certificate public smoke — deployed routes » (`51823347887`) : **succès** sur `1ceebfb…`.
 - Supabase `nqxqisjtbfsratgztmch` : `ACTIVE_HEALTHY`.
