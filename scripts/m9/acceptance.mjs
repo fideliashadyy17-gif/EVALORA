@@ -115,10 +115,16 @@ async function candidateStart(browser, accessLink, firstName, phone = false) {
   try { await ack.waitFor({ timeout: 12_000 }); await ack.check(); } catch { /* checks cleared */ }
   const begin = page.getByRole("button", { name: /Verify and Begin|Confirm the device check to continue/ }).first();
   await begin.waitFor({ state: "visible", timeout: 15_000 });
-  await Promise.all([
-    page.waitForURL(/\/take-exam\/[0-9a-f-]{36}/, { timeout: 60_000 }),
-    begin.click(),
-  ]);
+  try {
+    await Promise.all([
+      page.waitForURL(/\/take-exam\/[0-9a-f-]{36}/, { timeout: 45_000, waitUntil: "domcontentloaded" }),
+      begin.click(),
+    ]);
+  } catch (err) {
+    await shot(page, `m9-candidate-start-failure-${firstName}`);
+    const text = await body(page);
+    throw new Error(`${String(err?.message || err).slice(0, 160)} | URL=${page.url()} | BODY=${text.replace(/\s+/g, " ").slice(0, 500)}`);
+  }
   await page.waitForTimeout(700);
   return { context, page, attemptId: page.url().match(/\/take-exam\/([0-9a-f-]{36})/)?.[1] };
 }
