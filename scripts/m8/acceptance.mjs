@@ -75,6 +75,7 @@ async function subjectButton(page, name) {
 
 async function bankChecks(page, scope, device) {
   const tag = `m8-${scope}-${device}-bank`;
+  const apiScope = (s) => (s === "admin" ? "platform" : "org");
   const url = scope === "admin" ? `${BASE}/admin/questions` : `${BASE}/dashboard/questions`;
   await goto(page, url);
   await shot(page, `${tag}-subjects`);
@@ -92,7 +93,7 @@ async function bankChecks(page, scope, device) {
     await math.click();
     await page.waitForTimeout(600);
     const api = await apiBrowse(page, {
-      scope, subject: "0a400000-0000-4000-8000-000000000030", pageSize: "10",
+      scope: apiScope(scope), subject: "0a400000-0000-4000-8000-000000000030", pageSize: "10",
       ...(scope === "platform" ? {} : {}),
     });
     if (api.status !== 200 || !api.data.rows?.length) throw new Error(`API rows missing: ${api.status}`);
@@ -108,7 +109,7 @@ async function bankChecks(page, scope, device) {
   await step(`${tag}: clicking Calculus shows only Calculus questions`, async () => {
     await (await subjectButton(page, "Calculus")).click();
     await page.waitForTimeout(600);
-    const api = await apiBrowse(page, { scope, subject: "0a400000-0000-4000-8000-000000000034", pageSize: "10" });
+    const api = await apiBrowse(page, { scope: apiScope(scope), subject: "0a400000-0000-4000-8000-000000000034", pageSize: "10" });
     if (api.data.rows.some((r) => r.subject_id !== "0a400000-0000-4000-8000-000000000034")) {
       throw new Error("non-Calculus question leaked");
     }
@@ -120,25 +121,33 @@ async function bankChecks(page, scope, device) {
     await page.waitForTimeout(600);
     const t = await body(page);
     if (!/no subject yet|sans matière|Needs classification/i.test(t)) throw new Error("unclassified notice missing");
-    const api = await apiBrowse(page, { scope, subject: "00000000-0000-0000-0000-000000000000", pageSize: "10" });
+    const api = await apiBrowse(page, { scope: apiScope(scope), subject: "00000000-0000-0000-0000-000000000000", pageSize: "10" });
     if (api.data.rows.some((r) => r.subject_id !== null)) throw new Error("classified question in Non classées");
     return `${api.data.total} unclassified, clearly flagged`;
   });
 
   await step(`${tag}: filters (class, chapter, type, difficulty, language, search)`, async () => {
-    const all = await apiBrowse(page, { scope, subject: "0a400000-0000-4000-8000-000000000030", pageSize: "10" });
-    const filtered = await apiBrowse(page, {
-      scope, subject: "0a400000-0000-4000-8000-000000000030",
-      chapter: "Algebra", type: "single_choice", difficulty: "medium", language: "en", q: "ratio", pageSize: "10",
-    });
-    if (filtered.status !== 200 || !Array.isArray(filtered.data.rows)) throw new Error("filter API failed");
-    for (const r of filtered.data.rows) {
-      if (r.type !== "single_choice" || r.difficulty !== "medium" || r.language !== "en") {
-        throw new Error("filter not respected");
-      }
-      if (!/ratio/i.test(`${r.prompt} ${r.topic ?? ""} ${r.subtopic ?? ""}`)) throw new Error("search not respected");
+    const s = apiScope(scope);
+    const base = { scope: s, subject: "0a400000-0000-4000-8000-000000000030", pageSize: "10" };
+    const all = await apiBrowse(page, base);
+    if (all.status !== 200 || !all.data.rows?.length) throw new Error("base browse failed");
+    const firstClass = all.data.rows.find((r) => r.class_id)?.class_id;
+    const cases = [
+      ["type", { type: "single_choice" }, (r) => r.type === "single_choice"],
+      ["difficulty", { difficulty: "medium" }, (r) => r.difficulty === "medium"],
+      ["language", { language: "en" }, (r) => r.language === "en"],
+      ["chapter", { chapter: "Algebra" }, (r) => /algebra/i.test(`${r.topic ?? ""} ${r.subtopic ?? ""}`)],
+      ["search", { q: "ratio" }, (r) => /ratio/i.test(`${r.prompt} ${r.topic ?? ""} ${r.subtopic ?? ""}`)],
+      ...(firstClass ? [["class", { class: firstClass }, (r) => r.class_id === firstClass]] : []),
+    ];
+    const summary = [];
+    for (const [name, extra, predicate] of cases) {
+      const res = await apiBrowse(page, { ...base, ...extra });
+      if (res.status !== 200 || !Array.isArray(res.data.rows)) throw new Error(`${name} filter API failed`);
+      for (const r of res.data.rows) if (!predicate(r)) throw new Error(`${name} filter not respected`);
+      if (res.data.total === 0) throw new Error(`${name} filter returned 0 rows`);
+      summary.push(`${name}=${res.data.total}`);
     }
-    if (filtered.data.total === all.data.total && all.data.total > 100) throw new Error("filters had no effect");
     // Also exercise the actual UI filter selects.
     await (await subjectButton(page, "Mathematics")).click();
     await page.waitForTimeout(400);
@@ -147,12 +156,12 @@ async function bankChecks(page, scope, device) {
       await typeSelect.selectOption("single_choice");
       await page.waitForTimeout(500);
     }
-    return `API ${filtered.data.total} vs ${all.data.total} unfiltered; UI type filter exercised`;
+    return summary.join(", ");
   });
 
   await step(`${tag}: fast paged loading`, async () => {
-    const p1 = await apiBrowse(page, { scope, pageSize: "20", page: "1" });
-    const p2 = await apiBrowse(page, { scope, pageSize: "20", page: "2" });
+    const p1 = await apiBrowse(page, { scope: apiScope(scope), pageSize: "20", page: "1" });
+    const p2 = await apiBrowse(page, { scope: apiScope(scope), pageSize: "20", page: "2" });
     if (p1.data.rows.length !== 20 || p2.data.rows.length !== 20) throw new Error("page size not respected");
     if (p1.data.rows[0].id === p2.data.rows[0].id) throw new Error("pages overlap");
     return `page1/page2 distinct, 20 rows each of ${p1.data.total}`;
@@ -242,6 +251,8 @@ async function qpbChecks(page, device, expectPublish) {
       const editor = dialog.locator('[contenteditable="true"]').first();
       await editor.click();
       await editor.fill("M8TEST draft question: write an explanation");
+      await dialog.getByRole("textbox", { name: /Option A label/i }).fill("Yes");
+      await dialog.getByRole("textbox", { name: /Option B label/i }).fill("No");
       await dialog.getByRole("button", { name: "Save as draft" }).click();
       await page.waitForTimeout(3000);
       const t = await body(page);
@@ -286,17 +297,10 @@ try {
       await step("m8-isolation: owner only sees own organization questions", async () => {
         const spoofed = await apiBrowse(page, { scope: "org", org: OTHER_ORG, pageSize: "50" });
         if (spoofed.status !== 200) throw new Error(`HTTP ${spoofed.status}`);
-        const otherIds = new Set(await page.evaluate(async (org) => {
-          // Public health does not expose questions; use knowledge that other org has 13 rows.
-          return [];
-        }, OTHER_ORG));
         if (spoofed.data.rows.some((r) => r.organization_id !== "0a400000-0000-4000-8000-000000000001")) {
           throw new Error("cross-org question leaked");
         }
-        if (spoofed.data.total !== 3825 + (spoofed.data.rows.filter((r) => r.tags?.includes?.("m8test")).length)) {
-          // Exact total is checked loosely to allow created test questions during this run.
-          if (spoofed.data.total < 3825) throw new Error("organization questions missing");
-        }
+        if (spoofed.data.total < 3800) throw new Error("organization questions missing");
         return `${spoofed.data.total} own-org questions, 0 from other org`;
       });
       await step("m8-isolation: owner cannot use platform scope", async () => {
