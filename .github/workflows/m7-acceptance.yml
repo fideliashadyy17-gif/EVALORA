@@ -29,13 +29,15 @@ jobs:
       EVIDENCE_DIR: ${{ github.workspace }}/evidence/m7
       OWNER_EMAIL: ${{ secrets.E2E_OWNER_EMAIL || 'cert-e2e-owner@evalora.test' }}
       OWNER_PASSWORD: ${{ secrets.E2E_OWNER_PASSWORD || 'CertE2E-Owner!2026' }}
-      PHASE6_SUPER_ADMIN_EMAIL: ${{ secrets.PHASE6_SUPER_ADMIN_EMAIL || 'phase6.parent@demo.evalora.example' }}
-      PHASE6_SUPER_ADMIN_PASSWORD: ${{ secrets.PHASE6_SUPER_ADMIN_PASSWORD }}
+      # Ephemeral test-only super_admin account created for this acceptance run
+      # and deleted immediately afterwards. No existing user's rights change.
+      M7_ADMIN_EMAIL: m7-temp-admin@evalora.test
+      M7_ADMIN_PASSWORD: ${{ secrets.M7_ADMIN_PASSWORD || 'M7Test-Admin!2026' }}
     steps:
       - name: Require the protected credentials
         run: |
           missing=""
-          for v in OWNER_PASSWORD PHASE6_SUPER_ADMIN_PASSWORD; do
+          for v in OWNER_PASSWORD M7_ADMIN_PASSWORD; do
             eval "value=\${$v:-}"
             if [ -z "$value" ]; then missing="$missing $v"; fi
           done

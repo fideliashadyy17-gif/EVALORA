@@ -18,8 +18,8 @@ const OWNER = {
   password: process.env.OWNER_PASSWORD || "CertE2E-Owner!2026",
 };
 const ADMIN = {
-  email: process.env.PHASE6_SUPER_ADMIN_EMAIL || "phase6.parent@demo.evalora.example",
-  password: process.env.PHASE6_SUPER_ADMIN_PASSWORD || "",
+  email: process.env.M7_ADMIN_EMAIL || "m7-temp-admin@evalora.test",
+  password: process.env.M7_ADMIN_PASSWORD || "",
 };
 
 const { chromium } = await import("playwright");
@@ -255,7 +255,7 @@ async function main() {
 
     // ── Super Admin dashboard (desktop + phone) ───────────────────────────
     if (!ADMIN.password) {
-      fail("super admin login — PHASE6_SUPER_ADMIN_PASSWORD not provided");
+      fail("super admin login — M7_ADMIN_PASSWORD not provided");
     } else {
       const adminPage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
       await signIn(adminPage, ADMIN);
