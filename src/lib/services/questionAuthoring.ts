@@ -43,7 +43,8 @@ export interface QuestionPayload {
   explanation_doc?: unknown | null;
   points: number;
   difficulty: "easy" | "medium" | "hard" | "competition";
-  topic?: string;
+  language?: "en" | "fr" | "es" | "pt" | null;
+  topic?: string | null;
   status: "draft" | "pending_review" | "published" | "archived";
   category_id?: string | null;
   class_id?: string | null;
@@ -167,6 +168,7 @@ export async function saveQuestionForActor(
     explanation_doc: q.explanation_doc ?? null,
     points: q.points,
     difficulty: q.difficulty,
+    language: q.language || null,
     topic: q.topic || null,
     status: q.status,
     config: q.config ?? {},
