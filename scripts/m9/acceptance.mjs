@@ -328,10 +328,11 @@ try {
   if (basicLink) {
     const c = await candidateStart(browser, basicLink, "M9Basic");
     await step("m9-owner-desktop-basic-candidate: only basic calculator offered", async () => {
-      await c.page.locator('[data-testid="calculator-launcher"]').waitFor({ timeout: 10_000 });
-      const label = await c.page.locator('[data-testid="calculator-launcher"]').innerText();
+      const launcher = c.page.locator('[data-testid="calculator-launcher"]').first();
+      await launcher.waitFor({ timeout: 10_000 });
+      const label = await launcher.innerText();
       if (!label.includes("Calculator")) throw new Error(`unexpected launcher: ${label}`);
-      await c.page.locator('[data-testid="calculator-launcher"]').click();
+      await launcher.click();
       if (await c.page.getByRole("button", { name: "Toggle degrees and radians" }).count()) throw new Error("scientific keys leaked into basic mode");
       return "basic keys only";
     });
@@ -373,17 +374,20 @@ try {
   let adminExamId = null;
   await step("m9-super-admin-desktop: create graphing exam defaults to none", async () => {
     await goto(admin, `${BASE}/admin/examinations/new`);
-    const value = await admin.locator('select[name="calculator_kind"]').inputValue();
-    if (value !== "none") throw new Error(`expected none, got ${value}`);
     const orgSelect = admin.locator('select[name="organization_id"]');
+    await orgSelect.waitFor({ timeout: 20_000 });
     const orgVal = await orgSelect.locator("option").nth(1).getAttribute("value").catch(() => null);
     if (!orgVal) throw new Error("no organization available");
     await orgSelect.selectOption(orgVal);
+    const kindSelect = admin.locator('select[name="calculator_kind"]');
+    await kindSelect.waitFor({ timeout: 20_000 });
+    const value = await kindSelect.inputValue();
+    if (value !== "none") throw new Error(`expected none, got ${value}`);
     await admin.locator('input[name="title"]').fill(`${TAG} Admin Graphing ${Date.now()}`);
     const quizVal = await admin.locator('select[name="quiz_id"] option').nth(1).getAttribute("value").catch(() => null);
     if (!quizVal) throw new Error("no published quiz available for admin creation");
     await admin.locator('select[name="quiz_id"]').selectOption(quizVal);
-    await admin.locator('select[name="calculator_kind"]').selectOption("graphing");
+    await kindSelect.selectOption("graphing");
     await admin.locator('select[name="status"]').selectOption("open");
     await Promise.all([
       admin.waitForURL(/invitations\?exam=[0-9a-f-]{36}/, { timeout: 60_000 }),
