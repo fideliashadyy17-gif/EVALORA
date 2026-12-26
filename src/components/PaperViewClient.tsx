@@ -85,6 +85,14 @@ export function PaperViewClient({
     [draft, savedDraft, title, instructions, data.header.title, data.header.instructions],
   );
 
+  // Keep the draft aligned with server truth after a refresh (save, revert, cancel).
+  useEffect(() => {
+    setDraft(draftFrom(data));
+    setSavedDraft(draftFrom(data));
+    setTitle(data.header.title);
+    setInstructions(data.header.instructions ?? "");
+  }, [data]);
+
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
@@ -219,7 +227,7 @@ export function PaperViewClient({
     setEditingKey(null);
     setConfirmExam(false);
     setConfirmGlobal(false);
-    if (kind === "revert") router.refresh();
+    router.refresh();
     setMessage({ type: "ok", text: "Unsaved changes discarded — back to the saved version." });
   }
 

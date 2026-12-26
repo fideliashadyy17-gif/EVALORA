@@ -117,7 +117,7 @@ async function viewExam(page, scope, device) {
     checkExport(page, `/api/staff/exams/${EXAM_ID}/corrige-pdf`, "application/pdf"));
 }
 
-async function viewQuiz(page, scope, device, launchLive = false) {
+async function viewQuiz(page, scope, device) {
   const url = scope === "admin" ? `${BASE}/admin/quizzes/${PAPER_ID}/preview` : `${BASE}/dashboard/quizzes/${PAPER_ID}/preview`;
   const tag = `m7-${scope}-${device}-quiz`;
   await goto(page, url);
@@ -153,22 +153,7 @@ async function viewQuiz(page, scope, device, launchLive = false) {
     return `paper ${a}; corrige ${b}`;
   });
 
-  if (launchLive) {
-    await step(`${tag}: live launch with code and QR`, async () => {
-      const liveToggle = page.getByRole("button", { name: /^Launch live$/i }).first();
-      if (await liveToggle.count()) await liveToggle.click();
-      await page.getByRole("button", { name: /Launch live session/i }).first().click();
-      const confirmBtn = page.getByRole("button", { name: "Confirm", exact: true });
-      if (await confirmBtn.isVisible().catch(() => false)) await confirmBtn.click();
-      await page.locator('img[alt="QR code to join this live quiz"]').waitFor({ state: "visible", timeout: 20_000 });
-      const t = await body(page);
-      if (!/Join code/i.test(t) || !/Host Control Screen/i.test(t)) throw new Error("live code/host link missing");
-      const qr = await page.locator('img[alt="QR code to join this live quiz"]').getAttribute("src");
-      if (!qr || !qr.startsWith("data:image/png")) throw new Error("QR data URL missing");
-      return `real lobby session created with QR (${qr.length} b64 chars)`;
-    });
-    await shot(page, `${tag}-live`);
-  }
+
 }
 
 async function viewPaper(page, scope, device, mutate = false) {
@@ -222,7 +207,11 @@ async function viewPaper(page, scope, device, mutate = false) {
     if (!/Unsaved changes/i.test(await body(page))) throw new Error("dirty indicator missing");
     await page.getByRole("button", { name: /^Cancel$/i }).first().click();
     await page.getByRole("button", { name: /Discard changes/i }).first().click();
-    await page.waitForFunction(() => !/Unsaved changes/i.test(document.body.innerText), null, { timeout: 15_000 });
+    await page.waitForFunction(() => !/Unsaved changes/i.test(document.body.innerText), null, { timeout: 15_000 })
+      .catch(async (e) => {
+        console.log(`DIAG cancel: ${(await body(page)).replace(/\s+/g, " ").slice(0, 400)}`);
+        throw e;
+      });
     return "editor, dirty warning, Cancel verified";
   });
 
@@ -241,6 +230,26 @@ async function viewPaper(page, scope, device, mutate = false) {
     return "reorder saved immediately";
   });
   await shot(page, `${tag}-saved`);
+}
+
+async function liveLaunchProof(page, scope, device) {
+  const tag = `m7-${scope}-${device}-quiz`;
+  const url = scope === "admin" ? `${BASE}/admin/quizzes/${PAPER_ID}/preview` : `${BASE}/dashboard/quizzes/${PAPER_ID}/preview`;
+  await goto(page, url);
+  await step(`${tag}: live launch with code and QR`, async () => {
+  const liveToggle = page.getByRole("button", { name: /^Launch live$/i }).first();
+  if (await liveToggle.count()) await liveToggle.click();
+  await page.getByRole("button", { name: /Launch live session/i }).first().click();
+  const confirmBtn = page.getByRole("button", { name: "Confirm", exact: true });
+  if (await confirmBtn.isVisible().catch(() => false)) await confirmBtn.click();
+  await page.locator('img[alt="QR code to join this live quiz"]').waitFor({ state: "visible", timeout: 20_000 });
+  const t = await body(page);
+  if (!/Join code/i.test(t) || !/Host Control Screen/i.test(t)) throw new Error("live code/host link missing");
+  const qr = await page.locator('img[alt="QR code to join this live quiz"]').getAttribute("src");
+  if (!qr || !qr.startsWith("data:image/png")) throw new Error("QR data URL missing");
+  return `real lobby session created with QR (${qr.length} b64 chars)`;
+    });
+  await shot(page, `${tag}-live`);
 }
 
 async function main() {
@@ -264,8 +273,9 @@ async function main() {
     for (const [device, viewport] of [["desktop", { width: 1440, height: 1000 }], ["phone", { width: 390, height: 844 }]]) {
       await page.setViewportSize(viewport);
       await viewExam(page, "dashboard", device);
-      await viewQuiz(page, "dashboard", device, device === "desktop");
+      await viewQuiz(page, "dashboard", device);
       await viewPaper(page, "dashboard", device, device === "desktop");
+      if (device === "desktop") await liveLaunchProof(page, "dashboard", device);
     }
     await page.close();
 
@@ -289,7 +299,7 @@ async function main() {
       for (const [device, viewport] of [["desktop", { width: 1440, height: 1000 }], ["phone", { width: 390, height: 844 }]]) {
         await adminPage.setViewportSize(viewport);
         await viewExam(adminPage, "admin", device);
-        await viewQuiz(adminPage, "admin", device, false);
+        await viewQuiz(adminPage, "admin", device);
         await viewPaper(adminPage, "admin", device, false);
       }
       await adminPage.close();
