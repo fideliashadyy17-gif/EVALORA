@@ -380,8 +380,10 @@ try {
       await shot(admin, "m9-super-admin-new-failure");
       throw new Error(`org select missing | URL=${admin.url()} | BODY=${(await body(admin)).replace(/\s+/g, " ").slice(0, 700)}`);
     }
-    const orgVal = await orgSelect.locator("option").nth(1).getAttribute("value").catch(() => null);
-    if (!orgVal) throw new Error("no organization available");
+    // Choose an organization with published papers (Oak International School).
+    const oakOption = orgSelect.locator("option", { hasText: "Oak International School" }).first();
+    const orgVal = await oakOption.getAttribute("value").catch(() => null);
+    if (!orgVal) throw new Error("Oak International School not available in organization selector");
     await orgSelect.selectOption(orgVal);
     await Promise.all([
       admin.waitForURL(/org=/, { timeout: 30_000 }),
