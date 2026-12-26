@@ -41,6 +41,11 @@ jobs:
         run: |
           npm i --no-save playwright@1.49.1
           npx playwright install --with-deps chromium
+      - name: Check production health
+        run: |
+          mkdir -p "${EVIDENCE_DIR}"
+          curl -fsS "${BASE_URL}/api/health" | tee "${EVIDENCE_DIR}/health.json"
+          echo ""
       - name: Run M7 acceptance proof
         run: node scripts/m7/acceptance.mjs 2>&1 | tee /tmp/m7-acceptance.log
       - name: Upload screenshots (always)
