@@ -3,6 +3,8 @@
 import { Fragment, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Eye, EyeOff, ChevronLeft, ChevronRight, Printer, GraduationCap, Lock, Video, Settings2, Copy, FileDown, ShieldAlert, X } from "lucide-react";
+import { CalculatorLauncher } from "./Calculator";
+import { CALCULATOR_KIND_LABEL } from "@/lib/calculatorPolicy";
 import { QuestionRunner, type PublicQuestion } from "./QuestionRunner";
 import { MathInputProvider } from "./math-input/MathInputContext";
 import { RichContent } from "./RichContent";
@@ -241,6 +243,7 @@ export function ExamPreviewClient({
           <Badge tone={data.status === "open" ? "green" : "amber"}>{data.status ?? "draft"}</Badge>
           {data.lockdown_enabled && <Badge tone="green"><Lock className="mr-1 h-3 w-3" />Lockdown on</Badge>}
           {data.proctoring_enabled && <Badge tone="green"><Video className="mr-1 h-3 w-3" />Proctoring on</Badge>}
+          <Badge tone={data.calculator_kind === "none" ? "gray" : "green"}>{CALCULATOR_KIND_LABEL[data.calculator_kind]}</Badge>
         </div>
       </div>
 
@@ -294,6 +297,14 @@ export function ExamPreviewClient({
           <button type="button" onClick={() => setViewMode("one")} className={`rounded-md px-3 py-1.5 ${viewMode === "one" ? "bg-evergreen-700 font-semibold text-white" : "text-evergreen-900"}`}>One by one</button>
           <button type="button" onClick={() => setViewMode("list")} className={`rounded-md px-3 py-1.5 ${viewMode === "list" ? "bg-evergreen-700 font-semibold text-white" : "text-evergreen-900"}`}>Full list</button>
         </div>
+        {data.calculator_kind !== "none" && (
+          <CalculatorLauncher
+            draggable
+            storageKey={`evalora-preview-calculator-${data.exam_id}`}
+            kind={data.calculator_kind}
+            angleMode={data.calculator_angle_mode}
+          />
+        )}
         <Button type="button" variant="outline" className="ml-auto gap-1.5 text-xs" onClick={() => setSettingsOpen((v) => !v)}>
           <Settings2 className="h-3.5 w-3.5" /> Settings &amp; actions
         </Button>

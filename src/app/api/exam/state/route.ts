@@ -14,6 +14,7 @@ import { examExperienceFromLimits } from "@/lib/examExperience";
 import { detectExamLanguage } from "@/lib/examLanguage";
 import { parseExamPaperTemplate, parsePaperSections, resolveExamPaperHeader } from "@/lib/examPaper";
 import { createAdminClient } from "@/lib/supabase/server";
+import { resolveExamCalculator } from "@/lib/calculatorPolicy";
 import { resolveAssessmentConfig } from "@/lib/assessmentConfig";
 import { resolveOrganizationIdentity } from "@/lib/orgIdentity";
 import { integrityPolicyWithConfiguredDefaults, resolveProctoringConfig } from "@/lib/proctoringConfig";
@@ -384,6 +385,7 @@ export async function GET(request: Request) {
       language,
       experience,
       calculator_mode: settings.calculator_mode === "basic" ? "basic" : "scientific",
+      calculator_kind: resolveExamCalculator(settings).kind,
       calculator_angle_mode: settings.calculator_angle_mode === "rad" ? "rad" : "deg",
       paper_header: paperHeader,
     },
@@ -437,6 +439,7 @@ export async function GET(request: Request) {
         // A paper that permits a calculator permits it on every question in it
         // unless the question itself opts out with config.calculator = false.
         calculatorByDefault: settings.calculator === true,
+        calculatorKind: resolveExamCalculator(settings).kind,
       });
       // Free plans keep the answer fields and any tool a question genuinely
       // requires, so a paper is never impossible to answer. Optional premium

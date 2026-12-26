@@ -62,8 +62,12 @@ const js = ts.transpileModule(readFileSync("src/components/Calculator.tsx", "utf
 }).outputText;
 const originalLoad = Module._load;
 Module._load = function (request, parent) {
-  if (parent?.filename === file && request === "@/lib/utils") {
-    return { cn: (...args) => args.filter(Boolean).join(" ") };
+  if (parent?.filename === file) {
+    if (request === "@/lib/utils") return { cn: (...args) => args.filter(Boolean).join(" ") };
+    // GraphingCalculator is a separate React component; its own precision
+    // checks live in scripts/test-m9-calculator.mjs.
+    if (request === "./GraphingCalculator") return { GraphingCalculator: () => null };
+    if (request === "@/lib/graphingCalc") return { normalizeGraphingFunctions: (v) => v ?? [], normalizeWindow: (v) => v ?? {} };
   }
   return originalLoad.apply(this, arguments);
 };

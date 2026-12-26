@@ -55,7 +55,7 @@ import { PRESENCE_HEARTBEAT_MS, PRESENCE_REFRESH_MS, type PresenceRoster } from 
 
 interface ExamState {
   server_now: string;
-  exam: { id: string; entry_href?: string | null; access_code?: string | null; title: string; description: string | null; instructions: string | null; proctoring: boolean; require_screen_share: boolean; pass_mark_percent: number; integrity?: IntegrityPolicy | null; lockdown?: ExamLockdownSettings | null; formula_sheet?: FormulaSheet | null; language?: PaperLanguage; experience?: ExamExperience; calculator_mode?: "scientific" | "basic"; calculator_angle_mode?: "deg" | "rad"; paper_header?: { organizationName: string; organizationLogoUrl: string | null; showLogo: boolean; title: string; period: string | null; academicYear: string | null; gradeLabel: string | null; subject: string | null; durationMinutes: number | null; totalMarks: number | null; instructions: string | null; candidateName: string | null; candidateRef: string | null; sections?: { id: string; title: string; instructions: string | null; questionCount: number; marks: number }[] } | null };
+  exam: { id: string; entry_href?: string | null; access_code?: string | null; title: string; description: string | null; instructions: string | null; proctoring: boolean; require_screen_share: boolean; pass_mark_percent: number; integrity?: IntegrityPolicy | null; lockdown?: ExamLockdownSettings | null; formula_sheet?: FormulaSheet | null; language?: PaperLanguage; experience?: ExamExperience; calculator_mode?: "scientific" | "basic"; calculator_kind?: "none" | "basic" | "scientific" | "graphing"; calculator_angle_mode?: "deg" | "rad"; paper_header?: { organizationName: string; organizationLogoUrl: string | null; showLogo: boolean; title: string; period: string | null; academicYear: string | null; gradeLabel: string | null; subject: string | null; durationMinutes: number | null; totalMarks: number | null; instructions: string | null; candidateName: string | null; candidateRef: string | null; sections?: { id: string; title: string; instructions: string | null; questionCount: number; marks: number }[] } | null };
   candidate: { name: string; ref: string | null; first_name?: string | null; last_name?: string | null; class_id?: string | null };
   attempt: { id: string; status: string; attempt_number?: number; previous_attempt_id?: string | null; deadline: string; resume_question?: number | null; security_reason?: string | null; security_remaining_seconds?: number | null; security_resume_count?: number; security_deadline_at?: string | null; flagged: string[]; score: number | null; max_score: number | null; results_published: boolean; track?: "AB" | "BC" | null; paused?: boolean; pause_reasons?: ("assessment" | "student" | "connection")[]; paused_at?: string | null; pause_notice?: "assessment" | "student" | null; lockdown_verified?: boolean; lockdown_platform?: string | null; lockdown_app_version?: string | null };
   hint_usage?: { question_id: string; part_id: string; level: number; times_opened: number }[];
@@ -288,6 +288,13 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
   const lastBeepAt = useRef(0);
   const attemptStatus = state?.attempt.status ?? "in_progress";
   const attemptActive = attemptStatus === "in_progress";
+  // M9: the calculator is a scratchpad for this attempt only. As soon as the
+  // attempt is no longer in progress (submitted, auto-submitted or closed),
+  // erase its per-tab state so the next candidate on this device starts blank.
+  useEffect(() => {
+    if (attemptActive || typeof sessionStorage === "undefined") return;
+    try { sessionStorage.removeItem(`evalora-calculator-${attemptId}`); } catch { /* private mode */ }
+  }, [attemptActive, attemptId]);
   const activePolicy = useMemo(() => parseIntegrityPolicy(state?.exam.integrity), [state?.exam.integrity]);
   const [lk, setLk] = useState<{ token: string; serverUrl: string } | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
@@ -1408,7 +1415,10 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
                 <CalculatorLauncher
                   draggable={experience.floatingCalculator}
                   storageKey={`evalora-calculator-${attemptId}`}
-                  mode={exam.calculator_mode ?? "scientific"}
+                  mode={exam.calculator_mode ?? (exam.calculator_kind === "basic" ? "basic" : "scientific")}
+                  kind={exam.calculator_kind && exam.calculator_kind !== "none"
+                    ? exam.calculator_kind
+                    : (exam.calculator_mode === "basic" ? "basic" : "scientific")}
                   angleMode={exam.calculator_angle_mode ?? "deg"}
                 />
               )}

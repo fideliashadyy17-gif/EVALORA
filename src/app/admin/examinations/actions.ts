@@ -5,6 +5,7 @@ import { isEmail, parseCsv } from "@/lib/csv";
 import { attemptDeadline, attemptRows, gradeAttemptDetailed } from "@/lib/exam";
 import { isFeatureEnabledFor } from "@/lib/platform";
 import { normalizeExamLanguage } from "@/lib/examLanguage";
+import { calculatorSettingsPatch, parseCalculatorFormValue } from "@/lib/calculatorPolicy";
 import { scoreAnswerDetailed } from "@/lib/scoring";
 import { computeAttemptScoreWithAdjustments } from "@/lib/scoreAdjustmentsServer";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -120,6 +121,8 @@ export async function createExamAsAdmin(formData: FormData) {
       ends_at: endsAt,
       status,
       settings: {
+        ...calculatorSettingsPatch(parseCalculatorFormValue(formData.get("calculator_kind"), true),
+          formData.get("calculator_angle_mode") === "rad" ? "rad" : "deg"),
         proctoring,
         language: normalizeExamLanguage(formData.get("language")) ?? "auto",
         require_screen_share: proctoring && formData.get("require_screen_share") === "on",

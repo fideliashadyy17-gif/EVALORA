@@ -9,6 +9,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PaperBuilder } from "../PaperBuilder";
 import { parseQuestionAssessment } from "@/lib/questionAssessment";
+import { resolveExamCalculator } from "@/lib/calculatorPolicy";
 import { loadPaperBuilderBank } from "@/lib/paperBuilderBank";
 
 export const metadata: Metadata = { title: "Edit examination paper" };
@@ -120,6 +121,7 @@ export default async function EditPaperPage({ params }: { params: Promise<{ id: 
           question_ids: ordered,
           sections: parsePaperSections(settings.sections).map((s) => ({ id: s.id, title: s.title, instructions: s.instructions ?? "" })),
           calculator: settings.calculator !== false,
+          calculator_kind: resolveExamCalculator(settings).kind,
           calculator_mode: settings.calculator_mode === "basic" ? "basic" : "scientific",
           calculator_angle_mode: settings.calculator_angle_mode === "rad" ? "rad" : "deg",
           exam_period: typeof settings.exam_period === "string" ? settings.exam_period : "",

@@ -17,6 +17,7 @@ import { activeOrg, requireUser } from "@/lib/auth";
 import { resolveAssessmentConfig } from "@/lib/assessmentConfig";
 import { passMarkFrom } from "@/lib/examFeedback";
 import { parseExamAccessSettings } from "@/lib/exam-access";
+import { CALCULATOR_KIND_LABEL, resolveExamCalculator } from "@/lib/calculatorPolicy";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { getEntitlement } from "@/lib/entitlements";
 import { isScoreAdjustmentPlanEligible } from "@/lib/scoreAdjustments";
@@ -2170,23 +2171,21 @@ export default async function ExamDetailPage({
           <div className="min-w-0 space-y-6">
             <Card className="p-6">
               <div className="flex flex-wrap items-center gap-2.5 border-b border-evergreen-900/10 pb-4">
-                <h3 className="font-display text-lg font-semibold text-evergreen-950">Scientific Calculator &amp; Official Paper Header</h3>
-                <Badge tone={settings.calculator ? "green" : "gray"}>{settings.calculator ? "Calculator on" : "Calculator off"}</Badge>
+                <h3 className="font-display text-lg font-semibold text-evergreen-950">Calculator &amp; Official Paper Header</h3>
+                <Badge tone={settings.calculator ? "green" : "gray"}>{CALCULATOR_KIND_LABEL[resolveExamCalculator(settings).kind]}</Badge>
               </div>
               {canEditExam ? (
                 <form action={updateExamCalculator} className="mt-4 space-y-4">
                   <input type="hidden" name="id" value={id} />
-                  <label className="flex items-center gap-2 text-sm font-medium text-evergreen-900">
-                    <input type="checkbox" name="calculator" defaultChecked={settings.calculator === true} className="h-5 w-5 accent-evergreen-700" />
-                    Scientific calculator available to candidates for this examination
-                  </label>
+                  <Field label="Calculator permitted for candidates">
+                    <Select name="calculator_kind" defaultValue={resolveExamCalculator(settings).kind}>
+                      <option value="none">No calculator</option>
+                      <option value="basic">Basic (four operations)</option>
+                      <option value="scientific">Scientific</option>
+                      <option value="graphing">Graphing (calculus, no CAS)</option>
+                    </Select>
+                  </Field>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Calculator mode">
-                      <Select name="calculator_mode" defaultValue={settings.calculator_mode === "basic" ? "basic" : "scientific"}>
-                        <option value="scientific">Scientific (full)</option>
-                        <option value="basic">Basic (four operations)</option>
-                      </Select>
-                    </Field>
                     <Field label="Default angle mode">
                       <Select name="calculator_angle_mode" defaultValue={settings.calculator_angle_mode === "rad" ? "rad" : "deg"}>
                         <option value="deg">Degrees</option>
@@ -2221,7 +2220,7 @@ export default async function ExamDetailPage({
                 </form>
               ) : (
                 <p className="mt-3 text-sm text-ink-soft">
-                  Calculator is <strong>{settings.calculator ? "enabled" : "disabled"}</strong> for candidates on this paper.
+                  Candidates may use: <strong>{CALCULATOR_KIND_LABEL[resolveExamCalculator(settings).kind]}</strong> on this paper.
                 </p>
               )}
             </Card>
