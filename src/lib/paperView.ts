@@ -194,6 +194,15 @@ function editableFromRow(row: SessionQuestionRow): PaperViewEditable {
   };
 }
 
+const MCQ_TYPES = new Set(["single_choice", "multiple_select", "true_false"]);
+
+/** Fallback section for questions whose bank config has no paper_section. */
+function resolveSectionId(cfgSection: string | null, type: string, sections: ExamPaperSection[]): string | null {
+  if (cfgSection && sections.some((s) => s.id === cfgSection)) return cfgSection;
+  if (!sections.length) return null;
+  return MCQ_TYPES.has(type) ? sections[0].id : (sections[1]?.id ?? sections[0].id);
+}
+
 export async function loadPaperView(paperId: string, scope: PaperViewScope): Promise<PaperViewData | null> {
   const auth = await authorizePaperView(paperId, scope);
   if (!auth) return null;
@@ -303,7 +312,7 @@ export async function loadPaperView(paperId: string, scope: PaperViewScope): Pro
       quiz_question_id: String(row.id),
       question_id: String(row.question_id),
       position: Number(row.position ?? i),
-      section_id: typeof cfg.paper_section === "string" ? cfg.paper_section : null,
+      section_id: resolveSectionId(typeof cfg.paper_section === "string" ? cfg.paper_section : null, sorted[i].questions.type, sections),
       points: Number(row.points ?? row.questions.points ?? 0),
       candidate: candidates[i],
       reveal: {

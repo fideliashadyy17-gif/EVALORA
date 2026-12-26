@@ -6,6 +6,7 @@ import { loadQuizQuestions, type SessionQuestionRow } from "./live";
 import { savePaperForActor, QuizSchema, type QuizPayload } from "./services/paperAuthoring";
 import { saveQuestionForActor, type QuestionPayload } from "./services/questionAuthoring";
 import { formatDuration } from "./examPaper";
+import type { PrintableQuestion } from "./printablePaper";
 import { richNodeToText } from "./candidatePaper";
 import { authorizePaperView, loadPaperView, type PaperViewEditable, type PaperViewScope } from "./paperView";
 import { renderCorrigePdf, type CorrigeQuestion } from "./corrigePdf";
@@ -175,7 +176,7 @@ export async function savePaperViewEdits(raw: SavePaperViewInput): Promise<{ ok:
           targetId = cloned;
         }
       }
-    } else if (sectionId !== (source.questions.config as Record<string, unknown> | null)?.paper_section) {
+    } else if (sectionId !== (view.questions.find((q) => q.quiz_question_id === item.quiz_question_id)?.section_id ?? null)) {
       // Section move without content edit still must not change other papers.
       const originalCfg = (source.questions.config ?? {}) as Record<string, unknown>;
       const isDedicatedClone = originalCfg.paper_clone_of !== undefined
@@ -373,7 +374,10 @@ export async function buildPaperPdf(
     const pdf = await renderExamPaperPdf({
       header: view.header,
       sections: view.sections,
-      questions: view.questions.map((q) => q.candidate),
+      questions: view.questions.map((q) => ({
+        ...q.candidate,
+        question_meta: { ...(q.candidate.question_meta ?? {}), paper_section: q.section_id },
+      })) as PrintableQuestion[],
       organizationFooter: view.header.footer ?? null,
     });
     return {

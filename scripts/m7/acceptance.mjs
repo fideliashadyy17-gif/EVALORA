@@ -155,6 +155,8 @@ async function viewQuiz(page, scope, device, launchLive = false) {
 
   if (launchLive) {
     await step(`${tag}: live launch with code and QR`, async () => {
+      const liveToggle = page.getByRole("button", { name: /^Launch live$/i }).first();
+      if (await liveToggle.count()) await liveToggle.click();
       await page.getByRole("button", { name: /Launch live session/i }).first().click();
       const confirmBtn = page.getByRole("button", { name: "Confirm", exact: true });
       if (await confirmBtn.isVisible().catch(() => false)) await confirmBtn.click();
@@ -175,9 +177,10 @@ async function viewPaper(page, scope, device, mutate = false) {
   await goto(page, url);
   await step(`${tag}: exact printed paper (header, instructions, sections, points, options)`, async () => {
     const t = await body(page);
-    for (const label of ["M7TEST View Paper", "Official Examination Paper", "General Instructions", "SECTION A", "SECTION B", "3 marks", "Question 1"]) {
+    for (const label of ["M7TEST View Paper", "General Instructions", "SECTION A", "SECTION B", "3 marks", "Question 1"]) {
       if (!t.includes(label)) throw new Error(`missing "${label}"`);
     }
+    if (!/official examination paper/i.test(t)) throw new Error("missing paper cover title");
     if (/Answer \/ marking guide/i.test(t)) throw new Error("answers revealed by default");
     return "cover, instructions, sections, points, options, answers hidden";
   });
@@ -213,7 +216,7 @@ async function viewPaper(page, scope, device, mutate = false) {
       if (!t.includes(label)) throw new Error(`editor missing "${label}"`);
     }
     await shot(page, `${tag}-editor`);
-    await page.getByRole("button", { name: /^Cancel$/i }).first().click();
+    await page.locator('[role="dialog"]').getByRole("button", { name: /^Cancel$/i }).first().click();
     // Make a real reorder change (move Q1 down), then verify unsaved warning.
     await page.getByRole("button", { name: "Move question 1 down" }).first().click();
     if (!/Unsaved changes/i.test(await body(page))) throw new Error("dirty indicator missing");
@@ -224,6 +227,9 @@ async function viewPaper(page, scope, device, mutate = false) {
   });
 
   await step(`${tag}: save reordering through real confirmation`, async () => {
+    if (!(await page.getByRole("button", { name: "Move question 1 down" }).count())) {
+      await page.getByRole("button", { name: /^Edit paper$/i }).first().click();
+    }
     await page.getByRole("button", { name: "Move question 1 down" }).first().click();
     await page.getByRole("button", { name: /^Save$/i }).first().click();
     const t = await body(page);
