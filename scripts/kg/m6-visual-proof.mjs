@@ -71,14 +71,18 @@ try {
     for (const t of targets) {
       const quizId = quizByPrefix[t.item.quiz];
       await page.goto(`${BASE}/dashboard/quizzes/${quizId}/preview`, { waitUntil: "networkidle" });
-      const sel = page.locator("button", { hasText: new RegExp(`^Question ${t.item.pos}(?!\\d)`) }).first();
-      try {
-        await sel.click({ timeout: 8000 });
-      } catch {
+      const idx = await page.evaluate((pos) => {
+        const btns = [...document.querySelectorAll("button")];
+        return btns.findIndex((b) => {
+          const m = (b.textContent || "").match(/^\s*Question\s*(\d+)/i);
+          return m && Number(m[1]) === pos;
+        });
+      }, t.item.pos);
+      if (idx < 0) {
         const buttons = JSON.stringify((await page.locator("button").allInnerTexts()).slice(0, 30));
-        const body = (await page.locator("body").innerText()).slice(0, 600).replace(/\s*\n\s*/g, " | ");
-        throw new Error(`Cannot select Question ${t.item.pos} on ${page.url()} | buttons=${buttons} | body=${body}`);
+        throw new Error(`Cannot find Question ${t.item.pos} button on ${page.url()} | buttons=${buttons}`);
       }
+      await page.locator("button").nth(idx).click();
       await page.waitForTimeout(500);
       const svgCount = await page.locator("figure svg, svg[role='img']").count();
       if (svgCount < 1) fail(`${device}/${t.label}: no diagram SVG rendered in View quiz`);
