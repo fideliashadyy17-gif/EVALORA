@@ -158,6 +158,9 @@ export default async function AdminExaminations({
           <input type="hidden" name="next" value={`/dashboard/exams/${e.id}`} />
           <button className="font-semibold text-evergreen-700 underline-offset-2 hover:underline">Manage / candidates / marking →</button>
         </form>
+        <Link className="font-semibold text-evergreen-800 underline-offset-2 hover:underline" href={`/admin/examinations/${e.id}/view`}>
+          View exam
+        </Link>
         <Link className="font-semibold text-evergreen-800 underline-offset-2 hover:underline" href={`/admin/examinations/results?exam=${e.id}`}>
           Results &amp; Candidate Links →
         </Link>
