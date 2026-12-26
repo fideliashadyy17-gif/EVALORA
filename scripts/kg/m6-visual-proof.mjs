@@ -64,59 +64,49 @@ try {
   pass(`login as ${OWNER_EMAIL}`);
 
   // ── View quiz: desktop + phone for all 4 diagram categories ────────────
+  // QuizPreviewClient shows one question at a time; select by sidebar button
+  // "Question N" where N is the quiz_questions.position of the target Q.
   for (const [device, viewport] of [["desktop", { width: 1440, height: 1000 }], ["phone", { width: 390, height: 844 }]]) {
     await page.setViewportSize(viewport);
     for (const t of targets) {
       const quizId = quizByPrefix[t.item.quiz];
-      const url = `${BASE}/dashboard/quizzes/${quizId}/preview`;
-      await page.goto(url, { waitUntil: "networkidle" });
-      await page.waitForTimeout(800);
-      const qid = t.item.qid;
-      const svgCount = await page.locator("figure svg").count();
-      if (svgCount < 20) fail(`${device}/${t.label}: only ${svgCount} diagram SVGs on preview`);
-      else pass(`${device}/${t.label}: ${svgCount} diagram SVGs rendered in View quiz`);
+      await page.goto(`${BASE}/dashboard/quizzes/${quizId}/preview`, { waitUntil: "networkidle" });
+      await page.locator("button", { hasText: new RegExp(`^Question ${t.item.pos}\\b`) }).first().click();
+      await page.waitForTimeout(500);
+      const svgCount = await page.locator("figure svg, svg[role='img']").count();
+      if (svgCount < 1) fail(`${device}/${t.label}: no diagram SVG rendered in View quiz`);
+      else pass(`${device}/${t.label}: ${svgCount} diagram SVG(s) rendered in View quiz`);
 
-      // Read-only assertion: no take/reveal submit button on View quiz.
       const btnText = await page.locator("button").allInnerTexts();
       if (btnText.some((s) => /start quiz|launch|publish|submit answer/i.test(s))) {
         fail(`${device}/${t.label}: interactive quiz button found in View quiz`);
       } else pass(`${device}/${t.label}: View quiz is read-only`);
 
+      const body = await page.locator("body").innerText();
+      if (t.marker && !body.includes(t.marker)) fail(`${device}/${t.label}: marker "${t.marker}" missing`);
+      else if (t.marker) pass(`${device}/${t.label}: target prompt visible`);
+
       const file = path.join(OUT, `preview-${device}-${t.label}.png`);
       await page.screenshot({ path: file, fullPage: false });
-      report.push({ device, surface: "view-quiz", label: t.label, quiz: quizId, qid, marker: t.marker, svgCount, file });
+      const detail = await page.evaluate(() => {
+        const shapeSvgs = [...document.querySelectorAll("svg[role='img'][aria-label*=': ']")];
+        const shapes = shapeSvgs.map((s) => s.firstElementChild);
+        return {
+          shapeCount: shapes.length,
+          fills: [...new Set(shapes.map((s) => s?.getAttribute("fill")))],
+          strokes: [...new Set(shapes.map((s) => s?.getAttribute("stroke")))],
+          ariaLabels: shapeSvgs.map((s) => s.getAttribute("aria-label")),
+          texts: [...document.querySelectorAll("p, svg text")].map((el) => el.textContent?.trim()).filter(Boolean),
+        };
+      });
+      report.push({ device, surface: "view-quiz", label: t.label, quiz: quizId, qid: t.item.qid, pos: t.item.pos, svgCount, ...detail, file });
 
-      // For shape_choices, zoom into the actual question card and check 4 uniform shapes + A-D.
       if (t.label.startsWith("shape-choices")) {
-        const marker = t.marker;
-        const body = await page.locator("body").innerText();
-        if (!body.includes(marker)) fail(`${device}/${t.label}: prompt missing on preview`);
-        else pass(`${device}/${t.label}: prompt present on preview`);
-        const svgInfo = await page.evaluate((needle) => {
-          const figs = [...document.querySelectorAll("figure")];
-          const fig = figs.find((f) => {
-            const card = f.closest("div,li,article,section");
-            return card && card.textContent?.includes(needle);
-          }) || figs[0];
-          if (!fig) return null;
-          const shapeSvgs = [...fig.querySelectorAll("svg[role='img'][aria-label*=': ']")];
-          const shapes = shapeSvgs.map((s) => s.firstElementChild);
-          const fills = [...new Set(shapes.map((s) => s?.getAttribute("fill")))];
-          const strokes = [...new Set(shapes.map((s) => s?.getAttribute("stroke")))];
-          const widths = [...new Set(shapes.map((s) => s?.getAttribute("width") || s?.getAttribute("r") || ""))];
-          const ariaLabels = shapeSvgs.map((s) => s.getAttribute("aria-label"));
-          const texts = [...fig.querySelectorAll("p, svg text")].map((t) => t.textContent?.trim());
-          return { shapeCount: shapes.length, fills, strokes, widths, ariaLabels, texts };
-        }, marker);
-        if (!svgInfo) fail(`${device}/${t.label}: no diagram figure found`);
-        else {
-          report.push({ device, surface: "view-quiz-shape-detail", label: t.label, ...svgInfo });
-          const okLabels = ["A", "B", "C", "D"].every((l) => svgInfo.texts.includes(l));
-          const uniform = svgInfo.shapeCount === 4 && svgInfo.fills.length === 1
-            && svgInfo.strokes.length === 1 && svgInfo.strokes[0] === "#0a5c36";
-          if (okLabels && uniform) pass(`${device}/${t.label}: 4 uniform shapes + A–D labels`);
-          else fail(`${device}/${t.label}: labels/style unexpected ${JSON.stringify(svgInfo)}`);
-        }
+        const okLabels = ["A", "B", "C", "D"].every((l) => detail.texts.includes(l));
+        const uniform = detail.shapeCount === 4 && detail.fills.length === 1
+          && detail.strokes.length === 1 && detail.strokes[0] === "#0a5c36";
+        if (okLabels && uniform) pass(`${device}/${t.label}: 4 uniform shapes + A–D labels`);
+        else fail(`${device}/${t.label}: labels/style unexpected ${JSON.stringify(detail)}`);
       }
     }
   }
