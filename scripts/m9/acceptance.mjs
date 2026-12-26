@@ -374,11 +374,15 @@ try {
   let adminExamId = null;
   await step("m9-super-admin-desktop: create graphing exam defaults to none", async () => {
     await goto(admin, `${BASE}/admin/examinations/new`);
-    const orgSelect = admin.locator('select[name="organization_id"]');
+    const orgSelect = admin.locator('select[name="org"]');
     await orgSelect.waitFor({ timeout: 20_000 });
     const orgVal = await orgSelect.locator("option").nth(1).getAttribute("value").catch(() => null);
     if (!orgVal) throw new Error("no organization available");
     await orgSelect.selectOption(orgVal);
+    await Promise.all([
+      admin.waitForURL(/org=/, { timeout: 30_000 }),
+      admin.getByRole("button", { name: "Use organization" }).click(),
+    ]);
     const kindSelect = admin.locator('select[name="calculator_kind"]');
     await kindSelect.waitFor({ timeout: 20_000 });
     const value = await kindSelect.inputValue();
