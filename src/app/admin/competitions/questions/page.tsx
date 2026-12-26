@@ -126,6 +126,9 @@ export default async function CompetitionQuestionsPage({
                 <ButtonLink href={`/admin/competitions/${selected.id}?tab=settings`} variant="outline">Attach / change quiz</ButtonLink>
                 <ButtonLink href={`/admin/questions?org=${selected.organization_id}`} variant="outline">Question Bank</ButtonLink>
                 {quiz && (
+                  <ButtonLink href={`/admin/quizzes/${quiz.id}/preview`} variant="gold">View quiz</ButtonLink>
+                )}
+                {quiz && (
                   <form action={enterOrgWorkspace}>
                     <input type="hidden" name="organization_id" value={selected.organization_id} />
                     <input type="hidden" name="next" value={`/dashboard/quizzes/${quiz.id}`} />

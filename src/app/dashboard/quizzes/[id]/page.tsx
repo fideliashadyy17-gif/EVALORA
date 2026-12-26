@@ -323,7 +323,12 @@ export default async function EditQuizPage({
           title={quiz.title}
           badge={<Badge tone={quiz.status === "published" ? "green" : "gray"}>{quiz.status}</Badge>}
           description={quiz.description || "Read-only inspection of quiz structure and attached questions."}
-          actions={<ButtonLink href="/dashboard/quizzes" variant="outline">← All quizzes</ButtonLink>}
+          actions={
+            <>
+              <ButtonLink href={`/dashboard/quizzes/${quiz.id}/preview`} variant="gold">View quiz</ButtonLink>
+              <ButtonLink href="/dashboard/quizzes" variant="outline">← All quizzes</ButtonLink>
+            </>
+          }
         />
         <Card className="mb-6 p-5">
           <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -369,7 +374,12 @@ export default async function EditQuizPage({
         title="Edit quiz"
         badge={<Badge tone={quiz.status === "published" ? "green" : "gray"}>{quiz.status}</Badge>}
         description={quiz.title}
-        actions={<ButtonLink href="/dashboard/quizzes" variant="outline">All quizzes</ButtonLink>}
+        actions={
+          <>
+            {ordered.length > 0 && <ButtonLink href={`/dashboard/quizzes/${quiz.id}/preview`} variant="gold">View quiz</ButtonLink>}
+            <ButtonLink href="/dashboard/quizzes" variant="outline">All quizzes</ButtonLink>
+          </>
+        }
       />
 
       {sp.ok === "grading" && (

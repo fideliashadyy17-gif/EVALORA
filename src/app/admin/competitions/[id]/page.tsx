@@ -107,6 +107,9 @@ export default async function CompetitionDetailPage({
         ]}
         action={
           <div className="flex flex-wrap items-center gap-2 font-medium text-teal-800">
+            {comp.quiz_id && (
+              <Link href={`/admin/quizzes/${comp.quiz_id}/preview`} className="rounded-md bg-slate-100 px-2 py-1 transition hover:bg-slate-200">View quiz</Link>
+            )}
             <Link href={`/admin/competitions/questions?comp=${id}`} className="rounded-md bg-slate-100 px-2 py-1 transition hover:bg-slate-200">Question preview</Link>
             <Link href="/admin/competitions/live" className="rounded-md bg-slate-100 px-2 py-1 transition hover:bg-slate-200">Live operations room</Link>
             <Link href={`/admin/competitions/results?comp=${id}`} className="rounded-md bg-slate-100 px-2 py-1 transition hover:bg-slate-200">Rankings center →</Link>
@@ -226,6 +229,11 @@ export default async function CompetitionDetailPage({
                       <span className="rounded-md bg-cream px-2 py-1 font-mono text-lg font-bold tracking-widest text-evergreen-900">{monitor.session.join_code}</span>
                     </p>
                     <div className="mt-4 flex flex-wrap gap-2">
+                      {comp.quiz_id && (
+                        <Link href={`/admin/quizzes/${comp.quiz_id}/preview`} target="_blank" className="inline-flex items-center rounded-lg border border-evergreen-700/50 bg-white px-4 py-2.5 text-sm font-medium text-evergreen-800 hover:bg-evergreen-50">
+                          View quiz ↗
+                        </Link>
+                      )}
                       <form action={startCompetitionSession}>
                         <input type="hidden" name="id" value={id} />
                         <Button type="submit" variant="gold">Open host console →</Button>
@@ -263,12 +271,19 @@ export default async function CompetitionDetailPage({
                       No live session yet. Starting creates the session, generates the participant join code and
                       takes you to the host console inside {org?.name ?? "the host organization"}&apos;s workspace.
                     </p>
-                    <form action={startCompetitionSession} className="mt-4">
-                      <input type="hidden" name="id" value={id} />
-                      <Button type="submit" variant="gold" disabled={!quiz}>
-                        {quiz ? "Start live session →" : "Attach a quiz first (Settings)"}
-                      </Button>
-                    </form>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {comp.quiz_id && (
+                        <Link href={`/admin/quizzes/${comp.quiz_id}/preview`} target="_blank" className="inline-flex items-center rounded-lg border border-evergreen-700/50 bg-white px-4 py-2.5 text-sm font-medium text-evergreen-800 hover:bg-evergreen-50">
+                          View quiz ↗
+                        </Link>
+                      )}
+                      <form action={startCompetitionSession}>
+                        <input type="hidden" name="id" value={id} />
+                        <Button type="submit" variant="gold" disabled={!quiz}>
+                          {quiz ? "Start live session →" : "Attach a quiz first (Settings)"}
+                        </Button>
+                      </form>
+                    </div>
                   </>
                 )}
               </Card>
