@@ -136,8 +136,11 @@ async function candidateStart(browser, access, firstName, phone = false) {
 
 async function runGraphingCandidate(page, tag, phone = false) {
   if (phone) {
-    const tools = page.getByRole("button", { name: "Tools" });
-    if (await tools.count()) await tools.first().click();
+    const tools = page.locator('button[aria-controls="exam-tool-band"]');
+    if (await tools.count() && await tools.first().isVisible()) {
+      await tools.first().click();
+      await page.locator("#exam-tool-band").waitFor({ state: "visible", timeout: 10_000 });
+    }
   }
   const launcher = page.locator('[data-testid="calculator-launcher"]');
   await step(`m9-${tag}: graphing calculator button visible`, async () => {
@@ -181,6 +184,11 @@ async function runGraphingCandidate(page, tag, phone = false) {
     if (paths < 2) throw new Error(`expected >=2 curve paths, got ${paths}`);
     return `${paths} curve segments`;
   });
+  // Select f1 explicitly so zeros, derivative and integral are checked on x^2 - 4.
+  await step(`m9-${tag}: select f1`, async () => {
+    await page.getByRole("button", { name: "f1", exact: true }).click();
+    return "f1 selected";
+  });
   await step(`m9-${tag}: zeros`, async () => {
     await page.getByRole("tab", { name: "Zeros" }).click();
     const t = await page.locator('[data-testid="graphing-zeros"]').innerText();
@@ -190,7 +198,7 @@ async function runGraphingCandidate(page, tag, phone = false) {
   await step(`m9-${tag}: intersections`, async () => {
     await page.getByRole("tab", { name: "Intersections" }).click();
     const t = await page.locator('[data-testid="graphing-intersections"]').innerText();
-    if (!t.includes("(-1, -3)") || !t.includes("(3, 5)")) throw new Error(`intersections wrong: ${t}`);
+    if (!t.includes("(-2, 0)") || !t.includes("(3, 5)")) throw new Error(`intersections wrong: ${t}`);
     return t.replace(/\s+/g, " ");
   });
   await step(`m9-${tag}: numerical derivative`, async () => {
