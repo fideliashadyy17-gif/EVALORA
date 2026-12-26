@@ -94,6 +94,9 @@ async function openExamAndGetLink(page, examId) {
   return link;
 }
 
+function linkPath(link) {
+  return new URL(String(link), BASE).pathname;
+}
 async function candidateStart(browser, accessLink, firstName, phone = false) {
   const context = await browser.newContext({
     viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
@@ -101,7 +104,7 @@ async function candidateStart(browser, accessLink, firstName, phone = false) {
     isMobile: phone,
   });
   const page = await context.newPage();
-  await goto(page, `${BASE}${accessLink}`);
+  await goto(page, `${BASE}${linkPath(accessLink)}`);
   await page.locator('input[placeholder="First name *"]').fill(firstName);
   await page.locator('input[placeholder="Last name *"]').fill("M9Candidate");
   await page.locator('input[type="checkbox"]').first().check();
