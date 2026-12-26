@@ -24,12 +24,6 @@ process.on("unhandledRejection", annotate("rejection"));
 
 const { chromium } = await import("playwright");
 const payload = JSON.parse(await readFile(path.join(process.cwd(), "artifacts/m6_diagram_payload.json"), "utf8"));
-const rows = JSON.parse(await readFile(path.join(process.cwd(), "artifacts/m5_rows.json"), "utf8"));
-const byId = Object.fromEntries(rows.map((r) => [r[0], r]));
-
-const QUIZ = {
-  "013c0a85": "3fd7bba2-9aef-3d0b-fbb1-21c382f57436", // Tie-Breaker (id prefix 013c0a85 in payload)
-};
 // Map payload quiz prefixes to full quiz UUIDs from M5 records.
 const quizByPrefix = {
   "013c0a85": "013c0a85-768b-fcf7-d378-f05b23f35935",
@@ -39,15 +33,14 @@ const quizByPrefix = {
   "3fd7bba2": "3fd7bba2-9aef-3d0b-fbb1-21c382f57436",
 };
 
-const shapeQ = payload.find((p) => p.spec.kind === "shape_choices");
-const tableQ = payload.find((p) => p.spec.kind === "table");
-const lineQ = payload.find((p) => p.category === "greatest_number_line");
-const dotsQ = payload.find((p) => p.spec.kind === "shape_pattern");
 const targets = [
-  { label: "shape-choices", item: shapeQ },
-  { label: "table-ages", item: tableQ },
-  { label: "greatest-number-line", item: lineQ },
-  { label: "count-dots", item: dotsQ },
+  // SF Q19 — the exact question the user reported (circle = C).
+  { label: "shape-choices-sf-q19", item: payload.find((p) => p.qid === "bf96ca90-9c91-4d49-b96a-a36bf5c5506b"), marker: "Which shape has no straight sides and no corners?" },
+  // TB Q17 — English square = A.
+  { label: "shape-choices-tb-q17", item: payload.find((p) => p.qid === "289d6f7d-d4f7-4449-8d5e-1d6be3d1f169"), marker: "Which shape has 4 equal straight sides?" },
+  { label: "table-ages", item: payload.find((p) => p.spec.kind === "table"), marker: "Ana" },
+  { label: "greatest-number-line", item: payload.find((p) => p.category === "greatest_number_line"), marker: null },
+  { label: "count-dots", item: payload.find((p) => p.spec.kind === "shape_pattern"), marker: null },
 ];
 
 await mkdir(OUT, { recursive: true });
@@ -79,8 +72,6 @@ try {
       await page.goto(url, { waitUntil: "networkidle" });
       await page.waitForTimeout(800);
       const qid = t.item.qid;
-      // Preview renders every question of the quiz, locate by option text / prompt snippet.
-      const prompt = byId[qid]?.[1] || "";
       const svgCount = await page.locator("figure svg").count();
       if (svgCount < 20) fail(`${device}/${t.label}: only ${svgCount} diagram SVGs on preview`);
       else pass(`${device}/${t.label}: ${svgCount} diagram SVGs rendered in View quiz`);
@@ -93,35 +84,38 @@ try {
 
       const file = path.join(OUT, `preview-${device}-${t.label}.png`);
       await page.screenshot({ path: file, fullPage: false });
-      report.push({ device, surface: "view-quiz", label: t.label, quiz: quizId, qid, prompt, svgCount, file });
+      report.push({ device, surface: "view-quiz", label: t.label, quiz: quizId, qid, marker: t.marker, svgCount, file });
 
       // For shape_choices, zoom into the actual question card and check 4 uniform shapes + A-D.
-      if (t.label === "shape-choices") {
-        const marker = "Which shape has no straight sides and no corners?";
+      if (t.label.startsWith("shape-choices")) {
+        const marker = t.marker;
         const body = await page.locator("body").innerText();
-        if (!body.includes(marker)) fail(`${device}/shape-choices: Q19 prompt missing on preview`);
-        else pass(`${device}/shape-choices: Q19 prompt present on preview`);
-        const svgInfo = await page.evaluate(() => {
+        if (!body.includes(marker)) fail(`${device}/${t.label}: prompt missing on preview`);
+        else pass(`${device}/${t.label}: prompt present on preview`);
+        const svgInfo = await page.evaluate((needle) => {
           const figs = [...document.querySelectorAll("figure")];
           const fig = figs.find((f) => {
             const card = f.closest("div,li,article,section");
-            return card && card.textContent?.includes("Which shape has no straight sides and no corners?");
+            return card && card.textContent?.includes(needle);
           }) || figs[0];
           if (!fig) return null;
-          const shapes = [...fig.querySelectorAll("svg rect, svg polygon, svg circle, svg path")];
-          const fills = [...new Set(shapes.map((s) => s.getAttribute("fill") || getComputedStyle(s).fill))];
-          const strokes = [...new Set(shapes.map((s) => s.getAttribute("stroke") || getComputedStyle(s).stroke))];
-          const texts = [...fig.querySelectorAll("svg text")].map((t) => t.textContent);
-          return { shapeCount: shapes.length, fills, strokes, texts, aria: fig.getAttribute("aria-label") };
-        });
-        if (!svgInfo) fail(`${device}/shape-choices: no diagram figure found`);
+          const shapeSvgs = [...fig.querySelectorAll("svg[role='img'][aria-label*=': ']")];
+          const shapes = shapeSvgs.map((s) => s.firstElementChild);
+          const fills = [...new Set(shapes.map((s) => s?.getAttribute("fill")))];
+          const strokes = [...new Set(shapes.map((s) => s?.getAttribute("stroke")))];
+          const widths = [...new Set(shapes.map((s) => s?.getAttribute("width") || s?.getAttribute("r") || ""))];
+          const ariaLabels = shapeSvgs.map((s) => s.getAttribute("aria-label"));
+          const texts = [...fig.querySelectorAll("p, svg text")].map((t) => t.textContent?.trim());
+          return { shapeCount: shapes.length, fills, strokes, widths, ariaLabels, texts };
+        }, marker);
+        if (!svgInfo) fail(`${device}/${t.label}: no diagram figure found`);
         else {
-          report.push({ device, surface: "view-quiz-shape-detail", ...svgInfo });
+          report.push({ device, surface: "view-quiz-shape-detail", label: t.label, ...svgInfo });
           const okLabels = ["A", "B", "C", "D"].every((l) => svgInfo.texts.includes(l));
-          // Uniform style: no more than 2 fills and 2 strokes (background/text vs 4 shapes).
-          const uniform = svgInfo.fills.length <= 2 && svgInfo.strokes.length <= 2;
-          if (okLabels && uniform) pass(`${device}/shape-choices: A–D labels + uniform shape style`);
-          else fail(`${device}/shape-choices: labels/style unexpected ${JSON.stringify(svgInfo)}`);
+          const uniform = svgInfo.shapeCount === 4 && svgInfo.fills.length === 1
+            && svgInfo.strokes.length === 1 && svgInfo.strokes[0] === "#0a5c36";
+          if (okLabels && uniform) pass(`${device}/${t.label}: 4 uniform shapes + A–D labels`);
+          else fail(`${device}/${t.label}: labels/style unexpected ${JSON.stringify(svgInfo)}`);
         }
       }
     }
