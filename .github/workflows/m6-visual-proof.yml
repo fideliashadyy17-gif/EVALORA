@@ -1,0 +1,74 @@
+name: M6 KG visual proof
+
+# Read-only Playwright proof on LIVE production: View quiz (read-only) and the
+# live play surface for the corrected KG diagram questions, on desktop and
+# phone viewports. Publishes screenshots to the evidence/kg-m6 branch.
+run-name: M6 visual proof vs ${{ inputs.base_url }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Production base URL"
+        required: true
+        default: "https://evalora-edu.online"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: m6-visual-proof
+  cancel-in-progress: false
+
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright + chromium
+        run: |
+          npm i --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+
+      - name: Capture M6 visual proof against production
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          EVIDENCE_DIR: ${{ github.workspace }}/evidence/kg-m6
+        run: |
+          set -o pipefail
+          node scripts/kg/m6-visual-proof.mjs 2>&1 | tee /tmp/m6-proof.log
+
+      - name: Upload screenshots (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kg-m6-visual-proof
+          path: evidence/kg-m6
+          if-no-files-found: warn
+
+      - name: Publish evidence branch (always)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          git config user.name "m6-visual-proof"
+          git config user.email "m6-visual-proof@users.noreply.github.com"
+          git switch -c evidence/kg-m6
+          git add -f evidence/kg-m6/ || true
+          if git diff --cached --quiet; then
+            echo "No evidence files to commit"
+          else
+            git commit -m "evidence: M6 KG diagram visual proof (${GITHUB_SHA})"
+            git push --force origin evidence/kg-m6
+          fi
