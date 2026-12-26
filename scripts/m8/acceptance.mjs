@@ -169,8 +169,8 @@ async function bankChecks(page, scope, device) {
   await shot(page, `${tag}-filters`);
 }
 
-async function qpbChecks(page, device, expectPublish) {
-  const tag = `m8-owner-${device}-qpb`;
+async function qpbChecks(page, who, device, expectPublish) {
+  const tag = `m8-${who}-${device}-qpb`;
   await goto(page, `${BASE}/dashboard/paper-builder/${PAPER_ID}`);
   await shot(page, `${tag}-preselected`);
 
@@ -316,7 +316,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     try {
       await signIn(page, creds);
-      await qpbChecks(page, "desktop", expectPublish);
+      await qpbChecks(page, who, "desktop", expectPublish);
     } finally { await page.close(); }
   }
 } finally {

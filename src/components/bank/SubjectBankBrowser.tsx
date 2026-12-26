@@ -140,29 +140,29 @@ export function SubjectBankBrowser({
         </div>
         {(showFilters || bank.activeFilterCount > 0) && (
           <div className={`mt-2.5 grid gap-2 ${compact ? "sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"}`}>
-            <Select value={filters.classId} onChange={(e) => set("classId", e.target.value)} aria-label="Filter by class" className="h-8 py-1 text-xs">
-              <option value="">All classes</option>
+            <Select value={filters.classId} onChange={(e) => set("classId", e.target.value)} aria-label="Filter by class" className="h-8 min-w-0 py-1 text-xs">
+              <option value="">Class</option>
               {result.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
-            <Select value={filters.chapter} onChange={(e) => set("chapter", e.target.value)} aria-label="Filter by chapter" className="h-8 py-1 text-xs">
-              <option value="">All chapters</option>
+            <Select value={filters.chapter} onChange={(e) => set("chapter", e.target.value)} aria-label="Filter by chapter" className="h-8 min-w-0 py-1 text-xs">
+              <option value="">Chapter</option>
               {result.chapters.map((ch) => <option key={ch} value={ch}>{ch}</option>)}
             </Select>
-            <Select value={filters.type} onChange={(e) => set("type", e.target.value)} aria-label="Filter by type" className="h-8 py-1 text-xs">
-              <option value="">All types</option>
+            <Select value={filters.type} onChange={(e) => set("type", e.target.value)} aria-label="Filter by type" className="h-8 min-w-0 py-1 text-xs">
+              <option value="">Type</option>
               {QUESTION_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </Select>
-            <Select value={filters.difficulty} onChange={(e) => set("difficulty", e.target.value)} aria-label="Filter by difficulty" className="h-8 py-1 text-xs">
-              <option value="">All difficulties</option>
+            <Select value={filters.difficulty} onChange={(e) => set("difficulty", e.target.value)} aria-label="Filter by difficulty" className="h-8 min-w-0 py-1 text-xs">
+              <option value="">Difficulty</option>
               {DIFFICULTIES.map((d) => <option key={d} value={d}>{d}</option>)}
             </Select>
-            <Select value={filters.language} onChange={(e) => set("language", e.target.value)} aria-label="Filter by language" className="h-8 py-1 text-xs">
-              <option value="">All languages</option>
+            <Select value={filters.language} onChange={(e) => set("language", e.target.value)} aria-label="Filter by language" className="h-8 min-w-0 py-1 text-xs">
+              <option value="">Language</option>
               {result.languages.map((l) => <option key={l} value={l}>{LANGUAGE_LABEL[l] ?? l}</option>)}
             </Select>
             {mode === "explorer" && (
-              <Select value={filters.status} onChange={(e) => set("status", e.target.value)} aria-label="Filter by status" className="h-8 py-1 text-xs">
-                <option value="">All statuses</option>
+              <Select value={filters.status} onChange={(e) => set("status", e.target.value)} aria-label="Filter by status" className="h-8 min-w-0 py-1 text-xs">
+                <option value="">Status</option>
                 <option value="published">Published</option>
                 <option value="pending_review">Pending review</option>
                 <option value="draft">Draft</option>
