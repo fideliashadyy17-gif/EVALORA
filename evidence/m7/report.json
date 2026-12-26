@@ -1,0 +1,242 @@
+{
+  "base": "https://evalora-edu.online",
+  "failures": 0,
+  "results": [
+    {
+      "ok": true,
+      "m": "owner dashboard login"
+    },
+    {
+      "ok": true,
+      "m": "owner dashboard: View exam / View quiz / View paper entries visible — all three entries visible"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-desktop-exam: candidate view shows exam instructions and questions — instructions + questions visible, answers hidden"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-desktop-exam: show/hide answers & mark scheme — reveal and hide worked"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-desktop-exam: try as a student without saving — practice mode entered/exited"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-desktop-exam: settings drawer shows real exam controls — lockdown, proctoring, duration, dates, classes, PDF, duplicate visible"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-desktop-exam: mark scheme PDF export — 28220 bytes, application/pdf"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-desktop-quiz: candidate quiz view, answers hidden — quiz rendered with hidden answers"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-desktop-quiz: reveal answer and explanation — server-revealed answer shown"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-desktop-quiz: settings panel (timer, points, publish, PDFs) — timer, points, shuffle, publish, PDFs visible"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-desktop-quiz: PDF subject + corrigé export — paper 59056 bytes, application/pdf; corrige 28109 bytes, application/pdf"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-desktop-paper: exact printed paper (header, instructions, sections, points, options) — cover, instructions, sections, points, options, answers hidden"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-desktop-paper: show/hide answers — toggle worked"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-desktop-paper: PDF subject + corrigé — subject 59216 bytes, application/pdf; corrige 28443 bytes, application/pdf"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-desktop-paper: Word subject + corrigé — subject 10223 bytes, application/vnd.openxmlformats-officedocument.wordprocessingml.document; corrige 10685 bytes, application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-desktop-paper: edit mode, question editor and confirmation dialog — editor, dirty warning, Cancel verified"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-desktop-paper: save reordering through real confirmation — reorder saved immediately"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-desktop-quiz: live launch with code and QR — real lobby session created with QR (5342 b64 chars)"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-phone-exam: candidate view shows exam instructions and questions — instructions + questions visible, answers hidden"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-phone-exam: show/hide answers & mark scheme — reveal and hide worked"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-phone-exam: try as a student without saving — practice mode entered/exited"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-phone-exam: settings drawer shows real exam controls — lockdown, proctoring, duration, dates, classes, PDF, duplicate visible"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-phone-exam: mark scheme PDF export — 28218 bytes, application/pdf"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-phone-quiz: candidate quiz view, answers hidden — quiz rendered with hidden answers"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-phone-quiz: reveal answer and explanation — server-revealed answer shown"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-phone-quiz: settings panel (timer, points, publish, PDFs) — timer, points, shuffle, publish, PDFs visible"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-phone-quiz: PDF subject + corrigé export — paper 59061 bytes, application/pdf; corrige 28119 bytes, application/pdf"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-phone-paper: exact printed paper (header, instructions, sections, points, options) — cover, instructions, sections, points, options, answers hidden"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-phone-paper: show/hide answers — toggle worked"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-phone-paper: PDF subject + corrigé — subject 59229 bytes, application/pdf; corrige 28452 bytes, application/pdf"
+    },
+    {
+      "ok": true,
+      "m": "m7-dashboard-phone-paper: Word subject + corrigé — subject 10220 bytes, application/vnd.openxmlformats-officedocument.wordprocessingml.document; corrige 10679 bytes, application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    },
+    {
+      "ok": true,
+      "m": "super admin login"
+    },
+    {
+      "ok": true,
+      "m": "admin dashboard: View exam / View quiz / View paper entries visible — all three entries visible"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-desktop-exam: candidate view shows exam instructions and questions — instructions + questions visible, answers hidden"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-desktop-exam: show/hide answers & mark scheme — reveal and hide worked"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-desktop-exam: try as a student without saving — practice mode entered/exited"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-desktop-exam: settings drawer shows real exam controls — lockdown, proctoring, duration, dates, classes, PDF, duplicate visible"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-desktop-exam: mark scheme PDF export — 28218 bytes, application/pdf"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-desktop-quiz: candidate quiz view, answers hidden — quiz rendered with hidden answers"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-desktop-quiz: reveal answer and explanation — server-revealed answer shown"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-desktop-quiz: settings panel (timer, points, publish, PDFs) — timer, points, shuffle, publish, PDFs visible"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-desktop-quiz: PDF subject + corrigé export — paper 59061 bytes, application/pdf; corrige 28119 bytes, application/pdf"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-desktop-paper: exact printed paper (header, instructions, sections, points, options) — cover, instructions, sections, points, options, answers hidden"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-desktop-paper: show/hide answers — toggle worked"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-desktop-paper: PDF subject + corrigé — subject 59229 bytes, application/pdf; corrige 28452 bytes, application/pdf"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-desktop-paper: Word subject + corrigé — subject 10220 bytes, application/vnd.openxmlformats-officedocument.wordprocessingml.document; corrige 10680 bytes, application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-phone-exam: candidate view shows exam instructions and questions — instructions + questions visible, answers hidden"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-phone-exam: show/hide answers & mark scheme — reveal and hide worked"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-phone-exam: try as a student without saving — practice mode entered/exited"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-phone-exam: settings drawer shows real exam controls — lockdown, proctoring, duration, dates, classes, PDF, duplicate visible"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-phone-exam: mark scheme PDF export — 28218 bytes, application/pdf"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-phone-quiz: candidate quiz view, answers hidden — quiz rendered with hidden answers"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-phone-quiz: reveal answer and explanation — server-revealed answer shown"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-phone-quiz: settings panel (timer, points, publish, PDFs) — timer, points, shuffle, publish, PDFs visible"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-phone-quiz: PDF subject + corrigé export — paper 59061 bytes, application/pdf; corrige 28119 bytes, application/pdf"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-phone-paper: exact printed paper (header, instructions, sections, points, options) — cover, instructions, sections, points, options, answers hidden"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-phone-paper: show/hide answers — toggle worked"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-phone-paper: PDF subject + corrigé — subject 59229 bytes, application/pdf; corrige 28452 bytes, application/pdf"
+    },
+    {
+      "ok": true,
+      "m": "m7-admin-phone-paper: Word subject + corrigé — subject 10220 bytes, application/vnd.openxmlformats-officedocument.wordprocessingml.document; corrige 10679 bytes, application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    }
+  ]
+}
