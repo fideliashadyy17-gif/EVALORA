@@ -70,7 +70,7 @@ try {
     await page.setViewportSize(viewport);
     for (const t of targets) {
       const quizId = quizByPrefix[t.item.quiz];
-      await page.goto(`${BASE}/admin/quizzes/${quizId}/preview`, { waitUntil: "networkidle" });
+      await page.goto(`${BASE}/dashboard/quizzes/${quizId}/preview`, { waitUntil: "networkidle" });
       const sel = page.locator("button", { hasText: new RegExp(`^Question ${t.item.pos}(?!\\d)`) }).first();
       try {
         await sel.click({ timeout: 8000 });
