@@ -14,7 +14,7 @@ import {
   GripVertical, Pencil, Plus, Printer, RotateCcw, Save, Search, Trash2, X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 interface DraftItem {
   key: string;
@@ -78,6 +78,7 @@ export function PaperViewClient({
   const [message, setMessage] = useState<{ type: "ok" | "error"; text: string } | null>(null);
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
+  const justSavedRef = useRef(false);
 
   const dirty = useMemo(
     () => draft.length !== savedDraft.length || JSON.stringify(draft) !== JSON.stringify(savedDraft)
@@ -87,10 +88,16 @@ export function PaperViewClient({
 
   // Keep the draft aligned with server truth after a refresh (save, revert, cancel).
   useEffect(() => {
-    setDraft(draftFrom(data));
-    setSavedDraft(draftFrom(data));
+    const fresh = draftFrom(data);
+    setDraft(fresh);
+    setSavedDraft(fresh);
     setTitle(data.header.title);
     setInstructions(data.header.instructions ?? "");
+    if (justSavedRef.current) {
+      justSavedRef.current = false;
+      setEditMode(false);
+      setMessage({ type: "ok", text: "Paper saved. The changes are live immediately." });
+    }
   }, [data]);
 
   useEffect(() => {
@@ -196,10 +203,10 @@ export function PaperViewClient({
       setMessage({ type: "error", text: res.error });
       return;
     }
-    setSavedDraft(draft);
-    setMessage({ type: "ok", text: "Paper saved. The changes are live immediately." });
+    justSavedRef.current = true;
     setConfirmExam(false);
     setConfirmGlobal(false);
+    router.refresh();
   }
 
   function isOnlyReorder(i: DraftItem): boolean {
@@ -217,7 +224,7 @@ export function PaperViewClient({
     setConfirm("save");
   }
 
-  function doCancelOrRevert(kind: "cancel" | "revert") {
+  function doCancelOrRevert() {
     setConfirm(null);
     setDraft(draftFrom(data));
     setSavedDraft(draftFrom(data));
@@ -579,7 +586,7 @@ export function PaperViewClient({
                   <Check className="mr-1 h-3.5 w-3.5" /> {busy === "save" ? "Saving…" : "Confirm & save"}
                 </Button>
               ) : (
-                <Button type="button" variant="primary" onClick={() => doCancelOrRevert(confirm === "revert" ? "revert" : "cancel")}>
+                <Button type="button" variant="primary" onClick={doCancelOrRevert}>
                   {confirm === "revert" ? "Revert" : "Discard changes"}
                 </Button>
               )}
