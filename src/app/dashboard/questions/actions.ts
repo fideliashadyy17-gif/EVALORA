@@ -34,6 +34,7 @@ const QuestionSchema = z.object({
   explanation_doc: z.unknown().optional().nullable(),
   points: z.number().min(0),
   difficulty: z.enum(["easy", "medium", "hard", "competition"]),
+  language: z.enum(["en", "fr", "es", "pt"]).nullable().optional(),
   topic: z.string().optional(),
   status: z.enum(["draft", "pending_review", "published", "archived"]),
   category_id: z.string().nullable().optional(),
