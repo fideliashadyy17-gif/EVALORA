@@ -387,6 +387,7 @@ try {
       admin.waitForURL(/org=/, { timeout: 30_000 }),
       admin.getByRole("button", { name: "Use organization" }).click(),
     ]);
+    await goto(admin, `${BASE}/admin/examinations/new?org=${orgVal}`);
     const kindSelect = admin.locator('select[name="calculator_kind"]');
     await kindSelect.waitFor({ timeout: 20_000 });
     const value = await kindSelect.inputValue();
