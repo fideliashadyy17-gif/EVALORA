@@ -90,23 +90,28 @@ async function openExamAndGetLink(page, examId) {
   }
   await goto(page, `${BASE}/dashboard/exams/${examId}`);
   const link = await page.locator('input[aria-label="Unique examination access link"]').inputValue();
+  const code = await page.locator('input[aria-label="Examination access code"]').inputValue();
   if (!link.includes("/exam/join/")) throw new Error(`bad access link: ${link}`);
-  return link;
+  return { link, code };
 }
 
 function linkPath(link) {
   return new URL(String(link), BASE).pathname;
 }
-async function candidateStart(browser, accessLink, firstName, phone = false) {
+async function candidateStart(browser, access, firstName, phone = false) {
   const context = await browser.newContext({
     viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
     hasTouch: phone,
     isMobile: phone,
   });
   const page = await context.newPage();
-  await goto(page, `${BASE}${linkPath(accessLink)}`);
+  await goto(page, `${BASE}${linkPath(access.link || access)}`);
   await page.locator('input[placeholder="First name *"]').fill(firstName);
   await page.locator('input[placeholder="Last name *"]').fill("M9Candidate");
+  await page.locator('input[placeholder="e.g. X8K2P4Q7"]').fill(access.code || "");
+  const classSelect = page.locator('select').filter({ has: page.locator('option[value=""]') }).first();
+  const classVal = await classSelect.locator('option:not([value=""])').first().getAttribute("value").catch(() => null);
+  if (classVal) await classSelect.selectOption(classVal);
   await page.locator('input[type="checkbox"]').first().check();
   // The organization may require camera/microphone checks. In headless CI they
   // either pass with fake media or surface an acknowledgement checkbox.
@@ -264,7 +269,7 @@ try {
     await shot(owner, "m9-owner-desktop-view-exam");
     await step("m9-owner-desktop: open graphing exam and read share link", async () => {
       graphLink = await openExamAndGetLink(owner, graphExamId);
-      return graphLink;
+      return graphLink.link;
     });
 
     if (graphLink) {
@@ -376,8 +381,9 @@ try {
     await shot(admin, "m9-super-admin-desktop-view-exam");
     await goto(admin, `${BASE}/admin/examinations/invitations?exam=${adminExamId}`);
     const adminLink = await admin.locator('input[aria-label="Unique examination access link"]').inputValue().catch(() => "");
+    const adminCode = await admin.locator('input[aria-label="Examination access code"]').inputValue().catch(() => "");
     if (adminLink.includes("/exam/join/")) {
-      const c = await candidateStart(browser, adminLink, "M9AdminGraph");
+      const c = await candidateStart(browser, { link: adminLink, code: adminCode }, "M9AdminGraph");
       await step("m9-super-admin-candidate: graphing calculator available", async () => {
         if (!(await c.page.getByRole("button", { name: "Graphing calculator" }).count())) throw new Error("graphing launcher missing");
         return "visible";
