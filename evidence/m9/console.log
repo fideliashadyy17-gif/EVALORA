@@ -1,0 +1,42 @@
+PASS  m9-owner-desktop: legacy exam with calculator:true keeps Scientific — legacy scientific preserved
+PASS  m9-owner-desktop-Graphing: new exam defaults to no calculator — default none
+PASS  m9-owner-desktop: create graphing exam — c73e9a40-8876-4789-9e1a-5845c1084cfd
+PASS  m9-owner-desktop: View exam shows graphing calculator — badge + launcher
+PASS  m9-owner-desktop: open graphing exam and read share link — https://evalora-edu.online/exam/join/5eac3b7d-e7e5-4e0d-9d32-4cecc94ff86d
+PASS  m9-owner-desktop-graphing-candidate: graphing calculator button visible — visible (▤ Graphing calculator ▸)
+PASS  m9-owner-desktop-graphing-candidate: non-modal panel fits viewport — 336x520 in 1440x900
+PASS  m9-owner-desktop-graphing-candidate: scientific + graphing UI present — DEG/RAD, nCr, graphing tools
+PASS  m9-owner-desktop-graphing-candidate: plot multiple functions — 2 curve segments
+PASS  m9-owner-desktop-graphing-candidate: select f1 — f1 selected
+PASS  m9-owner-desktop-graphing-candidate: zeros — x = -2 x = 2
+PASS  m9-owner-desktop-graphing-candidate: intersections — f1 ∩ f2: (-2, 0), (3, 5)
+PASS  m9-owner-desktop-graphing-candidate: numerical derivative — f'(3) ≈ 6
+PASS  m9-owner-desktop-graphing-candidate: numerical definite integral — ∫[0, 3] f(x) dx ≈ -3
+PASS  m9-owner-desktop-graphing-candidate: table of values — 9 rows
+PASS  m9-owner-desktop-graphing-candidate: window zoom/pan/reset — window restored to -10
+PASS  m9-owner-desktop-graphing-candidate: draggable and reducible without covering the question — moved, minimized and restored with functions intact
+PASS  m9-owner-desktop-graphing-candidate: calculator clears when attempt ends — sessionStorage cleared
+PASS  m9-owner-phone-graphing-candidate: graphing calculator button visible — visible (▤ Graphing calculator ▸)
+PASS  m9-owner-phone-graphing-candidate: non-modal panel fits viewport — 374x760 in 390x844
+PASS  m9-owner-phone-graphing-candidate: scientific + graphing UI present — DEG/RAD, nCr, graphing tools
+PASS  m9-owner-phone-graphing-candidate: plot multiple functions — 2 curve segments
+PASS  m9-owner-phone-graphing-candidate: select f1 — f1 selected
+PASS  m9-owner-phone-graphing-candidate: zeros — x = -2 x = 2
+PASS  m9-owner-phone-graphing-candidate: intersections — f1 ∩ f2: (-2, 0), (3, 5)
+PASS  m9-owner-phone-graphing-candidate: numerical derivative — f'(3) ≈ 6
+PASS  m9-owner-phone-graphing-candidate: numerical definite integral — ∫[0, 3] f(x) dx ≈ -3
+PASS  m9-owner-phone-graphing-candidate: table of values — 9 rows
+PASS  m9-owner-phone-graphing-candidate: window zoom/pan/reset — window restored to -10
+PASS  m9-owner-desktop-Basic: new exam defaults to no calculator — default none
+PASS  m9-owner-desktop: create basic exam — 30bb8a97-d66d-4fb9-bf50-11d49bb2a584
+PASS  m9-owner-desktop-basic-candidate: only basic calculator offered — basic keys only
+PASS  m9-owner-desktop-None: new exam defaults to no calculator — default none
+PASS  m9-owner-desktop: create no-calculator exam — a6f75770-408b-4edd-9e20-80a8f8bc8f20
+PASS  m9-owner-desktop-none-candidate: no calculator launcher — no calculator
+PASS  m9-owner-desktop-Scientific: new exam defaults to no calculator — default none
+PASS  m9-owner-desktop: create scientific exam — 1bd1fa52-c1dd-4433-b9db-e2b4fd92744b
+PASS  m9-super-admin-desktop: create graphing exam defaults to none — 2840ff66-b67c-4a53-a798-953903bf558b
+PASS  m9-super-admin-desktop: View exam offers graphing calculator — badge + launcher
+PASS  m9-super-admin-candidate: graphing calculator available — visible
+
+M9 acceptance: 40 PASS / 0 FAIL.
