@@ -108,9 +108,16 @@ async function candidateStart(browser, accessLink, firstName, phone = false) {
   await page.locator('input[placeholder="First name *"]').fill(firstName);
   await page.locator('input[placeholder="Last name *"]').fill("M9Candidate");
   await page.locator('input[type="checkbox"]').first().check();
+  // The organization may require camera/microphone checks. In headless CI they
+  // either pass with fake media or surface an acknowledgement checkbox.
+  const ack = page.getByText("I understand these checks could not be completed", { exact: false })
+    .locator("xpath=..").locator('input[type="checkbox"]');
+  try { await ack.waitFor({ timeout: 12_000 }); await ack.check(); } catch { /* checks cleared */ }
+  const begin = page.getByRole("button", { name: /Verify and Begin|Confirm the device check to continue/ }).first();
+  await begin.waitFor({ state: "visible", timeout: 15_000 });
   await Promise.all([
     page.waitForURL(/\/take-exam\/[0-9a-f-]{36}/, { timeout: 60_000 }),
-    page.getByRole("button", { name: "Verify and Begin" }).click(),
+    begin.click(),
   ]);
   await page.waitForTimeout(700);
   return { context, page, attemptId: page.url().match(/\/take-exam\/([0-9a-f-]{36})/)?.[1] };
@@ -215,7 +222,10 @@ async function runGraphingCandidate(page, tag, phone = false) {
   await shot(page, `m9-${tag}-graphing`);
 }
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({
+  headless: true,
+  args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+});
 try {
   const ownerCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const owner = await ownerCtx.newPage();
