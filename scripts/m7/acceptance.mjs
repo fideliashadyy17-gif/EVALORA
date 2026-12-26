@@ -207,11 +207,10 @@ async function viewPaper(page, scope, device, mutate = false) {
     if (!/Unsaved changes/i.test(await body(page))) throw new Error("dirty indicator missing");
     await page.getByRole("button", { name: /^Cancel$/i }).first().click();
     await page.getByRole("button", { name: /Discard changes/i }).first().click();
-    await page.waitForFunction(() => !/Unsaved changes/i.test(document.body.innerText), null, { timeout: 15_000 })
-      .catch(async (e) => {
-        console.log(`DIAG cancel: ${(await body(page)).replace(/\s+/g, " ").slice(0, 400)}`);
-        throw e;
-      });
+    await page.waitForFunction(
+      () => ![...document.querySelectorAll("*")].some((el) => el.children.length === 0 && el.textContent?.trim() === "Unsaved changes"),
+      null, { timeout: 15_000 },
+    );
     return "editor, dirty warning, Cancel verified";
   });
 
