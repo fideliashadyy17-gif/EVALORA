@@ -222,7 +222,7 @@ async function viewPaper(page, scope, device, mutate = false) {
     if (!/Unsaved changes/i.test(await body(page))) throw new Error("dirty indicator missing");
     await page.getByRole("button", { name: /^Cancel$/i }).first().click();
     await page.getByRole("button", { name: /Discard changes/i }).first().click();
-    if (/Unsaved changes/i.test(await body(page))) throw new Error("Cancel did not discard changes");
+    await page.waitForFunction(() => !/Unsaved changes/i.test(document.body.innerText), null, { timeout: 15_000 });
     return "editor, dirty warning, Cancel verified";
   });
 
@@ -236,8 +236,8 @@ async function viewPaper(page, scope, device, mutate = false) {
     if (!t.includes("Confirm paper changes")) throw new Error("confirmation modal missing");
     await shot(page, `${tag}-confirm`);
     await page.getByRole("button", { name: /Confirm & save/i }).first().click();
-    await page.waitForTimeout(1200);
-    if (/Confirm paper changes/.test(await body(page))) throw new Error("confirmation did not close");
+    await page.getByText("Confirm paper changes").waitFor({ state: "hidden", timeout: 30_000 });
+    if (!/Paper saved/i.test(await body(page))) throw new Error("save success message missing");
     return "reorder saved immediately";
   });
   await shot(page, `${tag}-saved`);
