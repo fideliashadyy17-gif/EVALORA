@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { GraphingCalculator } from "./GraphingCalculator";
-import { normalizeGraphingFunctions, normalizeWindow } from "@/lib/graphingCalc";
+import { GRAPHING_COLORS, normalizeGraphingFunctions, normalizeWindow } from "@/lib/graphingCalc";
 
 /**
  * A scientific calculator for examinations.
@@ -779,7 +779,8 @@ export function CalculatorLauncher({
   const [rect, setRect] = useState<PanelRect>(() => defaultRect());
   const [snapshot, setSnapshot] = useState<CalculatorSnapshot | null>(null);
   const [graphingState, setGraphingState] = useState<import("@/lib/graphingCalc").GraphingSnapshot>(() => ({
-    functions: [],
+    // Start with one ready-to-type function row so a candidate can plot at once.
+    functions: [{ id: "f1", expression: "", color: GRAPHING_COLORS[0], visible: true }],
     window: { xMin: -10, xMax: 10, yMin: -8, yMax: 8 },
   }));
   const [interacting, setInteracting] = useState(false);

@@ -67,7 +67,7 @@ Module._load = function (request, parent) {
     // GraphingCalculator is a separate React component; its own precision
     // checks live in scripts/test-m9-calculator.mjs.
     if (request === "./GraphingCalculator") return { GraphingCalculator: () => null };
-    if (request === "@/lib/graphingCalc") return { normalizeGraphingFunctions: (v) => v ?? [], normalizeWindow: (v) => v ?? {} };
+    if (request === "@/lib/graphingCalc") return { normalizeGraphingFunctions: (v) => v ?? [], normalizeWindow: (v) => v ?? {}, GRAPHING_COLORS: ["#0a5c36"] };
   }
   return originalLoad.apply(this, arguments);
 };

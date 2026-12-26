@@ -71,7 +71,7 @@ const calc = loadVirtual("components/Calculator.tsx", {
   "./GraphingCalculator": { GraphingCalculator: () => null },
   "@/lib/graphingCalc": {
     normalizeGraphingFunctions: (v) => v ?? [],
-    normalizeWindow: (v) => v ?? { xMin: -10, xMax: 10, yMin: -8, yMax: 8 },
+    normalizeWindow: (v) => v ?? { xMin: -10, xMax: 10, yMin: -8, yMax: 8 }, GRAPHING_COLORS: ["#0a5c36"],
   },
 });
 const graph = loadVirtual("lib/graphingCalc.ts");
