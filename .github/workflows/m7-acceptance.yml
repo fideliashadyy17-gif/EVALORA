@@ -64,7 +64,9 @@ jobs:
           curl -fsS "${BASE_URL}/api/health" | tee "${EVIDENCE_DIR}/health.json"
           echo ""
       - name: Run M7 acceptance proof
-        run: node scripts/m7/acceptance.mjs 2>&1 | tee /tmp/m7-acceptance.log
+        run: |
+          set -o pipefail
+          node scripts/m7/acceptance.mjs 2>&1 | tee "${EVIDENCE_DIR}/console.log"
       - name: Upload screenshots (always)
         if: always()
         uses: actions/upload-artifact@v4
