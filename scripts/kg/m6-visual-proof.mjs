@@ -75,10 +75,9 @@ try {
       try {
         await sel.click({ timeout: 8000 });
       } catch {
-        console.error("DIAG url:", page.url());
-        console.error("DIAG buttons:", JSON.stringify((await page.locator("button").allInnerTexts()).slice(0, 30)));
-        console.error("DIAG body:", (await page.locator("body").innerText()).slice(0, 600));
-        throw new Error(`Cannot select Question ${t.item.pos} on ${page.url()}`);
+        const buttons = JSON.stringify((await page.locator("button").allInnerTexts()).slice(0, 30));
+        const body = (await page.locator("body").innerText()).slice(0, 600).replace(/\s*\n\s*/g, " | ");
+        throw new Error(`Cannot select Question ${t.item.pos} on ${page.url()} | buttons=${buttons} | body=${body}`);
       }
       await page.waitForTimeout(500);
       const svgCount = await page.locator("figure svg, svg[role='img']").count();
