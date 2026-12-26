@@ -137,7 +137,10 @@ async function candidateStart(browser, access, firstName, phone = false) {
 async function runGraphingCandidate(page, tag, phone = false) {
   const launcher = page.getByRole("button", { name: "Graphing calculator" });
   await step(`m9-${tag}: graphing calculator button visible`, async () => {
-    if (!(await launcher.count())) throw new Error("graphing launcher missing");
+    if (!(await launcher.count())) {
+      await shot(page, `m9-${tag}-launcher-missing`);
+      throw new Error(`graphing launcher missing | URL=${page.url()} | BODY=${(await body(page)).replace(/\s+/g, " ").slice(0, 700)}`);
+    }
     return "visible";
   });
   await launcher.first().click();
