@@ -71,7 +71,7 @@ try {
     for (const t of targets) {
       const quizId = quizByPrefix[t.item.quiz];
       await page.goto(`${BASE}/admin/quizzes/${quizId}/preview`, { waitUntil: "networkidle" });
-      await page.locator("button", { hasText: new RegExp(`^Question ${t.item.pos}\\b`) }).first().click();
+      await page.locator("button", { hasText: new RegExp(`^Question ${t.item.pos}(?!\\d)`) }).first().click();
       await page.waitForTimeout(500);
       const svgCount = await page.locator("figure svg, svg[role='img']").count();
       if (svgCount < 1) fail(`${device}/${t.label}: no diagram SVG rendered in View quiz`);
