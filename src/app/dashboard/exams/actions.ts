@@ -91,10 +91,13 @@ export async function setExamStatus(formData: FormData) {
     .eq("organization_id", org.id);
   if (status === "open") query = query.neq("status", "paused");
   const { data, error } = await query.select("id").maybeSingle();
-  if (error || !data) redirect("/dashboard/exams?e=status");
   revalidatePath("/dashboard/exams");
   revalidatePath(`/dashboard/exams/${id}`);
-  redirect("/dashboard/exams?ok=status");
+  revalidatePath(`/dashboard/exams/${id}/view`);
+  const rawBack = String(formData.get("back") ?? "");
+  const back = rawBack === `/dashboard/exams/${id}/view` ? rawBack : "/dashboard/exams";
+  if (error || !data) redirect(`${back}?e=status`);
+  redirect(`${back}?ok=status`);
 }
 
 /**
@@ -173,11 +176,13 @@ export async function updateExamLockdown(formData: FormData) {
   };
 
   const { error: updateError } = await supabase.from("exams").update({ settings: updatedSettings }).eq("id", id).eq("organization_id", org.id);
-  if (updateError) redirect(`/dashboard/exams/${id}?e=lockdown`);
-
   revalidatePath("/dashboard/exams");
   revalidatePath(`/dashboard/exams/${id}`);
-  redirect(`/dashboard/exams/${id}?ok=lockdown`);
+  revalidatePath(`/dashboard/exams/${id}/view`);
+  const rawBack = String(formData.get("back") ?? "");
+  const back = rawBack === `/dashboard/exams/${id}/view` ? rawBack : `/dashboard/exams/${id}`;
+  if (updateError) redirect(`${back}?e=lockdown`);
+  redirect(`${back}?ok=lockdown`);
 }
 
 /**
@@ -932,7 +937,9 @@ export async function updateExamProctoring(formData: FormData) {
   const back =
     rawReturn === `/dashboard/exams/${examId}/proctor`
       ? `/dashboard/exams/${examId}/proctor`
-      : `/dashboard/exams/${examId}`;
+      : rawReturn === `/dashboard/exams/${examId}/view`
+        ? `/dashboard/exams/${examId}/view`
+        : `/dashboard/exams/${examId}`;
   if (
     !org ||
     (org.status !== "active" && ctx.profile.platform_role !== "super_admin") ||
@@ -1036,7 +1043,8 @@ export async function updateExamEligibleClasses(formData: FormData) {
   const org = activeOrg(ctx);
   const id = String(formData.get("exam_id") ?? "");
   if (!UUID_ONLY.test(id)) redirect("/dashboard/exams");
-  const back = `/dashboard/exams/${id}`;
+  const rawBack = String(formData.get("back") ?? "");
+  const back = rawBack === `/dashboard/exams/${id}/view` ? rawBack : `/dashboard/exams/${id}`;
   if (!org || (org.status !== "active" && ctx.profile.platform_role !== "super_admin") || !(await canOperate(ctx, org.id, "exams.edit", "examinations"))) redirect("/dashboard/exams");
 
   const requested = [...new Set(

@@ -25,7 +25,7 @@ import { canOperateMany } from "@/lib/operationalAccess";
 import { GRADING_METHOD_LABEL, MODERATION_LABEL, rubricForQuestion, type ExamRubricLink, type RubricCriterion } from "@/lib/grading";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import type { RichDoc } from "@/lib/content";
-import { Calendar, Clock3, FileText, Printer, ShieldCheck, SlidersHorizontal, Video } from "lucide-react";
+import { Calendar, Clock3, Eye, FileText, Printer, ShieldCheck, SlidersHorizontal, Video } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
@@ -1238,6 +1238,10 @@ export default async function ExamDetailPage({
                 Score adjustment
               </ButtonLink>
             )}
+            <ButtonLink href={`/dashboard/exams/${id}/view`} variant="gold" className="px-3 py-2 text-xs">
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              View exam
+            </ButtonLink>
             {canEditExam && examPrintableEnabled && (
               <ButtonLink href={`/dashboard/exams/${id}/paper`} variant="outline" className="px-3 py-2 text-xs">
                 <Printer className="h-3.5 w-3.5" aria-hidden="true" />
