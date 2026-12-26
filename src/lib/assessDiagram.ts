@@ -16,12 +16,14 @@
  *   table              a plain data table
  *   number_line        a single number line with ticks, points and an optional
  *                      shaded interval (open or closed bounds)
+ *   shape_choices      large, uniformly styled geometric shapes labelled A–D
+ *                      for "which shape…" questions (no colour/size answer cue)
  */
 
 export const ASSESS_DIAGRAM_KINDS = [
   "tape", "double_number_line", "venn2", "stem_leaf", "box_plot",
   "cumulative_curve", "histogram", "shape_pattern", "grid_pattern",
-  "term_graph", "table", "number_line",
+  "term_graph", "table", "number_line", "shape_choices",
 ] as const;
 export type AssessDiagramKind = (typeof ASSESS_DIAGRAM_KINDS)[number];
 
@@ -65,10 +67,13 @@ export interface AssessDiagramSpec {
     interval?: { from: number; to: number; fromClosed?: boolean; toClosed?: boolean; fromLabel?: string; toLabel?: string };
     points?: { at: number; label?: string; open?: boolean }[];
   };
+  // shape_choices — four large, identical-style shapes with option letters.
+  shapeChoices?: { label: string; shape: "square" | "rectangle" | "triangle" | "circle" }[];
 }
 
 export type VennRegion = "leftOnly" | "both" | "rightOnly" | "outside" | "left" | "right" | "union";
 const VENN_REGIONS: VennRegion[] = ["leftOnly", "both", "rightOnly", "outside", "left", "right", "union"];
+const SHAPE_CHOICE_SHAPES = ["square", "rectangle", "triangle", "circle"] as const;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   Boolean(v) && typeof v === "object" && !Array.isArray(v);
@@ -236,6 +241,14 @@ export function normaliseAssessDiagram(raw: unknown): AssessDiagramSpec | null {
       }
       spec.numberLine = line;
     }
+  }
+  if (kind === "shape_choices" && Array.isArray(raw.shapeChoices)) {
+    spec.shapeChoices = raw.shapeChoices.slice(0, 6).flatMap((c) => {
+      if (!isRecord(c)) return [];
+      const shape = s(c.shape);
+      if (!(SHAPE_CHOICE_SHAPES as readonly string[]).includes(shape)) return [];
+      return [{ label: s(c.label), shape: shape as "square" | "rectangle" | "triangle" | "circle" }];
+    });
   }
   return spec;
 }

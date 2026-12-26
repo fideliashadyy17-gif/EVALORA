@@ -30,6 +30,7 @@ function renderKind(spec: AssessDiagramSpec) {
     case "shape_pattern": return <Shapes spec={spec} />;
     case "grid_pattern": return <GridPattern spec={spec} />;
     case "number_line": return <NumberLine spec={spec} />;
+    case "shape_choices": return <ShapeChoices spec={spec} />;
     default: return <Axes spec={spec} />;
   }
 }
@@ -273,6 +274,44 @@ function Table({ spec }: { spec: AssessDiagramSpec }) {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/**
+ * Four large, uniformly styled geometric shapes, each with its option letter.
+ * Every figure uses the same fill, stroke and bounding size so neither colour
+ * nor size gives away the correct answer; the letters match the choices.
+ */
+function ShapeChoices({ spec }: { spec: AssessDiagramSpec }) {
+  const choices = spec.shapeChoices ?? [];
+  return (
+    <div className="flex flex-wrap items-start justify-center gap-4 sm:gap-6">
+      {choices.map((c, i) => (
+        <div key={i} className="text-center">
+          <svg
+            viewBox="0 0 110 110"
+            className="mx-auto"
+            style={{ width: 116, height: 116 }}
+            role="img"
+            aria-label={`${c.label}: ${c.shape}`}
+          >
+            {c.shape === "square" && (
+              <rect x={14} y={14} width={82} height={82} fill="#e7efe9" stroke={accent} strokeWidth={3} />
+            )}
+            {c.shape === "rectangle" && (
+              <rect x={6} y={26} width={98} height={58} fill="#e7efe9" stroke={accent} strokeWidth={3} />
+            )}
+            {c.shape === "triangle" && (
+              <path d="M 55 12 L 99 98 L 11 98 Z" fill="#e7efe9" stroke={accent} strokeWidth={3} strokeLinejoin="round" />
+            )}
+            {c.shape === "circle" && (
+              <circle cx={55} cy={55} r={42} fill="#e7efe9" stroke={accent} strokeWidth={3} />
+            )}
+          </svg>
+          <p className="mt-1 text-lg font-bold text-ink">{c.label}</p>
+        </div>
+      ))}
     </div>
   );
 }
