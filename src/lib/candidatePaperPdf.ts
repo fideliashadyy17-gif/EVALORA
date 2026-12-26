@@ -2574,6 +2574,59 @@ export class PaperLayout {
   drawAssessDiagramSpec(spec: AssessDiagramSpec, x: number, maxW: number): void {
     const title = spec.title ? formatProseWithMath(spec.title) : null;
 
+    if (spec.kind === "shape_choices" && spec.shapeChoices?.length) {
+      const choices = spec.shapeChoices;
+      const cardW = Math.min(maxW, 380);
+      const cardX = x + Math.max(0, (maxW - cardW) / 2);
+      const cardH = 122 + (title ? 16 : 0);
+      this.ensure(cardH + 6);
+      const topY = this.y;
+      const bottomY = topY - cardH;
+      this.page.drawRectangle({
+        x: cardX, y: bottomY, width: cardW, height: cardH,
+        color: C_WHITE, borderColor: C_RULE, borderWidth: 0.6,
+      });
+      if (title) {
+        this.page.drawText(this.truncate(title, cardW - 16, this.fontBold, 8.8), {
+          x: cardX + 8, y: topY - 13, size: 8.8, font: this.fontBold, color: C_EVERGREEN_DARK,
+        });
+      }
+      const slotW = cardW / choices.length;
+      const size = Math.min(54, slotW - 14);
+      const cy = bottomY + 56;
+      choices.forEach((c, i) => {
+        const cx = cardX + slotW * (i + 0.5);
+        const left = cx - size / 2;
+        const baseY = cy - size / 2;
+        const shape = {
+          color: C_EVERGREEN_SOFT,
+          borderColor: C_EVERGREEN,
+          borderWidth: 1.3,
+        };
+        if (c.shape === "circle") {
+          this.page.drawCircle({ x: cx, y: cy, size: size / 2, ...shape });
+        } else if (c.shape === "triangle") {
+          const top = { x: cx, y: cy + size / 2 };
+          const bl = { x: left, y: baseY };
+          const br = { x: left + size, y: baseY };
+          for (const [a, b] of [[top, bl], [bl, br], [br, top]] as const) {
+            this.page.drawLine({ start: a, end: b, thickness: 1.3, color: C_EVERGREEN });
+          }
+        } else {
+          const w = c.shape === "rectangle" ? size : size * 0.86;
+          const h = c.shape === "rectangle" ? size * 0.62 : size * 0.86;
+          this.page.drawRectangle({ x: cx - w / 2, y: cy - h / 2, width: w, height: h, ...shape });
+        }
+        const lbl = formatProseWithMath(c.label);
+        const lw = this.fontBold.widthOfTextAtSize(lbl, 10);
+        this.page.drawText(lbl, {
+          x: cx - lw / 2, y: bottomY + 14, size: 10, font: this.fontBold, color: C_INK,
+        });
+      });
+      this.y = bottomY - 8;
+      return;
+    }
+
     if (spec.kind === "table" && spec.columns?.length) {
       this.drawGridTable(
         spec.columns,
