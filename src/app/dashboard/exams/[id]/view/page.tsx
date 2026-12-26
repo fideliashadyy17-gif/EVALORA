@@ -1,4 +1,5 @@
 import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
+import { ButtonLink } from "@/components/ui";
 import { ExamPreviewClient } from "@/components/ExamPreviewClient";
 import { loadExamPreview } from "@/lib/examPreview";
 import type { Metadata } from "next";
@@ -31,6 +32,7 @@ export default async function DashboardViewExamPage({ params }: { params: Promis
         eyebrow="Examinations · Candidate preview"
         title="View exam"
         description={`${data.title} — exact candidate rendering, answers hidden by default.`}
+        actions={<ButtonLink href={`/dashboard/paper-builder/${data.quiz_id}/view`} variant="outline">View paper</ButtonLink>}
       />
       <ExamPreviewClient
         data={data}
