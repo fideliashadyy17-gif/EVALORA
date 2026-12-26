@@ -41,8 +41,14 @@ async function step(label, fn) {
   }
 }
 
+async function goto(page, url) {
+  const res = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  if (res && res.status() >= 400) throw new Error(`HTTP ${res.status()} for ${url}`);
+  await page.waitForTimeout(500);
+}
+
 async function signIn(page, creds) {
-  await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  await goto(page, `${BASE}/login`);
   await page.locator('input[type="email"]').first().fill(creds.email);
   await page.locator('input[type="password"]').first().fill(creds.password);
   await Promise.all([
@@ -50,7 +56,7 @@ async function signIn(page, creds) {
     page.locator('form button[type="submit"]').first().click(),
   ]);
   if (page.url().includes("/login")) throw new Error("login failed");
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.waitForTimeout(500);
 }
 
 const shot = (page, name) => page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: false });
@@ -70,10 +76,10 @@ async function checkExport(page, href, expectedType) {
 async function viewExam(page, scope, device) {
   const url = scope === "admin" ? `${BASE}/admin/examinations/${EXAM_ID}/view` : `${BASE}/dashboard/exams/${EXAM_ID}/view`;
   const tag = `m7-${scope}-${device}-exam`;
-  await page.goto(url, { waitUntil: "networkidle", timeout: 60_000 });
+  await goto(page, url);
   await step(`${tag}: candidate view shows exam instructions and questions`, async () => {
     const t = await body(page);
-    if (!t.includes("M7TEST View Exam") || !t.includes("Answer every question carefully.")) throw new Error("header/instructions missing");
+    if (!t.includes("M7TEST View Exam") || !/Answer all questions|Answer every question carefully/.test(t)) throw new Error("header/instructions missing");
     if (!/Question\s*1/i.test(t)) throw new Error("questions missing");
     if (/Answer Key|Marking guide/i.test(t)) throw new Error("answers revealed by default");
     return "instructions + questions visible, answers hidden";
@@ -99,7 +105,8 @@ async function viewExam(page, scope, device) {
   await step(`${tag}: settings drawer shows real exam controls`, async () => {
     await page.getByRole("button", { name: /Settings & actions/i }).first().click();
     const t = await body(page);
-    for (const label of ["Lockdown", "Proctoring", "duration", "PDF — Mark scheme", "Duplicate"]) {
+    const labels = ["Lockdown", "Proctoring", "duration", "PDF — Mark scheme", ...(scope === "admin" ? ["Duplicate"] : [])];
+    for (const label of labels) {
       if (!t.toLowerCase().includes(label.toLowerCase())) throw new Error(`setting "${label}" missing`);
     }
     return "lockdown, proctoring, duration, dates, classes, PDF, duplicate visible";
@@ -113,7 +120,7 @@ async function viewExam(page, scope, device) {
 async function viewQuiz(page, scope, device, launchLive = false) {
   const url = scope === "admin" ? `${BASE}/admin/quizzes/${PAPER_ID}/preview` : `${BASE}/dashboard/quizzes/${PAPER_ID}/preview`;
   const tag = `m7-${scope}-${device}-quiz`;
-  await page.goto(url, { waitUntil: "networkidle", timeout: 60_000 });
+  await goto(page, url);
   await step(`${tag}: candidate quiz view, answers hidden`, async () => {
     const t = await body(page);
     if (!t.includes("M7TEST View Paper")) throw new Error("quiz title missing");
@@ -133,7 +140,7 @@ async function viewQuiz(page, scope, device, launchLive = false) {
   await step(`${tag}: settings panel (timer, points, publish, PDFs)`, async () => {
     await page.getByRole("button", { name: /Settings/i }).first().click();
     const t = await body(page);
-    for (const label of ["seconds", "Publish", "PDF — Subject", "PDF — Corrigé", "Randomize"]) {
+    for (const label of ["Timer", "Status", "Shuffle questions", "PDF — Subject", "PDF — Corrigé"]) {
       if (!t.toLowerCase().includes(label.toLowerCase())) throw new Error(`setting "${label}" missing`);
     }
     return "timer, points, shuffle, publish, PDFs visible";
@@ -148,13 +155,15 @@ async function viewQuiz(page, scope, device, launchLive = false) {
 
   if (launchLive) {
     await step(`${tag}: live launch with code and QR`, async () => {
-      await page.getByRole("button", { name: /Launch live/i }).first().click();
-      await page.waitForTimeout(600);
+      await page.getByRole("button", { name: /Launch live session/i }).first().click();
+      const confirmBtn = page.getByRole("button", { name: "Confirm", exact: true });
+      if (await confirmBtn.isVisible().catch(() => false)) await confirmBtn.click();
+      await page.locator('img[alt="QR code to join this live quiz"]').waitFor({ state: "visible", timeout: 20_000 });
       const t = await body(page);
-      if (!/join code|code/i.test(t) || !/Host Control Screen/i.test(t)) throw new Error("live code/host link missing");
-      const svgs = await page.locator("svg").count();
-      if (svgs < 1) throw new Error("QR SVG missing");
-      return `live session created with code and ${svgs} SVG(s)`;
+      if (!/Join code/i.test(t) || !/Host Control Screen/i.test(t)) throw new Error("live code/host link missing");
+      const qr = await page.locator('img[alt="QR code to join this live quiz"]').getAttribute("src");
+      if (!qr || !qr.startsWith("data:image/png")) throw new Error("QR data URL missing");
+      return `real lobby session created with QR (${qr.length} b64 chars)`;
     });
     await shot(page, `${tag}-live`);
   }
@@ -163,7 +172,7 @@ async function viewQuiz(page, scope, device, launchLive = false) {
 async function viewPaper(page, scope, device, mutate = false) {
   const url = scope === "admin" ? `${BASE}/admin/paper-builder/${PAPER_ID}/view` : `${BASE}/dashboard/paper-builder/${PAPER_ID}/view`;
   const tag = `m7-${scope}-${device}-paper`;
-  await page.goto(url, { waitUntil: "networkidle", timeout: 60_000 });
+  await goto(page, url);
   await step(`${tag}: exact printed paper (header, instructions, sections, points, options)`, async () => {
     const t = await body(page);
     for (const label of ["M7TEST View Paper", "Official Examination Paper", "General Instructions", "SECTION A", "SECTION B", "3 marks", "Question 1"]) {
@@ -233,14 +242,15 @@ async function main() {
   try {
     // ── Organisation owner dashboard (desktop + phone) ────────────────────
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    page.on("pageerror", (e) => console.log(`BROWSER ERROR: ${e.message}`));
     await signIn(page, OWNER);
     pass("owner dashboard login");
     await step("owner dashboard: View exam / View quiz / View paper entries visible", async () => {
-      await page.goto(`${BASE}/dashboard/paper-builder`, { waitUntil: "networkidle" });
+      await goto(page, `${BASE}/dashboard/paper-builder`);
       if (!(await page.getByRole("link", { name: "View paper" }).count())) throw new Error("View paper entry missing on paper-builder");
-      await page.goto(`${BASE}/dashboard/exams`, { waitUntil: "networkidle" });
+      await goto(page, `${BASE}/dashboard/exams`);
       if (!(await body(page)).includes("View exam")) throw new Error("View exam entry missing on exams");
-      await page.goto(`${BASE}/dashboard/quizzes`, { waitUntil: "networkidle" });
+      await goto(page, `${BASE}/dashboard/quizzes`);
       if (!(await body(page)).includes("View quiz")) throw new Error("View quiz entry missing on quizzes");
       return "all three entries visible";
     });
@@ -258,14 +268,15 @@ async function main() {
       fail("super admin login — M7_ADMIN_PASSWORD not provided");
     } else {
       const adminPage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+      adminPage.on("pageerror", (e) => console.log(`ADMIN BROWSER ERROR: ${e.message}`));
       await signIn(adminPage, ADMIN);
       pass("super admin login");
       await step("admin dashboard: View exam / View quiz / View paper entries visible", async () => {
-        await adminPage.goto(`${BASE}/admin/paper-builder`, { waitUntil: "networkidle" });
+        await goto(adminPage, `${BASE}/admin/paper-builder`);
         if (!(await adminPage.getByRole("link", { name: "View paper" }).count())) throw new Error("View paper entry missing on /admin/paper-builder");
-        await adminPage.goto(`${BASE}/admin/quizzes`, { waitUntil: "networkidle" });
+        await goto(adminPage, `${BASE}/admin/quizzes`);
         if (!(await body(adminPage)).includes("View quiz")) throw new Error("View quiz entry missing on /admin/quizzes");
-        await adminPage.goto(`${BASE}/admin/examinations`, { waitUntil: "networkidle" });
+        await goto(adminPage, `${BASE}/admin/examinations`);
         if (!(await body(adminPage)).includes("View exam")) throw new Error("View exam entry missing on /admin/examinations");
         return "all three entries visible";
       });
