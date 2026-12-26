@@ -392,7 +392,8 @@ try {
     try { await kindSelect.waitFor({ timeout: 20_000 }); }
     catch {
       await shot(admin, "m9-super-admin-form-failure");
-      throw new Error(`calculator_kind missing | URL=${admin.url()} | BODY=${(await body(admin)).replace(/\s+/g, " ").slice(0, 900)}`);
+      const selects = await admin.locator("select").evaluateAll((els) => els.map((e) => e.getAttribute("name")));
+      throw new Error(`calculator_kind missing | selects=${JSON.stringify(selects)} | URL=${admin.url()} | BODY=${(await body(admin)).replace(/\s+/g, " ").slice(0, 2200)}`);
     }
     const value = await kindSelect.inputValue();
     if (value !== "none") throw new Error(`expected none, got ${value}`);
