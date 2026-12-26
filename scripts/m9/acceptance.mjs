@@ -375,7 +375,11 @@ try {
   await step("m9-super-admin-desktop: create graphing exam defaults to none", async () => {
     await goto(admin, `${BASE}/admin/examinations/new`);
     const orgSelect = admin.locator('select[name="org"]');
-    await orgSelect.waitFor({ timeout: 20_000 });
+    try { await orgSelect.waitFor({ timeout: 20_000 }); }
+    catch {
+      await shot(admin, "m9-super-admin-new-failure");
+      throw new Error(`org select missing | URL=${admin.url()} | BODY=${(await body(admin)).replace(/\s+/g, " ").slice(0, 700)}`);
+    }
     const orgVal = await orgSelect.locator("option").nth(1).getAttribute("value").catch(() => null);
     if (!orgVal) throw new Error("no organization available");
     await orgSelect.selectOption(orgVal);
