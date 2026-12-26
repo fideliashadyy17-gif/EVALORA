@@ -135,6 +135,10 @@ async function candidateStart(browser, access, firstName, phone = false) {
 }
 
 async function runGraphingCandidate(page, tag, phone = false) {
+  if (phone) {
+    const tools = page.getByRole("button", { name: "Tools" });
+    if (await tools.count()) await tools.first().click();
+  }
   const launcher = page.locator('[data-testid="calculator-launcher"]');
   await step(`m9-${tag}: graphing calculator button visible`, async () => {
     try { await launcher.first().waitFor({ state: "visible", timeout: 20_000 }); }
@@ -166,8 +170,11 @@ async function runGraphingCandidate(page, tag, phone = false) {
     return "DEG/RAD, nCr, graphing tools";
   });
   await step(`m9-${tag}: plot multiple functions`, async () => {
-    await page.getByRole("textbox", { name: "Function 1 of x" }).fill("x^2 - 4");
-    await page.getByRole("button", { name: "Add function" }).click();
+    const add = page.getByRole("button", { name: "Add function" });
+    const first = page.getByRole("textbox", { name: "Function 1 of x" });
+    if (!(await first.count())) await add.click();
+    await first.fill("x^2 - 4");
+    await add.click();
     await page.getByRole("textbox", { name: "Function 2 of x" }).fill("x + 2");
     await page.waitForTimeout(400);
     const paths = await page.locator('[data-testid="graphing-plot"] path').count();
@@ -284,12 +291,12 @@ try {
       await step("m9-owner-desktop-graphing-candidate: calculator clears when attempt ends", async () => {
         const key = `evalora-calculator-${desktop.attemptId}`;
         // Submit the attempt through the exam's own finish flow.
-        const finishBtn = desktop.page.getByRole("button", { name: /Finish|Submit/i }).first();
-        if (!(await finishBtn.count())) throw new Error("finish button missing");
+        const finishBtn = desktop.page.getByRole("button", { name: "Submit examination" }).first();
+        await finishBtn.waitFor({ state: "visible", timeout: 20_000 });
         await finishBtn.click();
-        await desktop.page.waitForTimeout(300);
-        const confirm = desktop.page.getByRole("button", { name: /Confirm|Yes, submit|Submit exam/i }).first();
-        if (await confirm.count()) await confirm.click();
+        const confirm = desktop.page.getByRole("button", { name: "Yes, submit now" }).first();
+        await confirm.waitFor({ state: "visible", timeout: 20_000 });
+        await confirm.click();
         await desktop.page.waitForTimeout(1200);
         const raw = await desktop.page.evaluate((k) => sessionStorage.getItem(k), key);
         if (raw) throw new Error(`calculator state still stored: ${raw.slice(0, 80)}`);
