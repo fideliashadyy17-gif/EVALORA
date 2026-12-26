@@ -71,7 +71,15 @@ try {
     for (const t of targets) {
       const quizId = quizByPrefix[t.item.quiz];
       await page.goto(`${BASE}/admin/quizzes/${quizId}/preview`, { waitUntil: "networkidle" });
-      await page.locator("button", { hasText: new RegExp(`^Question ${t.item.pos}(?!\\d)`) }).first().click();
+      const sel = page.locator("button", { hasText: new RegExp(`^Question ${t.item.pos}(?!\\d)`) }).first();
+      try {
+        await sel.click({ timeout: 8000 });
+      } catch {
+        console.error("DIAG url:", page.url());
+        console.error("DIAG buttons:", JSON.stringify((await page.locator("button").allInnerTexts()).slice(0, 30)));
+        console.error("DIAG body:", (await page.locator("body").innerText()).slice(0, 600));
+        throw new Error(`Cannot select Question ${t.item.pos} on ${page.url()}`);
+      }
       await page.waitForTimeout(500);
       const svgCount = await page.locator("figure svg, svg[role='img']").count();
       if (svgCount < 1) fail(`${device}/${t.label}: no diagram SVG rendered in View quiz`);
