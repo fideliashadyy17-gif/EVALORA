@@ -85,9 +85,14 @@ try {
       }
       await page.locator("button").nth(idx).click();
       await page.waitForTimeout(500);
+      // Scroll the rendered question diagram into view so phone captures show it.
+      await page.locator("figure").first().scrollIntoViewIfNeeded();
+      await page.waitForTimeout(200);
       const svgCount = await page.locator("figure svg, svg[role='img']").count();
-      if (svgCount < 1) fail(`${device}/${t.label}: no diagram SVG rendered in View quiz`);
-      else pass(`${device}/${t.label}: ${svgCount} diagram SVG(s) rendered in View quiz`);
+      const tableCount = await page.locator("figure table").count();
+      const diagramCount = svgCount + tableCount;
+      if (diagramCount < 1) fail(`${device}/${t.label}: no diagram rendered in View quiz`);
+      else pass(`${device}/${t.label}: ${diagramCount} diagram(s) rendered in View quiz (${svgCount} SVG, ${tableCount} table)`);
 
       const btnText = await page.locator("button").allInnerTexts();
       if (btnText.some((s) => /start quiz|launch|publish|submit answer/i.test(s))) {
@@ -111,7 +116,7 @@ try {
           texts: [...document.querySelectorAll("p, svg text")].map((el) => el.textContent?.trim()).filter(Boolean),
         };
       });
-      report.push({ device, surface: "view-quiz", label: t.label, quiz: quizId, qid: t.item.qid, pos: t.item.pos, svgCount, ...detail, file });
+      report.push({ device, surface: "view-quiz", label: t.label, quiz: quizId, qid: t.item.qid, pos: t.item.pos, svgCount, tableCount, ...detail, file });
 
       if (t.label.startsWith("shape-choices")) {
         const okLabels = ["A", "B", "C", "D"].every((l) => detail.texts.includes(l));
@@ -123,20 +128,42 @@ try {
     }
   }
 
-  // ── Live play surface: KG5F7A (SF, Q19 shape) + KG9F3C (Final) ─────────
-  // Drive the live host screen only in read-only way: check /play/KG5F7A renders
-  // the join screen (lobby, 0 participants), confirming the live surface is up.
+  // ── Live play surface: real /api/live/state question rendering ─────────
+  // Temporary isolated session M6PROOF1 on SF quiz at index 18 (= Q19), no
+  // competition link, with one proof participant. Nothing is written by the UI.
+  const identity = {
+    participant_id: process.env.PROOF_PARTICIPANT_ID || "a6b60000-0000-4000-8000-000000000119",
+    access_token: process.env.PROOF_ACCESS_TOKEN || "a6b60000-0000-4000-8000-000000000219",
+    session_id: process.env.PROOF_SESSION_ID || "a6b60000-0000-4000-8000-000000000019",
+  };
   for (const [device, viewport] of [["desktop", { width: 1440, height: 1000 }], ["phone", { width: 390, height: 844 }]]) {
     await page.setViewportSize(viewport);
-    await page.goto(`${BASE}/play/KG5F7A`, { waitUntil: "networkidle" });
-    await page.waitForTimeout(1000);
+    await page.goto(`${BASE}/play/M6PROOF1`, { waitUntil: "networkidle" });
+    await page.evaluate((id) => localStorage.setItem("evalora-play-M6PROOF1", JSON.stringify(id)), identity);
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForTimeout(1500);
     const body = await page.locator("body").innerText();
-    const ok = /join|code|name/i.test(body) && !/exception|error 500/i.test(body);
-    if (ok) pass(`${device}/live-play KG5F7A: join surface rendered`);
-    else fail(`${device}/live-play KG5F7A: unexpected content`);
-    const file = path.join(OUT, `live-${device}-KG5F7A.png`);
+    if (!body.includes("Which shape has no straight sides and no corners?")) {
+      fail(`${device}/live-play M6PROOF1: Q19 prompt missing`);
+    } else pass(`${device}/live-play M6PROOF1: Q19 prompt live`);
+    const liveShapes = await page.evaluate(() => {
+      const shapeSvgs = [...document.querySelectorAll("svg[role='img'][aria-label*=': ']")];
+      const shapes = shapeSvgs.map((s) => s.firstElementChild);
+      return {
+        shapeCount: shapes.length,
+        fills: [...new Set(shapes.map((s) => s?.getAttribute("fill")))],
+        strokes: [...new Set(shapes.map((s) => s?.getAttribute("stroke")))],
+        ariaLabels: shapeSvgs.map((s) => s.getAttribute("aria-label")),
+      };
+    });
+    const liveOk = liveShapes.shapeCount === 4 && liveShapes.fills.length === 1
+      && liveShapes.strokes.length === 1 && liveShapes.strokes[0] === "#0a5c36";
+    if (liveOk) pass(`${device}/live-play M6PROOF1: 4 uniform shapes rendered live`);
+    else fail(`${device}/live-play M6PROOF1: unexpected shapes ${JSON.stringify(liveShapes)}`);
+    await page.locator("figure").first().scrollIntoViewIfNeeded().catch(() => {});
+    const file = path.join(OUT, `live-${device}-M6PROOF1-Q19.png`);
     await page.screenshot({ path: file, fullPage: false });
-    report.push({ device, surface: "live-play", code: "KG5F7A", file });
+    report.push({ device, surface: "live-play", code: "M6PROOF1", ...liveShapes, file });
   }
 } finally {
   await browser.close();
