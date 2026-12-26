@@ -135,14 +135,16 @@ async function candidateStart(browser, access, firstName, phone = false) {
 }
 
 async function runGraphingCandidate(page, tag, phone = false) {
-  const launcher = page.getByRole("button", { name: "Graphing calculator" });
+  const launcher = page.locator('[data-testid="calculator-launcher"]');
   await step(`m9-${tag}: graphing calculator button visible`, async () => {
     try { await launcher.first().waitFor({ state: "visible", timeout: 20_000 }); }
     catch {
       await shot(page, `m9-${tag}-launcher-missing`);
       throw new Error(`graphing launcher missing | URL=${page.url()} | BODY=${(await body(page)).replace(/\s+/g, " ").slice(0, 700)}`);
     }
-    return "visible";
+    const label = await launcher.first().innerText();
+    if (!label.includes("Graphing calculator")) throw new Error(`wrong launcher label: ${label}`);
+    return `visible (${label.replace(/\s+/g, " ")})`;
   });
   await launcher.first().click();
   const panel = page.locator('[data-testid="calculator-panel"]');
@@ -391,7 +393,9 @@ try {
     if (adminLink.includes("/exam/join/")) {
       const c = await candidateStart(browser, { link: adminLink, code: adminCode }, "M9AdminGraph");
       await step("m9-super-admin-candidate: graphing calculator available", async () => {
-        await c.page.getByRole("button", { name: "Graphing calculator" }).first().waitFor({ state: "visible", timeout: 20_000 });
+        const g = c.page.locator('[data-testid="calculator-launcher"]');
+        await g.first().waitFor({ state: "visible", timeout: 20_000 });
+        if (!(await g.first().innerText()).includes("Graphing calculator")) throw new Error("launcher is not graphing");
         return "visible";
       });
       await shot(c.page, "m9-super-admin-candidate-graphing");
