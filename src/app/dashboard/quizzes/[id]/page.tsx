@@ -326,6 +326,7 @@ export default async function EditQuizPage({
           actions={
             <>
               <ButtonLink href={`/dashboard/quizzes/${quiz.id}/preview`} variant="gold">View quiz</ButtonLink>
+              <ButtonLink href={`/dashboard/paper-builder/${quiz.id}/view`} variant="outline">View paper</ButtonLink>
               <ButtonLink href="/dashboard/quizzes" variant="outline">← All quizzes</ButtonLink>
             </>
           }

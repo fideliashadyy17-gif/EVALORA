@@ -121,7 +121,12 @@ export default async function EditPaperPage({ params }: { params: Promise<{ id: 
         eyebrow="Question Paper Builder · Edit paper"
         title="Edit examination paper"
         description={quiz.title}
-        actions={<ButtonLink href="/dashboard/paper-builder" variant="outline">All papers</ButtonLink>}
+        actions={
+          <>
+            <ButtonLink href={`/dashboard/paper-builder/${id}/view`} variant="gold">View paper</ButtonLink>
+            <ButtonLink href="/dashboard/paper-builder" variant="outline">All papers</ButtonLink>
+          </>
+        }
       />
       <PaperBuilder
         bank={(bank ?? []).map((q) => ({

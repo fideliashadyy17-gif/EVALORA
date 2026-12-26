@@ -26,7 +26,12 @@ export default async function AdminViewExamPage({ params }: { params: Promise<{ 
         eyebrow="Owner Control Center · Examinations"
         title="View exam"
         subtitle={`${data.title} · ${data.organization_name} — exact candidate rendering, answers hidden by default.`}
-        action={<a href="/admin/examinations" className="text-xs font-semibold text-evergreen-800 underline-offset-2 hover:underline">← All examinations</a>}
+        action={
+          <div className="flex items-center gap-4">
+            <a href={`/admin/paper-builder/${data.quiz_id}/view`} className="text-xs font-semibold text-evergreen-800 underline-offset-2 hover:underline">View paper</a>
+            <a href="/admin/examinations" className="text-xs font-semibold text-evergreen-800 underline-offset-2 hover:underline">← All examinations</a>
+          </div>
+        }
       />
       <ExamPreviewClient
         data={data}

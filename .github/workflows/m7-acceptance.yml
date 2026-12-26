@@ -1,0 +1,88 @@
+name: M7 acceptance (View exam / View quiz / View paper)
+
+run-name: M7 acceptance vs ${{ inputs.base_url }}
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Deployed base URL"
+        required: true
+        default: "https://evalora-edu.online"
+      ref:
+        description: "Git ref to check out for the test script"
+        required: false
+        default: "main"
+
+permissions:
+  contents: write
+
+jobs:
+  proof:
+    # Credentials live only in the protected `authenticated-validation` environment.
+    environment:
+      name: authenticated-validation
+      url: ${{ inputs.base_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BASE_URL: ${{ inputs.base_url }}
+      EVIDENCE_DIR: ${{ github.workspace }}/evidence/m7
+      OWNER_EMAIL: ${{ secrets.E2E_OWNER_EMAIL || 'cert-e2e-owner@evalora.test' }}
+      OWNER_PASSWORD: ${{ secrets.E2E_OWNER_PASSWORD || 'CertE2E-Owner!2026' }}
+      PHASE6_SUPER_ADMIN_EMAIL: ${{ secrets.PHASE6_SUPER_ADMIN_EMAIL || 'phase6.parent@demo.evalora.example' }}
+      PHASE6_SUPER_ADMIN_PASSWORD: ${{ secrets.PHASE6_SUPER_ADMIN_PASSWORD }}
+    steps:
+      - name: Require the protected credentials
+        run: |
+          missing=""
+          for v in OWNER_PASSWORD PHASE6_SUPER_ADMIN_PASSWORD; do
+            eval "value=\${$v:-}"
+            if [ -z "$value" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Required secret(s) are empty:$missing"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || 'main' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Playwright + chromium
+        run: |
+          npm i --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+      - name: Check production health
+        run: |
+          mkdir -p "${EVIDENCE_DIR}"
+          curl -fsS "${BASE_URL}/api/health" | tee "${EVIDENCE_DIR}/health.json"
+          echo ""
+      - name: Run M7 acceptance proof
+        run: node scripts/m7/acceptance.mjs 2>&1 | tee /tmp/m7-acceptance.log
+      - name: Upload screenshots (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m7-acceptance
+          path: evidence/m7
+          if-no-files-found: warn
+      - name: Publish evidence branch (always)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          git config user.name "m7-acceptance"
+          git config user.email "m7-acceptance@users.noreply.github.com"
+          git switch -c evidence/m7
+          git add -f evidence/m7/ || true
+          if git diff --cached --quiet; then
+            echo "No evidence files to commit"
+          else
+            git commit -m "evidence: M7 acceptance proof (${GITHUB_SHA})"
+            git push --force origin evidence/m7
+          fi
