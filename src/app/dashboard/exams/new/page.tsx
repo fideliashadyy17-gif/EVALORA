@@ -2,6 +2,7 @@ import { DashboardPageHeader } from "@/components/dashboard/DashboardPage";
 import { Button, ButtonLink, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { activeOrg, requireUser } from "@/lib/auth";
 import { getCapabilities } from "@/lib/capabilities";
+import { moduleEnabled } from "@/lib/modules";
 import { canOperate } from "@/lib/operationalAccess";
 import { createClient } from "@/lib/supabase/server";
 import { resolveAssessmentConfig, resolveExamDefaults } from "@/lib/assessmentConfig";
@@ -170,17 +171,15 @@ export default async function NewExamPage({ searchParams }: { searchParams: Prom
               </p>
             </div>
             <div className="rounded-xl border border-evergreen-900/10 bg-cream p-4">
-              <label className="flex items-center gap-2 text-sm font-medium text-evergreen-900">
-                <input type="checkbox" name="calculator" defaultChecked className="h-5 w-5 accent-evergreen-700" />
-                Scientific calculator available to candidates
-              </label>
+              <Field label="Calculator permitted for candidates" hint="New examinations default to no calculator. Existing examinations keep their current setting.">
+                <Select name="calculator_kind" defaultValue="none" disabled={!moduleEnabled(ent.modules, "exam_calculator")}>
+                  <option value="none">No calculator (default)</option>
+                  <option value="basic">Basic (four operations)</option>
+                  <option value="scientific">Scientific</option>
+                  <option value="graphing">Graphing (calculus, no CAS)</option>
+                </Select>
+              </Field>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <Field label="Calculator mode">
-                  <Select name="calculator_mode" defaultValue="scientific">
-                    <option value="scientific">Scientific (full)</option>
-                    <option value="basic">Basic (four operations)</option>
-                  </Select>
-                </Field>
                 <Field label="Default angle mode">
                   <Select name="calculator_angle_mode" defaultValue="deg">
                     <option value="deg">Degrees</option>

@@ -3,6 +3,7 @@ import { PageNavigation } from "@/components/PageNavigation";
 import { Badge, Button, ButtonLink, Card, Field, Input, PageTitle, Select, Textarea } from "@/components/ui";
 import { ExaminationAccessCard } from "@/components/ExaminationAccessCard";
 import { MAX_LIMITED_ATTEMPTS, parseExamAccessSettings } from "@/lib/exam-access";
+import { resolveExamCalculator } from "@/lib/calculatorPolicy";
 import { examLinkLifecycle } from "@/lib/examLink";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -188,12 +189,15 @@ export default async function ExamInvitationsPage({
                   </Field>
                   <Field
                     label="Calculator on this paper"
-                    hint="Permitted offers a calculator on every question of this paper. A question can still override it: “not_permitted” hides it and “required” forces it on, whatever the paper says."
+                    hint="Permitted on every question offers the selected calculator on every question of this paper. A question can still override it: “not_permitted” hides it and “required” forces it on, whatever the paper says."
                   >
-                    <Select name="calculator" defaultValue={access.calculator ? "1" : "0"}>
-                      <option value="0">Not permitted</option>
-                      <option value="1">Permitted on every question</option>
+                    <Select name="calculator_kind" defaultValue={resolveExamCalculator(selected.settings).kind}>
+                      <option value="none">No calculator</option>
+                      <option value="basic">Basic (four operations)</option>
+                      <option value="scientific">Scientific</option>
+                      <option value="graphing">Graphing (calculus, no CAS)</option>
                     </Select>
+                    <input type="hidden" name="calculator" value={access.calculator ? "1" : "0"} />
                   </Field>
                   <Field label="Additional identity fields (JSON array)" hint='Example: [{"key":"student_id","label":"Student ID","required":true,"type":"text"}]'>
                     <Textarea name="identity_fields" rows={4} className="font-mono text-xs" defaultValue={JSON.stringify(access.identityFields, null, 2)} />

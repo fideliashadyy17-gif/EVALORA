@@ -111,6 +111,14 @@ export default async function CreateExaminationPage({
           ) : (
             <Card className="max-w-4xl p-6">
               <form action={createExamAsAdmin} className="space-y-5">
+                <Field label="Calculator permitted for candidates" hint="New examinations default to no calculator. Existing examinations keep their current setting.">
+                  <Select name="calculator_kind" defaultValue="none">
+                    <option value="none">No calculator (default)</option>
+                    <option value="basic">Basic (four operations)</option>
+                    <option value="scientific">Scientific</option>
+                    <option value="graphing">Graphing (calculus, no CAS)</option>
+                  </Select>
+                </Field>
                 <input type="hidden" name="organization_id" value={selected.id} />
                 <div className="grid gap-4 md:grid-cols-2">
                   <Field label="Examination title *">
@@ -151,6 +159,12 @@ export default async function CreateExaminationPage({
                   </Field>
                 </div>
 
+                <Field label="Default angle mode">
+                  <Select name="calculator_angle_mode" defaultValue="deg">
+                    <option value="deg">Degrees</option>
+                    <option value="rad">Radians</option>
+                  </Select>
+                </Field>
                 <Field label="Description">
                   <Textarea name="description" rows={2} maxLength={1500} placeholder="Shown to candidates before they start." />
                 </Field>

@@ -12,6 +12,7 @@ import {
 } from "./examPaper";
 import { createAdminClient, createClient } from "./supabase/server";
 import { moduleEnabled } from "./modules";
+import { resolveExamCalculator } from "./calculatorPolicy";
 import { resolveOrganizationIdentity } from "./orgIdentity";
 import type { RichDoc } from "./content";
 import type { PublicQuestion } from "@/components/QuestionRunner";
@@ -56,6 +57,8 @@ export interface ExamPreviewData {
   in_progress_attempts: number;
   linked_exam_in_progress: boolean;
   linked_exam_past: boolean;
+  calculator_kind: "none" | "basic" | "scientific" | "graphing";
+  calculator_angle_mode: "deg" | "rad";
   lockdown_enabled: boolean;
   proctoring_enabled: boolean;
   require_screen_share: boolean;
@@ -266,6 +269,8 @@ export async function loadExamPreview(examId: string, scope: ExamPreviewScope): 
     in_progress_attempts: inProgressAttempts,
     linked_exam_in_progress: exam.status === "open" || exam.status === "paused" || inProgressAttempts > 0,
     linked_exam_past: exam.status === "closed" || totalAttempts > 0,
+    calculator_kind: resolveExamCalculator(examSettings).kind,
+    calculator_angle_mode: resolveExamCalculator(examSettings).angleMode,
     lockdown_enabled: Boolean(examSettings.lockdown && (examSettings.lockdown as { enabled?: boolean }).enabled),
     proctoring_enabled: Boolean(examSettings.proctoring),
     require_screen_share: Boolean(examSettings.require_screen_share),

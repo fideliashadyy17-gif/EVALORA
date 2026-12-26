@@ -8,6 +8,7 @@ import { validateSheetDraft } from "@/lib/formulaLibrary";
 import { isPlanLimitError, withinLimit } from "@/lib/entitlements";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { moduleEnabled } from "@/lib/modules";
+import { calculatorSettingsPatch, parseCalculatorFormValue } from "@/lib/calculatorPolicy";
 import { audit } from "@/lib/admin";
 import { moveToTrash, parseIds } from "@/lib/moduleTrash";
 import { resolveAssessmentConfig, resolveExamDefaults } from "@/lib/assessmentConfig";
@@ -279,9 +280,10 @@ export async function updateExamCalculator(formData: FormData) {
 
   const updatedSettings = {
     ...currentSettings,
-    calculator: formData.get("calculator") === "on",
-    calculator_mode: formData.get("calculator_mode") === "basic" ? "basic" : "scientific",
-    calculator_angle_mode: formData.get("calculator_angle_mode") === "rad" ? "rad" : "deg",
+    ...calculatorSettingsPatch(
+      parseCalculatorFormValue(formData.get("calculator_kind"), true),
+      formData.get("calculator_angle_mode") === "rad" ? "rad" : "deg",
+    ),
     exam_period: String(formData.get("exam_period") ?? "").trim().slice(0, 120) || null,
     academic_year: String(formData.get("academic_year") ?? "").trim().slice(0, 40) || null,
     grade_label: String(formData.get("grade_label") ?? "").trim().slice(0, 80) || null,

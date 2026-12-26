@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { GraphingCalculator } from "./GraphingCalculator";
+import { normalizeGraphingFunctions, normalizeWindow } from "@/lib/graphingCalc";
 
 /**
  * A scientific calculator for examinations.
@@ -365,6 +367,8 @@ const SCIENTIFIC_KEYS: Key[] = [
   { label: "π", insert: "π", kind: "const", aria: "Pi" },
   { label: "e", insert: "e", kind: "const", aria: "Euler's number" },
   { label: "n!", insert: "factorial(", kind: "func", aria: "Factorial" },
+  { label: "nCr", insert: "ncr(", kind: "func", aria: "Combinations" },
+  { label: "nPr", insert: "npr(", kind: "func", aria: "Permutations" },
   { label: "a/b", action: "fraction", kind: "action", aria: "Fraction" },
   { label: "|x|", insert: "abs(", kind: "func", aria: "Absolute value" },
   { label: "×10ˣ", insert: "*10^", kind: "op", aria: "Times ten to the power" },
@@ -395,6 +399,7 @@ export interface CalculatorSnapshot {
 export function Calculator({
   scientific = true,
   mode,
+  kind,
   angleMode: angleModeProp,
   onClose,
   onMinimize,
@@ -402,10 +407,17 @@ export function Calculator({
   chrome = true,
   initial = null,
   onSnapshot,
+  graphingFunctions = [],
+  onGraphingFunctionsChange,
 }: {
   scientific?: boolean;
   /** Examination-configured calculator mode. "basic" hides scientific keys. */
   mode?: "scientific" | "basic";
+  /** M9 examination calculator kind: "basic", "scientific" or "graphing". */
+  kind?: "basic" | "scientific" | "graphing";
+  /** Persisted graphing state, only used when `kind === "graphing"`. */
+  graphingFunctions?: import("@/lib/graphingCalc").GraphingFunction[];
+  onGraphingFunctionsChange?: (functions: import("@/lib/graphingCalc").GraphingFunction[]) => void;
   /** Examination-configured default angle mode. Candidates may toggle it. */
   angleMode?: AngleMode;
   onClose?: () => void;
@@ -416,7 +428,8 @@ export function Calculator({
   initial?: CalculatorSnapshot | null;
   onSnapshot?: (snapshot: CalculatorSnapshot) => void;
 }) {
-  const forcedBasic = mode === "basic";
+  const forcedBasic = mode === "basic" || kind === "basic";
+  const graphing = kind === "graphing";
   const [expression, setExpression] = useState(initial?.expression ?? "");
   const [result, setResult] = useState<string>(initial?.result ?? "0");
   const [error, setError] = useState<string | null>(initial?.error ?? null);
@@ -556,6 +569,16 @@ export function Calculator({
             >
               {showScientific ? "Scientific" : "Basic"}
             </button>
+            {graphing ? <span className="rounded-md bg-evergreen-50 px-2 py-1 text-[11px] font-semibold text-evergreen-800">Graphing</span> : (
+              <button
+                type="button"
+                onClick={() => setShowScientific((v) => !v)}
+                className="rounded-md px-2 py-1 text-[11px] font-semibold text-evergreen-800 hover:bg-evergreen-50"
+                aria-pressed={showScientific}
+              >
+                {showScientific ? "Scientific" : "Basic"}
+              </button>
+            )}
             {onMinimize ? (
               <button type="button" onClick={onMinimize} className="rounded-md px-2 py-1 text-[11px] font-semibold text-evergreen-800 hover:bg-evergreen-50" aria-label="Minimize the calculator">
                 —
@@ -570,14 +593,16 @@ export function Calculator({
         </div>
       ) : (
         <div className="flex items-center justify-end border-b border-evergreen-900/10 px-3 py-1.5">
-          <button
-            type="button"
-            onClick={() => setShowScientific((v) => !v)}
-            className="rounded-md px-2 py-1 text-[11px] font-semibold text-evergreen-800 hover:bg-evergreen-50"
-            aria-pressed={showScientific}
-          >
-            {showScientific ? "Scientific" : "Basic"}
-          </button>
+          {graphing ? <span className="rounded-md bg-evergreen-50 px-2 py-1 text-[11px] font-semibold text-evergreen-800">Graphing</span> : (
+            <button
+              type="button"
+              onClick={() => setShowScientific((v) => !v)}
+              className="rounded-md px-2 py-1 text-[11px] font-semibold text-evergreen-800 hover:bg-evergreen-50"
+              aria-pressed={showScientific}
+            >
+              {showScientific ? "Scientific" : "Basic"}
+            </button>
+          )}
         </div>
       )}
 
@@ -670,6 +695,15 @@ export function Calculator({
         <span className="font-mono">a/b</span> for fractions and <span className="font-mono">Ans</span> for the last
         answer. The calculator never changes or submits your answer.
       </p>
+      {graphing ? (
+        <div className="border-t border-evergreen-900/10">
+          <GraphingCalculator
+            functions={graphingFunctions}
+            onChange={onGraphingFunctionsChange}
+            angleMode={angleMode}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -714,6 +748,7 @@ interface StoredPanel {
   open?: boolean;
   minimized?: boolean;
   snapshot?: CalculatorSnapshot | null;
+  graphing?: import("@/lib/graphingCalc").GraphingSnapshot | null;
 }
 
 export function CalculatorLauncher({
@@ -722,6 +757,7 @@ export function CalculatorLauncher({
   draggable = true,
   storageKey = "evalora-calculator",
   mode = "scientific",
+  kind,
   angleMode = "deg",
 }: {
   className?: string;
@@ -731,13 +767,21 @@ export function CalculatorLauncher({
   storageKey?: string;
   /** Examination-configured mode: "scientific" or "basic". */
   mode?: "scientific" | "basic";
+  /** M9 examination calculator kind: "basic", "scientific" or "graphing". */
+  kind?: "basic" | "scientific" | "graphing";
   /** Examination-configured default angle mode. */
   angleMode?: AngleMode;
 }) {
+  const effectiveKind = kind ?? (mode === "basic" ? "basic" : "scientific");
+  const graphing = effectiveKind === "graphing";
   const [open, setOpen] = useState(false);
   const [minimized, setMinimized] = useState(false);
   const [rect, setRect] = useState<PanelRect>(() => defaultRect());
   const [snapshot, setSnapshot] = useState<CalculatorSnapshot | null>(null);
+  const [graphingState, setGraphingState] = useState<import("@/lib/graphingCalc").GraphingSnapshot>(() => ({
+    functions: [],
+    window: { xMin: -10, xMax: 10, yMin: -8, yMax: 8 },
+  }));
   const [interacting, setInteracting] = useState(false);
   const interaction = useRef<{
     mode: "drag" | "resize";
@@ -771,21 +815,30 @@ export function CalculatorLauncher({
         }));
       }
       if (stored.snapshot) setSnapshot(stored.snapshot);
+      if (graphing && stored.graphing) {
+        setGraphingState({
+          functions: normalizeGraphingFunctions(stored.graphing.functions),
+          window: normalizeWindow(stored.graphing.window),
+        });
+      }
       setOpen(Boolean(stored.open));
       setMinimized(Boolean(stored.minimized));
     } catch {
       // A corrupt or blocked session store must never stop the calculator.
     }
-  }, [storageKey]);
+  }, [storageKey, graphing]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
-      window.sessionStorage.setItem(storageKey, JSON.stringify({ rect, open, minimized, snapshot } satisfies StoredPanel));
+      window.sessionStorage.setItem(storageKey, JSON.stringify({
+        rect, open, minimized, snapshot,
+        graphing: graphing ? graphingState : null,
+      } satisfies StoredPanel));
     } catch {
       // Storage quota/privacy mode: the calculator keeps working in memory.
     }
-  }, [rect, open, minimized, snapshot, storageKey]);
+  }, [rect, open, minimized, snapshot, graphingState, graphing, storageKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -894,7 +947,7 @@ export function CalculatorLauncher({
         )}
       >
         <span aria-hidden className="grid h-5 w-5 place-items-center rounded border border-evergreen-800/40 text-[10px]">▤</span>
-        Calculator
+        {graphing ? "Graphing calculator" : "Calculator"}
         <span aria-hidden className="text-[10px] text-evergreen-700">{open ? "▾" : "▸"}</span>
       </button>
 
@@ -953,7 +1006,10 @@ export function CalculatorLauncher({
               initial={snapshot}
               onSnapshot={setSnapshot}
               mode={mode}
+              kind={effectiveKind}
               angleMode={angleMode}
+              graphingFunctions={graphingState.functions}
+              onGraphingFunctionsChange={(functions) => setGraphingState((prev) => ({ ...prev, functions }))}
             />
           </div>
 

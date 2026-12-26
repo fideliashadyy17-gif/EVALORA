@@ -40,6 +40,7 @@ export function PaperBuilder({
     question_ids: string[];
     sections: PaperSectionDraft[];
     calculator: boolean;
+    calculator_kind?: "none" | "basic" | "scientific" | "graphing";
     calculator_mode: "scientific" | "basic";
     calculator_angle_mode: "deg" | "rad";
     exam_period: string;
@@ -84,8 +85,9 @@ export function PaperBuilder({
           { id: "B", title: "SECTION B — THEORY QUESTIONS", instructions: "Show complete working." },
         ],
   );
-  const [calculator, setCalculator] = useState(initial?.calculator ?? true);
-  const [calculatorMode, setCalculatorMode] = useState<"scientific" | "basic">(initial?.calculator_mode ?? "scientific");
+  const [calculatorKind, setCalculatorKind] = useState<"none" | "basic" | "scientific" | "graphing">(
+    initial?.calculator_kind ?? (initial?.calculator === false ? "none" : initial?.calculator_mode === "basic" ? "basic" : "scientific"),
+  );
   const [angleMode, setAngleMode] = useState<"deg" | "rad">(initial?.calculator_angle_mode ?? "deg");
   const [period, setPeriod] = useState(initial?.exam_period ?? "");
   const [academicYear, setAcademicYear] = useState(initial?.academic_year ?? "");
@@ -149,8 +151,9 @@ export function PaperBuilder({
       })),
       section_of: sectionOf,
       assessment_of: assessmentOf,
-      calculator,
-      calculator_mode: calculatorMode,
+      calculator: calculatorKind !== "none",
+      calculator_kind: calculatorKind,
+      calculator_mode: calculatorKind === "basic" ? "basic" : "scientific",
       calculator_angle_mode: angleMode,
       exam_period: period,
       academic_year: academicYear,
@@ -223,18 +226,16 @@ export function PaperBuilder({
           </label>
         </div>
         <div className="rounded-xl border border-evergreen-900/10 bg-cream p-4">
-          <label className="flex items-center gap-2 text-sm font-medium text-evergreen-900">
-            <input type="checkbox" checked={calculator} onChange={(e) => setCalculator(e.target.checked)} className="h-5 w-5 accent-evergreen-700" />
-            Scientific calculator available to candidates
-          </label>
-          {calculator && (
+          <Field label="Calculator permitted for candidates">
+            <Select value={calculatorKind} onChange={(e) => setCalculatorKind(e.target.value as typeof calculatorKind)}>
+              <option value="none">No calculator</option>
+              <option value="basic">Basic (four operations)</option>
+              <option value="scientific">Scientific</option>
+              <option value="graphing">Graphing (calculus, no CAS)</option>
+            </Select>
+          </Field>
+          {calculatorKind !== "none" && (
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <Field label="Calculator mode">
-                <Select value={calculatorMode} onChange={(e) => setCalculatorMode(e.target.value as "scientific" | "basic")}>
-                  <option value="scientific">Scientific (full)</option>
-                  <option value="basic">Basic (four operations)</option>
-                </Select>
-              </Field>
               <Field label="Default angle mode">
                 <Select value={angleMode} onChange={(e) => setAngleMode(e.target.value as "deg" | "rad")}>
                   <option value="deg">Degrees</option>
@@ -412,7 +413,7 @@ export function PaperBuilder({
             <p className="mt-2 text-center text-sm text-ink-soft">
               {[period, academicYear && `Academic Year: ${academicYear}`, gradeLabel && `Grade: ${gradeLabel}`, subject && `Subject: ${subject}`].filter(Boolean).join(" · ")}
             </p>
-            <p className="mt-1 text-center text-sm text-ink-soft">{totalPoints} marks{calculator ? " · Scientific calculator permitted" : ""}</p>
+            <p className="mt-1 text-center text-sm text-ink-soft">{totalPoints} marks{calculatorKind !== "none" ? ` · ${calculatorKind === "graphing" ? "Graphing" : calculatorKind === "basic" ? "Basic" : "Scientific"} calculator permitted` : ""}</p>
             {instructions && <p className="mt-3 text-sm">{instructions}</p>}
             {sections.map((s) => (
               <div key={s.id} className="mt-4">

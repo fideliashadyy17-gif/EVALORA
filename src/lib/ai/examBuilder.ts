@@ -197,7 +197,7 @@ export async function materializeExam(input: MaterializeInput): Promise<Material
   formData.set("academic_year", input.academicYear ?? "");
   formData.set("randomize_questions", "on");
   formData.set("randomize_options", "on");
-  formData.set("calculator", "on");
+  formData.set("calculator_kind", "scientific");
   formData.set("calculator_mode", "scientific");
   formData.set("calculator_angle_mode", "deg");
   formData.set("language", "auto");
