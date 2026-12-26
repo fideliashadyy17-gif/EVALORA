@@ -196,10 +196,10 @@ export function PaperViewClient({
       setMessage({ type: "error", text: res.error });
       return;
     }
+    setSavedDraft(draft);
     setMessage({ type: "ok", text: "Paper saved. The changes are live immediately." });
     setConfirmExam(false);
     setConfirmGlobal(false);
-    router.refresh();
   }
 
   function isOnlyReorder(i: DraftItem): boolean {
