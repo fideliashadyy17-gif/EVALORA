@@ -74,7 +74,8 @@ try {
       const idx = await page.evaluate((pos) => {
         const btns = [...document.querySelectorAll("button")];
         return btns.findIndex((b) => {
-          const m = (b.textContent || "").match(/^\s*Question\s*(\d+)/i);
+          const label = b.innerText || b.querySelector("span")?.textContent || "";
+          const m = label.match(/^\s*Question\s*(\d+)/i);
           return m && Number(m[1]) === pos;
         });
       }, t.item.pos);
