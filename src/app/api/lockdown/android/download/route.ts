@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { LOCKDOWN_POLICY } from "@/lib/lockdownPolicy";
 import { androidReleaseInfo } from "@/lib/lockdownRelease";
 
 /**
