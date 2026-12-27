@@ -23,9 +23,32 @@
 export const ASSESS_DIAGRAM_KINDS = [
   "tape", "double_number_line", "venn2", "stem_leaf", "box_plot",
   "cumulative_curve", "histogram", "shape_pattern", "grid_pattern",
-  "term_graph", "table", "number_line", "shape_choices",
+  "term_graph", "table", "number_line", "shape_choices", "function_graph",
 ] as const;
 export type AssessDiagramKind = (typeof ASSESS_DIAGRAM_KINDS)[number];
+
+export interface FunctionGraphCurve {
+  label?: string;
+  /** Explicit vertices (piecewise-linear / polyline curves). */
+  points?: [number, number][];
+  /** Safe expression of x, sampled numerically (no CAS, no eval). */
+  expression?: string;
+  from?: number;
+  to?: number;
+  dashed?: boolean;
+}
+export interface FunctionGraphPoint {
+  x: number;
+  y: number;
+  label?: string;
+  /** Hollow marker for a point excluded from the graph (limit / hole). */
+  open?: boolean;
+}
+export interface FunctionGraphAsymptote {
+  axis: "x" | "y";
+  at: number;
+  label?: string;
+}
 
 export interface AssessDiagramSpec {
   version: 1;
@@ -69,6 +92,13 @@ export interface AssessDiagramSpec {
   };
   // shape_choices — four large, identical-style shapes with option letters.
   shapeChoices?: { label: string; shape: "square" | "rectangle" | "triangle" | "circle" }[];
+  // function_graph — labelled Cartesian axes, exact ticks, curves, asymptotes,
+  // and open/closed points (AP Calculus graphs).
+  xticks?: number[];
+  yticks?: number[];
+  curves?: FunctionGraphCurve[];
+  functionPoints?: FunctionGraphPoint[];
+  asymptotes?: FunctionGraphAsymptote[];
 }
 
 export type VennRegion = "leftOnly" | "both" | "rightOnly" | "outside" | "left" | "right" | "union";
@@ -249,6 +279,50 @@ export function normaliseAssessDiagram(raw: unknown): AssessDiagramSpec | null {
       if (!(SHAPE_CHOICE_SHAPES as readonly string[]).includes(shape)) return [];
       return [{ label: s(c.label), shape: shape as "square" | "rectangle" | "triangle" | "circle" }];
     });
+  }
+  if (kind === "function_graph") {
+    const numList = (v: unknown, max: number) => Array.isArray(v)
+      ? v.slice(0, max).map(n).filter((x): x is number => x !== null) : [];
+    const xt = numList(raw.xticks, 24);
+    const yt = numList(raw.yticks, 24);
+    if (xt.length) spec.xticks = xt;
+    if (yt.length) spec.yticks = yt;
+    if (Array.isArray(raw.curves)) {
+      spec.curves = raw.curves.slice(0, 6).flatMap((c) => {
+        if (!isRecord(c)) return [];
+        const curve: FunctionGraphCurve = {};
+        if (s(c.label)) curve.label = s(c.label);
+        if (typeof c.dashed === "boolean") curve.dashed = c.dashed;
+        const from = n(c.from); const to = n(c.to);
+        if (from !== null) curve.from = from;
+        if (to !== null) curve.to = to;
+        if (typeof c.expression === "string" && c.expression.trim()) curve.expression = c.expression.trim().slice(0, 240);
+        if (Array.isArray(c.points)) {
+          const pts = c.points.slice(0, 120).flatMap((p) => {
+            if (!Array.isArray(p)) return [];
+            const x = n(p[0]); const y = n(p[1]);
+            return x === null || y === null ? [] : [[x, y] as [number, number]];
+          });
+          if (pts.length) curve.points = pts;
+        }
+        return curve.points || curve.expression ? [curve] : [];
+      });
+    }
+    if (Array.isArray(raw.functionPoints)) {
+      spec.functionPoints = raw.functionPoints.slice(0, 24).flatMap((p) => {
+        if (!isRecord(p)) return [];
+        const x = n(p.x); const y = n(p.y);
+        return x === null || y === null ? [] : [{ x, y, label: s(p.label), open: p.open === true }];
+      });
+    }
+    if (Array.isArray(raw.asymptotes)) {
+      spec.asymptotes = raw.asymptotes.slice(0, 8).flatMap((a) => {
+        if (!isRecord(a)) return [];
+        const axis = s(a.axis) === "x" ? "x" : s(a.axis) === "y" ? "y" : null;
+        const at = n(a.at);
+        return axis && at !== null ? [{ axis, at, label: s(a.label) }] : [];
+      });
+    }
   }
   return spec;
 }
