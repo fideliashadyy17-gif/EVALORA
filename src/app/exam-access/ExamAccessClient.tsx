@@ -16,6 +16,7 @@ import {
 } from "@/lib/examCandidateSession";
 import { Download, ExternalLink, ShieldAlert, ShieldCheck } from "lucide-react";
 import { createLockdownCandidateBinding, isSecureBrowserEnvironment, persistSecureBrowserState } from "@/lib/lockdownClient";
+import { detectLockdownPlatform, type LockdownPlatform } from "@/lib/lockdownDevice";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -60,6 +61,7 @@ export function ExamAccessClient({
   const [busy, setBusy] = useState(false);
 
   const [isLockdownClient, setIsLockdownClient] = useState(() => isSecureBrowserEnvironment());
+  const [devicePlatform, setDevicePlatform] = useState<LockdownPlatform>("other");
 
   // Proctoring device checks. When the organization was unknown at render time
   // the requirements are asked for after admission and the checks run on a
@@ -78,6 +80,7 @@ export function ExamAccessClient({
 
   useEffect(() => {
     const local = typeof window !== "undefined" ? window.localStorage : null;
+    setDevicePlatform(detectLockdownPlatform());
     setGuestKey(ensureBrowserGuestKey(local, "exam-access"));
     setActivePointer(readActiveCandidatePointer(local, { entryHref: "/exam-access" }));
     if (isSecureBrowserEnvironment()) {
@@ -394,13 +397,27 @@ export function ExamAccessClient({
                           <ExternalLink className="h-4 w-4" /> Launch in Secure Browser
                         </a>
                       )}
-                      <a
-                        href="/downloads/EVALORA-Lockdown-Setup.bat"
-                        download
-                        className="inline-flex items-center gap-2 rounded-xl border border-evergreen-700 bg-evergreen-800 px-4 py-2.5 text-xs font-semibold text-white shadow transition hover:bg-evergreen-700"
-                      >
-                        <Download className="h-4 w-4" /> Download Setup Script (.bat)
-                      </a>
+                      {devicePlatform === "android" ? (
+                        <a
+                          href="/api/lockdown/android/download"
+                          download
+                          className="inline-flex items-center gap-2 rounded-xl border border-evergreen-700 bg-evergreen-800 px-4 py-2.5 text-xs font-semibold text-white shadow transition hover:bg-evergreen-700"
+                        >
+                          <Download className="h-4 w-4" /> Télécharger l&apos;APK Android
+                        </a>
+                      ) : devicePlatform === "ipad" ? (
+                        <span className="inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-900">
+                          <ShieldAlert className="h-4 w-4" /> iPad / iPadOS non pris en charge
+                        </span>
+                      ) : (
+                        <a
+                          href="/downloads/EVALORA-Lockdown-Setup.bat"
+                          download
+                          className="inline-flex items-center gap-2 rounded-xl border border-evergreen-700 bg-evergreen-800 px-4 py-2.5 text-xs font-semibold text-white shadow transition hover:bg-evergreen-700"
+                        >
+                          <Download className="h-4 w-4" /> Download Setup Script (.bat)
+                        </a>
+                      )}
                       <Link
                         href={lockdownInfo.downloadUrl || "/download/secure-browser"}
                         className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
