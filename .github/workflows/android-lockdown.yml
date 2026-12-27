@@ -172,6 +172,13 @@ jobs:
           name: evalora-lockdown-android
           path: /tmp/evalora-apk
 
+      - name: Locate signed release APK
+        run: |
+          APK="$(find /tmp/evalora-apk -type f -name 'app-release.apk' | head -1)"
+          test -n "$APK" || { echo "::error::app-release.apk not found in artifact"; find /tmp/evalora-apk -type f; exit 1; }
+          echo "SIGNED_APK=$APK" >> "$GITHUB_ENV"
+          echo "Found signed release APK: $APK"
+
       - name: Verify signed release APK startup on Android 14 (API 34)
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -181,7 +188,7 @@ jobs:
           disable-linux-hw-accel: auto
           emulator-boot-timeout: 900
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-metrics
-          script: bash scripts/android-emulator-acceptance.sh /tmp/evalora-apk/app-release.apk 34 "$POLICY_VERSION"
+          script: bash scripts/android-emulator-acceptance.sh "$SIGNED_APK" 34 "$POLICY_VERSION"
 
       - name: Verify signed release APK startup on Android 11 (API 30)
         uses: reactivecircus/android-emulator-runner@v2
@@ -192,7 +199,7 @@ jobs:
           disable-linux-hw-accel: auto
           emulator-boot-timeout: 900
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-metrics
-          script: bash scripts/android-emulator-acceptance.sh /tmp/evalora-apk/app-release.apk 30 "$POLICY_VERSION"
+          script: bash scripts/android-emulator-acceptance.sh "$SIGNED_APK" 30 "$POLICY_VERSION"
 
       - name: Instrumentation checks (policy, identity, deep link, crash report screen)
         uses: reactivecircus/android-emulator-runner@v2
@@ -222,10 +229,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${RELEASE_TAG:-v$POLICY_VERSION}"
+          ASSETS="$(find /tmp/evalora-publish -type f -name 'EVALORA-Lockdown-*' | sort)"
+          test -n "$ASSETS" || { echo "::error::No release assets found"; exit 1; }
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" /tmp/evalora-publish/dist/* --clobber
+            gh release upload "$TAG" $ASSETS --clobber
           else
-            gh release create "$TAG" /tmp/evalora-publish/dist/* --title "EVALORA Lockdown Android $POLICY_VERSION" \
+            gh release create "$TAG" $ASSETS --title "EVALORA Lockdown Android $POLICY_VERSION" \
               --notes "APK Android signée par EVALORA (distribution hors Play Store). Vérifiez le SHA-256 avec le fichier .sha256. Politique unique : lockdown/policy.json."
           fi
 
