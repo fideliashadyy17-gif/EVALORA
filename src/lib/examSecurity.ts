@@ -8,15 +8,14 @@
  */
 import { attemptDeadline } from "@/lib/examDeadline";
 import { manualPauseMs } from "@/lib/examPause";
-import { LOCKDOWN_POLICY } from "@/lib/lockdownPolicy";
 
-export const SECURITY_REASONS = LOCKDOWN_POLICY.interruption.all_reasons as [
+export const SECURITY_REASONS = [
   "WINDOW_FOCUS_LOST",
   "WINDOW_MINIMIZED",
   "WINDOW_HIDDEN",
   "FULLSCREEN_EXIT",
   "EXAM_WINDOW_INTERRUPTED",
-];
+] as const;
 
 export type SecurityReason = (typeof SECURITY_REASONS)[number];
 export type SecuritySource = "lockdown_native" | "lockdown_renderer";

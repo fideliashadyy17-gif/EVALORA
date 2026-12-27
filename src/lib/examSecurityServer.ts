@@ -8,7 +8,6 @@
  * incident or create two live attempts.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { LOCKDOWN_POLICY } from "./lockdownPolicy";
 import { attemptRows, gradeAttemptDetailed, loadAttemptContext } from "./exam";
 import { isManuallyPaused } from "./examPause";
 import {
@@ -24,12 +23,16 @@ import {
 // explicitly NOT security violations. They are logged for integrity review
 // and must never trigger automatic submission. Only minimized, hidden, and a
 // confirmed external application (EXAM_WINDOW_INTERRUPTED) may auto-submit.
-const INCIDENT_REASONS = new Set(LOCKDOWN_POLICY.interruption.auto_submit_reasons);
+const INCIDENT_REASONS = new Set([
+  "WINDOW_MINIMIZED",
+  "WINDOW_HIDDEN",
+  "EXAM_WINDOW_INTERRUPTED",
+]);
 
 // Harmless focus/interface events that must never auto-submit — explicit
 // allow-list for the 400-rejection message so the client knows not to retry
 // them as security events (they remain integrity-review only).
-const HARMLESS_REASONS = new Set(LOCKDOWN_POLICY.interruption.harmless_reasons);
+const HARMLESS_REASONS = new Set(["WINDOW_FOCUS_LOST", "FULLSCREEN_EXIT"]);
 
 export interface SecurityInterruptionResult {
   ok: boolean;

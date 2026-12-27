@@ -1,5 +1,3 @@
-import { LOCKDOWN_POLICY } from "./lockdownPolicy";
-
 export interface NativeSecurityEvent {
   event_id: string;
   attempt_id?: string;
@@ -101,7 +99,7 @@ function canonicalCandidateContext(context: LockdownCandidateContext): string {
       .map(([key, value]) => [key, normalized(value)]),
   );
   return JSON.stringify([
-    LOCKDOWN_POLICY.attestation.candidate_tag,
+    "EVALORA-CANDIDATE-V2",
     normalized(context.first_name), normalized(context.last_name), normalized(context.class_id),
     normalized(context.class_name), normalized(context.guest_key), normalized(context.candidate_code), identity,
   ]);

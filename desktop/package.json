@@ -26,7 +26,6 @@
     "publish": null,
     "directories": { "output": "dist" },
     "files": ["src/**/*", "package.json"],
-    "extraResources": [{ "from": "../lockdown/policy.json", "to": "lockdown/policy.json" }],
     "asar": true,
     "win": {
       "target": [{ "target": "nsis", "arch": ["x64"] }],
