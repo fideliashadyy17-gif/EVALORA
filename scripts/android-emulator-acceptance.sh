@@ -13,7 +13,11 @@ test -f "$APK"
 if command -v apksigner >/dev/null 2>&1; then
   apksigner verify --verbose "$APK" | head -20
 fi
-adb install -r "$APK"
+for attempt in 1 2 3; do
+  if adb install -r "$APK"; then break; fi
+  echo "Retrying adb install ($attempt/3) after transient emulator package service error"
+  sleep 10
+done
 adb shell dumpsys package "$PKG" | grep -E "versionName=|versionCode=" | head -4
 adb shell dumpsys package "$PKG" | grep -q "versionName=$VERSION" || {
   echo "FAIL: installed versionName does not match $VERSION"
