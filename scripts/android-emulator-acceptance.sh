@@ -23,6 +23,12 @@ adb shell dumpsys package "$PKG" | grep -q "versionName=$VERSION" || {
   echo "FAIL: installed versionName does not match $VERSION"
   exit 1
 }
+VERSION_CODE="$(adb shell dumpsys package "$PKG" | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1)"
+if [ -z "$VERSION_CODE" ] || [ "$VERSION_CODE" -le 10103 ]; then
+  echo "FAIL: versionCode=$VERSION_CODE must be > 10103 (shipped v1.0.0 code) to allow upgrades"
+  exit 1
+fi
+echo "OK: versionCode=$VERSION_CODE > 10103 (upgrade-safe)"
 
 wait_for_log() {
   local pattern="$1" label="$2" tries="$3"

@@ -11,14 +11,18 @@ val policyText = policyFile.readText()
 fun policyString(block: String, key: String): String =
     Regex("\"$key\"\\s*:\\s*\"([^\"]+)\"").find(block)?.groupValues?.get(1)
         ?: throw GradleException("Missing \"$key\" in $policyFile")
-val androidBlock = policyText.substringAfter("\"android\"").substringBefore("\"ipad\"")
+// Match the exact JSON object keys: the bare string "android" also appears in
+// attestation.platforms, which previously made Gradle read the Windows version.
+val androidBlock = policyText.substringAfter("\"android\": {").substringBefore("\"ipad\": {")
 val applicationIdValue = policyString(androidBlock, "application_id")
 val versionNameValue = policyString(androidBlock, "current_version")
 val versionCodeValue = versionNameValue.split(".").let { parts ->
     val major = (parts.getOrNull(0) ?: "1").toIntOrNull() ?: 1
     val minor = (parts.getOrNull(1) ?: "0").toIntOrNull() ?: 0
     val patch = (parts.getOrNull(2) ?: "0").toIntOrNull() ?: 0
-    major * 10000 + minor * 100 + patch
+    // Shipped v1.0.0 accidentally had versionCode 10103 (Windows 1.1.3).
+    // Keep v1.0.1 strictly monotonic above it so Android accepts the upgrade.
+    major * 100000 + minor * 1000 + patch
 }
 
 fun envOrNull(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank() }
