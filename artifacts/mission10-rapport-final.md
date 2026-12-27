@@ -21,10 +21,12 @@ Gabarit Abacus existant scrupuleusement reproduit : `phase_type` exact `examinat
 | --- | --- | --- | --- |
 | `function_graph` + banque 200Q vérifiée | `4b2618a` | **#479** → `main 5207034` | Vercel `Ewarz3KpYiMTrdaWFGxagPdbgvbZ` `success`, health `52070345e001` |
 | `option_docs` → `question_options.content_doc` | `c117bac` | **#480** → `main b07bc16` | Vercel `success`, health `b07bc1697c6c` |
+| Corrigé, clé JSON, aperçus SVG et rapport | `023f359` | **#481** → `main db1c989b` | Vercel `success`, health `db1c989bca5e` |
+| Part B graphing + 8 graphes/phase (contrôle avant validation) | `76d4477` | **#482** → `main 4eaeacce` | Vercel `success`, health `4eaeacce71f9` |
 
 Composants et bibliothèques livrés : `src/lib/assessDiagram.ts` (kind `function_graph`, `xticks`/`yticks`, `curves` points ou expression, `functionPoints`, `asymptotes`, normalisation), `src/components/AssessDiagram.tsx` (SVG 680×400, axes gradués, asymptotes `#b45309`, marqueurs ouverts/fermés, 420 pas, coupure aux discontinuités), `src/lib/mathExpr.ts` (compilateur sûr sans `eval`), `src/components/RichContent.tsx` / `src/lib/mathRender.ts` (rendu `assessDiagramBlock`, rejet du math corrompu). Les calculatrices M9 (`calculatorPolicy`, `GraphingCalculator`) sont réutilisées sans régression.
 
-**Santé production au 2026-12-27T10:32:48.761Z :** `{"ok":true,"status":"healthy","build":{"commit":"b07bc1697c6c","ref":"main","env":"production"}}`.
+**Santé production au 2026-12-27T11:02:05.362Z :** `{"ok":true,"status":"healthy","build":{"commit":"4eaeacce71f9","ref":"main","env":"production"}}`.
 
 ## 3. Banque de questions (200 questions originales)
 
@@ -46,9 +48,9 @@ Aperçus SVG réels rendus localement depuis `AssessDiagram` (`artifacts/m10/pre
 
 ## 4. Import en base Supabase (`nqxqisjtbfsratgztmch`)
 
-Source fiable : API GitHub `contents/artifacts/m10/questions.json?ref=b07bc1697c6c` via `net.http_get` (`net._http_response id=442`, `200`, 1 338 800 o base64 → 970 987 o JSON avec `option_docs`). Le cache `raw.githubusercontent.com` via `pg_net` renvoyait une version périmée sans `option_docs` (689 115 o) ; ce contournement est documenté et ne doit pas être réessayé.
+Source fiable : API GitHub `contents/artifacts/m10/questions.json?ref=4eaeacce71f9` via `net.http_get` (import initial `id=442`, `200`, 1 338 800 o base64 → 970 987 o ; refresh `id=443`, `200`, 1 386 529 o base64 → 1 005 526 o avec `option_docs`, `config` et 8 graphes/phase). Le cache `raw.githubusercontent.com` via `pg_net` renvoyait une version périmée sans `option_docs` (689 115 o) ; ce contournement est documenté et ne doit pas être réessayé.
 
-Helpers créés : `public.m10_uuid(text)` (UUID v4 déterministe par md5) et `public.m10_data()` (lit la réponse 442).
+Helpers créés : `public.m10_uuid(text)` (UUID v4 déterministe par md5) et `public.m10_data()` (lit `net._http_response id=443`).
 
 Objets créés (tous `draft`) :
 - **2** `competition_events`, **10** `competition_event_phases`, **10** `competition_phase_classes` ;
