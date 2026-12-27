@@ -1,4 +1,5 @@
-import type { AssessDiagramSpec } from "@/lib/assessDiagram";
+import type { AssessDiagramSpec, FunctionGraphCurve } from "@/lib/assessDiagram";
+import { compileExpression, evaluateSafe } from "@/lib/mathExpr";
 import { MathText } from "./MathText";
 
 /**
@@ -31,6 +32,7 @@ function renderKind(spec: AssessDiagramSpec) {
     case "grid_pattern": return <GridPattern spec={spec} />;
     case "number_line": return <NumberLine spec={spec} />;
     case "shape_choices": return <ShapeChoices spec={spec} />;
+    case "function_graph": return <FunctionGraph spec={spec} />;
     default: return <Axes spec={spec} />;
   }
 }
@@ -428,6 +430,144 @@ function GridPattern({ spec }: { spec: AssessDiagramSpec }) {
         );
       })}
     </div>
+  );
+}
+
+/**
+ * AP Calculus function graph: labelled Cartesian axes with explicit scales,
+ * sampled or piecewise curves, dashed asymptotes and open/closed points.
+ * Sample gaps (undefined values or pole jumps) break the curve rather than
+ * drawing a false vertical line across an asymptote.
+ */
+function FunctionGraph({ spec }: { spec: AssessDiagramSpec }) {
+  const W = 680; const H = 400; const L = 58; const R = 20; const T = 18; const B = 50;
+  const pw = W - L - R; const ph = H - T - B;
+  const xMin = spec.xMin ?? -6; const xMax = spec.xMax ?? 6;
+  const yMin = spec.yMin ?? -5; const yMax = spec.yMax ?? 5;
+  const sx = (x: number) => L + ((x - xMin) / (xMax - xMin || 1)) * pw;
+  const sy = (y: number) => T + ph - ((y - yMin) / (yMax - yMin || 1)) * ph;
+  const fmt = (v: number) => (Math.abs(v - Math.round(v)) < 1e-9 ? String(Math.round(v)) : String(Math.round(v * 100) / 100));
+  const autoTicks = (min: number, max: number, count: number) => {
+    const rough = (max - min) / count;
+    const pow = 10 ** Math.floor(Math.log10(Math.max(rough, 1e-6)));
+    const step = (rough / pow <= 1 ? 1 : rough / pow <= 2 ? 2 : rough / pow <= 5 ? 5 : 10) * pow;
+    const out: number[] = [];
+    for (let v = Math.ceil(min / step) * step; v <= max + step * 1e-9 && out.length < 30; v += step) {
+      out.push(Math.abs(v) < step * 1e-9 ? 0 : Number(v.toPrecision(12)));
+    }
+    return out;
+  };
+  const xs = spec.xticks?.length ? spec.xticks : autoTicks(xMin, xMax, 6);
+  const ys = spec.yticks?.length ? spec.yticks : autoTicks(yMin, yMax, 5);
+
+  const segmentsFor = (curve: FunctionGraphCurve): [number, number][][] => {
+    if (curve.points?.length) {
+      const out: [number, number][][] = [];
+      let current: [number, number][] = [];
+      for (const p of curve.points) {
+        if (!Number.isFinite(p[0]) || !Number.isFinite(p[1])) {
+          if (current.length) out.push(current);
+          current = [];
+        } else current.push(p);
+      }
+      if (current.length) out.push(current);
+      return out;
+    }
+    if (!curve.expression) return [];
+    const compiled = compileExpression(curve.expression);
+    if (!compiled.ok) return [];
+    const from = Math.max(xMin, curve.from ?? xMin);
+    const to = Math.min(xMax, curve.to ?? xMax);
+    if (!(to > from)) return [];
+    const steps = 420;
+    const out: [number, number][][] = [];
+    let current: [number, number][] = [];
+    let prevY: number | null = null;
+    const yLimit = Math.max(Math.abs(yMin), Math.abs(yMax)) * 40 + 100;
+    for (let i = 0; i <= steps; i += 1) {
+      const x = from + ((to - from) * i) / steps;
+      const y = evaluateSafe(compiled, x);
+      const jump = prevY !== null && y !== null && Math.abs(y - prevY) > (yMax - yMin) * 1.8;
+      if (y === null || Math.abs(y) > yLimit || jump) {
+        if (current.length) out.push(current);
+        current = [];
+      } else {
+        current.push([x, y]);
+      }
+      prevY = y;
+    }
+    if (current.length) out.push(current);
+    return out;
+  };
+
+  const xAxisY = sy(Math.min(Math.max(0, yMin), yMax));
+  const yAxisX = sx(Math.min(Math.max(0, xMin), xMax));
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full min-w-[340px]" role="img">
+      {ys.map((v) => (
+        <g key={`y${v}`}>
+          <line x1={L} y1={sy(v)} x2={W - R} y2={sy(v)} stroke={v === 0 ? ink : grid} strokeWidth={v === 0 ? 1.5 : 1} />
+          <text x={L - 7} y={sy(v) + 4} textAnchor="end" fontSize={12} fill={ink}>{fmt(v)}</text>
+        </g>
+      ))}
+      {xs.map((v) => (
+        <g key={`x${v}`}>
+          <line x1={sx(v)} y1={T} x2={sx(v)} y2={T + ph} stroke={v === 0 ? ink : grid} strokeWidth={v === 0 ? 1.5 : 1} />
+          <text x={sx(v)} y={T + ph + 19} textAnchor="middle" fontSize={12} fill={ink}>{fmt(v)}</text>
+        </g>
+      ))}
+      <line x1={L} y1={xAxisY} x2={W - R} y2={xAxisY} stroke={ink} strokeWidth={1.8} />
+      <line x1={yAxisX} y1={T} x2={yAxisX} y2={T + ph} stroke={ink} strokeWidth={1.8} />
+      <text x={L + pw / 2} y={H - 6} textAnchor="middle" fontSize={13} fontWeight={600} fill={ink}>{spec.xLabel || "x"}</text>
+      <text x={16} y={T + ph / 2} textAnchor="middle" fontSize={13} fontWeight={600} fill={ink} transform={`rotate(-90 16 ${T + ph / 2})`}>{spec.yLabel || "y"}</text>
+
+      {(spec.asymptotes ?? []).map((a, i) => (
+        <g key={`as${i}`}>
+          {a.axis === "x"
+            ? <line x1={sx(a.at)} y1={T} x2={sx(a.at)} y2={T + ph} stroke="#b45309" strokeWidth={1.8} strokeDasharray="7 5" />
+            : <line x1={L} y1={sy(a.at)} x2={W - R} y2={sy(a.at)} stroke="#b45309" strokeWidth={1.8} strokeDasharray="7 5" />}
+          {a.label ? (
+            <text
+              x={a.axis === "x" ? Math.min(sx(a.at) + 5, W - R - 40) : L + 6}
+              y={a.axis === "x" ? T + 14 : Math.max(sy(a.at) - 6, T + 12)}
+              fontSize={11.5} fontWeight={600} fill="#92400e"
+            >{a.label}</text>
+          ) : null}
+        </g>
+      ))}
+
+      {(spec.curves ?? []).map((curve, i) => (
+        <g key={`c${i}`}>
+          {segmentsFor(curve).map((seg, s) => (
+            <path
+              key={s}
+              d={seg.map((p, k) => `${k === 0 ? "M" : "L"}${sx(p[0]).toFixed(1)},${sy(p[1]).toFixed(1)}`).join(" ")}
+              fill="none"
+              stroke={i % 2 === 0 ? accent : "#1d4ed8"}
+              strokeWidth={2.6}
+              strokeDasharray={curve.dashed ? "7 5" : undefined}
+              strokeLinecap="round"
+            />
+          ))}
+          {curve.label ? (
+            <text x={L + 8 + i * 110} y={T + 16} fontSize={12} fontWeight={600} fill={i % 2 === 0 ? accent : "#1d4ed8"}>{curve.label}</text>
+          ) : null}
+        </g>
+      ))}
+
+      {(spec.functionPoints ?? []).map((p, i) => (
+        <g key={`p${i}`}>
+          <circle
+            cx={sx(p.x)} cy={sy(p.y)} r={5.2}
+            fill={p.open ? "#fff" : accent}
+            stroke={accent} strokeWidth={2}
+          />
+          {p.label ? (
+            <text x={sx(p.x) + 9} y={sy(p.y) - 8} fontSize={12} fontWeight={600} fill={ink}>{p.label}</text>
+          ) : null}
+        </g>
+      ))}
+    </svg>
   );
 }
 
