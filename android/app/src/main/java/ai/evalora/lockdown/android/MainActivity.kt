@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.util.Log
 import android.view.View
 import android.view.WindowManager
 import android.webkit.PermissionRequest
@@ -110,6 +111,20 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // If the previous launch crashed, present the copyable report before
+        // loading any exam page (survives the process death of the handler).
+        val crashFile = LockdownApplication.crashFile(this)
+        if (crashFile.isFile) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            startActivity(Intent(this, CrashReportActivity::class.java).apply {
+                putExtra(
+                    LockdownApplication.EXTRA_REPORT,
+                    runCatching { crashFile.readText() }.getOrDefault("Rapport d'erreur indisponible."),
+                )
+            })
+            finish()
+            return
+        }
         policy = LockdownPolicy.loadFromAssets(assets)
         identity = DeviceIdentity(this, policy)
         outbox = SecurityOutbox(this, policy) { event -> bridge.dispatchSecurityEvent(event) }
@@ -131,7 +146,9 @@ class MainActivity : Activity() {
             val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
             if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                 @Suppress("DEPRECATION")
-                startActivityForResult(intent.getParcelableExtra(Intent.EXTRA_INTENT), 0)
+                intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)?.let { confirmation ->
+                    startActivityForResult(confirmation, 0)
+                }
             } else if (status != PackageInstaller.STATUS_SUCCESS) {
                 Toast.makeText(this, "La mise à jour n'a pas pu être installée.", Toast.LENGTH_LONG).show()
             }
@@ -143,6 +160,7 @@ class MainActivity : Activity() {
         } else if (policy.restoreLastExamUrlOnRestart) {
             val lastUrl = prefs.getString(PREF_LAST_URL, null)
             if (!lastUrl.isNullOrBlank() && policy.isAllowedUrl(lastUrl)) {
+                Log.i("EVALORA_LAUNCH", "restore_last_url=$lastUrl")
                 webView.loadUrl(lastUrl)
             } else {
                 loadEntry()
@@ -154,7 +172,9 @@ class MainActivity : Activity() {
     }
 
     private fun loadEntry() {
-        webView.loadUrl("${policy.defaultHost}/exam-access?lockdown=1&secure_browser=1")
+        val entry = "${policy.defaultHost}/exam-access?lockdown=1&secure_browser=1"
+        Log.i("EVALORA_LAUNCH", "entry=$entry")
+        webView.loadUrl(entry)
     }
 
     private fun applyWindowPolicy() {
@@ -233,6 +253,11 @@ class MainActivity : Activity() {
                 view?.evaluateJavascript(bridge.injectionScript(), null)
             }
 
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                Log.i("EVALORA_LAUNCH", "page_loaded=$url")
+            }
+
             override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
                 // Fail closed: never ignore TLS errors on an examination host.
                 handler?.cancel()
@@ -293,7 +318,9 @@ class MainActivity : Activity() {
 
     private fun evaluateDeepLink(intent: Intent?): String? {
         val data = intent?.data?.toString() ?: return null
-        val target = policy.resolveDeepLink(data) ?: return null
+        val target = policy.resolveDeepLink(data)
+        Log.i("EVALORA_LAUNCH", "deep_link=$data -> $target")
+        if (target == null) return null
         rememberUrl(target)
         return target
     }

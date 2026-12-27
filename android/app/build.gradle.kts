@@ -97,7 +97,9 @@ dependencies {
 
 val generatedAssetsDir = layout.buildDirectory.dir("generated/lockdown-assets")
 tasks.register<Copy>("copyLockdownPolicy") {
+    // LockdownPolicy.loadFromAssets() reads assets/lockdown_policy.json.
     from(policyFile)
+    rename("policy.json", "lockdown_policy.json")
     into(generatedAssetsDir)
 }
 

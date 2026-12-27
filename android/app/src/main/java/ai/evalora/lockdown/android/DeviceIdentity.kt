@@ -36,11 +36,10 @@ class DeviceIdentity(private val context: Context, private val policy: LockdownP
         private const val KEY_FILE = "device-key.enc"
         private const val GCM_TAG_BITS = 128
         private const val GCM_IV_BYTES = 12
-        init {
-            if (java.security.Security.getProvider("BC") == null) {
-                java.security.Security.addProvider(BouncyCastleProvider())
-            }
-        }
+        // Use our bundled BouncyCastle provider directly: Android ships its own
+        // stripped-down "BC" provider without Ed25519, so registering by name is
+        // unreliable on Android 14 (Samsung One UI 6.1).
+        private val BC_PROVIDER = BouncyCastleProvider()
 
         internal fun normalize(value: Any?): String {
             if (value !is String) return ""
@@ -69,7 +68,7 @@ class DeviceIdentity(private val context: Context, private val policy: LockdownP
                 throw SecurityException("Stored Ed25519 identity could not be unwrapped. Reinstall EVALORA Lockdown with your school.")
             }
         }
-        val generated = KeyPairGenerator.getInstance("Ed25519", "BC").generateKeyPair()
+        val generated = KeyPairGenerator.getInstance("Ed25519", BC_PROVIDER).generateKeyPair()
         val payload = JSONObject()
             .put("v", 1)
             .put("priv", Base64.encodeToString(generated.private.encoded, Base64.NO_WRAP))
@@ -101,7 +100,7 @@ class DeviceIdentity(private val context: Context, private val policy: LockdownP
     }
 
     private fun decodeKeyPair(pkcs8: ByteArray, spki: ByteArray): KeyPair {
-        val factory = java.security.KeyFactory.getInstance("Ed25519", "BC")
+        val factory = java.security.KeyFactory.getInstance("Ed25519", BC_PROVIDER)
         val privateKey = factory.generatePrivate(java.security.spec.PKCS8EncodedKeySpec(pkcs8))
         val publicKey = factory.generatePublic(java.security.spec.X509EncodedKeySpec(spki))
         require(publicKey.encoded.contentEquals(spki)) { "Stored public key does not match the identity envelope" }
@@ -150,7 +149,7 @@ class DeviceIdentity(private val context: Context, private val policy: LockdownP
     }.toString()
 
     fun sign(data: String): String {
-        val signer = Signature.getInstance("Ed25519", "BC")
+        val signer = Signature.getInstance("Ed25519", BC_PROVIDER)
         signer.initSign(keyPair().private)
         signer.update(data.toByteArray(StandardCharsets.UTF_8))
         return Base64.encodeToString(signer.sign(), Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)

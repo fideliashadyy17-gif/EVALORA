@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Acceptance test for the SIGNED RELEASE APK on an Android emulator.
+# Usage: android-emulator-acceptance.sh <path-to-app-release.apk> <api-level> <expected-version>
+set -euo pipefail
+
+APK="${1:?signed release APK path required}"
+API="${2:?Android API level required}"
+VERSION="${3:?expected policy version required}"
+PKG="ai.evalora.lockdown.android"
+
+echo "=== EVALORA signed release startup acceptance (API $API, expected $VERSION) ==="
+test -f "$APK"
+if command -v apksigner >/dev/null 2>&1; then
+  apksigner verify --verbose "$APK" | head -20
+fi
+adb install -r "$APK"
+adb shell dumpsys package "$PKG" | grep -E "versionName=|versionCode=" | head -4
+adb shell dumpsys package "$PKG" | grep -q "versionName=$VERSION" || {
+  echo "FAIL: installed versionName does not match $VERSION"
+  exit 1
+}
+
+wait_for_log() {
+  local pattern="$1" label="$2" tries="$3"
+  for ((i = 0; i < tries; i++)); do
+    if adb logcat -d | grep -F "$pattern" >/dev/null; then
+      echo "OK: $label"
+      return 0
+    fi
+    sleep 2
+  done
+  echo "FAIL: $label (missing '$pattern')"
+  adb logcat -d | grep -E 'EVALORA|FATAL|AndroidRuntime|chromium' | tail -60 || true
+  return 1
+}
+
+assert_alive() {
+  local label="$1"
+  local pid
+  pid="$(adb shell pidof "$PKG" | tr -d '\r\n' || true)"
+  if [ -z "$pid" ]; then
+    echo "FAIL: $label — $PKG process is dead"
+    adb logcat -d | grep -E 'EVALORA|FATAL|AndroidRuntime' | tail -80 || true
+    exit 1
+  fi
+  echo "OK: $label — pid=$pid"
+}
+
+assert_no_crash_report() {
+  if adb logcat -d | grep -q 'EVALORA_CRASH'; then
+    echo "FAIL: uncaught exception triggered the error screen"
+    adb logcat -d | grep -A 40 'EVALORA_CRASH' | tail -60
+    exit 1
+  fi
+}
+
+# 1. Standalone launch (no exam link), same as opening the APK icon on a tablet.
+adb shell am force-stop "$PKG"
+adb logcat -c
+adb shell am start -n "$PKG/.MainActivity"
+wait_for_log 'EVALORA_LAUNCH: entry=https://evalora-edu.online/exam-access' 'standalone entry navigation' 30
+wait_for_log 'EVALORA_LAUNCH: page_loaded=https://evalora-edu.online/exam-access' 'standalone page loaded' 45
+assert_alive 'standalone'
+assert_no_crash_report
+
+# 2. Launch from an exam deep link evalora-lockdown://
+adb shell am force-stop "$PKG"
+adb logcat -c
+adb shell am start -a android.intent.action.VIEW -d 'evalora-lockdown://join/AbCd1234?code=M10G11EL-AP26' -p "$PKG"
+wait_for_log 'EVALORA_LAUNCH: deep_link=evalora-lockdown://join/AbCd1234' 'deep link received' 30
+wait_for_log 'EVALORA_LAUNCH: page_loaded=https://evalora-edu.online/exam/join/AbCd1234' 'deep link exam page loaded' 45
+assert_alive 'deep link'
+assert_no_crash_report
+
+echo "=== EVALORA_LAUNCH log (API $API) ==="
+adb logcat -d | grep 'EVALORA_LAUNCH' | tail -20
+echo "PASS: signed release $VERSION launches standalone and from exam link on API $API"
