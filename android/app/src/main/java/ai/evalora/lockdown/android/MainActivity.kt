@@ -138,7 +138,9 @@ class MainActivity : Activity() {
         )
 
         applyWindowPolicy()
-        webView = findViewById(R.id.lockdown_webview)
+        setContentView(R.layout.activity_main)
+        webView = findViewById<WebView>(R.id.lockdown_webview)
+            ?: throw IllegalStateException("Lockdown WebView could not be inflated from activity_main.xml")
         configureWebView()
         startAutosaveFlushLoop()
 
