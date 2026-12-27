@@ -11,16 +11,16 @@ langue d'examen ; l'encadrement et les identifiants de base sont présentés en 
 
 | Classe | Phase | Code examen / session | Questions | Calculatrice |
 | --- | --- | --- | ---: | --- |
-| G11 | Elimination | `M10G11EL-AP26` | 20 | 3 question(s) graphing, 17 sans calculatrice |
-| G11 | Quarter-Final | `M10G11QF-AP26` | 20 | 4 question(s) graphing, 16 sans calculatrice |
+| G11 | Elimination | `M10G11EL-AP26` | 20 | 8 question(s) graphing, 12 sans calculatrice |
+| G11 | Quarter-Final | `M10G11QF-AP26` | 20 | 8 question(s) graphing, 12 sans calculatrice |
 | G11 | Semi-Final | `M10SF11AP` | 20 | aucune |
 | G11 | Final | `M10FN11AP` | 20 | aucune |
-| G11 | Tie-Breaker | `M10G11TB-AP26` | 20 | 4 question(s) graphing, 16 sans calculatrice |
-| G12 | Elimination | `M10G12EL-AP26` | 20 | aucune |
-| G12 | Quarter-Final | `M10G12QF-AP26` | 20 | aucune |
+| G11 | Tie-Breaker | `M10G11TB-AP26` | 20 | 8 question(s) graphing, 12 sans calculatrice |
+| G12 | Elimination | `M10G12EL-AP26` | 20 | 8 question(s) graphing, 12 sans calculatrice |
+| G12 | Quarter-Final | `M10G12QF-AP26` | 20 | 8 question(s) graphing, 12 sans calculatrice |
 | G12 | Semi-Final | `M10SF12AP` | 20 | aucune |
 | G12 | Final | `M10FN12AP` | 20 | aucune |
-| G12 | Tie-Breaker | `M10G12TB-AP26` | 20 | 1 question(s) graphing, 19 sans calculatrice |
+| G12 | Tie-Breaker | `M10G12TB-AP26` | 20 | 8 question(s) graphing, 12 sans calculatrice |
 
 Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 phases
 (50 A, 50 B, 50 C, 50 D au total).
@@ -59,20 +59,20 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=357b9dae-3d1a-4d19-889f-43f17d2da897` · `quiz_id=66543fc5-9c74-4c99-869f-b7dc7287fbbd` · `exam=M10G11EL-AP26`
 
-**G11-ELIMINATION-03** (unité 1.3 · Intermediate Value Theorem · easy · calc `none`)
+**G11-ELIMINATION-03** (unité 1.2 · Infinite limits and vertical asymptotes · medium · visuel `function_graph` · calc `none`)
 
-Énoncé : At 6 a.m. the temperature at the school courtyard is 14^\circC and at noon it is 27^\circC. The temperature is a continuous function of time. Which statement is guaranteed by the Intermediate Value Theorem?
+Énoncé : The graph of f(x)=\dfrac{-1}{x-4}+1 is shown. Find \lim_{x\to 4^{-}}f(x).
 
--     **A.** The temperature at 9 a.m. equals the average of $14^\circ$C and $27^\circ$C.
--     **B.** The temperature reaches $21^\circ$C at exactly one time.
--     **C.** The temperature is strictly increasing throughout the morning.
-- **✓** **D.** There is a time between 6 a.m. and noon when the temperature is exactly $21^\circ$C.
+-     **A.** Does not exist
+-     **B.** $1$
+-     **C.** $-\infty$
+- **✓** **D.** $\infty$
 
-**Réponse : D — There is a time between 6 a.m. and noon when the temperature is exactly $21^\circ$C.**
+**Réponse : D — $\infty$**
 
-*Justification :* Since 21 lies between 14 and 27 and temperature is continuous, the IVT guarantees at least one time c with T(c)=21. It does not guarantee monotonicity, uniqueness, or the value at a specific hour.
+*Justification :* As x\to 4^{-}, the denominator x-4 approaches 0 from the negative side while the numerator is -1, so the fraction grows without bound in the positive direction: \infty.
 
-`question_id=4b87b45c-2b4e-4f93-89c6-5c246c346027` · `quiz_id=66543fc5-9c74-4c99-869f-b7dc7287fbbd` · `exam=M10G11EL-AP26`
+`question_id=59dd5349-0779-4eee-8d48-febefc914e07` · `quiz_id=66543fc5-9c74-4c99-869f-b7dc7287fbbd` · `exam=M10G11EL-AP26`
 
 **G11-ELIMINATION-04** (unité 1.3 · Continuity at a point · medium · calc `none`)
 
@@ -164,20 +164,20 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=5a5d5818-58e8-4d22-8f7d-6db927f615f1` · `quiz_id=66543fc5-9c74-4c99-869f-b7dc7287fbbd` · `exam=M10G11EL-AP26`
 
-**G11-ELIMINATION-10** (unité 1.2 · Limits at infinity · medium · calc `none`)
+**G11-ELIMINATION-10** (unité 1.1 · One-sided limits from a graph · medium · visuel `function_graph` · calc `none`)
 
-Énoncé : Evaluate \lim_{x\to\infty}\dfrac{6x^2+5x}{3x^2-1}.
+Énoncé : The graph of f is shown. Find f(-4).
 
--     **A.** $\infty$
-- **✓** **B.** $2$
--     **C.** $0.5$
--     **D.** $7.0$
+-     **A.** Undefined
+- **✓** **B.** $-7$
+-     **C.** $-2$
+-     **D.** $-8$
 
-**Réponse : B — $2$**
+**Réponse : B — $-7$**
 
-*Justification :* Divide numerator and denominator by x^2: the ratio tends to \dfrac{6}{3} because (5x)/x^2\to 0 and 1/x^2\to 0.
+*Justification :* The solid point at x=-4 lies at height -7, so f(-4)=-7.
 
-`question_id=a3de56e2-88de-4bc8-8835-db729c2da251` · `quiz_id=66543fc5-9c74-4c99-869f-b7dc7287fbbd` · `exam=M10G11EL-AP26`
+`question_id=7a4570c9-d7aa-465c-85a5-9f4c6902ddfa` · `quiz_id=66543fc5-9c74-4c99-869f-b7dc7287fbbd` · `exam=M10G11EL-AP26`
 
 **G11-ELIMINATION-11** (unité 2.1 · Definition of the derivative · easy · calc `none`)
 
@@ -209,7 +209,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=0e84d10e-180e-47af-8a5d-ef101edd0168` · `quiz_id=66543fc5-9c74-4c99-869f-b7dc7287fbbd` · `exam=M10G11EL-AP26`
 
-**G11-ELIMINATION-13** (unité 2.1 · Instantaneous rate of change in context · easy · calc `none`)
+**G11-ELIMINATION-13** (unité 2.1 · Instantaneous rate of change in context · easy · calc `graphing`)
 
 Énoncé : A cart moves along a straight track so that its position after t seconds is s(t)=2t^{2}+3t+1 metres. What is its instantaneous velocity at t=3 seconds?
 
@@ -224,7 +224,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=585de5e2-cd38-4365-872a-89c24a9a6c08` · `quiz_id=66543fc5-9c74-4c99-869f-b7dc7287fbbd` · `exam=M10G11EL-AP26`
 
-**G11-ELIMINATION-14** (unité 2.1 · Interpreting derivative notation · easy · calc `none`)
+**G11-ELIMINATION-14** (unité 2.1 · Interpreting derivative notation · easy · calc `graphing`)
 
 Énoncé : For a function f, f(4)=9 and f'(4)=-6. Which statement is the correct interpretation of f'(4)=-6?
 
@@ -269,7 +269,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=edb80b04-0444-4c43-8b82-746501383616` · `quiz_id=66543fc5-9c74-4c99-869f-b7dc7287fbbd` · `exam=M10G11EL-AP26`
 
-**G11-ELIMINATION-17** (unité 2.6 · Product rule · medium · calc `none`)
+**G11-ELIMINATION-17** (unité 2.6 · Product rule · medium · calc `graphing`)
 
 Énoncé : If f(x)=(2x+3)(1x^{2}+4), what is f'(1)?
 
@@ -284,7 +284,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=72158555-6ae2-4e66-830c-d6c1a066b07a` · `quiz_id=66543fc5-9c74-4c99-869f-b7dc7287fbbd` · `exam=M10G11EL-AP26`
 
-**G11-ELIMINATION-18** (unité 2.1 · Average rate of change from a table · medium · visuel `table` · calc `none`)
+**G11-ELIMINATION-18** (unité 2.1 · Average rate of change from a table · medium · visuel `table` · calc `graphing`)
 
 Énoncé : The table gives values of a differentiable function f. Find the average rate of change of f on [1,3].
 
@@ -299,7 +299,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=a81c4813-27a4-4b49-8512-3d63ba260a6f` · `quiz_id=66543fc5-9c74-4c99-869f-b7dc7287fbbd` · `exam=M10G11EL-AP26`
 
-**G11-ELIMINATION-19** (unité 2.8 · Derivatives of sine and cosine · medium · calc `none`)
+**G11-ELIMINATION-19** (unité 2.8 · Derivatives of sine and cosine · medium · calc `graphing`)
 
 Énoncé : For f(x)=3\sin(2x)+4\cos x, what is f'(0)?
 
@@ -496,22 +496,22 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=c510d7b2-c454-4745-8348-a92a5cec0752` · `quiz_id=ba30768b-ccee-46e6-80cf-42d460684e03` · `exam=M10G11QF-AP26`
 
-**G11-QUARTERFINAL-12** (unité 2.6 · Product rule · medium · calc `none`)
+**G11-QUARTERFINAL-12** (unité 2.2 · Slope of a tangent line from a graph · hard · visuel `function_graph` · calc `none`)
 
-Énoncé : If f(x)=(3x+-2)(2x^{2}+1), what is f'(2)?
+Énoncé : The graph of a quadratic function f with vertex (-2,1) is shown. What is the slope of the tangent line to f at x=2?
 
--     **A.** $56$
--     **B.** $43$
-- **✓** **C.** $59$
--     **D.** $24$
+-     **A.** $30$
+-     **B.** $49$
+- **✓** **C.** $24$
+-     **D.** $-24$
 
-**Réponse : C — $59$**
+**Réponse : C — $24$**
 
-*Justification :* Using the product rule, f'(x)=3(2x^{2}+1)+(3x+-2)(2\cdot2x). Substituting x=2 gives 59.
+*Justification :* The parabola has vertex (-2,1), so f(x)=3(x--2)^{2}+1 and f'(x)=6(x--2). At x=2, the tangent slope is 6(2--2)=24.
 
-`question_id=06933398-813c-44a3-8b33-e504d0e5576a` · `quiz_id=ba30768b-ccee-46e6-80cf-42d460684e03` · `exam=M10G11QF-AP26`
+`question_id=7020329e-0df8-47bb-8909-ec7496fcfdd5` · `quiz_id=ba30768b-ccee-46e6-80cf-42d460684e03` · `exam=M10G11QF-AP26`
 
-**G11-QUARTERFINAL-13** (unité 2.7 · Quotient rule · hard · calc `none`)
+**G11-QUARTERFINAL-13** (unité 2.7 · Quotient rule · hard · calc `graphing`)
 
 Énoncé : Let f(x)=\dfrac{2x+1}{1x+3}. Find f'(2).
 
@@ -526,7 +526,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=bced0a5b-c216-4987-8a2e-22daeb6b0599` · `quiz_id=ba30768b-ccee-46e6-80cf-42d460684e03` · `exam=M10G11QF-AP26`
 
-**G11-QUARTERFINAL-14** (unité 2.8 · Derivatives of sine and cosine · medium · calc `none`)
+**G11-QUARTERFINAL-14** (unité 2.8 · Derivatives of sine and cosine · medium · calc `graphing`)
 
 Énoncé : For f(x)=4\sin(3x)+2\cos x, what is f'(0)?
 
@@ -541,7 +541,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=4bbc462e-af41-4baa-87d5-761c141be6a6` · `quiz_id=ba30768b-ccee-46e6-80cf-42d460684e03` · `exam=M10G11QF-AP26`
 
-**G11-QUARTERFINAL-15** (unité 2.4 · Higher-order derivatives · medium · calc `none`)
+**G11-QUARTERFINAL-15** (unité 2.4 · Higher-order derivatives · medium · calc `graphing`)
 
 Énoncé : Let f(x)=2x^{5}. Evaluate f''(2).
 
@@ -616,7 +616,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=8638e8d7-dd5b-45c9-821d-21e7aa39e385` · `quiz_id=ba30768b-ccee-46e6-80cf-42d460684e03` · `exam=M10G11QF-AP26`
 
-**G11-QUARTERFINAL-20** (unité 2.1 · Average rate of change from a table · medium · visuel `table` · calc `none`)
+**G11-QUARTERFINAL-20** (unité 2.1 · Average rate of change from a table · medium · visuel `table` · calc `graphing`)
 
 Énoncé : The table gives values of a differentiable function f. Find the average rate of change of f on [3,4].
 
@@ -663,20 +663,20 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=debf6d45-ad1a-495b-89e3-f1288bc3b8f6` · `quiz_id=e2e8bda1-8fe5-4a28-8998-a9caff44736c` · `session=M10SF11AP`
 
-**G11-SEMIFINAL-03** (unité 1.3 · Intermediate Value Theorem · easy · calc `none`)
+**G11-SEMIFINAL-03** (unité 1.2 · Infinite limits and vertical asymptotes · medium · visuel `function_graph` · calc `none`)
 
-Énoncé : At 6 a.m. the temperature at the mountain trail is -4^\circC and at noon it is 12^\circC. The temperature is a continuous function of time. Which statement is guaranteed by the Intermediate Value Theorem?
+Énoncé : The graph of f(x)=\dfrac{2}{x--1}+1 is shown. Find \lim_{x\to -1^{+}}f(x).
 
--     **A.** The temperature is strictly increasing throughout the morning.
--     **B.** The temperature at 9 a.m. equals the average of $-4^\circ$C and $12^\circ$C.
--     **C.** The temperature reaches $5^\circ$C at exactly one time.
-- **✓** **D.** There is a time between 6 a.m. and noon when the temperature is exactly $5^\circ$C.
+-     **A.** $-\infty$
+-     **B.** Does not exist
+-     **C.** $1$
+- **✓** **D.** $\infty$
 
-**Réponse : D — There is a time between 6 a.m. and noon when the temperature is exactly $5^\circ$C.**
+**Réponse : D — $\infty$**
 
-*Justification :* Since 5 lies between -4 and 12 and temperature is continuous, the IVT guarantees at least one time c with T(c)=5. It does not guarantee monotonicity, uniqueness, or the value at a specific hour.
+*Justification :* As x\to -1^{+}, the denominator x--1 approaches 0 from the positive side while the numerator is 2, so the fraction grows without bound in the positive direction: \infty.
 
-`question_id=ae6194d8-25cd-4b7f-8505-bcf72518a7d1` · `quiz_id=e2e8bda1-8fe5-4a28-8998-a9caff44736c` · `session=M10SF11AP`
+`question_id=92c4876e-fed6-45e5-85ae-5c24c6f02416` · `quiz_id=e2e8bda1-8fe5-4a28-8998-a9caff44736c` · `session=M10SF11AP`
 
 **G11-SEMIFINAL-04** (unité 1.1 · One-sided limits from a graph · medium · visuel `function_graph` · calc `none`)
 
@@ -873,20 +873,20 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=ab13a0b3-7cb9-4400-8f79-f51fd8d239c2` · `quiz_id=e2e8bda1-8fe5-4a28-8998-a9caff44736c` · `session=M10SF11AP`
 
-**G11-SEMIFINAL-17** (unité 2.1 · Average rate of change from a table · medium · visuel `table` · calc `none`)
+**G11-SEMIFINAL-17** (unité 2.2 · Estimating a derivative from a curve · hard · visuel `function_graph` · calc `none`)
 
-Énoncé : The table gives values of a differentiable function f. Find the average rate of change of f on [-2,0].
+Énoncé : A function f whose graph has local extrema at x=-1 and x=1 is shown. Find f'(4).
 
--     **A.** $1$
--     **B.** $-4$
--     **C.** $-2$
-- **✓** **D.** $0$
+-     **A.** $96$
+-     **B.** $104$
+-     **C.** $-90$
+- **✓** **D.** $90$
 
-**Réponse : D — $0$**
+**Réponse : D — $90$**
 
-*Justification :* Average rate of change is \dfrac{f(0)-f(-2)}{0--2}=\dfrac{0-0}{2}=0.
+*Justification :* From the graph, the local extremum at x=-1 has y=4, so the curve is f(x)=2x^{3}-6x. Hence f'(x)=6x^{2}-6 and f'(4)=90.
 
-`question_id=167c150e-232e-4cf5-8aa9-ab1157f772ce` · `quiz_id=e2e8bda1-8fe5-4a28-8998-a9caff44736c` · `session=M10SF11AP`
+`question_id=48b453f6-b518-484d-86a5-a5e661c7ad83` · `quiz_id=e2e8bda1-8fe5-4a28-8998-a9caff44736c` · `session=M10SF11AP`
 
 **G11-SEMIFINAL-18** (unité 2.8 · Derivatives of sine and cosine · medium · calc `none`)
 
@@ -1205,20 +1205,20 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=22d3f3d2-1511-406d-8405-d6e1f56813a0` · `quiz_id=6029048b-2037-4a47-8400-d2e11734b3d2` · `session=M10FN11AP`
 
-**G11-FINAL-19** (unité 2.2 · Normal line slope · hard · calc `none`)
+**G11-FINAL-19** (unité 2.2 · Slope of a tangent line from a graph · hard · visuel `function_graph` · calc `none`)
 
-Énoncé : The tangent to y=x**2 - x at x=3 has slope m. What is the slope of the line normal (perpendicular) to the curve at that point?
+Énoncé : The graph of a quadratic function f with vertex (2,3) is shown. What is the slope of the tangent line to f at x=1?
 
--     **A.** $5$
--     **B.** $-5$
-- **✓** **C.** $- \frac{1}{5}$
--     **D.** $- \frac{1}{10}$
+-     **A.** $-2$
+-     **B.** $0$
+- **✓** **C.** $2$
+-     **D.** $3$
 
-**Réponse : C — $- \frac{1}{5}$**
+**Réponse : C — $2$**
 
-*Justification :* f'(x)=2x^{1}+-1, so m=f'(3)=5. Perpendicular slopes multiply to -1, hence the normal slope is -\dfrac{1}{5}=- \frac{1}{5}.
+*Justification :* The parabola has vertex (2,3), so f(x)=-1(x-2)^{2}+3 and f'(x)=-2(x-2). At x=1, the tangent slope is -2(1-2)=2.
 
-`question_id=4e808586-2980-45ba-86fe-4e29458ed0c9` · `quiz_id=6029048b-2037-4a47-8400-d2e11734b3d2` · `session=M10FN11AP`
+`question_id=aa035577-7827-4d13-8d70-6b828e314b30` · `quiz_id=6029048b-2037-4a47-8400-d2e11734b3d2` · `session=M10FN11AP`
 
 **G11-FINAL-20** (unité 2.2 · Tangent-line estimate · medium · calc `none`)
 
@@ -1417,7 +1417,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=be339e72-a68a-4ee7-89ef-5f5c010f3f2b` · `quiz_id=c99a493a-386b-441d-87f2-3a15308eb138` · `exam=M10G11TB-AP26`
 
-**G11-TIEBREAKER-13** (unité 2.7 · Quotient rule · hard · calc `none`)
+**G11-TIEBREAKER-13** (unité 2.7 · Quotient rule · hard · calc `graphing`)
 
 Énoncé : Let f(x)=\dfrac{3x+-1}{2x+5}. Find f'(1).
 
@@ -1432,7 +1432,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=ef817464-2f2e-4edc-8447-021aedfcb4a1` · `quiz_id=c99a493a-386b-441d-87f2-3a15308eb138` · `exam=M10G11TB-AP26`
 
-**G11-TIEBREAKER-14** (unité 2.8 · Derivatives of sine and cosine · medium · calc `none`)
+**G11-TIEBREAKER-14** (unité 2.8 · Derivatives of sine and cosine · medium · calc `graphing`)
 
 Énoncé : For f(x)=2\sin(3x)+5\cos x, what is f'(0)?
 
@@ -1447,7 +1447,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=14d87181-2b1a-46a1-8fc4-562bad68eb31` · `quiz_id=c99a493a-386b-441d-87f2-3a15308eb138` · `exam=M10G11TB-AP26`
 
-**G11-TIEBREAKER-15** (unité 2.4 · Higher-order derivatives · medium · calc `none`)
+**G11-TIEBREAKER-15** (unité 2.4 · Higher-order derivatives · medium · calc `graphing`)
 
 Énoncé : Let f(x)=3x^{4}. Evaluate f''(-1).
 
@@ -1507,20 +1507,20 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=b20dbfc0-e114-4795-8e0f-c3a74f154d0a` · `quiz_id=c99a493a-386b-441d-87f2-3a15308eb138` · `exam=M10G11TB-AP26`
 
-**G11-TIEBREAKER-19** (unité 2.2 · Normal line slope · hard · calc `none`)
+**G11-TIEBREAKER-19** (unité 1.1 · One-sided limits from a graph · medium · visuel `function_graph` · calc `graphing`)
 
-Énoncé : The tangent to y=x**2 + x at x=2 has slope m. What is the slope of the line normal (perpendicular) to the curve at that point?
+Énoncé : The graph of f is shown. Find \lim_{x\to -3^{-}}f(x).
 
--     **A.** $- \frac{1}{10}$
--     **B.** $-5$
--     **C.** $5$
-- **✓** **D.** $- \frac{1}{5}$
+-     **A.** Does not exist
+-     **B.** $-1$
+-     **C.** $-5$
+- **✓** **D.** $-2$
 
-**Réponse : D — $- \frac{1}{5}$**
+**Réponse : D — $-2$**
 
-*Justification :* f'(x)=2x^{1}+1, so m=f'(2)=5. Perpendicular slopes multiply to -1, hence the normal slope is -\dfrac{1}{5}=- \frac{1}{5}.
+*Justification :* Approaching x=-3 from the left follows the line y=x+1, giving -2.
 
-`question_id=d4006489-0a3e-4a1f-8dac-fd33972f7d87` · `quiz_id=c99a493a-386b-441d-87f2-3a15308eb138` · `exam=M10G11TB-AP26`
+`question_id=7a5ace65-e909-4e76-8159-047ef7db35e6` · `quiz_id=c99a493a-386b-441d-87f2-3a15308eb138` · `exam=M10G11TB-AP26`
 
 **G11-TIEBREAKER-20** (unité 2.2 · Estimating a derivative from a curve · hard · visuel `function_graph` · calc `graphing`)
 
@@ -1674,20 +1674,20 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=d64192b7-0302-4ab6-8644-8cf3d75a3ddf` · `quiz_id=12454aae-3bd6-471a-8fb2-32ab16f0e119` · `exam=M10G12EL-AP26`
 
-**G12-ELIMINATION-10** (unité 3.5 · Derivative of an inverse function from a table · medium · visuel `table` · calc `none`)
+**G12-ELIMINATION-10** (unité 3.1 · Chain rule combining a graph and given data · hard · visuel `function_graph` · calc `none`)
 
-Énoncé : The table gives values of a one-to-one differentiable function f and its derivative. Find (f^{-1})'(7).
+Énoncé : The graph of a differentiable function f is shown. A second function g satisfies g(2)=0 and g'(2)=-4. If h(x)=f(g(x)), find h'(2).
 
-- **✓** **A.** $\frac{1}{3}$
--     **B.** $3$
--     **C.** $\frac{1}{4}$
--     **D.** $- \frac{1}{3}$
+- **✓** **A.** $-8$
+-     **B.** $2$
+-     **C.** $-6$
+-     **D.** $-4$
 
-**Réponse : A — $\frac{1}{3}$**
+**Réponse : A — $-8$**
 
-*Justification :* We have f(2)=7 and f'(2)=3. The inverse-function derivative formula gives (f^{-1})'(7)=\dfrac{1}{f'(2)}=\frac{1}{3}.
+*Justification :* By the chain rule h'(2)=f'(g(2))\,g'(2)=f'(0)\cdot-4. The graph of f is linear with slope 2, so h'(2)=2\cdot-4=-8.
 
-`question_id=edc35556-eb47-4194-8d15-5968712e1f11` · `quiz_id=12454aae-3bd6-471a-8fb2-32ab16f0e119` · `exam=M10G12EL-AP26`
+`question_id=56c062e0-3d92-478c-85ad-28cd859e5733` · `quiz_id=12454aae-3bd6-471a-8fb2-32ab16f0e119` · `exam=M10G12EL-AP26`
 
 **G12-ELIMINATION-11** (unité 4.2 · Average velocity in context · easy · calc `none`)
 
@@ -1719,7 +1719,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=32ced142-4ff9-4f58-80e6-33f175eb0a0a` · `quiz_id=12454aae-3bd6-471a-8fb2-32ab16f0e119` · `exam=M10G12EL-AP26`
 
-**G12-ELIMINATION-13** (unité 4.6 · Local linearization · medium · calc `none`)
+**G12-ELIMINATION-13** (unité 4.6 · Local linearization · medium · calc `graphing`)
 
 Énoncé : Use the tangent line to f(x)=\sqrt{x} at x=9 to estimate \sqrt{10}. Give your answer as a decimal.
 
@@ -1734,7 +1734,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=1ed2449d-9a93-45d8-8cd1-8802a9ccbdef` · `quiz_id=12454aae-3bd6-471a-8fb2-32ab16f0e119` · `exam=M10G12EL-AP26`
 
-**G12-ELIMINATION-14** (unité 4.5 · Related rates — cone volume · medium · calc `none`)
+**G12-ELIMINATION-14** (unité 4.5 · Related rates — cone volume · medium · calc `graphing`)
 
 Énoncé : A conical pile of sand keeps a fixed height of 9 cm while its base radius r grows at 2 cm/s. How fast is the volume increasing when r=6 cm?
 
@@ -1749,22 +1749,22 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=4311f50d-ae79-4a1a-84af-a17e4ecc09c3` · `quiz_id=12454aae-3bd6-471a-8fb2-32ab16f0e119` · `exam=M10G12EL-AP26`
 
-**G12-ELIMINATION-15** (unité 4.1 · Interpreting rates from a table · medium · visuel `table` · calc `none`)
+**G12-ELIMINATION-15** (unité 5.1 · Mean Value Theorem from area · medium · visuel `function_graph` · calc `graphing`)
 
-Énoncé : The table gives the volume V (litres) of water in a tank at times t=2,4,6,8 minutes. Estimate \dfrac{dV}{dt} at t=4 using the symmetric difference quotient.
+Énoncé : The graph of f' on [0,10] is a triangle as shown. By the Mean Value Theorem, there exists c\in(0,10) with f'(c) equal to which value?
 
--     **A.** $34$ L/min
--     **B.** $22$ L/min
--     **C.** $16$ L/min
-- **✓** **D.** $28$ L/min
+-     **A.** $3$
+-     **B.** $3/4$
+-     **C.** $3/10$
+- **✓** **D.** $3/2$
 
-**Réponse : D — $28$ L/min**
+**Réponse : D — $3/2$**
 
-*Justification :* The symmetric difference quotient is \dfrac{V(6)-V(2)}{4}=\dfrac{132-20}{4}=28 litres per minute.
+*Justification :* The area under the triangular graph is \dfrac{1}{2}\cdot10\cdot3=15. The average value of f' over [0,10], which equals the MVT slope \dfrac{f(10)-f(0)}{10}, is 15/10=3/2.
 
-`question_id=2ad8ef5c-e33d-409f-88e3-b7100ca37664` · `quiz_id=12454aae-3bd6-471a-8fb2-32ab16f0e119` · `exam=M10G12EL-AP26`
+`question_id=305881d7-1007-4047-8048-b503d29bde55` · `quiz_id=12454aae-3bd6-471a-8fb2-32ab16f0e119` · `exam=M10G12EL-AP26`
 
-**G12-ELIMINATION-16** (unité 5.5 · Local extrema from a sign table · easy · visuel `table` · calc `none`)
+**G12-ELIMINATION-16** (unité 5.5 · Local extrema from a sign table · easy · visuel `table` · calc `graphing`)
 
 Énoncé : The table gives the signs of f' and f'' at x=0,1,2,3. Which x-value corresponds to a local maximum of f?
 
@@ -1779,7 +1779,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=62e3757b-b496-4f0d-8515-3728a7570e4b` · `quiz_id=12454aae-3bd6-471a-8fb2-32ab16f0e119` · `exam=M10G12EL-AP26`
 
-**G12-ELIMINATION-17** (unité 5.3 · Analyzing f from the graph of f' · medium · visuel `function_graph` · calc `none`)
+**G12-ELIMINATION-17** (unité 5.3 · Analyzing f from the graph of f' · medium · visuel `function_graph` · calc `graphing`)
 
 Énoncé : The graph of f' crosses the x-axis at x=-2,0,3, as shown. At which value of x does f have a local maximum?
 
@@ -1794,7 +1794,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=b17bcc2c-f524-48d2-84b1-0ba8a0040a90` · `quiz_id=12454aae-3bd6-471a-8fb2-32ab16f0e119` · `exam=M10G12EL-AP26`
 
-**G12-ELIMINATION-18** (unité 5.3 · Local extrema from f' and a known value · easy · visuel `function_graph` · calc `none`)
+**G12-ELIMINATION-18** (unité 5.3 · Local extrema from f' and a known value · easy · visuel `function_graph` · calc `graphing`)
 
 Énoncé : The graph of f' is shown and f(1)=5. What is the value of f at its local minimum?
 
@@ -1809,7 +1809,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=db748f2b-0e3e-40a7-8a76-8ea35b49c97b` · `quiz_id=12454aae-3bd6-471a-8fb2-32ab16f0e119` · `exam=M10G12EL-AP26`
 
-**G12-ELIMINATION-19** (unité 5.1 · Mean Value Theorem from area · medium · visuel `function_graph` · calc `none`)
+**G12-ELIMINATION-19** (unité 5.1 · Mean Value Theorem from area · medium · visuel `function_graph` · calc `graphing`)
 
 Énoncé : The graph of f' on [0,6] is a triangle as shown. By the Mean Value Theorem, there exists c\in(0,6) with f'(c) equal to which value?
 
@@ -1824,20 +1824,20 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=00233519-fb1c-454b-83e0-cce8822974a4` · `quiz_id=12454aae-3bd6-471a-8fb2-32ab16f0e119` · `exam=M10G12EL-AP26`
 
-**G12-ELIMINATION-20** (unité 5.7 · Reasoning from a table of signs · medium · visuel `table` · calc `none`)
+**G12-ELIMINATION-20** (unité 5.4 · Concavity and inflection from f' · hard · visuel `function_graph` · calc `graphing`)
 
-Énoncé : The table shows the signs of f' and f'' on four intervals from x=1 to x=5. On which interval are both f'(x)>0 and f''(x)<0?
+Énoncé : The graph of f' has slope changes at x=0 and x=5, as shown. On which interval is f concave down?
 
--     **A.** $(1,2)$
--     **B.** $(3,4)$
-- **✓** **C.** $(2,3)$
--     **D.** $(2,4)$
+-     **A.** $(-3,0)$
+-     **B.** $(5,7)$
+- **✓** **C.** $(0,5)$
+-     **D.** $(-3,5)$
 
-**Réponse : C — $(2,3)$**
+**Réponse : C — $(0,5)$**
 
-*Justification :* On (2,3) the table shows f'>0 (so f is increasing) and f''<0 (so f is concave down).
+*Justification :* f is concave down where f''<0, i.e. where f' is decreasing: on (0,5).
 
-`question_id=67d69f55-081e-467d-870a-f23661d24e89` · `quiz_id=12454aae-3bd6-471a-8fb2-32ab16f0e119` · `exam=M10G12EL-AP26`
+`question_id=83bbc76d-5000-424f-82e8-fb62b9331169` · `quiz_id=12454aae-3bd6-471a-8fb2-32ab16f0e119` · `exam=M10G12EL-AP26`
 
 ### G12 — Quarter-Final
 
@@ -1976,20 +1976,20 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=cda8f26e-cee8-4374-8d0a-25f22ab5a31b` · `quiz_id=b3be22f7-88af-4e7f-8b30-a5cab394b7b4` · `exam=M10G12QF-AP26`
 
-**G12-QUARTERFINAL-10** (unité 3.2 · Implicit differentiation · medium · calc `none`)
+**G12-QUARTERFINAL-10** (unité 3.1 · Chain rule combining a graph and given data · hard · visuel `function_graph` · calc `none`)
 
-Énoncé : The curve \dfrac{x^{2}}{18}+\dfrac{y^{2}}{32}=1 passes through (3,4). Find \dfrac{dy}{dx} at that point.
+Énoncé : The graph of a differentiable function f is shown. A second function g satisfies g(2)=0 and g'(2)=3. If h(x)=f(g(x)), find h'(2).
 
-- **✓** **A.** $- \frac{4}{3}$
--     **B.** $- \frac{64}{27}$
--     **C.** $\frac{4}{3}$
--     **D.** $- \frac{27}{64}$
+- **✓** **A.** $-6$
+-     **B.** $-8$
+-     **C.** $-2$
+-     **D.** $3$
 
-**Réponse : A — $- \frac{4}{3}$**
+**Réponse : A — $-6$**
 
-*Justification :* Differentiate implicitly: \dfrac{2x}{18}+\dfrac{2y}{32}y'=0, so y'=-\dfrac{32x}{18y}. At (3,4) this is - \frac{4}{3}.
+*Justification :* By the chain rule h'(2)=f'(g(2))\,g'(2)=f'(0)\cdot3. The graph of f is linear with slope -2, so h'(2)=-2\cdot3=-6.
 
-`question_id=94871538-1b53-4271-87c0-963a1ce31f06` · `quiz_id=b3be22f7-88af-4e7f-8b30-a5cab394b7b4` · `exam=M10G12QF-AP26`
+`question_id=e59c6dba-b198-4273-84c1-bad2c6c2b13b` · `quiz_id=b3be22f7-88af-4e7f-8b30-a5cab394b7b4` · `exam=M10G12QF-AP26`
 
 **G12-QUARTERFINAL-11** (unité 4.2 · Straight-line motion · medium · calc `none`)
 
@@ -2021,7 +2021,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=9ffb3e99-26ce-4c8a-8ab5-ac8505c52d66` · `quiz_id=b3be22f7-88af-4e7f-8b30-a5cab394b7b4` · `exam=M10G12QF-AP26`
 
-**G12-QUARTERFINAL-13** (unité 4.6 · Linear approximation of a reciprocal · medium · calc `none`)
+**G12-QUARTERFINAL-13** (unité 4.6 · Linear approximation of a reciprocal · medium · calc `graphing`)
 
 Énoncé : A function satisfies f(x)=\dfrac{1}{x}. Use the tangent line at x=4 to approximate f(3).
 
@@ -2036,7 +2036,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=df197146-2bac-4583-8eb5-20d5cf376f96` · `quiz_id=b3be22f7-88af-4e7f-8b30-a5cab394b7b4` · `exam=M10G12QF-AP26`
 
-**G12-QUARTERFINAL-14** (unité 4.7 · Euler's method from a table · hard · visuel `table` · calc `none`)
+**G12-QUARTERFINAL-14** (unité 4.7 · Euler's method from a table · hard · visuel `table` · calc `graphing`)
 
 Énoncé : The differential equation \dfrac{dy}{dx}=x+y has initial condition y(0)=1. Using Euler's method with step size \Delta x=1, the table tracks two steps. What is the approximation for y(2)?
 
@@ -2051,22 +2051,22 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=10af3875-eb54-4229-8b58-4e3e046de1cb` · `quiz_id=b3be22f7-88af-4e7f-8b30-a5cab394b7b4` · `exam=M10G12QF-AP26`
 
-**G12-QUARTERFINAL-15** (unité 4.1 · Interpreting rates from a table · medium · visuel `table` · calc `none`)
+**G12-QUARTERFINAL-15** (unité 5.1 · Mean Value Theorem from area · medium · visuel `function_graph` · calc `graphing`)
 
-Énoncé : The table gives the volume V (litres) of water in a tank at times t=3,6,9,12 minutes. Estimate \dfrac{dV}{dt} at t=6 using the symmetric difference quotient.
+Énoncé : The graph of f' on [0,7] is a triangle as shown. By the Mean Value Theorem, there exists c\in(0,7) with f'(c) equal to which value?
 
-- **✓** **A.** $28$ L/min
--     **B.** $16$ L/min
--     **C.** $34$ L/min
--     **D.** $22$ L/min
+- **✓** **A.** $2$
+-     **B.** $4/7$
+-     **C.** $4$
+-     **D.** $1$
 
-**Réponse : A — $28$ L/min**
+**Réponse : A — $2$**
 
-*Justification :* The symmetric difference quotient is \dfrac{V(9)-V(3)}{6}=\dfrac{198-30}{6}=28 litres per minute.
+*Justification :* The area under the triangular graph is \dfrac{1}{2}\cdot7\cdot4=14. The average value of f' over [0,7], which equals the MVT slope \dfrac{f(7)-f(0)}{7}, is 14/7=2.
 
-`question_id=dbd74018-a715-4725-8c13-03eb7be6f8e9` · `quiz_id=b3be22f7-88af-4e7f-8b30-a5cab394b7b4` · `exam=M10G12QF-AP26`
+`question_id=c4ebf698-d80b-4599-8fc6-572b8748c462` · `quiz_id=b3be22f7-88af-4e7f-8b30-a5cab394b7b4` · `exam=M10G12QF-AP26`
 
-**G12-QUARTERFINAL-16** (unité 5.3 · Analyzing f from the graph of f' · medium · visuel `function_graph` · calc `none`)
+**G12-QUARTERFINAL-16** (unité 5.3 · Analyzing f from the graph of f' · medium · visuel `function_graph` · calc `graphing`)
 
 Énoncé : The graph of f' is shown. On which interval is f increasing?
 
@@ -2081,7 +2081,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=23a997c9-ce65-45eb-8414-a8cbecdc8e5b` · `quiz_id=b3be22f7-88af-4e7f-8b30-a5cab394b7b4` · `exam=M10G12QF-AP26`
 
-**G12-QUARTERFINAL-17** (unité 5.4 · Concavity and inflection from f' · hard · visuel `function_graph` · calc `none`)
+**G12-QUARTERFINAL-17** (unité 5.4 · Concavity and inflection from f' · hard · visuel `function_graph` · calc `graphing`)
 
 Énoncé : The graph of f' has slope changes at x=1 and x=4, as shown. On which interval is f concave down?
 
@@ -2096,7 +2096,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=cb2c874c-4465-4ce3-8f8d-9e2d993e4d40` · `quiz_id=b3be22f7-88af-4e7f-8b30-a5cab394b7b4` · `exam=M10G12QF-AP26`
 
-**G12-QUARTERFINAL-18** (unité 5.1 · Mean Value Theorem from a graph · hard · visuel `function_graph` · calc `none`)
+**G12-QUARTERFINAL-18** (unité 5.1 · Mean Value Theorem from a graph · hard · visuel `function_graph` · calc `graphing`)
 
 Énoncé : The graph of f' on [0,4] has horizontal segments at heights 2 and 4, as shown. The Mean Value Theorem guarantees a number c in (0,4) with f'(c) equal to which value?
 
@@ -2111,7 +2111,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=421435b6-d32b-452a-89f1-81f47a585e25` · `quiz_id=b3be22f7-88af-4e7f-8b30-a5cab394b7b4` · `exam=M10G12QF-AP26`
 
-**G12-QUARTERFINAL-19** (unité 5.5 · Second Derivative Test · medium · calc `none`)
+**G12-QUARTERFINAL-19** (unité 5.5 · Second Derivative Test · medium · calc `graphing`)
 
 Énoncé : Let f(x)=1x^{3}+-6x^{2}+9x. At which x-value does f have a local minimum?
 
@@ -2126,20 +2126,20 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=27f82f00-8e16-40b1-85cc-31e280c3b751` · `quiz_id=b3be22f7-88af-4e7f-8b30-a5cab394b7b4` · `exam=M10G12QF-AP26`
 
-**G12-QUARTERFINAL-20** (unité 5.7 · Reasoning from a table of signs · medium · visuel `table` · calc `none`)
+**G12-QUARTERFINAL-20** (unité 5.4 · Concavity and inflection from f' · hard · visuel `function_graph` · calc `graphing`)
 
-Énoncé : The table shows the signs of f' and f'' on four intervals from x=-1 to x=3. On which interval are both f'(x)>0 and f''(x)<0?
+Énoncé : The graph of f' has slope changes at x=2 and x=5, as shown. On which interval is f concave down?
 
--     **A.** $(1,2)$
-- **✓** **B.** $(0,1)$
--     **C.** $(0,2)$
--     **D.** $(-1,0)$
+-     **A.** $(5,7)$
+- **✓** **B.** $(2,5)$
+-     **C.** $(-1,5)$
+-     **D.** $(-1,2)$
 
-**Réponse : B — $(0,1)$**
+**Réponse : B — $(2,5)$**
 
-*Justification :* On (0,1) the table shows f'>0 (so f is increasing) and f''<0 (so f is concave down).
+*Justification :* f is concave down where f''<0, i.e. where f' is decreasing: on (2,5).
 
-`question_id=cef9a351-ae6e-4d27-8e1f-b415e94a1da3` · `quiz_id=b3be22f7-88af-4e7f-8b30-a5cab394b7b4` · `exam=M10G12QF-AP26`
+`question_id=70defba4-60ec-4e3e-8aaf-50268d6009d1` · `quiz_id=b3be22f7-88af-4e7f-8b30-a5cab394b7b4` · `exam=M10G12QF-AP26`
 
 ### G12 — Semi-Final
 
@@ -2278,20 +2278,20 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=0f128992-28f1-4e2f-8af8-7cd9b7e8a301` · `quiz_id=b7dfe249-f37b-4812-8fc7-3abee5f61848` · `session=M10SF12AP`
 
-**G12-SEMIFINAL-10** (unité 3.2 · Implicit differentiation · medium · calc `none`)
+**G12-SEMIFINAL-10** (unité 3.1 · Chain rule combining a graph and given data · hard · visuel `function_graph` · calc `none`)
 
-Énoncé : The curve \dfrac{x^{2}}{32}+\dfrac{y^{2}}{18}=1 passes through (4,3). Find \dfrac{dy}{dx} at that point.
+Énoncé : The graph of a differentiable function f is shown. A second function g satisfies g(2)=0 and g'(2)=-2. If h(x)=f(g(x)), find h'(2).
 
--     **A.** $\frac{3}{4}$
-- **✓** **B.** $- \frac{3}{4}$
--     **C.** $- \frac{27}{64}$
--     **D.** $- \frac{64}{27}$
+-     **A.** $4$
+- **✓** **B.** $-8$
+-     **C.** $-4$
+-     **D.** $-2$
 
-**Réponse : B — $- \frac{3}{4}$**
+**Réponse : B — $-8$**
 
-*Justification :* Differentiate implicitly: \dfrac{2x}{32}+\dfrac{2y}{18}y'=0, so y'=-\dfrac{18x}{32y}. At (4,3) this is - \frac{3}{4}.
+*Justification :* By the chain rule h'(2)=f'(g(2))\,g'(2)=f'(0)\cdot-2. The graph of f is linear with slope 4, so h'(2)=4\cdot-2=-8.
 
-`question_id=55ef0012-cdf6-46c3-8c36-2322071556e2` · `quiz_id=b7dfe249-f37b-4812-8fc7-3abee5f61848` · `session=M10SF12AP`
+`question_id=9b479492-30b0-4c56-80ea-530d942e405e` · `quiz_id=b7dfe249-f37b-4812-8fc7-3abee5f61848` · `session=M10SF12AP`
 
 **G12-SEMIFINAL-11** (unité 4.4 · Related rates — circle area · easy · calc `none`)
 
@@ -2338,20 +2338,20 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=4539915a-3741-4d49-887f-75418a295b2c` · `quiz_id=b7dfe249-f37b-4812-8fc7-3abee5f61848` · `session=M10SF12AP`
 
-**G12-SEMIFINAL-14** (unité 4.1 · Interpreting rates from a table · medium · visuel `table` · calc `none`)
+**G12-SEMIFINAL-14** (unité 5.1 · Mean Value Theorem from area · medium · visuel `function_graph` · calc `none`)
 
-Énoncé : The table gives the volume V (litres) of water in a tank at times t=4,8,12,16 minutes. Estimate \dfrac{dV}{dt} at t=8 using the symmetric difference quotient.
+Énoncé : The graph of f' on [0,9] is a triangle as shown. By the Mean Value Theorem, there exists c\in(0,9) with f'(c) equal to which value?
 
--     **A.** $20$ L/min
-- **✓** **B.** $36$ L/min
--     **C.** $44$ L/min
--     **D.** $28$ L/min
+-     **A.** $4/9$
+- **✓** **B.** $2$
+-     **C.** $4$
+-     **D.** $1$
 
-**Réponse : B — $36$ L/min**
+**Réponse : B — $2$**
 
-*Justification :* The symmetric difference quotient is \dfrac{V(12)-V(4)}{8}=\dfrac{336-48}{8}=36 litres per minute.
+*Justification :* The area under the triangular graph is \dfrac{1}{2}\cdot9\cdot4=18. The average value of f' over [0,9], which equals the MVT slope \dfrac{f(9)-f(0)}{9}, is 18/9=2.
 
-`question_id=073d1145-a3ee-4124-8aac-70f53c6a1231` · `quiz_id=b7dfe249-f37b-4812-8fc7-3abee5f61848` · `session=M10SF12AP`
+`question_id=84341c13-6489-4cee-86da-097d32563999` · `quiz_id=b7dfe249-f37b-4812-8fc7-3abee5f61848` · `session=M10SF12AP`
 
 **G12-SEMIFINAL-15** (unité 4.7 · Euler's method from a table · hard · visuel `table` · calc `none`)
 
@@ -2565,20 +2565,20 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=ccb78add-ddc6-458d-80da-06ba2d6aef11` · `quiz_id=70212a28-111e-47c3-8fe1-8b15344efc5d` · `session=M10FN12AP`
 
-**G12-FINAL-09** (unité 3.2 · Implicit differentiation — cubic · hard · calc `none`)
+**G12-FINAL-09** (unité 3.1 · Chain rule combining a graph and given data · hard · visuel `function_graph` · calc `none`)
 
-Énoncé : Find \dfrac{dy}{dx} at the point (1,1) on the curve x^{3}+2xy+y^{2}=4.
+Énoncé : The graph of a differentiable function f is shown. A second function g satisfies g(2)=0 and g'(2)=4. If h(x)=f(g(x)), find h'(2).
 
--     **A.** $- \frac{3}{4}$
--     **B.** $\frac{5}{4}$
--     **C.** $- \frac{5}{2}$
-- **✓** **D.** $- \frac{5}{4}$
+-     **A.** $4$
+-     **B.** $-3$
+-     **C.** $-15$
+- **✓** **D.** $-12$
 
-**Réponse : D — $- \frac{5}{4}$**
+**Réponse : D — $-12$**
 
-*Justification :* Differentiate implicitly: 3x^{2}+2(xy'+y)+2yy'=0, so y'=-\dfrac{3x^{2}+2y}{2x+2y}. At (1,1) this equals - \frac{5}{4}.
+*Justification :* By the chain rule h'(2)=f'(g(2))\,g'(2)=f'(0)\cdot4. The graph of f is linear with slope -3, so h'(2)=-3\cdot4=-12.
 
-`question_id=11ffb6ea-a860-4063-8e49-68cfcf4b593f` · `quiz_id=70212a28-111e-47c3-8fe1-8b15344efc5d` · `session=M10FN12AP`
+`question_id=db1fc3bd-d95c-4cc6-8b8b-5f0223049363` · `quiz_id=70212a28-111e-47c3-8fe1-8b15344efc5d` · `session=M10FN12AP`
 
 **G12-FINAL-10** (unité 3.4 · Derivatives of inverse trigonometric functions · medium · calc `none`)
 
@@ -2640,20 +2640,20 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=8bfb0aac-dfa5-4346-830a-c9ef66fcd38b` · `quiz_id=70212a28-111e-47c3-8fe1-8b15344efc5d` · `session=M10FN12AP`
 
-**G12-FINAL-14** (unité 4.7 · Euler's method from a table · hard · visuel `table` · calc `none`)
+**G12-FINAL-14** (unité 5.1 · Mean Value Theorem from area · medium · visuel `function_graph` · calc `none`)
 
-Énoncé : The differential equation \dfrac{dy}{dx}=x+y has initial condition y(2)=1. Using Euler's method with step size \Delta x=1, the table tracks two steps. What is the approximation for y(4)?
+Énoncé : The graph of f' on [0,11] is a triangle as shown. By the Mean Value Theorem, there exists c\in(0,11) with f'(c) equal to which value?
 
-- **✓** **A.** $11$
--     **B.** $4$
--     **C.** $10$
--     **D.** $8$
+- **✓** **A.** $3$
+-     **B.** $6$
+-     **C.** $6/11$
+-     **D.** $3/2$
 
-**Réponse : A — $11$**
+**Réponse : A — $3$**
 
-*Justification :* Step 1: y_1=1+1(2+1)=4 at x=3. Step 2: slope is 3+4=7, so y_2=4+1\cdot7=11.
+*Justification :* The area under the triangular graph is \dfrac{1}{2}\cdot11\cdot6=33. The average value of f' over [0,11], which equals the MVT slope \dfrac{f(11)-f(0)}{11}, is 33/11=3.
 
-`question_id=f9ecf7cc-89cc-4df1-84ba-937eee2d6f50` · `quiz_id=70212a28-111e-47c3-8fe1-8b15344efc5d` · `session=M10FN12AP`
+`question_id=d7e20497-2f43-49ad-8b1f-672e96454c17` · `quiz_id=70212a28-111e-47c3-8fe1-8b15344efc5d` · `session=M10FN12AP`
 
 **G12-FINAL-15** (unité 4.2 · Straight-line motion · medium · calc `none`)
 
@@ -2854,18 +2854,18 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 **G12-TIEBREAKER-08** (unité 3.1 · Chain rule combining a graph and given data · hard · visuel `function_graph` · calc `none`)
 
-Énoncé : The graph of a differentiable function f is shown. A second function g satisfies g(2)=0 and g'(2)=4. If h(x)=f(g(x)), find h'(2).
+Énoncé : The graph of a differentiable function f is shown. A second function g satisfies g(2)=0 and g'(2)=-5. If h(x)=f(g(x)), find h'(2).
 
 -     **A.** $3$
--     **B.** $15$
--     **C.** $4$
-- **✓** **D.** $12$
+-     **B.** $-12$
+-     **C.** $-5$
+- **✓** **D.** $-15$
 
-**Réponse : D — $12$**
+**Réponse : D — $-15$**
 
-*Justification :* By the chain rule h'(2)=f'(g(2))\,g'(2)=f'(0)\cdot4. The graph of f is linear with slope 3, so h'(2)=3\cdot4=12.
+*Justification :* By the chain rule h'(2)=f'(g(2))\,g'(2)=f'(0)\cdot-5. The graph of f is linear with slope 3, so h'(2)=3\cdot-5=-15.
 
-`question_id=db1fc3bd-d95c-4cc6-8b8b-5f0223049363` · `quiz_id=0972c25a-3f47-40db-8b67-630ab09aa4d9` · `exam=M10G12TB-AP26`
+`question_id=fd9651c1-2284-4082-8620-1641c7b72706` · `quiz_id=0972c25a-3f47-40db-8b67-630ab09aa4d9` · `exam=M10G12TB-AP26`
 
 **G12-TIEBREAKER-09** (unité 3.2 · Implicit differentiation with a cross term · hard · calc `none`)
 
@@ -2882,20 +2882,20 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=a58427e3-be44-4361-8388-ff83c2ffb849` · `quiz_id=0972c25a-3f47-40db-8b67-630ab09aa4d9` · `exam=M10G12TB-AP26`
 
-**G12-TIEBREAKER-10** (unité 3.5 · Derivative of an inverse function from a table · medium · visuel `table` · calc `none`)
+**G12-TIEBREAKER-10** (unité 3.1 · Chain rule combining a graph and given data · hard · visuel `function_graph` · calc `none`)
 
-Énoncé : The table gives values of a one-to-one differentiable function f and its derivative. Find (f^{-1})'(4).
+Énoncé : The graph of a differentiable function f is shown. A second function g satisfies g(2)=0 and g'(2)=2. If h(x)=f(g(x)), find h'(2).
 
--     **A.** $-2$
-- **✓** **B.** $- \frac{1}{2}$
--     **C.** $-1$
--     **D.** $\frac{1}{2}$
+-     **A.** $-3$
+- **✓** **B.** $-6$
+-     **C.** $-9$
+-     **D.** $2$
 
-**Réponse : B — $- \frac{1}{2}$**
+**Réponse : B — $-6$**
 
-*Justification :* We have f(3)=4 and f'(3)=-2. The inverse-function derivative formula gives (f^{-1})'(4)=\dfrac{1}{f'(3)}=- \frac{1}{2}.
+*Justification :* By the chain rule h'(2)=f'(g(2))\,g'(2)=f'(0)\cdot2. The graph of f is linear with slope -3, so h'(2)=-3\cdot2=-6.
 
-`question_id=d8f98144-4393-486b-8d51-c739862d3f1b` · `quiz_id=0972c25a-3f47-40db-8b67-630ab09aa4d9` · `exam=M10G12TB-AP26`
+`question_id=bc3ec09f-5f25-47ad-8806-f94039c4d54a` · `quiz_id=0972c25a-3f47-40db-8b67-630ab09aa4d9` · `exam=M10G12TB-AP26`
 
 **G12-TIEBREAKER-11** (unité 4.5 · Related rates — ladder · hard · calc `none`)
 
@@ -2927,7 +2927,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=b34b4ec9-41cd-4992-8023-27e5245f9b44` · `quiz_id=0972c25a-3f47-40db-8b67-630ab09aa4d9` · `exam=M10G12TB-AP26`
 
-**G12-TIEBREAKER-13** (unité 4.6 · Local linearization · medium · calc `none`)
+**G12-TIEBREAKER-13** (unité 4.6 · Local linearization · medium · calc `graphing`)
 
 Énoncé : Use the tangent line to f(x)=\sqrt{x} at x=16 to estimate \sqrt{15}. Give your answer as a decimal.
 
@@ -2942,7 +2942,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=5f303288-e5f4-41c6-8b1f-2060441ba7bf` · `quiz_id=0972c25a-3f47-40db-8b67-630ab09aa4d9` · `exam=M10G12TB-AP26`
 
-**G12-TIEBREAKER-14** (unité 4.7 · Euler's method from a table · hard · visuel `table` · calc `none`)
+**G12-TIEBREAKER-14** (unité 4.7 · Euler's method from a table · hard · visuel `table` · calc `graphing`)
 
 Énoncé : The differential equation \dfrac{dy}{dx}=x+y has initial condition y(1)=0. Using Euler's method with step size \Delta x=1, the table tracks two steps. What is the approximation for y(3)?
 
@@ -2957,7 +2957,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=5f7ce898-4e11-4390-8f1e-0d650cfa3553` · `quiz_id=0972c25a-3f47-40db-8b67-630ab09aa4d9` · `exam=M10G12TB-AP26`
 
-**G12-TIEBREAKER-15** (unité 4.2 · Straight-line motion · medium · calc `none`)
+**G12-TIEBREAKER-15** (unité 4.2 · Straight-line motion · medium · calc `graphing`)
 
 Énoncé : A particle moves on a line with position s(t)=3t^{3}+2t^{2}+-1t metres at time t seconds. What is its acceleration at t=2 seconds?
 
@@ -2972,7 +2972,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=ffe5a9c6-6036-43ee-80c7-e7e95ee783d7` · `quiz_id=0972c25a-3f47-40db-8b67-630ab09aa4d9` · `exam=M10G12TB-AP26`
 
-**G12-TIEBREAKER-16** (unité 5.3 · Analyzing f from the graph of f' · medium · visuel `function_graph` · calc `none`)
+**G12-TIEBREAKER-16** (unité 5.3 · Analyzing f from the graph of f' · medium · visuel `function_graph` · calc `graphing`)
 
 Énoncé : The graph of f' is shown. How many local minima does f have?
 
@@ -2987,7 +2987,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=233814ff-7621-4547-89a5-a9e0bf194f22` · `quiz_id=0972c25a-3f47-40db-8b67-630ab09aa4d9` · `exam=M10G12TB-AP26`
 
-**G12-TIEBREAKER-17** (unité 5.4 · Concavity and inflection from f' · hard · visuel `function_graph` · calc `none`)
+**G12-TIEBREAKER-17** (unité 5.4 · Concavity and inflection from f' · hard · visuel `function_graph` · calc `graphing`)
 
 Énoncé : The graph of f' is shown. At which x-coordinate does the concavity of f change from up to down?
 
@@ -3017,7 +3017,7 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=c61bfa1c-efcf-43bc-8599-83f1c199d1d7` · `quiz_id=0972c25a-3f47-40db-8b67-630ab09aa4d9` · `exam=M10G12TB-AP26`
 
-**G12-TIEBREAKER-19** (unité 5.6 · Optimization · hard · calc `none`)
+**G12-TIEBREAKER-19** (unité 5.6 · Optimization · hard · calc `graphing`)
 
 Énoncé : A rectangle has one vertex at the origin, its base along the x-axis, and its upper-right vertex on the line y=16-2x with x>0. What is the maximum possible area?
 
@@ -3032,17 +3032,17 @@ Répartition des réponses correctes : **A–D = 5/5/5/5** dans chacune des 10 p
 
 `question_id=4f58acc7-824f-4b04-8819-746021c51051` · `quiz_id=0972c25a-3f47-40db-8b67-630ab09aa4d9` · `exam=M10G12TB-AP26`
 
-**G12-TIEBREAKER-20** (unité 5.4 · Concavity from a table of derivatives · medium · visuel `table` · calc `none`)
+**G12-TIEBREAKER-20** (unité 5.4 · Concavity and inflection from f' · hard · visuel `function_graph` · calc `graphing`)
 
-Énoncé : The table gives the signs of f' and f'' on four intervals from x=2 to x=6. On which interval is f both increasing and concave up?
+Énoncé : The graph of f' has slope changes at x=3 and x=6, as shown. On which interval is f concave down?
 
--     **A.** $(2,3)$
--     **B.** No such interval
-- **✓** **C.** $(3,4)$
--     **D.** $(4,5)$
+-     **A.** $(1,3)$
+-     **B.** $(1,6)$
+- **✓** **C.** $(3,6)$
+-     **D.** $(6,8)$
 
-**Réponse : C — $(3,4)$**
+**Réponse : C — $(3,6)$**
 
-*Justification :* We need f'>0 and f''>0 on the same interval; that occurs between x=3 and x=4.
+*Justification :* f is concave down where f''<0, i.e. where f' is decreasing: on (3,6).
 
-`question_id=81d22bc5-00ca-49e6-82a7-cb8ad0a9abf9` · `quiz_id=0972c25a-3f47-40db-8b67-630ab09aa4d9` · `exam=M10G12TB-AP26`
+`question_id=0b632bcf-4e5b-45d0-807e-69f4f58f820d` · `quiz_id=0972c25a-3f47-40db-8b67-630ab09aa4d9` · `exam=M10G12TB-AP26`

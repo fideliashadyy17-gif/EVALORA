@@ -106,6 +106,14 @@ class PhaseBuilder:
         check: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         assert len(self.questions) < 20, "Phase already has 20 questions"
+        idx = len(self.questions) + 1
+        # AP-style paper policy: examination phases allow the graphing calculator
+        # only on Part B (Q13-Q20); live competition phases forbid it entirely.
+        # `config.calculator` is the per-question switch read by the candidate UI
+        # (responseTools.calculatorEnabledFor); `calculator` records the effective
+        # policy, while `graph_required` keeps the template's genuine need for a
+        # graphing solution.
+        eff_calc = phase_calculator(self.stage, idx)
         target = self.letters[len(self.questions)]
         opts = [correct]
         seen = {norm(correct)}
@@ -151,7 +159,9 @@ class PhaseBuilder:
             "explanation_doc": rich_doc(explanation),
             "difficulty": difficulty,
             "visual": visual,
-            "calculator": calc,
+            "calculator": eff_calc,
+            "graph_required": calc in ("auto", "graphing"),
+            "config": {"calculator": eff_calc != "none"},
             "time_limit_seconds": time_seconds,
             "check": check or {},
             "hash": hashlib.sha256(norm(prompt).encode()).hexdigest()[:16],
