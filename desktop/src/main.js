@@ -1,5 +1,6 @@
 const { app, BrowserWindow, globalShortcut, screen, ipcMain, dialog, safeStorage } = require("electron");
 const { classifyWindowInterruption, createSecurityOutbox } = require("./securityMonitor");
+const { POLICY, isPolicyAllowedHost } = require("./policy");
 const { loadDeviceKeyPair: loadProfileDeviceKeyPair } = require("./deviceIdentity");
 const path = require("path");
 const fs = require("fs");
@@ -11,14 +12,10 @@ const shutdownDiagnosticsEnabled = process.env.EVALORA_TEST_SHUTDOWN_DIAGNOSTICS
 function reportShutdownStage(stage) {
   if (shutdownDiagnosticsEnabled) console.log(`electron_shutdown_stage=${stage}`);
 }
+// Host allow-list comes from the single policy, plus the configured EVALORA_HOST.
 const ALLOWED_HOSTS = new Set([
   new URL(DEFAULT_EVALORA_HOST).host,
-  "evalora-edu.online",
-  "www.evalora-edu.online",
-  "evalora-six.vercel.app",
-  "evalora-starboyboy2017-cells-projects.vercel.app",
-  "localhost:3000",
-  "127.0.0.1:3000",
+  ...POLICY.window.allowed_hosts,
 ]);
 const PROFILE_KEY_PATH = path.join(app.getPath("userData"), "device-key.dpapi");
 let mainWindow = null;
@@ -63,9 +60,9 @@ if (!gotLock) {
 // Register protocol handler for evalora-lockdown://
 try {
   if (process.defaultApp && process.argv.length >= 2) {
-    app.setAsDefaultProtocolClient("evalora-lockdown", process.execPath, [path.resolve(process.argv[1])]);
+    app.setAsDefaultProtocolClient(POLICY.protocol, process.execPath, [path.resolve(process.argv[1])]);
   } else {
-    app.setAsDefaultProtocolClient("evalora-lockdown");
+    app.setAsDefaultProtocolClient(POLICY.protocol);
   }
 } catch (e) {
   console.warn("Could not register default protocol client:", e);
@@ -75,12 +72,8 @@ function isTrustedEVALORAPage(url) {
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
-    const host = parsed.host.toLowerCase();
-    if (ALLOWED_HOSTS.has(host)) return true;
-    if (host.endsWith(".evalora-edu.online")) return true;
-    if (host.endsWith(".vercel.app")) return true;
-    if (host === "localhost" || host.startsWith("localhost:") || host === "127.0.0.1" || host.startsWith("127.0.0.1:")) return true;
-    return false;
+    if (ALLOWED_HOSTS.has(parsed.host.toLowerCase())) return true;
+    return isPolicyAllowedHost(url);
   } catch {
     return false;
   }
@@ -267,7 +260,7 @@ function scheduleSecurityFlush(delayMs = 0) {
   securityFlushTimer = setTimeout(() => {
     securityFlushTimer = null;
     void flushSecurityOutbox();
-    if (securityOutbox.size()) scheduleSecurityFlush(5000);
+    if (securityOutbox.size()) scheduleSecurityFlush(POLICY.interruption.flush_retry_ms);
   }, delayMs);
 }
 
@@ -299,7 +292,7 @@ function recordNativeSecurityInterruption(kind) {
   const reason = classifyWindowInterruption(state);
   if (!reason) return;
   const at = Date.now();
-  if (lastSecuritySignal && lastSecuritySignal.reason === reason && at - lastSecuritySignal.at < 1500) return;
+  if (lastSecuritySignal && lastSecuritySignal.reason === reason && at - lastSecuritySignal.at < POLICY.interruption.coalesce_ms) return;
   lastSecuritySignal = { reason, at };
   const event = {
     id: crypto.randomUUID(),

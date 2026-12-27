@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "policy_name": "EVALORA Assessment Lockdown Policy",
+  "protocol": "evalora-lockdown",
+  "bridge": "__EVALORA_SECURE_LOCKDOWN__",
+  "attestation": {
+    "version": 2,
+    "message_tag": "EVALORA-LOCKDOWN-ATTESTATION-V2",
+    "candidate_tag": "EVALORA-CANDIDATE-V2",
+    "challenge_ttl_seconds": 120,
+    "key_type": "ed25519",
+    "platforms": ["win32", "darwin", "linux", "android"]
+  },
+  "platforms": {
+    "windows": {
+      "app_id": "ai.evalora.lockdown",
+      "min_version": "1.1.0",
+      "current_version": "1.1.3",
+      "deep_link": "evalora-lockdown://",
+      "download_path": "/download/secure-browser?platform=windows",
+      "installer": "https://github.com/fideliashadyy17-gif/EVALORA/releases/download/v1.1.3/EVALORA-Secure-Browser-1.1.3-Setup.exe"
+    },
+    "android": {
+      "application_id": "ai.evalora.lockdown.android",
+      "min_version": "1.0.0",
+      "current_version": "1.0.0",
+      "deep_link": "evalora-lockdown://",
+      "download_path": "/download/secure-browser?platform=android",
+      "apk_download_path": "/api/lockdown/android/download",
+      "version_path": "/api/lockdown/android/version",
+      "kiosk_mode": "device_owner_lock_task",
+      "distribution": "evalora_only_not_play_store"
+    },
+    "ipad": {
+      "supported": false,
+      "message": "iPad / iPadOS is not supported by the EVALORA Lockdown Browser. Use a Windows PC or an Android tablet managed by your school."
+    }
+  },
+  "interruption": {
+    "auto_submit_reasons": [
+      "WINDOW_MINIMIZED",
+      "WINDOW_HIDDEN",
+      "EXAM_WINDOW_INTERRUPTED"
+    ],
+    "harmless_reasons": [
+      "WINDOW_FOCUS_LOST",
+      "FULLSCREEN_EXIT"
+    ],
+    "all_reasons": [
+      "WINDOW_FOCUS_LOST",
+      "WINDOW_MINIMIZED",
+      "WINDOW_HIDDEN",
+      "FULLSCREEN_EXIT",
+      "EXAM_WINDOW_INTERRUPTED"
+    ],
+    "restore_to_exam_on_exit": true,
+    "auto_submit_on_exit_gesture": false,
+    "new_sanctions": false,
+    "coalesce_ms": 1500,
+    "outbox_max_items": 20,
+    "outbox_max_attempts": 2000,
+    "flush_retry_ms": 5000
+  },
+  "window": {
+    "kiosk": true,
+    "immersive_fullscreen": true,
+    "screen_pinning": true,
+    "flag_secure": true,
+    "block_screenshots_when_supported": true,
+    "block_popups": true,
+    "block_webviews": true,
+    "single_display_required_on_windows": true,
+    "allowed_hosts": [
+      "evalora-edu.online",
+      "www.evalora-edu.online",
+      "evalora-six.vercel.app",
+      "evalora-starboyboy2017-cells-projects.vercel.app",
+      "localhost:3000",
+      "127.0.0.1:3000",
+      "evalora.local"
+    ],
+    "allowed_host_suffixes": [
+      ".evalora-edu.online",
+      ".vercel.app"
+    ]
+  },
+  "permissions": {
+    "camera": true,
+    "microphone": true,
+    "calculator": true,
+    "images": true,
+    "in_page_clipboard": false,
+    "in_page_context_menu": false
+  },
+  "autosave": {
+    "server_endpoint": "/api/exam/save",
+    "state_endpoint": "/api/exam/state",
+    "local_mirror": true,
+    "flush_on_background": true,
+    "flush_on_network_restore": true,
+    "restore_last_exam_url_on_restart": true,
+    "native_snapshot_interval_ms": 5000
+  },
+  "updates": {
+    "windows_version_path": "/api/lockdown/version",
+    "android_version_path": "/api/lockdown/android/version",
+    "prompt_on_newer_version": true,
+    "verify_sha256_before_install": true
+  }
+}
