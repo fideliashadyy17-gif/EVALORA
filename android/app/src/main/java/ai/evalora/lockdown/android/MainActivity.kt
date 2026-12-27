@@ -5,6 +5,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -250,8 +251,8 @@ class MainActivity : Activity() {
                 val granted = mutableListOf<String>()
                 for (resource in req.resources) {
                     when (resource) {
-                        PermissionRequest.RESOURCE_VIDEO_CAPTURE -> if (policy.permissions.camera) granted.add(resource)
-                        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> if (policy.permissions.microphone) granted.add(resource)
+                        PermissionRequest.RESOURCE_VIDEO_CAPTURE -> if (policy.cameraPermission) granted.add(resource)
+                        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> if (policy.microphonePermission) granted.add(resource)
                     }
                 }
                 if (granted.isEmpty()) req.deny() else req.grant(granted.toTypedArray())

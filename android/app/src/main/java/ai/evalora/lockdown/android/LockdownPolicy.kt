@@ -32,6 +32,8 @@ data class LockdownPolicy(
     val outboxMaxItems: Int,
     val outboxMaxAttempts: Int,
     val flushRetryMs: Long,
+    val cameraPermission: Boolean,
+    val microphonePermission: Boolean,
     val flagSecure: Boolean,
     val immersiveFullscreen: Boolean,
     val screenPinning: Boolean,
@@ -122,6 +124,7 @@ data class LockdownPolicy(
             val and = platformsObj.getJSONObject("android")
             val interrupt = root.getJSONObject("interruption")
             val window = root.getJSONObject("window")
+            val permissions = root.getJSONObject("permissions")
             val autosave = root.getJSONObject("autosave")
             val updates = root.getJSONObject("updates")
             return LockdownPolicy(
@@ -146,6 +149,8 @@ data class LockdownPolicy(
                 outboxMaxItems = interrupt.getInt("outbox_max_items"),
                 outboxMaxAttempts = interrupt.getInt("outbox_max_attempts"),
                 flushRetryMs = interrupt.getLong("flush_retry_ms"),
+                cameraPermission = permissions.getBoolean("camera"),
+                microphonePermission = permissions.getBoolean("microphone"),
                 flagSecure = window.getBoolean("flag_secure"),
                 immersiveFullscreen = window.getBoolean("immersive_fullscreen"),
                 screenPinning = window.getBoolean("screen_pinning"),
