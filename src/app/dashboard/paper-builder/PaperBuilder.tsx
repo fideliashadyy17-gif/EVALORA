@@ -1,16 +1,25 @@
 "use client";
 
 import { RichContent } from "@/components/RichContent";
+import type { RichDoc } from "@/lib/content";
 import { Badge, Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
-import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { saveQuiz } from "../quizzes/actions";
 import { QuestionAssessmentPanel, type GradingSystemOption } from "@/components/grading/QuestionAssessmentPanel";
 import type { QuestionAssessment } from "@/lib/questionAssessment";
-import { SubjectBankBrowser } from "@/components/bank/SubjectBankBrowser";
-import { CreateQuestionInPaper } from "@/components/bank/CreateQuestionInPaper";
-import type { BankBrowseResult, BankQuestionRow } from "@/lib/questionBankBrowse";
+
+interface BankQ {
+  id: string;
+  type: string;
+  prompt: string;
+  prompt_doc?: RichDoc | null;
+  points: number;
+  status: string;
+  topic: string | null;
+  paper_section?: string | null;
+}
 
 export interface PaperSectionDraft {
   id: string;
@@ -22,12 +31,9 @@ const MCQ_TYPES = new Set(["single_choice", "multiple_select", "true_false"]);
 
 export function PaperBuilder({
   initial,
-  initialBank,
+  bank,
   templates,
   gradingSystems = [],
-  defaultSubjectId = "",
-  canCreateQuestion = false,
-  canPublishQuestion = false,
 }: {
   initial?: {
     id?: string;
@@ -40,7 +46,6 @@ export function PaperBuilder({
     question_ids: string[];
     sections: PaperSectionDraft[];
     calculator: boolean;
-    calculator_kind?: "none" | "basic" | "scientific" | "graphing";
     calculator_mode: "scientific" | "basic";
     calculator_angle_mode: "deg" | "rad";
     exam_period: string;
@@ -51,12 +56,9 @@ export function PaperBuilder({
     template_id: string;
     assessment_of?: Record<string, QuestionAssessment | null>;
   };
-  initialBank: BankBrowseResult;
+  bank: BankQ[];
   templates: { id: string; name: string; is_default: boolean }[];
   gradingSystems?: GradingSystemOption[];
-  defaultSubjectId?: string;
-  canCreateQuestion?: boolean;
-  canPublishQuestion?: boolean;
 }) {
   const router = useRouter();
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -68,9 +70,8 @@ export function PaperBuilder({
   const [selected, setSelected] = useState<string[]>(initial?.question_ids ?? []);
   const [sectionOf, setSectionOf] = useState<Record<string, string>>(() => {
     const map: Record<string, string> = {};
-    for (const q of initialBank.rows) {
-      const sec = (q.config as Record<string, unknown> | null)?.paper_section;
-      if (sec === "A" || sec === "B") map[q.id] = sec;
+    for (const q of bank) {
+      if (q.paper_section === "A" || q.paper_section === "B") map[q.id] = q.paper_section;
     }
     return map;
   });
@@ -85,9 +86,8 @@ export function PaperBuilder({
           { id: "B", title: "SECTION B — THEORY QUESTIONS", instructions: "Show complete working." },
         ],
   );
-  const [calculatorKind, setCalculatorKind] = useState<"none" | "basic" | "scientific" | "graphing">(
-    initial?.calculator_kind ?? (initial?.calculator === false ? "none" : initial?.calculator_mode === "basic" ? "basic" : "scientific"),
-  );
+  const [calculator, setCalculator] = useState(initial?.calculator ?? true);
+  const [calculatorMode, setCalculatorMode] = useState<"scientific" | "basic">(initial?.calculator_mode ?? "scientific");
   const [angleMode, setAngleMode] = useState<"deg" | "rad">(initial?.calculator_angle_mode ?? "deg");
   const [period, setPeriod] = useState(initial?.exam_period ?? "");
   const [academicYear, setAcademicYear] = useState(initial?.academic_year ?? "");
@@ -95,18 +95,14 @@ export function PaperBuilder({
   const [subject, setSubject] = useState(initial?.subject ?? "");
   const [instructions, setInstructions] = useState(initial?.instructions ?? "");
   const [templateId, setTemplateId] = useState(initial?.template_id ?? "");
+  const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [extraBank, setExtraBank] = useState<BankQuestionRow[]>([]);
-  const [refreshToken, setRefreshToken] = useState(0);
 
-  const byId = useMemo(() => {
-    const map = new Map<string, BankQuestionRow>();
-    for (const q of [...extraBank, ...initialBank.rows]) map.set(q.id, q);
-    return map;
-  }, [extraBank, initialBank.rows]);
+  const byId = useMemo(() => new Map(bank.map((q) => [q.id, q])), [bank]);
+  const available = bank.filter(
+    (q) => !selected.includes(q.id) && q.prompt.toLowerCase().includes(filter.toLowerCase()),
+  );
   const totalPoints = selected.reduce((s, id) => s + Number(byId.get(id)?.points ?? 0), 0);
 
   /** Which section a selected paper question belongs to. Safe for ids that
@@ -151,9 +147,8 @@ export function PaperBuilder({
       })),
       section_of: sectionOf,
       assessment_of: assessmentOf,
-      calculator: calculatorKind !== "none",
-      calculator_kind: calculatorKind,
-      calculator_mode: calculatorKind === "basic" ? "basic" : "scientific",
+      calculator,
+      calculator_mode: calculatorMode,
       calculator_angle_mode: angleMode,
       exam_period: period,
       academic_year: academicYear,
@@ -226,16 +221,18 @@ export function PaperBuilder({
           </label>
         </div>
         <div className="rounded-xl border border-evergreen-900/10 bg-cream p-4">
-          <Field label="Calculator permitted for candidates">
-            <Select value={calculatorKind} onChange={(e) => setCalculatorKind(e.target.value as typeof calculatorKind)}>
-              <option value="none">No calculator</option>
-              <option value="basic">Basic (four operations)</option>
-              <option value="scientific">Scientific</option>
-              <option value="graphing">Graphing (calculus, no CAS)</option>
-            </Select>
-          </Field>
-          {calculatorKind !== "none" && (
+          <label className="flex items-center gap-2 text-sm font-medium text-evergreen-900">
+            <input type="checkbox" checked={calculator} onChange={(e) => setCalculator(e.target.checked)} className="h-5 w-5 accent-evergreen-700" />
+            Scientific calculator available to candidates
+          </label>
+          {calculator && (
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <Field label="Calculator mode">
+                <Select value={calculatorMode} onChange={(e) => setCalculatorMode(e.target.value as "scientific" | "basic")}>
+                  <option value="scientific">Scientific (full)</option>
+                  <option value="basic">Basic (four operations)</option>
+                </Select>
+              </Field>
               <Field label="Default angle mode">
                 <Select value={angleMode} onChange={(e) => setAngleMode(e.target.value as "deg" | "rad")}>
                   <option value="deg">Degrees</option>
@@ -275,20 +272,12 @@ export function PaperBuilder({
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="p-6">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="mb-3 flex items-center justify-between">
             <h2 className="font-display text-lg font-semibold text-evergreen-950">In this paper ({selected.length})</h2>
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="gold">{totalPoints} marks total</Badge>
-              {canCreateQuestion && (
-                <Button type="button" variant="outline" className="h-8 px-2.5 py-1 text-xs" onClick={() => setCreateOpen(true)}>
-                  <Plus className="mr-1 h-3.5 w-3.5" /> Create a question
-                </Button>
-              )}
-            </div>
+            <Badge tone="gold">{totalPoints} marks total</Badge>
           </div>
-          {notice && <p role="status" className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-900">{notice}</p>}
           {selected.length === 0 ? (
-            <p className="text-sm text-ink-soft">Add published questions from the bank on the right, or create a question here.</p>
+            <p className="text-sm text-ink-soft">Add published questions from the bank on the right.</p>
           ) : (
             <ol className="space-y-2">
               {selected.map((id, i) => {
@@ -348,54 +337,23 @@ export function PaperBuilder({
         </Card>
 
         <Card className="p-6">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-lg font-semibold text-evergreen-950">Question bank</h2>
-            {canCreateQuestion && (
-              <Button type="button" variant="outline" className="h-8 px-2.5 py-1 text-xs" onClick={() => setCreateOpen(true)}>
-                <Plus className="mr-1 h-3.5 w-3.5" /> Create a question
-              </Button>
-            )}
+          <h2 className="font-display text-lg font-semibold text-evergreen-950">Question bank</h2>
+          <Input className="mt-3" placeholder="Filter questions…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <div className="mt-3 max-h-[520px] space-y-2 overflow-y-auto scroll-slim">
+            {available.length === 0 && <p className="text-sm text-ink-soft">No published questions available. Publish questions in the Question Bank first.</p>}
+            {available.map((q) => (
+              <button
+                key={q.id}
+                onClick={() => setSelected((p) => [...p, q.id])}
+                className="block w-full rounded-xl border border-evergreen-900/10 bg-white p-3 text-left transition hover:border-evergreen-600/50 hover:shadow-[var(--shadow-card)]"
+              >
+                <span className="line-clamp-2 text-sm font-medium text-ink"><RichContent doc={q.prompt_doc ?? null} text={q.prompt} /></span>
+                <span className="mt-1 block text-xs text-ink-soft">{q.type.replace(/_/g, " ")} · {q.points} marks{q.topic ? ` · ${q.topic}` : ""} — click to add</span>
+              </button>
+            ))}
           </div>
-          <SubjectBankBrowser
-            scope="org"
-            initial={initialBank}
-            defaultSubjectId={defaultSubjectId}
-            defaultStatus="published"
-            pageSize={12}
-            includeIds={selected}
-            selectedIds={selected}
-            mode="picker"
-            addLabel="Add to paper"
-            refreshToken={refreshToken}
-            onPick={(q) => {
-              setExtraBank((prev) => (prev.some((x) => x.id === q.id) ? prev : [...prev, q]));
-              setSelected((p) => (p.includes(q.id) ? p : [...p, q.id]));
-            }}
-          />
         </Card>
       </div>
-
-      {createOpen && (
-        <CreateQuestionInPaper
-          open={createOpen}
-          onClose={() => setCreateOpen(false)}
-          subjects={initialBank.subjects}
-          classes={initialBank.classes}
-          chapters={initialBank.chapters}
-          defaultSubjectId={defaultSubjectId}
-          canPublish={canPublishQuestion}
-          onCreated={(q, status) => {
-            setExtraBank((prev) => [q, ...prev.filter((x) => x.id !== q.id)]);
-            setRefreshToken((n) => n + 1);
-            if (status === "published") {
-              setSelected((prev) => (prev.includes(q.id) ? prev : [...prev, q.id]));
-              setNotice("Question published and added to this paper. Your paper edits were kept.");
-            } else {
-              setNotice("Draft saved in the bank. Your paper edits were kept.");
-            }
-          }}
-        />
-      )}
 
       <div className="flex gap-3">
         <Button onClick={submit} disabled={busy || !title.trim()} variant="gold" className="px-6">
@@ -413,7 +371,7 @@ export function PaperBuilder({
             <p className="mt-2 text-center text-sm text-ink-soft">
               {[period, academicYear && `Academic Year: ${academicYear}`, gradeLabel && `Grade: ${gradeLabel}`, subject && `Subject: ${subject}`].filter(Boolean).join(" · ")}
             </p>
-            <p className="mt-1 text-center text-sm text-ink-soft">{totalPoints} marks{calculatorKind !== "none" ? ` · ${calculatorKind === "graphing" ? "Graphing" : calculatorKind === "basic" ? "Basic" : "Scientific"} calculator permitted` : ""}</p>
+            <p className="mt-1 text-center text-sm text-ink-soft">{totalPoints} marks{calculator ? " · Scientific calculator permitted" : ""}</p>
             {instructions && <p className="mt-3 text-sm">{instructions}</p>}
             {sections.map((s) => (
               <div key={s.id} className="mt-4">
