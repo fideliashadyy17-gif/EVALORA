@@ -144,6 +144,7 @@ class PhaseBuilder:
             "prompt": plain(prompt),
             "prompt_doc": with_diagram(prompt, spec) if spec else rich_doc(prompt),
             "options": ordered,
+            "option_docs": [rich_doc(o) for o in ordered],
             "correct": target,
             "correct_text": correct,
             "explanation": plain(explanation),
