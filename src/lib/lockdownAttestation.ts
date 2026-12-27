@@ -1,8 +1,9 @@
 import { createHash, createPublicKey, randomBytes, verify as cryptoVerify } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { LOCKDOWN_POLICY } from "./lockdownPolicy";
 
-export const LOCKDOWN_ATTESTATION_VERSION = 2;
-export const LOCKDOWN_CHALLENGE_TTL_MS = 2 * 60 * 1000;
+export const LOCKDOWN_ATTESTATION_VERSION = LOCKDOWN_POLICY.attestation.version;
+export const LOCKDOWN_CHALLENGE_TTL_MS = LOCKDOWN_POLICY.attestation.challenge_ttl_seconds * 1000;
 
 export type LockdownCandidateContext = {
   first_name?: string;
@@ -26,7 +27,7 @@ export function canonicalLockdownCandidateContext(context: LockdownCandidateCont
       .map(([key, value]) => [key, normalized(value)]),
   );
   return JSON.stringify([
-    "EVALORA-CANDIDATE-V2",
+    LOCKDOWN_POLICY.attestation.candidate_tag,
     normalized(context.first_name),
     normalized(context.last_name),
     normalized(context.class_id),
@@ -73,7 +74,7 @@ type ChallengeRow = {
 
 export function lockdownChallengeMessage(proof: Omit<LockdownChallengeProof, "signature">): string {
   return JSON.stringify([
-    "EVALORA-LOCKDOWN-ATTESTATION-V2",
+    LOCKDOWN_POLICY.attestation.message_tag,
     proof.challenge_id,
     proof.nonce,
     proof.expires_at,
@@ -111,7 +112,7 @@ export async function verifyAndConsumeLockdownChallenge(
     return { verified: false, reason: "Native proof is bound to a different examination, candidate or session." };
   if (!proof.app_version || proof.app_version.localeCompare(expected.minVersion, undefined, { numeric: true, sensitivity: "base" }) < 0)
     return { verified: false, reason: "EVALORA Secure Exam Browser is outdated." };
-  if (!(["win32", "darwin", "linux"] as string[]).includes(proof.platform))
+  if (!LOCKDOWN_POLICY.attestation.platforms.includes(proof.platform))
     return { verified: false, reason: "Unsupported Secure Browser platform." };
   if (!/^[A-Za-z0-9_-]{40,100}$/.test(proof.signature))
     return { verified: false, reason: "Invalid native proof signature encoding." };

@@ -600,6 +600,16 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
 
   loadRef.current = load;
   useEffect(() => { void load(); }, [load]);
+  // The Android Lockdown APK periodically asks the page to flush queued answers
+  // (policy.autosave.native_snapshot_interval_ms), including when connectivity
+  // returns after an outage. No new sanction or blocking behaviour is involved.
+  useEffect(() => {
+    const flush = () => {
+      if (activeRef.current && queueRef.current?.state().pending) void queueRef.current.flush();
+    };
+    window.addEventListener("evalora:native-flush", flush);
+    return () => window.removeEventListener("evalora:native-flush", flush);
+  }, []);
   useEffect(() => {
     presenceMeta.current = {
       current_question: index + 1,
