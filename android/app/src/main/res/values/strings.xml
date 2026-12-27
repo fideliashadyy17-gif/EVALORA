@@ -6,4 +6,9 @@
     <string name="update_install">Installer la mise à jour</string>
     <string name="update_later">Plus tard</string>
     <string name="device_owner_required">Pour le mode kiosque complet, l\'école doit attribuer cette application comme propriétaire de l\'appareil.</string>
+    <string name="crash_title">EVALORA Lockdown — Rapport d\'erreur</string>
+    <string name="crash_subtitle">L\'application a rencontré une erreur. Copiez le rapport ci-dessous et envoyez-le à votre établissement ou à l\'équipe EVALORA.</string>
+    <string name="crash_copy">Copier le rapport</string>
+    <string name="crash_copied">Rapport copié</string>
+    <string name="crash_reopen">Rouvrir EVALORA Lockdown</string>
 </resources>
