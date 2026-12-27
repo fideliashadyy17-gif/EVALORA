@@ -90,7 +90,10 @@ Date : 27 décembre 2026 · Branche : `arena/54cd6e69-evalora` · PR fusionnées
 - GitHub : code complet et sain fusionné sur `main` (`2edde6413569`, PR #490).
 - Supabase : migration `20261227130000_android_lockdown_platform.sql` appliquée.
 - Vercel : déploiement **réussi** (`Deployment has completed`) pour `2edde6413569`. `/api/health` : `{"ok":true,"status":"healthy","build":{"commit":"2edde6413569","ref":"main","env":"production"}}` à `18:03:15.968Z`. `/download/secure-browser` affiche la détection adaptative Windows/Android/iPad ; `/guide-installation-android` et `/api/lockdown/android/version` répondent correctement (`current_version: 1.0.0`, `apk_published: false`).
-- APK : **pas encore publiée** — ajouter les 4 secrets GitHub (guide §5), puis lancer `EVALORA Android Lockdown APK` avec `publish = true`, `release_tag = v1.0.0`.
+- APK **v1.0.0 publiée et vérifiée** (`52152325376` : `apksigner verify` réussi, release `v1.0.0` avec `EVALORA-Lockdown-1.0.0.apk` 4 581 306 o + `.sha256`, `apk_published: true`, SHA-256 `52c7b502287039f0626d31b5f8a1bd69f90a63eeb64a092ef5500ef8b06584b6`).
+  - **Lien direct EVALORA (recommandé, sans compte GitHub)** : `https://evalora-edu.online/api/lockdown/android/download` → HTTP 200, `application/vnd.android.package-archive`, `attachment; filename="EVALORA-Lockdown-1.0.0.apk"`, en-tête `X-EVALORA-APK-SHA256`.
+  - **Lien public GitHub** : `https://github.com/fideliashadyy17-gif/EVALORA/releases/download/v1.0.0/EVALORA-Lockdown-1.0.0.apk` → 302 public vers le CDN signé, sans authentification.
+  - Bouton « Télécharger l'APK » de `/download/secure-browser` : vérifié dans le bundle déployé, pointe sur `/api/lockdown/android/download` avec l'attribut `download`.
 
 ---
 
