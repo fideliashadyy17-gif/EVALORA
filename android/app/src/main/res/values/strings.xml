@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">EVALORA Lockdown</string>
+    <string name="update_title">Nouvelle version disponible</string>
+    <string name="update_message">Une nouvelle version de l\'application EVALORA Lockdown est disponible. Installez-la pour continuer avec la version à jour.</string>
+    <string name="update_install">Installer la mise à jour</string>
+    <string name="update_later">Plus tard</string>
+    <string name="device_owner_required">Pour le mode kiosque complet, l\'école doit attribuer cette application comme propriétaire de l\'appareil.</string>
+</resources>
