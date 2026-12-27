@@ -18,6 +18,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { canOperate } from "../operationalAccess";
+import { calculatorSettingsPatch } from "../calculatorPolicy";
 import { getEntitlementFor, isPlanLimitError, planLimitMessage, withinLimit } from "../entitlements";
 import {
   assessmentEquals,
@@ -50,6 +51,7 @@ export const QuizSchema = z.object({
   /** Per-question assessment mapping, keyed by question id. null clears it. */
   assessment_of: z.record(z.string(), z.unknown()).optional(),
   calculator: z.boolean().optional(),
+  calculator_kind: z.enum(["none", "basic", "scientific", "graphing"]).optional(),
   calculator_mode: z.enum(["scientific", "basic"]).optional(),
   calculator_angle_mode: z.enum(["deg", "rad"]).optional(),
   exam_period: z.string().max(120).optional(),
@@ -136,6 +138,7 @@ export async function savePaperForActor(
       time_per_question_seconds: q.time_per_question_seconds,
       ...(q.sections ? { sections: q.sections } : {}),
       ...(q.calculator !== undefined ? { calculator: q.calculator } : {}),
+      ...(q.calculator_kind ? { ...calculatorSettingsPatch(q.calculator_kind, q.calculator_angle_mode === "rad" ? "rad" : "deg") } : {}),
       ...(q.calculator_mode ? { calculator_mode: q.calculator_mode } : {}),
       ...(q.calculator_angle_mode ? { calculator_angle_mode: q.calculator_angle_mode } : {}),
       ...(q.exam_period !== undefined ? { exam_period: q.exam_period } : {}),

@@ -1,0 +1,1802 @@
+[
+  {
+    "qid": "7dfac9db-4755-4382-a689-9e6b5acc85af",
+    "quiz": "013c0a85",
+    "pos": 5,
+    "category": "sequence_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 0,
+        "max": 10,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 0,
+            "label": "0"
+          },
+          {
+            "at": 1,
+            "label": "1"
+          },
+          {
+            "at": 2,
+            "label": "2"
+          },
+          {
+            "at": 3,
+            "label": "3"
+          },
+          {
+            "at": 4,
+            "label": "4"
+          },
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          },
+          {
+            "at": 9,
+            "label": "9"
+          },
+          {
+            "at": 10,
+            "label": "10"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "e96dfd0c-3bed-d650-8fce-ac3f5af9342a",
+    "quiz": "013c0a85",
+    "pos": 10,
+    "category": "sequence_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 5,
+        "max": 11,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          },
+          {
+            "at": 9,
+            "label": "9"
+          },
+          {
+            "at": 10,
+            "label": "10"
+          },
+          {
+            "at": 11,
+            "label": "11"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "5c0bf209-1ee9-4154-88e6-de32fa7f04bd",
+    "quiz": "013c0a85",
+    "pos": 12,
+    "category": "count_dots",
+    "spec": {
+      "version": 1,
+      "kind": "shape_pattern",
+      "title": null,
+      "patterns": [
+        {
+          "label": "Points",
+          "squares": 0,
+          "dots": 10
+        }
+      ]
+    }
+  },
+  {
+    "qid": "b14b2379-1d24-47ca-b1ec-cb2a41d458f7",
+    "quiz": "013c0a85",
+    "pos": 13,
+    "category": "table_ages",
+    "spec": {
+      "version": 1,
+      "kind": "table",
+      "title": null,
+      "columns": [
+        "Name",
+        "Age"
+      ],
+      "rows": [
+        [
+          "Ana",
+          "6"
+        ],
+        [
+          "Ben",
+          "4"
+        ],
+        [
+          "Cid",
+          "8"
+        ],
+        [
+          "Dani",
+          "9"
+        ]
+      ]
+    }
+  },
+  {
+    "qid": "289d6f7d-d4f7-4449-8d5e-1d6be3d1f169",
+    "quiz": "013c0a85",
+    "pos": 17,
+    "category": "shape_choices",
+    "spec": {
+      "version": 1,
+      "kind": "shape_choices",
+      "title": null,
+      "shapeChoices": [
+        {
+          "label": "A",
+          "shape": "square"
+        },
+        {
+          "label": "B",
+          "shape": "triangle"
+        },
+        {
+          "label": "C",
+          "shape": "circle"
+        },
+        {
+          "label": "D",
+          "shape": "rectangle"
+        }
+      ]
+    }
+  },
+  {
+    "qid": "ed39aab0-0060-419a-93de-e43cd97ec75d",
+    "quiz": "013c0a85",
+    "pos": 18,
+    "category": "sequence_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 4,
+        "max": 13,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 4,
+            "label": "4"
+          },
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          },
+          {
+            "at": 9,
+            "label": "9"
+          },
+          {
+            "at": 10,
+            "label": "10"
+          },
+          {
+            "at": 11,
+            "label": "11"
+          },
+          {
+            "at": 12,
+            "label": "12"
+          },
+          {
+            "at": 13,
+            "label": "13"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "9bfa343c-0533-e37d-a4f9-0838cd1a1f54",
+    "quiz": "013c0a85",
+    "pos": 19,
+    "category": "greatest_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 0,
+        "max": 10,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 0,
+            "label": "0"
+          },
+          {
+            "at": 1,
+            "label": "1"
+          },
+          {
+            "at": 2,
+            "label": "2"
+          },
+          {
+            "at": 3,
+            "label": "3"
+          },
+          {
+            "at": 4,
+            "label": "4"
+          },
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          },
+          {
+            "at": 9,
+            "label": "9"
+          },
+          {
+            "at": 10,
+            "label": "10"
+          }
+        ],
+        "points": [
+          {
+            "at": 7,
+            "label": "A"
+          },
+          {
+            "at": 9,
+            "label": "B"
+          },
+          {
+            "at": 6,
+            "label": "C"
+          },
+          {
+            "at": 4,
+            "label": "D"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "1cb6857d-5b3f-386f-1e53-2ba589203f87",
+    "quiz": "07c8c20e",
+    "pos": 4,
+    "category": "sequence_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 0,
+        "max": 12,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 0,
+            "label": "0"
+          },
+          {
+            "at": 1,
+            "label": "1"
+          },
+          {
+            "at": 2,
+            "label": "2"
+          },
+          {
+            "at": 3,
+            "label": "3"
+          },
+          {
+            "at": 4,
+            "label": "4"
+          },
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          },
+          {
+            "at": 9,
+            "label": "9"
+          },
+          {
+            "at": 10,
+            "label": "10"
+          },
+          {
+            "at": 11,
+            "label": "11"
+          },
+          {
+            "at": 12,
+            "label": "12"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "426f8ecb-ab9f-2959-09f8-b4c7f042df07",
+    "quiz": "07c8c20e",
+    "pos": 8,
+    "category": "greatest_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 0,
+        "max": 16,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 0,
+            "label": "0"
+          },
+          {
+            "at": 1,
+            "label": "1"
+          },
+          {
+            "at": 2,
+            "label": "2"
+          },
+          {
+            "at": 3,
+            "label": "3"
+          },
+          {
+            "at": 4,
+            "label": "4"
+          },
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          },
+          {
+            "at": 9,
+            "label": "9"
+          },
+          {
+            "at": 10,
+            "label": "10"
+          },
+          {
+            "at": 11,
+            "label": "11"
+          },
+          {
+            "at": 12,
+            "label": "12"
+          },
+          {
+            "at": 13,
+            "label": "13"
+          },
+          {
+            "at": 14,
+            "label": "14"
+          },
+          {
+            "at": 15,
+            "label": "15"
+          },
+          {
+            "at": 16,
+            "label": "16"
+          }
+        ],
+        "points": [
+          {
+            "at": 15,
+            "label": "A"
+          },
+          {
+            "at": 8,
+            "label": "B"
+          },
+          {
+            "at": 11,
+            "label": "C"
+          },
+          {
+            "at": 9,
+            "label": "D"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "2d6a14c7-4f72-495b-b3a5-31ac352330a5",
+    "quiz": "07c8c20e",
+    "pos": 10,
+    "category": "count_dots",
+    "spec": {
+      "version": 1,
+      "kind": "shape_pattern",
+      "title": null,
+      "patterns": [
+        {
+          "label": "Points",
+          "squares": 0,
+          "dots": 18
+        }
+      ]
+    }
+  },
+  {
+    "qid": "9044937b-aca0-2069-1834-bed71cdd4e4b",
+    "quiz": "07c8c20e",
+    "pos": 16,
+    "category": "sequence_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 3,
+        "max": 11,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 3,
+            "label": "3"
+          },
+          {
+            "at": 4,
+            "label": "4"
+          },
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          },
+          {
+            "at": 9,
+            "label": "9"
+          },
+          {
+            "at": 10,
+            "label": "10"
+          },
+          {
+            "at": 11,
+            "label": "11"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "f8c7c4f8-4087-8869-6519-b420bd801f4c",
+    "quiz": "07c8c20e",
+    "pos": 17,
+    "category": "table_ages",
+    "spec": {
+      "version": 1,
+      "kind": "table",
+      "title": null,
+      "columns": [
+        "Name",
+        "Age"
+      ],
+      "rows": [
+        [
+          "Ana",
+          "5"
+        ],
+        [
+          "Ben",
+          "7"
+        ],
+        [
+          "Cid",
+          "9"
+        ],
+        [
+          "Dani",
+          "11"
+        ]
+      ]
+    }
+  },
+  {
+    "qid": "4fd38445-f211-4423-b94c-792eec14acad",
+    "quiz": "07c8c20e",
+    "pos": 18,
+    "category": "greatest_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 0,
+        "max": 21,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 0,
+            "label": "0"
+          },
+          {
+            "at": 1,
+            "label": "1"
+          },
+          {
+            "at": 2,
+            "label": "2"
+          },
+          {
+            "at": 3,
+            "label": "3"
+          },
+          {
+            "at": 4,
+            "label": "4"
+          },
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          },
+          {
+            "at": 9,
+            "label": "9"
+          },
+          {
+            "at": 10,
+            "label": "10"
+          },
+          {
+            "at": 11,
+            "label": "11"
+          },
+          {
+            "at": 12,
+            "label": "12"
+          },
+          {
+            "at": 13,
+            "label": "13"
+          },
+          {
+            "at": 14,
+            "label": "14"
+          },
+          {
+            "at": 15,
+            "label": "15"
+          },
+          {
+            "at": 16,
+            "label": "16"
+          },
+          {
+            "at": 17,
+            "label": "17"
+          },
+          {
+            "at": 18,
+            "label": "18"
+          },
+          {
+            "at": 19,
+            "label": "19"
+          },
+          {
+            "at": 20,
+            "label": "20"
+          },
+          {
+            "at": 21,
+            "label": "21"
+          }
+        ],
+        "points": [
+          {
+            "at": 17,
+            "label": "A"
+          },
+          {
+            "at": 20,
+            "label": "B"
+          },
+          {
+            "at": 19,
+            "label": "C"
+          },
+          {
+            "at": 16,
+            "label": "D"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "6613d265-a5b9-443e-8f02-01d8aeb40306",
+    "quiz": "07c8c20e",
+    "pos": 20,
+    "category": "shape_choices",
+    "spec": {
+      "version": 1,
+      "kind": "shape_choices",
+      "title": null,
+      "shapeChoices": [
+        {
+          "label": "A",
+          "shape": "square"
+        },
+        {
+          "label": "B",
+          "shape": "triangle"
+        },
+        {
+          "label": "C",
+          "shape": "circle"
+        },
+        {
+          "label": "D",
+          "shape": "rectangle"
+        }
+      ]
+    }
+  },
+  {
+    "qid": "3bc3f6bb-37b2-7406-2cef-e6a65620a774",
+    "quiz": "3fd7bba2",
+    "pos": 7,
+    "category": "sequence_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 0,
+        "max": 11,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 0,
+            "label": "0"
+          },
+          {
+            "at": 1,
+            "label": "1"
+          },
+          {
+            "at": 2,
+            "label": "2"
+          },
+          {
+            "at": 3,
+            "label": "3"
+          },
+          {
+            "at": 4,
+            "label": "4"
+          },
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          },
+          {
+            "at": 9,
+            "label": "9"
+          },
+          {
+            "at": 10,
+            "label": "10"
+          },
+          {
+            "at": 11,
+            "label": "11"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "a7b246c6-a888-6139-5c06-a54d33ad032d",
+    "quiz": "3fd7bba2",
+    "pos": 10,
+    "category": "sequence_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 5,
+        "max": 11,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          },
+          {
+            "at": 9,
+            "label": "9"
+          },
+          {
+            "at": 10,
+            "label": "10"
+          },
+          {
+            "at": 11,
+            "label": "11"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "8b29ec06-bb75-4eab-a077-6d765dae9b96",
+    "quiz": "3fd7bba2",
+    "pos": 12,
+    "category": "count_dots",
+    "spec": {
+      "version": 1,
+      "kind": "shape_pattern",
+      "title": null,
+      "patterns": [
+        {
+          "label": "Points",
+          "squares": 0,
+          "dots": 14
+        }
+      ]
+    }
+  },
+  {
+    "qid": "48fbfda0-5f3c-7980-6ba1-af9604b792f6",
+    "quiz": "3fd7bba2",
+    "pos": 15,
+    "category": "greatest_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 0,
+        "max": 18,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 0,
+            "label": "0"
+          },
+          {
+            "at": 1,
+            "label": "1"
+          },
+          {
+            "at": 2,
+            "label": "2"
+          },
+          {
+            "at": 3,
+            "label": "3"
+          },
+          {
+            "at": 4,
+            "label": "4"
+          },
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          },
+          {
+            "at": 9,
+            "label": "9"
+          },
+          {
+            "at": 10,
+            "label": "10"
+          },
+          {
+            "at": 11,
+            "label": "11"
+          },
+          {
+            "at": 12,
+            "label": "12"
+          },
+          {
+            "at": 13,
+            "label": "13"
+          },
+          {
+            "at": 14,
+            "label": "14"
+          },
+          {
+            "at": 15,
+            "label": "15"
+          },
+          {
+            "at": 16,
+            "label": "16"
+          },
+          {
+            "at": 17,
+            "label": "17"
+          },
+          {
+            "at": 18,
+            "label": "18"
+          }
+        ],
+        "points": [
+          {
+            "at": 12,
+            "label": "A"
+          },
+          {
+            "at": 9,
+            "label": "B"
+          },
+          {
+            "at": 15,
+            "label": "C"
+          },
+          {
+            "at": 17,
+            "label": "D"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "08351563-a1bf-601f-6352-dee85acce1f4",
+    "quiz": "3fd7bba2",
+    "pos": 16,
+    "category": "table_ages",
+    "spec": {
+      "version": 1,
+      "kind": "table",
+      "title": null,
+      "columns": [
+        "Prénom",
+        "Âge"
+      ],
+      "rows": [
+        [
+          "Ana",
+          "5"
+        ],
+        [
+          "Ben",
+          "9"
+        ],
+        [
+          "Cid",
+          "6"
+        ],
+        [
+          "Dani",
+          "7"
+        ]
+      ]
+    }
+  },
+  {
+    "qid": "8dc5d1ac-e32e-57c1-bfb3-90ac5233d9cb",
+    "quiz": "3fd7bba2",
+    "pos": 18,
+    "category": "shape_choices",
+    "spec": {
+      "version": 1,
+      "kind": "shape_choices",
+      "title": null,
+      "shapeChoices": [
+        {
+          "label": "A",
+          "shape": "square"
+        },
+        {
+          "label": "B",
+          "shape": "triangle"
+        },
+        {
+          "label": "C",
+          "shape": "circle"
+        },
+        {
+          "label": "D",
+          "shape": "rectangle"
+        }
+      ]
+    }
+  },
+  {
+    "qid": "bc9f7bed-ee84-db9d-1a7e-2f6608e33da8",
+    "quiz": "3fd7bba2",
+    "pos": 19,
+    "category": "sequence_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 0,
+        "max": 8,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 0,
+            "label": "0"
+          },
+          {
+            "at": 1,
+            "label": "1"
+          },
+          {
+            "at": 2,
+            "label": "2"
+          },
+          {
+            "at": 3,
+            "label": "3"
+          },
+          {
+            "at": 4,
+            "label": "4"
+          },
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "d1146236-03e0-1488-c0d9-dcbd41061980",
+    "quiz": "3fd7bba2",
+    "pos": 20,
+    "category": "sequence_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 1,
+        "max": 13,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 1,
+            "label": "1"
+          },
+          {
+            "at": 2,
+            "label": "2"
+          },
+          {
+            "at": 3,
+            "label": "3"
+          },
+          {
+            "at": 4,
+            "label": "4"
+          },
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          },
+          {
+            "at": 9,
+            "label": "9"
+          },
+          {
+            "at": 10,
+            "label": "10"
+          },
+          {
+            "at": 11,
+            "label": "11"
+          },
+          {
+            "at": 12,
+            "label": "12"
+          },
+          {
+            "at": 13,
+            "label": "13"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "28371b13-f019-4eed-b66f-c7a20ad7ca3f",
+    "quiz": "742eed68",
+    "pos": 10,
+    "category": "sequence_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 0,
+        "max": 11,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 0,
+            "label": "0"
+          },
+          {
+            "at": 1,
+            "label": "1"
+          },
+          {
+            "at": 2,
+            "label": "2"
+          },
+          {
+            "at": 3,
+            "label": "3"
+          },
+          {
+            "at": 4,
+            "label": "4"
+          },
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          },
+          {
+            "at": 9,
+            "label": "9"
+          },
+          {
+            "at": 10,
+            "label": "10"
+          },
+          {
+            "at": 11,
+            "label": "11"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "a3ef71a8-d98a-41a8-b4cf-b36e3f3c9bb0",
+    "quiz": "742eed68",
+    "pos": 12,
+    "category": "count_dots",
+    "spec": {
+      "version": 1,
+      "kind": "shape_pattern",
+      "title": null,
+      "patterns": [
+        {
+          "label": "Points",
+          "squares": 0,
+          "dots": 16
+        }
+      ]
+    }
+  },
+  {
+    "qid": "8a4ebab6-7f88-4af2-b808-538c16c1c18d",
+    "quiz": "742eed68",
+    "pos": 16,
+    "category": "sequence_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 3,
+        "max": 9,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 3,
+            "label": "3"
+          },
+          {
+            "at": 4,
+            "label": "4"
+          },
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          },
+          {
+            "at": 9,
+            "label": "9"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "769b1a14-2ead-4050-b614-cb4d9ff08d6c",
+    "quiz": "742eed68",
+    "pos": 17,
+    "category": "greatest_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 0,
+        "max": 9,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 0,
+            "label": "0"
+          },
+          {
+            "at": 1,
+            "label": "1"
+          },
+          {
+            "at": 2,
+            "label": "2"
+          },
+          {
+            "at": 3,
+            "label": "3"
+          },
+          {
+            "at": 4,
+            "label": "4"
+          },
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          },
+          {
+            "at": 9,
+            "label": "9"
+          }
+        ],
+        "points": [
+          {
+            "at": 6,
+            "label": "A"
+          },
+          {
+            "at": 8,
+            "label": "B"
+          },
+          {
+            "at": 3,
+            "label": "C"
+          },
+          {
+            "at": 5,
+            "label": "D"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "bf96ca90-9c91-4d49-b96a-a36bf5c5506b",
+    "quiz": "742eed68",
+    "pos": 19,
+    "category": "shape_choices",
+    "spec": {
+      "version": 1,
+      "kind": "shape_choices",
+      "title": null,
+      "shapeChoices": [
+        {
+          "label": "A",
+          "shape": "square"
+        },
+        {
+          "label": "B",
+          "shape": "triangle"
+        },
+        {
+          "label": "C",
+          "shape": "circle"
+        },
+        {
+          "label": "D",
+          "shape": "rectangle"
+        }
+      ]
+    }
+  },
+  {
+    "qid": "ec63410c-7ae5-42e3-be03-7b0439f09736",
+    "quiz": "742eed68",
+    "pos": 20,
+    "category": "sequence_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 0,
+        "max": 12,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 0,
+            "label": "0"
+          },
+          {
+            "at": 1,
+            "label": "1"
+          },
+          {
+            "at": 2,
+            "label": "2"
+          },
+          {
+            "at": 3,
+            "label": "3"
+          },
+          {
+            "at": 4,
+            "label": "4"
+          },
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          },
+          {
+            "at": 9,
+            "label": "9"
+          },
+          {
+            "at": 10,
+            "label": "10"
+          },
+          {
+            "at": 11,
+            "label": "11"
+          },
+          {
+            "at": 12,
+            "label": "12"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "c1f034a6-f24d-4d36-af21-b39ff106565b",
+    "quiz": "f33aa14b",
+    "pos": 7,
+    "category": "sequence_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 0,
+        "max": 10,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 0,
+            "label": "0"
+          },
+          {
+            "at": 1,
+            "label": "1"
+          },
+          {
+            "at": 2,
+            "label": "2"
+          },
+          {
+            "at": 3,
+            "label": "3"
+          },
+          {
+            "at": 4,
+            "label": "4"
+          },
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          },
+          {
+            "at": 9,
+            "label": "9"
+          },
+          {
+            "at": 10,
+            "label": "10"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "b29ca9e5-ac1a-4df9-a78d-00db4f3928ed",
+    "quiz": "f33aa14b",
+    "pos": 10,
+    "category": "count_dots",
+    "spec": {
+      "version": 1,
+      "kind": "shape_pattern",
+      "title": null,
+      "patterns": [
+        {
+          "label": "Points",
+          "squares": 0,
+          "dots": 9
+        }
+      ]
+    }
+  },
+  {
+    "qid": "c963907e-078b-42cb-a841-84c6cd0cee00",
+    "quiz": "f33aa14b",
+    "pos": 14,
+    "category": "sequence_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 4,
+        "max": 12,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 4,
+            "label": "4"
+          },
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          },
+          {
+            "at": 9,
+            "label": "9"
+          },
+          {
+            "at": 10,
+            "label": "10"
+          },
+          {
+            "at": 11,
+            "label": "11"
+          },
+          {
+            "at": 12,
+            "label": "12"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "cf60e41a-84dd-4305-a382-5cca41907edf",
+    "quiz": "f33aa14b",
+    "pos": 16,
+    "category": "table_ages",
+    "spec": {
+      "version": 1,
+      "kind": "table",
+      "title": null,
+      "columns": [
+        "Prénom",
+        "Âge"
+      ],
+      "rows": [
+        [
+          "Ana",
+          "5"
+        ],
+        [
+          "Ben",
+          "6"
+        ],
+        [
+          "Cid",
+          "9"
+        ],
+        [
+          "Dani",
+          "7"
+        ]
+      ]
+    }
+  },
+  {
+    "qid": "b7449755-a281-4371-a3b2-539a46075caf",
+    "quiz": "f33aa14b",
+    "pos": 17,
+    "category": "greatest_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 0,
+        "max": 8,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 0,
+            "label": "0"
+          },
+          {
+            "at": 1,
+            "label": "1"
+          },
+          {
+            "at": 2,
+            "label": "2"
+          },
+          {
+            "at": 3,
+            "label": "3"
+          },
+          {
+            "at": 4,
+            "label": "4"
+          },
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          }
+        ],
+        "points": [
+          {
+            "at": 2,
+            "label": "A"
+          },
+          {
+            "at": 7,
+            "label": "B"
+          },
+          {
+            "at": 4,
+            "label": "C"
+          },
+          {
+            "at": 5,
+            "label": "D"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "qid": "881a5e3d-a72f-4484-a3cc-f8e1e2fcbd49",
+    "quiz": "f33aa14b",
+    "pos": 18,
+    "category": "sequence_number_line",
+    "spec": {
+      "version": 1,
+      "kind": "number_line",
+      "title": null,
+      "numberLine": {
+        "min": 0,
+        "max": 12,
+        "unit": null,
+        "ticks": [
+          {
+            "at": 0,
+            "label": "0"
+          },
+          {
+            "at": 1,
+            "label": "1"
+          },
+          {
+            "at": 2,
+            "label": "2"
+          },
+          {
+            "at": 3,
+            "label": "3"
+          },
+          {
+            "at": 4,
+            "label": "4"
+          },
+          {
+            "at": 5,
+            "label": "5"
+          },
+          {
+            "at": 6,
+            "label": "6"
+          },
+          {
+            "at": 7,
+            "label": "7"
+          },
+          {
+            "at": 8,
+            "label": "8"
+          },
+          {
+            "at": 9,
+            "label": "9"
+          },
+          {
+            "at": 10,
+            "label": "10"
+          },
+          {
+            "at": 11,
+            "label": "11"
+          },
+          {
+            "at": 12,
+            "label": "12"
+          }
+        ]
+      }
+    }
+  }
+]

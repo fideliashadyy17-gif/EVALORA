@@ -80,6 +80,7 @@ export default async function AdminPaperBuilder({
             <input type="hidden" name="next" value={`/dashboard/paper-builder/${p.id}`} />
             <button className="font-semibold text-evergreen-700 underline-offset-2 hover:underline">Ouvrir / Éditer →</button>
           </form>
+          <a href={`/admin/paper-builder/${p.id}/view`} className="font-semibold text-evergreen-800 underline-offset-2 hover:underline">View paper</a>
           <form action={adminDuplicatePaper} className="inline">
             <input type="hidden" name="id" value={p.id} />
             <button className="text-ink-soft underline-offset-2 hover:underline">Dupliquer</button>

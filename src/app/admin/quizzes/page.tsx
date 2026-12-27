@@ -65,6 +65,7 @@ export default async function AdminQuizzes({
           <input type="hidden" name="next" value={`/dashboard/quizzes/${q.id}`} />
           <button className="font-semibold text-evergreen-700 underline-offset-2 hover:underline">Ouvrir / éditer →</button>
         </form>
+        <a href={`/admin/quizzes/${q.id}/preview`} className="font-semibold text-evergreen-800 underline-offset-2 hover:underline">View quiz</a>
         <form action={adminSetQuizStatus} className="inline-flex items-center gap-1">
           <input type="hidden" name="id" value={q.id} />
           <select name="status" defaultValue={q.status} aria-label="Changer le statut" className="h-7 rounded border border-evergreen-900/15 bg-white px-1 text-[11px]">

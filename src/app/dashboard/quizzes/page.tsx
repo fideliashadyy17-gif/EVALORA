@@ -67,6 +67,11 @@ export default async function QuizzesPage({ searchParams }: { searchParams: Prom
       href: `/dashboard/quizzes/${q.id}`,
       actions: (
         <>
+          {nQ > 0 && (
+            <Link href={`/dashboard/quizzes/${q.id}/preview`} className="font-semibold text-evergreen-800 underline-offset-2 hover:underline">
+              View quiz
+            </Link>
+          )}
           {perms.canHost && q.status === "published" && nQ > 0 && (
             <form action={startSession} className="inline-flex items-center gap-1">
               <input type="hidden" name="quiz_id" value={q.id} />

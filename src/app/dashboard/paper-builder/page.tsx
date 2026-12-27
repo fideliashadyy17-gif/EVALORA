@@ -99,6 +99,7 @@ export default async function PaperBuilderPage({
               </form>
             </>
           )}
+          <Link href={`/dashboard/paper-builder/${p.id}/view`} className="font-semibold text-evergreen-800 underline-offset-2 hover:underline">View paper</Link>
           <Link href={`/dashboard/quizzes/${p.id}`} className="text-evergreen-700 underline-offset-2 hover:underline">Éditeur Quiz</Link>
         </>
       ),

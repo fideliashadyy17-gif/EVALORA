@@ -463,7 +463,7 @@ export type PublicQuestionView = Record<string, unknown> & {
 
 export function publicQuestion(
   row: SessionQuestionRow,
-  opts: { randomizeOptions?: boolean; seed?: string; calculatorByDefault?: boolean } = {},
+  opts: { randomizeOptions?: boolean; seed?: string; calculatorByDefault?: boolean; calculatorKind?: import("./calculatorPolicy").CalculatorKind } = {},
 ) {
   const q = row.questions;
   const cfg = (q.config ?? {}) as Record<string, unknown>;
@@ -491,6 +491,7 @@ export function publicQuestion(
     // including objective questions with a native interface and no
     // composition workspace at all.
     calculator: workspace.calculator.enabled,
+    calculatorKind: opts.calculatorKind ?? "scientific",
     prompt: q.prompt,
     prompt_doc: q.prompt_doc ?? null,
     points: Number(row.points ?? q.points),
