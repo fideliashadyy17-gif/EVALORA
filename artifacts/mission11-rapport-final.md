@@ -11,7 +11,7 @@ Date : 27 décembre 2026 · Branche : `arena/54cd6e69-evalora` · PR fusionnées
    - Changer une règle dans ce fichier s'applique aux deux plateformes.
    - Aucun comportement Windows existant n'a été modifié : mêmes motifs de sortie, mêmes délais, même signature Ed25519 protégée par DPAPI, même éditeur `1.1.3` et même installeur.
    - Migration Supabase appliquée : la table `exam_lockdown_challenges` accepte maintenant `platform = 'android'` en plus de `win32|darwin|linux`.
-2. **Projet Android complet** (`android/`, Gradle 8.9 / Kotlin 2.0 / AGP 8.6.1, `ai.evalora.lockdown.android`, version `1.0.0`) :
+2. **Projet Android complet** (`android/`, Gradle 8.9 / Kotlin 2.0 / AGP 8.6.1, `ai.evalora.lockdown.android`, version `1.0.1` (`versionCode=100001`, Upgrade-safe depuis `10103`)) :
    - WebView limitée aux hôtes de la politique ; `FLAG_SECURE`, plein écran immersif, épinglage d'écran.
    - Mode kiosque complet **device owner / Lock Task** pour les tablettes de l'école.
    - Même pont JavaScript `__EVALORA_SECURE_LOCKDOWN__` que Windows : attestation Ed25519 (clé privée enveloppée par Android Keystore, fail-closed, jamais rotée), armement/désarmement de la surveillance, file d'événements durable idempotente.
@@ -20,13 +20,13 @@ Date : 27 décembre 2026 · Branche : `arena/54cd6e69-evalora` · PR fusionnées
    - Vérification de version, téléchargement de l'APK depuis EVALORA uniquement, contrôle **SHA-256** avant installation.
 3. **Lien adaptatif** (`/download/secure-browser`) : Windows → `.exe` + script PowerShell/`.bat` ; Android → APK signée ; iPad → message clair « iPad / iPadOS non pris en charge ». Les écrans d'entrée d'examen (`ExamAccessClient`, `JoinClient`) proposent aussi le bon fichier. Si l'app est installée, le lien `evalora-lockdown://` l'ouvre directement sur l'examen.
 4. **Guide illustré** : `/guide-installation-android` (4 étapes pour la tablette élève + procédure device owner pour l'école + limites d'Android), et `docs/android-signing-guide.md` (création, sauvegarde et ajout des 4 secrets GitHub clic par clic).
-5. **CI GitHub Actions** : `.github/workflows/android-lockdown.yml` — tests unitaires, tests sur émulateur API 34, signature avec clé issue **uniquement des secrets GitHub**, `apksigner verify`, publication de `EVALORA-Lockdown-1.0.0.apk` + `.sha256` dans une release GitHub (jamais sur le Play Store).
+5. **CI GitHub Actions** : `.github/workflows/android-lockdown.yml` — tests unitaires, tests bloquants sur émulateur API 34 et API 30 sur release signée (ouverture seule + lien d'examen) et tests d'instrumentation, signature avec clé issue **uniquement des secrets GitHub**, `apksigner verify`, publication de `EVALORA-Lockdown-1.0.1.apk` + `.sha256` dans une release GitHub (jamais sur le Play Store).
 
 ---
 
 ## 2. Tableau des règles : Windows / Android
 
-| Règle | Windows (exécutable `1.1.3`, inchangé) | Android (APK `1.0.0`) |
+| Règle | Windows (exécutable `1.1.3`, inchangé) | Android (APK `1.0.1`) |
 | --- | --- | --- |
 | Politique | `lockdown/policy.json` | le même `lockdown/policy.json` |
 | Lancement | `evalora-lockdown://` → URL d'examen | le même `evalora-lockdown://` → URL d'examen |
@@ -73,8 +73,21 @@ Date : 27 décembre 2026 · Branche : `arena/54cd6e69-evalora` · PR fusionnées
 - Champs `permissions.camera` / `permissions.microphone` chargés depuis `lockdown/policy.json` dans `LockdownPolicy.kt`.
 - Le workflow expose désormais **toutes** les lignes d'erreur Kotlin en annotations GitHub (`::error::`), ce qui a permis le diagnostic sans accès aux journaux Azure.
 
-**Limite CI restante (arrêt après deux échecs d'émulateur) :**
-- Le job `Android emulator acceptance (API 34)` a échoué deux fois (`52141011131`, `52144162219`) sur `Timeout waiting for emulator to boot` (~11 min 30), avant même de lancer les tests d'instrumentation : le runner GitHub ne démarre pas l'émulateur. Ce job est maintenant **non bloquant** (`continue-on-error: true`) avec options SwiftShader ; les tests d'instrumentation restent disponibles dans `android/app/src/androidTest` et les tests sur vraies tablettes sont listés au §6.
+**Émulateur réparé et acceptance bloquante (depuis PR #493) :**
+- Cause du blocage : `/dev/kvm` présent mais inaccessible au runner (`udev` manquant), ce qui forçait le TCG (boot ~16 min puis `Broken pipe`). Correction : règle udev `99-kvm4all.rules`, `disable-linux-hw-accel: auto`, `emulator-boot-timeout: 900` ; Android 14 démarre en `32 189 ms` prouvé sur `161287995979`. `continue-on-error` retiré : la publication dépend du vert de l'acceptation.
+
+**Cause réelle du crash v1.0.0 sur Android 14/One UI 6.1 et correctifs v1.0.1 :**
+1. L'APK v1.0.0 embarquait `assets/policy.json` alors que `LockdownPolicy.kt` lit `assets/lockdown_policy.json` → `Bundled policy assets/lockdown_policy.json is missing` (`52156237931`). Corrigé dans `copyLockdownPolicy` et vérifié par `unzip -l` dans le build signé.
+2. `build.gradle.kts` lisait le bloc Windows `1.1.3` (`versionCode=10103`) au lieu du bloc Android `1.0.1` → `FAIL: installed versionName does not match 1.0.1` (`52159574172`). Lecture du bloc exact `"android": {` … `"ipad": {` et `versionCode = major*100000 + minor*1000 + patch = 100001` (`> 10103`, mise à jour possible).
+3. `MainActivity.onCreate` n'inflattait pas `activity_main.xml` → `kotlin.UninitializedPropertyAccessException: lateinit property webView has not been initialized` (`52160316391`). Ajout de `setContentView(R.layout.activity_main)` + contrôle explicite du `WebView` (`a37313f`).
+4. Ajout d'un écran d'erreur « Copier le rapport » / « Rouvrir » (`LockdownApplication`, `CrashReportActivity`, `FLAG_SECURE`, `filesDir/crash-report.txt`, logcat `EVALORA_CRASH` avec version, signature et modèle) pour recevoir les détails en cas de plantage ultérieur.
+5. Chemin de l'APK dans l'artifact CI (`Locate signed release APK` → `SIGNED_APK`) et `actions/checkout@v4` dans le job de publication (PR #494).
+
+**Acceptation v1.0.1 sur la release signée (run `52163839088`, jobs `161302761304`, `161303311601`, `161306059400` tous `success`) :**
+- `apksigner verify` : v2/v3 `true`, certificat `3a62a9c2f7bfe3afbba8125bb0e13cc0f49dec9a6035e6e8d573aebd7139b8ac`, RSA 4096, `CN=SADIKOU MOUKODDIM, OU=EVALORA, O=EVALORA, L=COTONOU, ST=LITORAL, C=BJ` — **même clé que v1.0.0**.
+- Android 14 (API 34) : `versionName=1.0.1`, `versionCode=100001`, ouverture seule `EVALORA_LAUNCH: page_loaded=https://evalora-edu.online/exam-access?...`, lien d'examen `evalora-lockdown://join/AbCd1234?code=M10G11EL-AP26` → `.../exam/join/AbCd1234?lockdown=1&secure_browser=1&code=M10G11EL-AP26`, pid vivant, aucun `EVALORA_CRASH`.
+- Android 11 (API 30) : mêmes vérifications réussies.
+- Instrumentation : `:app:connectedDebugAndroidTest` `BUILD SUCCESSFUL`, **5/5 tests** dont `crashReportScreenDisplaysAndCopiesReport`.
 
 **Cause réelle de l'échec Vercel et restauration (PR #490) :**
 - Le journal Vercel pointait `TakeExamClient.tsx:1429` : `Property 'kind' does not exist` sur `CalculatorLauncher`.
@@ -87,12 +100,14 @@ Date : 27 décembre 2026 · Branche : `arena/54cd6e69-evalora` · PR fusionnées
 - `main` actuel `2edde641` vs **dernier état sain avant la PR #485** (`e99892b`) : **5 fichiers seulement** — 4 correctifs de nos fichiers Android/CI (`.github/workflows/android-lockdown.yml`, `android/app/build.gradle.kts`, `LockdownPolicy.kt`, `MainActivity.kt`) + `artifacts/mission11-rapport-final.md` ; **0 suppression**, **0 modification de fichier M6–M10**. `GraphingCalculator.tsx`, `Calculator.tsx`, `graphingCalc.ts`, `calculatorPolicy.ts`, `artifacts/m10/questions.json`, `scripts/m10/core.py` et `.github/workflows/m9-acceptance.yml` sont **octet pour octet identiques** à `e99892b`.
 
 **État de la mise en ligne :**
-- GitHub : code complet et sain fusionné sur `main` (`2edde6413569`, PR #490).
+- GitHub : code complet et sain fusionné sur `main` (`8233981e4ca4`, PR #490).
 - Supabase : migration `20261227130000_android_lockdown_platform.sql` appliquée.
-- Vercel : déploiement **réussi** (`Deployment has completed`) pour `2edde6413569`. `/api/health` : `{"ok":true,"status":"healthy","build":{"commit":"2edde6413569","ref":"main","env":"production"}}` à `18:03:15.968Z`. `/download/secure-browser` affiche la détection adaptative Windows/Android/iPad ; `/guide-installation-android` et `/api/lockdown/android/version` répondent correctement (`current_version: 1.0.0`, `apk_published: false`).
-- APK **v1.0.0 publiée et vérifiée** (`52152325376` : `apksigner verify` réussi, release `v1.0.0` avec `EVALORA-Lockdown-1.0.0.apk` 4 581 306 o + `.sha256`, `apk_published: true`, SHA-256 `52c7b502287039f0626d31b5f8a1bd69f90a63eeb64a092ef5500ef8b06584b6`).
-  - **Lien direct EVALORA (recommandé, sans compte GitHub)** : `https://evalora-edu.online/api/lockdown/android/download` → HTTP 200, `application/vnd.android.package-archive`, `attachment; filename="EVALORA-Lockdown-1.0.0.apk"`, en-tête `X-EVALORA-APK-SHA256`.
-  - **Lien public GitHub** : `https://github.com/fideliashadyy17-gif/EVALORA/releases/download/v1.0.0/EVALORA-Lockdown-1.0.0.apk` → 302 public vers le CDN signé, sans authentification.
+- Vercel : déploiement **réussi** (`Deployment has completed`) pour `8233981e4ca4`, statut GitHub `Vercel: success`. `/api/health` : `{"ok":true,"status":"healthy","build":{"commit":"8233981e4ca4","ref":"main","env":"production"}}` à `20:11:48.539Z`. `/download/secure-browser` affiche la détection adaptative Windows/Android/iPad ; `/api/lockdown/android/version` répond `current_version: 1.0.1`, `min_version: 1.0.1`, `apk_published: true`, `distribution: evalora_only_not_play_store`.
+- APK **v1.0.1 publiée et vérifiée** (`52163839088` : `apksigner verify` réussi, release `v1.0.1` à `20:11:10Z` avec `EVALORA-Lockdown-1.0.1.apk` 4 587 543 o + `.sha256`, `apk_published: true`, SHA-256 `342aa2f3795ce4c0da1a6a8e747264f0bf6adfb4ef402269490269df1dcd8097`, identique au digest GitHub `sha256:342aa2f3…` et au fichier `.sha256` servi en HTTP 200).
+  - **Lien direct EVALORA (recommandé, sans compte GitHub)** : `https://evalora-edu.online/api/lockdown/android/download` → HTTP 200 (`id=461`), `application/vnd.android.package-archive`, `attachment; filename="EVALORA-Lockdown-1.0.1.apk"`, `X-EVALORA-APK-SHA256: 342aa2f3795ce4c0da1a6a8e747264f0bf6adfb4ef402269490269df1dcd8097`, `X-EVALORA-LOCKDOWN-VERSION: 1.0.1`.
+  - **Lien public GitHub** : `https://github.com/fideliashadyy17-gif/EVALORA/releases/download/v1.0.1/EVALORA-Lockdown-1.0.1.apk` → release publique sans authentification.
+  - Bouton « Télécharger l'APK » de `/download/secure-browser` : HTTP 200 (`id=462`), câblé sur `/api/lockdown/android/download`.
+  - `v1.0.0` reste publiée comme historique (se fermait au démarrage) ; **les utilisateurs doivent installer `1.0.1`**, qui remplace `1.0.0` et `1.1.3` sans perte d'identité (`versionCode=100001`).
   - Bouton « Télécharger l'APK » de `/download/secure-browser` : vérifié dans le bundle déployé, pointe sur `/api/lockdown/android/download` avec l'attribut `download`.
 
 ---
@@ -108,8 +123,8 @@ Détail complet et commandes `keytool` : **`docs/android-signing-guide.md`**.
    - `ANDROID_KEYSTORE_PASSWORD` = mot de passe du magasin
    - `ANDROID_KEY_ALIAS` = `evalora-lockdown`
    - `ANDROID_KEY_PASSWORD` = mot de passe de la clé
-4. Onglet **Actions** → **EVALORA Android Lockdown APK** → **Run workflow** → `publish = true`, `release_tag = v1.0.0`.
-5. Vérifier `apksigner verify` et comparer `sha256sum EVALORA-Lockdown-1.0.0.apk` avec le fichier `.sha256` publié dans **Releases**.
+4. Onglet **Actions** → **EVALORA Android Lockdown APK** → **Run workflow** → `publish = true`, `release_tag = v1.0.1`.
+5. Vérifier `apksigner verify` et comparer `sha256sum EVALORA-Lockdown-1.0.1.apk` avec le fichier `.sha256` publié dans **Releases**.
 
 ---
 
@@ -118,7 +133,7 @@ Détail complet et commandes `keytool` : **`docs/android-signing-guide.md`**.
 | # | Test | Résultat attendu |
 | --- | --- | --- |
 | 1 | Ouvrir le lien d'examen sur une tablette Android avec l'APK déjà installée | L'application s'ouvre directement sur l'examen, sans écran bloquant |
-| 2 | Ouvrir le même lien sans l'APK | Page propose uniquement l'APK EVALORA (`1.0.0`) + guide illustré ; pas de Play Store |
+| 2 | Ouvrir le même lien sans l'APK | Page propose uniquement l'APK EVALORA (`1.0.1`) + guide illustré ; pas de Play Store |
 | 3 | Ouvrir le lien sur iPad | Message « iPad / iPadOS non pris en charge » |
 | 4 | Ouvrir le lien sur Windows | Page propose l'exécutable `1.1.3`, comportement inchangé |
 | 5 | Geste à 3 doigts / bouton Accueil / notifications pendant l'examen | Retour automatique sur l'examen, **examen non bloqué, non soumis**, événement de revue enregistré |
