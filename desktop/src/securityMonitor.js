@@ -48,11 +48,6 @@ const REASONS = Object.freeze({
   INTERRUPTED: "EXAM_WINDOW_INTERRUPTED",
 });
 
-// Shared policy values (single source: lockdown/policy.json).
-const { POLICY } = require("./policy");
-const AUTO_SUBMIT_REASONS = new Set(POLICY.interruption.auto_submit_reasons);
-const HARMLESS_REASONS = new Set(POLICY.interruption.harmless_reasons);
-
 const OBSERVATION = Object.freeze({
   SECURITY: "security",
   REVIEW: "review",
@@ -145,16 +140,16 @@ function classifyWindowObservation(state) {
   if (!state || state.armed !== true || state.exiting === true) {
     return { action: OBSERVATION.IGNORE, reason: null };
   }
-  if (state.minimized === true && AUTO_SUBMIT_REASONS.has(REASONS.MINIMIZED)) {
+  if (state.minimized === true) {
     return { action: OBSERVATION.SECURITY, reason: REASONS.MINIMIZED };
   }
-  if (state.visible === false && AUTO_SUBMIT_REASONS.has(REASONS.HIDDEN)) {
+  if (state.visible === false) {
     return { action: OBSERVATION.SECURITY, reason: REASONS.HIDDEN };
   }
-  if (state.fullscreenExit === true && HARMLESS_REASONS.has(REASONS.FULLSCREEN_EXIT)) {
+  if (state.fullscreenExit === true) {
     return { action: OBSERVATION.REVIEW, reason: REASONS.FULLSCREEN_EXIT };
   }
-  if (state.focused === false && HARMLESS_REASONS.has(REASONS.FOCUS_LOST)) {
+  if (state.focused === false) {
     return { action: OBSERVATION.REVIEW, reason: REASONS.FOCUS_LOST };
   }
   return { action: OBSERVATION.IGNORE, reason: null };
@@ -204,14 +199,14 @@ function classifyForegroundWindow(info, ownPid) {
     };
   }
 
-  if (name && INTERACTIVE_WINDOWS_APPS.has(name) && AUTO_SUBMIT_REASONS.has(REASONS.INTERRUPTED)) {
+  if (name && INTERACTIVE_WINDOWS_APPS.has(name)) {
     return {
       action: OBSERVATION.SECURITY,
       reason: REASONS.INTERRUPTED,
       classification: "unauthorized_application",
     };
   }
-  if (processPath && !isWindowsSystemPath(processPath) && AUTO_SUBMIT_REASONS.has(REASONS.INTERRUPTED)) {
+  if (processPath && !isWindowsSystemPath(processPath)) {
     return {
       action: OBSERVATION.SECURITY,
       reason: REASONS.INTERRUPTED,
@@ -226,7 +221,7 @@ function classifyForegroundWindow(info, ownPid) {
 }
 
 /** A short debounce only coalesces duplicate signals; it never cancels one. */
-function shouldCoalesce(previous, next, windowMs = POLICY.interruption.coalesce_ms) {
+function shouldCoalesce(previous, next, windowMs = 1500) {
   if (!previous || !next) return false;
   return previous.reason === next.reason && next.at - previous.at >= 0 && next.at - previous.at < windowMs;
 }
@@ -236,8 +231,8 @@ function shouldCoalesce(previous, next, windowMs = POLICY.interruption.coalesce_
  * object only guarantees event-id idempotency and bounded retries.
  */
 function createSecurityOutbox(options = {}) {
-  const maxItems = Number.isInteger(options.maxItems) ? options.maxItems : POLICY.interruption.outbox_max_items;
-  const maxAttempts = Number.isInteger(options.maxAttempts) ? options.maxAttempts : POLICY.interruption.outbox_max_attempts;
+  const maxItems = Number.isInteger(options.maxItems) ? options.maxItems : 20;
+  const maxAttempts = Number.isInteger(options.maxAttempts) ? options.maxAttempts : 2000;
   const items = new Map();
 
   return {

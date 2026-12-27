@@ -16,12 +16,9 @@
  * - When Lockdown is disabled, standard web access remains completely unobstructed.
  */
 
-import { LOCKDOWN_POLICY } from "./lockdownPolicy";
-
 export const LOCKDOWN_APP_NAME = "EVALORA Secure Exam Browser";
-/** Minimum acceptable version from the single lockdown policy (Windows). */
-export const LOCKDOWN_CURRENT_VERSION = LOCKDOWN_POLICY.platforms.windows.min_version;
-export const LOCKDOWN_PROTOCOL = LOCKDOWN_POLICY.protocol;
+export const LOCKDOWN_CURRENT_VERSION = "1.1.0";
+export const LOCKDOWN_PROTOCOL = "evalora-lockdown";
 export const LOCKDOWN_DOWNLOAD_PATH = "/download/secure-browser";
 
 export interface ExamLockdownSettings {

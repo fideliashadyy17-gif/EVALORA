@@ -5,14 +5,13 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { accessCodeMatches } from "@/lib/exam-access";
 import { parseLockdownSettings } from "@/lib/lockdown";
 import { createLockdownChallengeNonce, LOCKDOWN_CHALLENGE_TTL_MS, validateLockdownPublicKey } from "@/lib/lockdownAttestation";
-import { LOCKDOWN_POLICY } from "@/lib/lockdownPolicy";
 
 const Body = z.object({
   exam_code: z.string().trim().min(4).max(32),
   candidate_binding: z.string().regex(/^[0-9a-f]{64}$/),
   session_id: z.string().trim().min(4).max(120),
   public_key_pem: z.string().max(4096),
-  platform: z.enum(LOCKDOWN_POLICY.attestation.platforms as [string, ...string[]]),
+  platform: z.enum(["win32", "darwin", "linux"]),
   app_version: z.string().min(1).max(32),
 }).strict();
 

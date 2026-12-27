@@ -109,7 +109,8 @@ jobs:
             echo '```' >> "$GITHUB_STEP_SUMMARY"
             tail -n 80 "$RUNNER_TEMP/android-gradle.log" >> "$GITHUB_STEP_SUMMARY"
             echo '```' >> "$GITHUB_STEP_SUMMARY"
-            grep -m1 -E "^e: |What went wrong|FAILURE:" "$RUNNER_TEMP/android-gradle.log" | sed 's/^/::error::/' || true
+            grep -E "^e: " "$RUNNER_TEMP/android-gradle.log" | grep -v "The daemon has terminated" | head -n 40 | while IFS= read -r line; do echo "::error::$line"; done || true
+            grep -m1 -E "What went wrong|FAILURE:" "$RUNNER_TEMP/android-gradle.log" | sed 's/^/::error::/' || true
             exit 1
           }
 
