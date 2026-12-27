@@ -108,19 +108,19 @@
   "steps": [
     {
       "label": "PDF analysis",
-      "ms": 1360
+      "ms": 1375
     },
     {
       "label": "photo analysis",
-      "ms": 1376
+      "ms": 1352
     },
     {
       "label": "examination from the PDF",
-      "ms": 842
+      "ms": 863
     },
     {
       "label": "publish request",
-      "ms": 348
+      "ms": 851
     }
   ],
   "shots": [
@@ -160,54 +160,54 @@
   "turns": [
     {
       "kind": "turn",
-      "at": "2026-12-26T11:13:40.198Z",
+      "at": "2026-12-27T18:02:11.489Z",
       "instruction": "Analyse ce document : quels sont les trois volcans de l'île, avec leur altitude, et qui surveille l'île ?",
       "mode": "preview",
       "attachments": [
         "fiche-volcans-quorvenna.pdf"
       ],
       "approvalId": null,
-      "ms": 283,
+      "ms": 295,
       "strategy": "rules",
       "note": null,
       "reply": "I could not read your file(s) with the AI model just now (Arena AI refused the request (HTTP 402): {\"error\":{\"billing_url\":\"https://platform.arena.ai/dashboard/billing\",\"code\":\"insufficient_credits_for_request\",\"message\":\"Your eligible USD balance cannot cover this request. Add funds: https://platf). They are still attached: send your message again in a moment.",
       "error": null,
       "executed": [],
       "requests": [
-        "api.arena.ai arena-auto HTTP 402 244ms 83KB"
+        "api.arena.ai arena-auto HTTP 402 239ms 83KB"
       ],
       "papers": []
     },
     {
       "kind": "turn",
-      "at": "2026-12-26T11:13:47.691Z",
+      "at": "2026-12-27T18:02:19.553Z",
       "instruction": "Lis le problème écrit sur cette photo et résous-le.",
       "mode": "preview",
       "attachments": [
         "photo-probleme-kestrin.png"
       ],
       "approvalId": null,
-      "ms": 305,
+      "ms": 209,
       "strategy": "rules",
       "note": null,
       "reply": "I could not read your file(s) with the AI model just now (Arena AI refused the request (HTTP 402): {\"error\":{\"billing_url\":\"https://platform.arena.ai/dashboard/billing\",\"code\":\"insufficient_credits_for_request\",\"message\":\"Your eligible USD balance cannot cover this request. Add funds: https://platf). They are still attached: send your message again in a moment.",
       "error": null,
       "executed": [],
       "requests": [
-        "api.arena.ai arena-auto HTTP 402 285ms 150KB +image"
+        "api.arena.ai arena-auto HTTP 402 186ms 150KB +image"
       ],
       "papers": []
     },
     {
       "kind": "turn",
-      "at": "2026-12-26T11:13:50.869Z",
+      "at": "2026-12-27T18:02:24.156Z",
       "instruction": "Crée un examen de 4 questions à choix unique intitulé « Examen Quorvenna », en français, pour la classe Grade 6 en Geography, durée 30 minutes, à partir de ce document.",
       "mode": "execute",
       "attachments": [
         "fiche-volcans-quorvenna.pdf"
       ],
       "approvalId": null,
-      "ms": 357,
+      "ms": 414,
       "strategy": "rules",
       "note": "The model could not plan this (Arena AI refused the request (HTTP 402): {\"error\":{\"billing_url\":\"https://platform.arena.ai/dashboard/billing\",\"code\":\"insufficient_credits_for_request\",\"message\":\"Your eligible USD balance cannot cover this request. Add funds: https://platf), so EVALORA's deterministic router was used.",
       "reply": "The examination could not be written from the attached material (fiche-volcans-quorvenna.pdf): Arena AI refused the request (HTTP 402): {\"error\":{\"billing_url\":\"https://platform.arena.ai/dashboard/billing\",\"code\":\"insufficient_credits_for_request\",\"message\":\"Your eligible USD balance cannot cover this request. Add funds: https://platf. Nothing was created — EVALORA's built-in generator cannot read a file, so it was not used in its place. Retry in a moment, or attach a shorter excerpt of the material.",
@@ -221,26 +221,26 @@
         }
       ],
       "requests": [
-        "api.arena.ai arena-auto HTTP 402 136ms 83KB",
-        "api.arena.ai arena-auto HTTP 402 112ms 5KB [authoring]"
+        "api.arena.ai arena-auto HTTP 402 175ms 83KB",
+        "api.arena.ai arena-auto HTTP 402 135ms 5KB [authoring]"
       ],
       "papers": []
     },
     {
       "kind": "turn",
-      "at": "2026-12-26T11:13:52.450Z",
+      "at": "2026-12-27T18:02:25.765Z",
       "instruction": "Publie maintenant l'examen « Examen Quorvenna » en statut ouvert (open).",
       "mode": "execute",
       "attachments": [],
       "approvalId": null,
-      "ms": 115,
+      "ms": 166,
       "strategy": "rules",
       "note": null,
       "reply": "I could not carry out this request: the AI model did not return a usable plan just now (Arena AI refused the request (HTTP 402): {\"error\":{\"billing_url\":\"https://platform.arena.ai/dashboard/billing\",\"code\":\"insufficient_credits_for_request\",\"message\":\"Your eligible USD balance cannot cover this request. Add funds: https://platf). Nothing was changed, and no other operation was run in its place. Send it again in a moment.",
       "error": null,
       "executed": [],
       "requests": [
-        "api.arena.ai arena-auto HTTP 402 102ms 82KB"
+        "api.arena.ai arena-auto HTTP 402 148ms 82KB"
       ],
       "papers": []
     }
@@ -252,7 +252,7 @@
     "approvals": [],
     "executions": [
       {
-        "id": "90794812-de13-48f1-9af7-8629c8aeace4",
+        "id": "e9870a24-acf8-45b2-80e3-3de209d73eb3",
         "tool": "create_examination",
         "status": "failed"
       }
