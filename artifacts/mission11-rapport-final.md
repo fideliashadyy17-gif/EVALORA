@@ -1,6 +1,6 @@
 # EVALORA Lockdown Browser pour Android — rapport simple
 
-Date : 27 décembre 2026 · Branche : `arena/54cd6e69-evalora` · PR fusionnées : **#484 à #489** → `main b4bee9325e53`
+Date : 27 décembre 2026 · Branche : `arena/54cd6e69-evalora` · PR fusionnées : **#484 à #490** → `main 2edde6413569`
 
 ---
 
@@ -76,10 +76,20 @@ Date : 27 décembre 2026 · Branche : `arena/54cd6e69-evalora` · PR fusionnées
 **Limite CI restante (arrêt après deux échecs d'émulateur) :**
 - Le job `Android emulator acceptance (API 34)` a échoué deux fois (`52141011131`, `52144162219`) sur `Timeout waiting for emulator to boot` (~11 min 30), avant même de lancer les tests d'instrumentation : le runner GitHub ne démarre pas l'émulateur. Ce job est maintenant **non bloquant** (`continue-on-error: true`) avec options SwiftShader ; les tests d'instrumentation restent disponibles dans `android/app/src/androidTest` et les tests sur vraies tablettes sont listés au §6.
 
+**Cause réelle de l'échec Vercel et restauration (PR #490) :**
+- Le journal Vercel pointait `TakeExamClient.tsx:1429` : `Property 'kind' does not exist` sur `CalculatorLauncher`.
+- Cause : la **PR #485** (`b142d0e`) avait fusionné une branche issue de l'ancien socle `b881fe4` et **supprimé 83 fichiers M6–M10** (dont `GraphingCalculator.tsx`, `graphingCalc.ts`, `calculatorPolicy.ts`, `artifacts/m10/questions.json`, `scripts/m10/*`, les workflows d'acceptation et les rapports) et **reverté 48 fichiers**, dont `Calculator.tsx` (version scientifique au lieu de la version graphing). `TakeExamClient.tsx` attendait donc une prop `kind` que l'ancien composant n'avait plus.
+- Correction : PR **#490** a restauré exactement l'état sain `e99892b` des fichiers préexistants (les 83 fichiers + les 48 contenus) et n'a conservé que les 5 fichiers de corrections Android/CI ajoutés depuis, sans remplacer l'arbre à l'aveugle.
+- Vérifié sur cet arbre exact : `./node_modules/.bin/tsc --noEmit` **0 erreur**, `npm run build` **réussi**, `node --test scripts/test-lockdown-policy.mjs` **5/5**.
+
+**Preuve qu'aucun fichier n'a été perdu ou modifié par erreur :**
+- `main` actuel `2edde641` vs **avant la PR #486** (`b142d0e`) : `git diff --name-status` → **84 ajouts** (83 restaurés + ce rapport), **48 modifications** (restauration des contenus M6–M10 + correctifs Android), **0 suppression**, **0 renommage**.
+- `main` actuel `2edde641` vs **dernier état sain avant la PR #485** (`e99892b`) : **5 fichiers seulement** — 4 correctifs de nos fichiers Android/CI (`.github/workflows/android-lockdown.yml`, `android/app/build.gradle.kts`, `LockdownPolicy.kt`, `MainActivity.kt`) + `artifacts/mission11-rapport-final.md` ; **0 suppression**, **0 modification de fichier M6–M10**. `GraphingCalculator.tsx`, `Calculator.tsx`, `graphingCalc.ts`, `calculatorPolicy.ts`, `artifacts/m10/questions.json`, `scripts/m10/core.py` et `.github/workflows/m9-acceptance.yml` sont **octet pour octet identiques** à `e99892b`.
+
 **État de la mise en ligne :**
-- GitHub : code complet fusionné sur `main` (`b4bee9325e53`). Une PR intermédiaire (#486) avait temporairement réduit l'arbre au seul workflow ; la PR #487 l'a restauré.
+- GitHub : code complet et sain fusionné sur `main` (`2edde6413569`, PR #490).
 - Supabase : migration `20261227130000_android_lockdown_platform.sql` appliquée.
-- Vercel : deux déploiements du nouveau `main` ont échoué (`dpl_FAomiP2KWPZdjpdbQbZmQWgDDhcF`, `dpl_FXXoAeVwAHwRYcfhbWuqa6f47RLG`) ; les journaux sont inaccessibles depuis ce sandbox (`Access denied` sur le connecteur Vercel), donc **je m'arrête après deux échecs** sur ce point. La production reste **saine sur `82c29e45b69a`** (`/api/health` : `healthy` à `17:34:05Z`) : aucun examen ni l'exécutable Windows n'est cassé, mais la page adaptative n'est pas encore visible en ligne. Un redéploiement Vercel depuis `main` avec un token disposant des droits de lecture des logs est nécessaire.
+- Vercel : déploiement **réussi** (`Deployment has completed`) pour `2edde6413569`. `/api/health` : `{"ok":true,"status":"healthy","build":{"commit":"2edde6413569","ref":"main","env":"production"}}` à `18:03:15.968Z`. `/download/secure-browser` affiche la détection adaptative Windows/Android/iPad ; `/guide-installation-android` et `/api/lockdown/android/version` répondent correctement (`current_version: 1.0.0`, `apk_published: false`).
 - APK : **pas encore publiée** — ajouter les 4 secrets GitHub (guide §5), puis lancer `EVALORA Android Lockdown APK` avec `publish = true`, `release_tag = v1.0.0`.
 
 ---
