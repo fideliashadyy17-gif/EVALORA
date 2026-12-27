@@ -237,12 +237,14 @@ class MainActivity : Activity() {
                 handler?.cancel()
             }
 
-            override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
-                return false
-            }
         }
 
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
+                // Block popups and extra WebViews (policy.window.block_popups / block_webviews).
+                return false
+            }
+
             override fun onPermissionRequest(request: PermissionRequest?) {
                 val req = request ?: return
                 val granted = mutableListOf<String>()

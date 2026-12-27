@@ -8,7 +8,6 @@ import { validateSheetDraft } from "@/lib/formulaLibrary";
 import { isPlanLimitError, withinLimit } from "@/lib/entitlements";
 import { getCapabilities, requireModule } from "@/lib/capabilities";
 import { moduleEnabled } from "@/lib/modules";
-import { calculatorSettingsPatch, parseCalculatorFormValue } from "@/lib/calculatorPolicy";
 import { audit } from "@/lib/admin";
 import { moveToTrash, parseIds } from "@/lib/moduleTrash";
 import { resolveAssessmentConfig, resolveExamDefaults } from "@/lib/assessmentConfig";
@@ -92,13 +91,10 @@ export async function setExamStatus(formData: FormData) {
     .eq("organization_id", org.id);
   if (status === "open") query = query.neq("status", "paused");
   const { data, error } = await query.select("id").maybeSingle();
+  if (error || !data) redirect("/dashboard/exams?e=status");
   revalidatePath("/dashboard/exams");
   revalidatePath(`/dashboard/exams/${id}`);
-  revalidatePath(`/dashboard/exams/${id}/view`);
-  const rawBack = String(formData.get("back") ?? "");
-  const back = rawBack === `/dashboard/exams/${id}/view` ? rawBack : "/dashboard/exams";
-  if (error || !data) redirect(`${back}?e=status`);
-  redirect(`${back}?ok=status`);
+  redirect("/dashboard/exams?ok=status");
 }
 
 /**
@@ -177,13 +173,11 @@ export async function updateExamLockdown(formData: FormData) {
   };
 
   const { error: updateError } = await supabase.from("exams").update({ settings: updatedSettings }).eq("id", id).eq("organization_id", org.id);
+  if (updateError) redirect(`/dashboard/exams/${id}?e=lockdown`);
+
   revalidatePath("/dashboard/exams");
   revalidatePath(`/dashboard/exams/${id}`);
-  revalidatePath(`/dashboard/exams/${id}/view`);
-  const rawBack = String(formData.get("back") ?? "");
-  const back = rawBack === `/dashboard/exams/${id}/view` ? rawBack : `/dashboard/exams/${id}`;
-  if (updateError) redirect(`${back}?e=lockdown`);
-  redirect(`${back}?ok=lockdown`);
+  redirect(`/dashboard/exams/${id}?ok=lockdown`);
 }
 
 /**
@@ -280,10 +274,9 @@ export async function updateExamCalculator(formData: FormData) {
 
   const updatedSettings = {
     ...currentSettings,
-    ...calculatorSettingsPatch(
-      parseCalculatorFormValue(formData.get("calculator_kind"), true),
-      formData.get("calculator_angle_mode") === "rad" ? "rad" : "deg",
-    ),
+    calculator: formData.get("calculator") === "on",
+    calculator_mode: formData.get("calculator_mode") === "basic" ? "basic" : "scientific",
+    calculator_angle_mode: formData.get("calculator_angle_mode") === "rad" ? "rad" : "deg",
     exam_period: String(formData.get("exam_period") ?? "").trim().slice(0, 120) || null,
     academic_year: String(formData.get("academic_year") ?? "").trim().slice(0, 40) || null,
     grade_label: String(formData.get("grade_label") ?? "").trim().slice(0, 80) || null,
@@ -939,9 +932,7 @@ export async function updateExamProctoring(formData: FormData) {
   const back =
     rawReturn === `/dashboard/exams/${examId}/proctor`
       ? `/dashboard/exams/${examId}/proctor`
-      : rawReturn === `/dashboard/exams/${examId}/view`
-        ? `/dashboard/exams/${examId}/view`
-        : `/dashboard/exams/${examId}`;
+      : `/dashboard/exams/${examId}`;
   if (
     !org ||
     (org.status !== "active" && ctx.profile.platform_role !== "super_admin") ||
@@ -1045,8 +1036,7 @@ export async function updateExamEligibleClasses(formData: FormData) {
   const org = activeOrg(ctx);
   const id = String(formData.get("exam_id") ?? "");
   if (!UUID_ONLY.test(id)) redirect("/dashboard/exams");
-  const rawBack = String(formData.get("back") ?? "");
-  const back = rawBack === `/dashboard/exams/${id}/view` ? rawBack : `/dashboard/exams/${id}`;
+  const back = `/dashboard/exams/${id}`;
   if (!org || (org.status !== "active" && ctx.profile.platform_role !== "super_admin") || !(await canOperate(ctx, org.id, "exams.edit", "examinations"))) redirect("/dashboard/exams");
 
   const requested = [...new Set(

@@ -102,7 +102,16 @@ jobs:
       - name: Run unit tests and assemble release APK
         working-directory: android
         shell: bash
-        run: gradle :app:testDebugUnitTest :app:assembleRelease --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle :app:testDebugUnitTest :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/android-gradle.log" || {
+            echo "### Échec de compilation Android" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            tail -n 80 "$RUNNER_TEMP/android-gradle.log" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            grep -m1 -E "^e: |What went wrong|FAILURE:" "$RUNNER_TEMP/android-gradle.log" | sed 's/^/::error::/' || true
+            exit 1
+          }
 
       - name: Verify APK signature and produce SHA-256 sidecar
         if: steps.mode.outputs.publish == 'true'

@@ -7,11 +7,13 @@ val policyFile = rootProject.file("../lockdown/policy.json")
 if (!policyFile.isFile) {
     throw GradleException("Single lockdown policy is missing: ${policyFile.absolutePath}")
 }
-val policy = groovy.json.JsonSlurper().parseText(policyFile.readText()) as Map<*, *>
-val androidPolicy = policy["platforms"] as Map<*, *> as Map<String, *>
-val androidMeta = androidPolicy["android"] as Map<*, *>
-val applicationIdValue = androidMeta["application_id"] as String
-val versionNameValue = androidMeta["current_version"] as String
+val policyText = policyFile.readText()
+fun policyString(block: String, key: String): String =
+    Regex("\"$key\"\\s*:\\s*\"([^\"]+)\"").find(block)?.groupValues?.get(1)
+        ?: throw GradleException("Missing \"$key\" in $policyFile")
+val androidBlock = policyText.substringAfter("\"android\"").substringBefore("\"ipad\"")
+val applicationIdValue = policyString(androidBlock, "application_id")
+val versionNameValue = policyString(androidBlock, "current_version")
 val versionCodeValue = versionNameValue.split(".").let { parts ->
     val major = (parts.getOrNull(0) ?: "1").toIntOrNull() ?: 1
     val minor = (parts.getOrNull(1) ?: "0").toIntOrNull() ?: 0
