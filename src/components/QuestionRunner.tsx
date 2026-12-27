@@ -73,6 +73,8 @@ export interface PublicQuestion {
    * the response workspace: a multiple-choice question permits one too.
    */
   calculator?: boolean;
+  /** M9: permitted calculator tier for this paper. */
+  calculatorKind?: import("@/lib/calculatorPolicy").CalculatorKind;
   /** Set by the server when optional premium workspaces were withheld. */
   premium_tools_limited?: boolean | null;
   /** Assess Prep typed parts (keys never included) + curriculum metadata. */
@@ -489,7 +491,11 @@ export function QuestionRunner({
           sibling of the answer controls and never writes to them. */}
       {question.calculator ? (
         <div className="mt-3 flex justify-end">
-          <CalculatorLauncher draggable={experience.floatingCalculator} storageKey="evalora-calculator-question" />
+          <CalculatorLauncher
+            draggable={experience.floatingCalculator}
+            storageKey="evalora-calculator-question"
+            kind={question.calculatorKind && question.calculatorKind !== "none" ? question.calculatorKind : "scientific"}
+          />
         </div>
       ) : null}
 

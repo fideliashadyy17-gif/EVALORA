@@ -6,6 +6,7 @@
 
 import type { ExamLinkWindowInput } from "./examLink.ts";
 import { examLinkWindow } from "./examLink.ts";
+import { resolveExamCalculator } from "./calculatorPolicy";
 
 export type AccessMode = "shared_link" | "registered_students_only";
 export type AttemptPolicy = "single_resume" | "read_only_reentry";
@@ -37,6 +38,8 @@ export interface ExamAccessSettings {
   calculator: boolean;
   /** Permitted calculator mode for this paper: full scientific or basic. */
   calculatorMode: "scientific" | "basic";
+  /** M9 additive calculator kind: none, basic, scientific or graphing. */
+  calculatorKind: import("./calculatorPolicy").CalculatorKind;
   /** Default angle mode for trigonometric functions on this paper. */
   calculatorAngleMode: "deg" | "rad";
   proctoring: boolean;
@@ -153,7 +156,8 @@ export function parseExamAccessSettings(
       : "single_resume",
     attemptMode: normalizeAttemptMode(raw.attempt_mode),
     maxAttempts: normalizeMaxAttempts(raw.max_attempts),
-    calculator: raw.calculator === true,
+    calculator: resolveExamCalculator(raw).enabled,
+    calculatorKind: resolveExamCalculator(raw).kind,
     calculatorMode: raw.calculator_mode === "basic" ? "basic" : "scientific",
     calculatorAngleMode: raw.calculator_angle_mode === "rad" ? "rad" : "deg",
     proctoring: raw.proctoring === true,

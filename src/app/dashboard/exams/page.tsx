@@ -199,6 +199,9 @@ export default async function ExamsPage({
         <Link href={`/dashboard/exams/${e.id}`} className="font-semibold text-evergreen-700 underline-offset-2 hover:underline">
           {perms.canEdit ? "Gérer" : "Inspecter"}
         </Link>
+        <Link href={`/dashboard/exams/${e.id}/view`} className="font-semibold text-evergreen-800 underline-offset-2 hover:underline">
+          View exam
+        </Link>
         {isLive && examMonitoringEnabled && (
           <Link href={`/dashboard/exams/${e.id}/monitor`} className="text-evergreen-700 underline-offset-2 hover:underline">
             Monitor

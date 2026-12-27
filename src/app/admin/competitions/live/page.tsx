@@ -211,6 +211,11 @@ export default async function LiveCompetitionMonitoringPage({
                         {session ? "Open host console" : "Start live session"}
                       </Button>
                     </form>
+                    {c.quiz_id && questions > 0 && (
+                      <Link href={`/admin/quizzes/${c.quiz_id}/preview`} target="_blank" className="inline-flex items-center rounded-lg border border-evergreen-700/50 bg-white px-3 py-2 text-xs font-medium text-evergreen-800 hover:bg-evergreen-50">
+                        View quiz ↗
+                      </Link>
+                    )}
                     {c.status === "live" && statusForm(c, "paused", "Pause")}
                     {c.status === "paused" && statusForm(c, "live", "Resume", "primary")}
                     {["live", "paused"].includes(c.status) && statusForm(c, "ended", "End", "danger")}
