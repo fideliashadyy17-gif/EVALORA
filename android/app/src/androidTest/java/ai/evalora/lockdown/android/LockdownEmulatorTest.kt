@@ -249,11 +249,15 @@ class LockdownEmulatorTest {
         }
         var admissionRaw = ""
         waitUntil("native signed admission response", 60_000) {
-            admissionRaw = eval(view, "window.__E2E_RESULT__ || ''").trim('"').replace("\\\"", "\"")
-            admissionRaw.startsWith("{") && admissionRaw.contains("status")
+            admissionRaw = eval(view, "window.__E2E_RESULT__ || ''")
+                .removePrefix("\"")
+                .removeSuffix("\"")
+                .replace("\\\"", "\"")
+            admissionRaw.startsWith("{")
         }
         val admission = JSONObject(admissionRaw)
-        assertEquals(200, admission.optInt("status"))
+        assertTrue("Admission JS error: $admissionRaw", admission.has("status"))
+        assertEquals("Admission HTTP error: $admissionRaw", 200, admission.optInt("status"))
         assertEquals("android", admission.optString("platform"))
         assertEquals(p.currentVersion, admission.optString("app_version"))
         assertTrue(admission.optBoolean("signature_present"))

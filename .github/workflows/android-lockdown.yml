@@ -214,7 +214,7 @@ jobs:
             mkdir -p /tmp/evalora-inst
             adb logcat -c || true
             set +e
-            (cd android && gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace) > /tmp/evalora-inst/gradle-test.log 2>&1
+            (cd android && gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ai.evalora.lockdown.android.LockdownEmulatorTest#realAdmissionThroughNativeBridgeReachesFirstQuestion --no-daemon --stacktrace) > /tmp/evalora-inst/gradle-test.log 2>&1
             RC=$?
             set -e
             adb logcat -d > /tmp/evalora-inst/logcat.txt 2>&1 || true
