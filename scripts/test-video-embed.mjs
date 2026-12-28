@@ -92,7 +92,7 @@ for (const [label, url] of youtubeForms) {
   ok(`${label} is recognised`, result.ok && result.embed.provider === "youtube" && result.embed.videoId === VIDEO_ID,
     result.error);
   ok(`${label} gives a canonical player URL`,
-    result.embed.embedUrl === `https://www.youtube.com/embed/${VIDEO_ID}?rel=0&modestbranding=2&playsinline=1`,
+    result.embed.embedUrl === `https://www.youtube-nocookie.com/embed/${VIDEO_ID}?rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&disablekb=1`,
     result.embed.embedUrl);
 }
 ok("a nocookie link keeps the privacy-enhanced player",
@@ -176,7 +176,7 @@ for (const [label, url] of [
   const result = parseVideoUrl(url);
   ok(`${label} still parses`, result.ok === true, result.error);
   eq(`${label} yields the canonical player URL only`, result.embed.embedUrl,
-    `https://www.youtube.com/embed/${VIDEO_ID}?rel=0&modestbranding=2&playsinline=1`);
+    `https://www.youtube-nocookie.com/embed/${VIDEO_ID}?rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&disablekb=1`);
 }
 
 console.log("\nUnembeddable pages are explained, not silently broken");
@@ -197,11 +197,11 @@ for (const [label, url] of [
 
 console.log("\nStored node validation");
 const node = videoEmbedNode(parseVideoUrl(`https://youtu.be/${VIDEO_ID}?t=30`).embed, "Solving quadratics");
-eq("the node stores only provider, id, start and title",
-  Object.keys(node.attrs).sort(), ["provider", "start", "title", "videoId"]);
+eq("the node stores only provider, id, start, end and title",
+  Object.keys(node.attrs).sort(), ["end", "provider", "start", "title", "videoId"]);
 eq("the node carries no raw URL", /https?:/.test(JSON.stringify(node.attrs)), false);
 ok("a stored node re-validates",
-  normaliseVideoEmbed(node.attrs)?.embedUrl === `https://www.youtube.com/embed/${VIDEO_ID}?rel=0&modestbranding=2&playsinline=1&start=30`);
+  normaliseVideoEmbed(node.attrs)?.embedUrl === `https://www.youtube-nocookie.com/embed/${VIDEO_ID}?rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&disablekb=1&start=30`);
 const badAttrs = [
   ["a javascript: videoId", { provider: "youtube", videoId: "javascript:alert(1)" }],
   ["an unknown provider", { provider: "evil", videoId: VIDEO_ID }],
@@ -218,7 +218,7 @@ for (const [label, attrs] of badAttrs) {
 const tampered = { provider: "youtube", videoId: VIDEO_ID, embedUrl: "https://evil.example/x", watchUrl: "javascript:alert(1)" };
 const rebuilt = normaliseVideoEmbed(tampered);
 ok("a tampered embedUrl is ignored and rebuilt",
-  rebuilt.embedUrl === `https://www.youtube.com/embed/${VIDEO_ID}?rel=0&modestbranding=2&playsinline=1`, rebuilt.embedUrl);
+  rebuilt.embedUrl === `https://www.youtube-nocookie.com/embed/${VIDEO_ID}?rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&disablekb=1`, rebuilt.embedUrl);
 ok("a tampered watchUrl is ignored and rebuilt",
   rebuilt.watchUrl === `https://www.youtube.com/watch?v=${VIDEO_ID}`, rebuilt.watchUrl);
 eq("an oversized title is bounded",

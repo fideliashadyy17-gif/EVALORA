@@ -23,6 +23,10 @@ data class LockdownPolicy(
     val defaultHost: String,
     val allowedHosts: Set<String>,
     val allowedHostSuffixes: List<String>,
+    val mediaFrameHosts: Set<String>,
+    val mediaFramePathPrefixes: List<String>,
+    val mediaAssetHosts: Set<String>,
+    val mediaAssetHostSuffixes: List<String>,
     val autoSubmitReasons: Set<String>,
     val harmlessReasons: Set<String>,
     val restoreToExamOnExit: Boolean,
@@ -68,6 +72,63 @@ data class LockdownPolicy(
         return allowedHosts.contains(host) || allowedHostSuffixes.any { host.endsWith(it) } ||
             host == "localhost" || host.startsWith("localhost:") ||
             host == "127.0.0.1" || host.startsWith("127.0.0.1:")
+    }
+
+    /**
+     * Narrow iframe-only allowance for in-exam video players. Never used by
+     * [isAllowedUrl] — top-level navigation to YouTube remains blocked.
+     */
+    fun isAllowedMediaFrame(raw: String): Boolean {
+        return try {
+            val parsed = URL(raw)
+            if (parsed.protocol != "https" || !parsed.userInfo.isNullOrEmpty()) return false
+            val host = parsed.host.lowercase(Locale.ROOT)
+            if (!mediaFrameHosts.contains(host)) return false
+            val videoId = when (host) {
+                "www.youtube-nocookie.com" -> {
+                    if (!parsed.path.startsWith("/embed/")) return false
+                    parsed.path.removePrefix("/embed/").substringBefore('/')
+                }
+                "player.vimeo.com" -> {
+                    if (!parsed.path.startsWith("/video/")) return false
+                    parsed.path.removePrefix("/video/").substringBefore('/')
+                }
+                else -> return mediaFramePathPrefixes.any { parsed.path.startsWith(it) }
+            }
+            val validId = if (host == "www.youtube-nocookie.com") {
+                Regex("^[A-Za-z0-9_-]{11}$").matches(videoId)
+            } else {
+                Regex("^\\d{6,12}$").matches(videoId)
+            }
+            if (!validId) return false
+            if (host == "www.youtube-nocookie.com") {
+                val allowedParams = setOf(
+                    "rel", "modestbranding", "playsinline", "iv_load_policy", "disablekb",
+                    "start", "end", "origin", "hl", "cc_lang_pref"
+                )
+                if (!parsed.query.isNullOrEmpty()) {
+                    for (pair in parsed.query.split("&")) {
+                        val key = pair.substringBefore('=')
+                        if (!allowedParams.contains(key)) return false
+                    }
+                }
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Assets required by an allowlisted video player inside its iframe. */
+    fun isAllowedMediaAsset(raw: String): Boolean {
+        return try {
+            val parsed = URL(raw)
+            if (parsed.protocol != "https" || !parsed.userInfo.isNullOrEmpty()) return false
+            val host = parsed.host.lowercase(Locale.ROOT)
+            mediaAssetHosts.contains(host) || mediaAssetHostSuffixes.any { host.endsWith(it) }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /** Resolve evalora-lockdown:// deep links into the exact HTTPS exam URL. */
@@ -140,6 +201,10 @@ data class LockdownPolicy(
                 defaultHost = defaultHost,
                 allowedHosts = window.getJSONArray("allowed_hosts").toStringSet(),
                 allowedHostSuffixes = window.getJSONArray("allowed_host_suffixes").toStringList(),
+                mediaFrameHosts = window.optJSONArray("media_frame_hosts")?.toStringSet() ?: emptySet(),
+                mediaFramePathPrefixes = window.optJSONArray("media_frame_path_prefixes")?.toStringList() ?: emptyList(),
+                mediaAssetHosts = window.optJSONArray("media_asset_hosts")?.toStringSet() ?: emptySet(),
+                mediaAssetHostSuffixes = window.optJSONArray("media_asset_host_suffixes")?.toStringList() ?: emptyList(),
                 autoSubmitReasons = interrupt.getJSONArray("auto_submit_reasons").toStringSet(),
                 harmlessReasons = interrupt.getJSONArray("harmless_reasons").toStringSet(),
                 restoreToExamOnExit = interrupt.getBoolean("restore_to_exam_on_exit"),

@@ -41,6 +41,7 @@ import {
   type ProbabilityTreeSpec,
 } from "./probabilityTreeSpec";
 import { emptyStemLeafSpec, normaliseStemLeafSpec, stemLeafHasWork, type StemLeafSpec } from "./stemLeafSpec";
+import { validateIbAnswer, type IbAnswer } from "./ibInteractive";
 
 export const RESPONSE_TOOLS = [
   { id: "rich_text", label: "Structured writing", hint: "Paragraphs, headings, lists, tables, step-by-step working." },
@@ -432,6 +433,12 @@ export function validateAnswerPayload(type: string, raw: unknown): AnswerValidat
   if (serialized.length > ANSWER_LIMITS.serialized) {
     return { ok: false, answer: {}, error: "The answer is too large to store. Reduce the number of elements." };
   }
+  // The IB interactive layer is additive and validated identically for every
+  // question type, including open_ended / assess_parts.
+  if (raw.ib !== undefined) {
+    const ib = validateIbAnswer(raw.ib);
+    if (!ib.ok) return { ok: false, answer: {}, error: ib.error };
+  }
 
   if (type !== "open_ended") {
     // Keep the historical permissive behaviour for objective answers, but
@@ -585,6 +592,8 @@ export function validateAnswerPayload(type: string, raw: unknown): AnswerValidat
     clean.data_table = null;
   }
 
+  const ibValidated = validateIbAnswer(raw.ib);
+  if (ibValidated.ok) clean.ib = ibValidated.answer;
   clean.version = 1;
   return { ok: true, answer: clean };
 }
@@ -615,6 +624,13 @@ export function answerHasWork(answer: Record<string, unknown> | null | undefined
   if (isRecord(answer.parts) && Object.values(answer.parts).some((value) =>
     (typeof value === "string" && value.trim()) || (typeof value === "number" && Number.isFinite(value)))) return true;
   if (isRecord(answer.working) && Object.values(answer.working).some((value) => isRecord(value) && answerHasWork(value))) return true;
+  if (isRecord(answer.ib)) {
+    const ib = answer.ib as unknown as IbAnswer;
+    if (isRecord(ib.blanks) && Object.values(ib.blanks).some((v) => typeof v === "string" && v.trim())) return true;
+    if (Array.isArray(ib.placements) && ib.placements.length) return true;
+    if (Array.isArray(ib.hotspots) && ib.hotspots.length) return true;
+    if (Array.isArray(ib.connections) && ib.connections.length) return true;
+  }
   if (isRecord(answer.doc) && docHasRealContent(answer.doc)) return true;
   const graph = answer.graph;
   if (graph && isRecord(graph)) {
@@ -669,5 +685,6 @@ export function describeAnswerComponents(answer: Record<string, unknown> | null 
   if (isRecord(answer.working) && Object.values(answer.working).some((value) => isRecord(value) && answerHasWork(value))) {
     parts.push("per-part working");
   }
+  if (isRecord(answer.ib) && answerHasWork({ ib: answer.ib })) parts.push("interactive IB response");
   return parts.length ? parts : ["Empty response"];
 }

@@ -48,9 +48,10 @@ export function VideoEmbedPlayer({
             src={embed.embedUrl}
             title={embed.title || `Question video (${providerLabel})`}
             className="video-embed-iframe"
-            allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+            allow="accelerometer; encrypted-media; fullscreen"
             allowFullScreen
             referrerPolicy="strict-origin-when-cross-origin"
+            // Never allow top-navigation, popups or clipboard from the player.
             // The player loads only after a direct click; see the note above.
           />
         ) : (

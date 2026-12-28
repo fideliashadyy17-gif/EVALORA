@@ -21,12 +21,14 @@ import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.net.http.SslError
 import android.widget.Toast
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 
 /**
  * EVALORA Lockdown Browser for Android.
@@ -239,6 +241,30 @@ class MainActivity : Activity() {
         webView.addJavascriptInterface(bridge, "__EVALORA_NATIVE__")
 
         webView.webViewClient = object : WebViewClient() {
+            /**
+             * Fail closed on every network request outside EVALORA. A video
+             * embed is allowed ONLY as a subframe document on the narrow
+             * player allowlist, and its scripts/images/streams only on the
+             * media asset allowlist. Top-level navigation is still governed
+             * solely by `shouldOverrideUrlLoading` → EVALORA hosts only, so
+             * the candidate can never open YouTube or another page.
+             */
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                val req = request ?: return super.shouldInterceptRequest(view, null)
+                val url = req.url.toString()
+                if (policy.isAllowedUrl(url)) return super.shouldInterceptRequest(view, request)
+                val isIframe = !req.isForMainFrame && !req.isNavigationRequest &&
+                    req.requestHeaders["Sec-Fetch-Dest"] == "iframe"
+                val isPlayerAsset = !req.isForMainFrame && !req.isNavigationRequest &&
+                    (policy.isAllowedMediaFrame(url) || policy.isAllowedMediaAsset(url))
+                if (isIframe && policy.isAllowedMediaFrame(url)) {
+                    return super.shouldInterceptRequest(view, request)
+                }
+                if (isPlayerAsset) return super.shouldInterceptRequest(view, request)
+                Log.w("EVALORA_LAUNCH", "blocked_resource=$url")
+                return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url?.toString() ?: return true
                 if (policy.isAllowedUrl(url)) {
@@ -275,6 +301,12 @@ class MainActivity : Activity() {
 
             override fun onPermissionRequest(request: PermissionRequest?) {
                 val req = request ?: return
+                val origin = req.origin?.toString().orEmpty()
+                if (!policy.isAllowedUrl(origin)) {
+                    // A third-party video player never gets camera or microphone.
+                    req.deny()
+                    return
+                }
                 val granted = mutableListOf<String>()
                 for (resource in req.resources) {
                     when (resource) {

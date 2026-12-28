@@ -3530,3 +3530,75 @@ body:has(.messenger-panel) .exam-workspace {
 .dashboard-chrome .dashboard-nav-group-btn {
   letter-spacing: 0.1em;
 }
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * IB MYP interactive question layer
+ *
+ * Touch-first (>= 48px targets), fluid on 360px phones, never horizontally
+ * overflowing. Inline blanks and drop boxes live inside prose, table cells
+ * and captions; bank tiles, image hotspots and connections sit alongside.
+ * ───────────────────────────────────────────────────────────────────────── */
+.ib-interactive { display: grid; gap: 0.875rem; min-width: 0; max-width: 100%; }
+.ib-interactive-header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.ib-instructions { flex: 1 1 16rem; min-width: 0; font-size: 0.9rem; font-weight: 600; color: var(--color-evergreen-900); }
+.ib-criterion { flex: 0 0 auto; border-radius: 999px; border: 1px solid var(--color-evergreen-200); background: var(--color-evergreen-50); padding: 0.2rem 0.6rem; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; color: var(--color-evergreen-800); }
+.ib-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.ib-action, .ib-chip, .ib-hotspot, .ib-connection-node {
+  min-height: 3rem; min-width: 3rem; touch-action: manipulation;
+  font: inherit; cursor: pointer;
+}
+.ib-action { border-radius: 0.6rem; border: 1px solid var(--color-evergreen-200); background: #fff; padding: 0.4rem 0.85rem; font-size: 0.8125rem; font-weight: 600; color: var(--color-evergreen-900); }
+.ib-action:hover:not(:disabled) { background: var(--color-evergreen-50); }
+.ib-action:disabled { opacity: 0.45; cursor: not-allowed; }
+.ib-section-title { margin-bottom: 0.4rem; font-size: 0.8125rem; font-weight: 600; color: var(--color-evergreen-800); }
+.ib-bank-wrap, .ib-hotspots, .ib-connections, .ib-slot-list { min-width: 0; border-radius: 0.85rem; border: 1px solid var(--color-evergreen-200); background: rgb(255 255 255 / 0.72); padding: 0.75rem; }
+.ib-bank { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.ib-chip { display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem; border-radius: 0.65rem; border: 1px solid var(--color-evergreen-300, #9bb7a6); background: #fff; padding: 0.45rem 0.85rem; font-size: 1rem; font-weight: 600; color: var(--color-evergreen-950); box-shadow: 0 1px 2px rgb(6 53 31 / 0.08); }
+.ib-chip--number { font-variant-numeric: tabular-nums; }
+.ib-chip--dash, .ib-chip--line { letter-spacing: 0.05em; }
+.ib-chip.is-selected { outline: 3px solid #c9a227; outline-offset: 1px; background: #fff8e1; }
+.ib-chip.is-used { opacity: 0.4; cursor: default; }
+.ib-chip--placed { min-height: 3rem; min-width: 3rem; padding: 0.25rem 0.5rem; font-size: 0.875rem; }
+.ib-slot { display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.25rem; vertical-align: baseline; border-radius: 0.5rem; border: 2px dashed var(--color-evergreen-700); background: var(--color-evergreen-50); padding: 0.35rem 0.6rem; min-height: 3rem; max-width: 100%; }
+.ib-slot--blank { border-style: solid; font: inherit; font-size: 1rem; color: var(--color-evergreen-950); text-align: center; }
+.ib-slot--blank:focus-visible { outline: 3px solid #c9a227; outline-offset: 1px; }
+.ib-slot--drop { cursor: pointer; }
+.ib-slot--drop.is-filled { border-style: solid; background: #fff; }
+.ib-slot-placeholder { font-size: 0.75rem; color: var(--color-evergreen-700); }
+.ib-slot--static { border-style: dotted; font-size: 0.875rem; color: var(--color-evergreen-800); }
+.ib-slot-list { display: grid; gap: 0.5rem; }
+.ib-blank-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.875rem; }
+.ib-hotspot-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 0.75rem; border: 1px solid var(--color-evergreen-200); background: var(--color-evergreen-50); }
+.ib-hotspot-image { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.ib-hotspot-empty { display: grid; height: 100%; place-items: center; font-size: 0.8125rem; color: var(--color-evergreen-700); }
+.ib-hotspot { position: absolute; display: grid; place-items: center; padding: 0.2rem; border: 2px dashed #0a5c36; background: rgb(10 92 54 / 0.12); color: #062c1b; font-size: 0.75rem; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
+.ib-hotspot.is-selected { border-style: solid; background: rgb(201 162 39 / 0.42); }
+.ib-connections-grid { display: grid; grid-template-columns: minmax(0, 1fr) 3rem minmax(0, 1fr); align-items: start; gap: 0.25rem; }
+.ib-connections-col { display: grid; gap: 0.5rem; min-width: 0; }
+.ib-connection-node { display: grid; place-items: center; padding: 0.5rem 0.4rem; border-radius: 0.6rem; border: 1px solid var(--color-evergreen-200); background: #fff; font-size: 0.875rem; color: var(--color-evergreen-950); text-align: center; overflow-wrap: anywhere; }
+.ib-connection-node.is-pending { outline: 3px solid #c9a227; background: #fff8e1; }
+.ib-connection-node.is-target { border-color: #c9a227; }
+.ib-connection-node.is-linked { background: var(--color-evergreen-50); }
+.ib-connections-lines { width: 100%; height: 100%; min-height: 8rem; stroke: #0a5c36; stroke-width: 1.4; }
+.ib-connection-summary { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+.ib-connection-pair { display: inline-flex; align-items: center; gap: 0.35rem; border-radius: 999px; background: var(--color-evergreen-50); padding: 0.2rem 0.6rem; font-size: 0.75rem; }
+.ib-connection-pair button { border: 0; background: transparent; color: #9b1c1c; font-weight: 700; cursor: pointer; }
+.ib-editor-slot { display: inline-flex; }
+.ib-editor-slot button { border: 1px dashed #0a5c36; border-radius: 0.4rem; background: var(--color-evergreen-50); padding: 0.1rem 0.35rem; font-size: 0.875rem; color: var(--color-evergreen-900); cursor: pointer; }
+.ib-editor-slot.is-selected button { outline: 2px solid #c9a227; }
+.ib-paint-canvas { cursor: crosshair; }
+.ib-paint-zone { position: absolute; display: grid; place-items: center; border: 2px solid #0a5c36; background: rgb(201 162 39 / 0.25); color: #062c1b; font-size: 0.65rem; font-weight: 700; pointer-events: none; overflow: hidden; }
+.ib-paint-zone.is-new { border-style: dashed; }
+[data-video-editor="true"] input { min-width: 0; }
+
+/* Reserved space for floating examination tools: the calculator and formula
+ * sheet are movable and resizable, but they never cover the question or the
+ * answer workspace. On desktop the question column yields horizontal room;
+ * on tablets/phones it yields vertical room below the question. */
+.exam-tools-open .exam-question-card { transition: padding-right 150ms ease, padding-bottom 150ms ease; }
+@media (min-width: 1024px) {
+  .exam-tools-open .exam-question-card { padding-right: min(24rem, 35vw) !important; }
+}
+@media (max-width: 1023px) {
+  .exam-tools-open .exam-question-card { padding-bottom: min(52vh, 26rem) !important; }
+}

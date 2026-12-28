@@ -53,4 +53,66 @@ function isPolicyAllowedHost(url) {
   }
 }
 
-module.exports = { POLICY, loadLockdownPolicy, isPolicyAllowedHost };
+const YOUTUBE_EMBED_PARAMS = new Set([
+  "rel", "modestbranding", "playsinline", "iv_load_policy", "disablekb",
+  "start", "end", "origin", "hl", "cc_lang_pref",
+]);
+
+/**
+ * Narrow subframe-only allowance for in-exam video players.
+ *
+ * These URLs may load ONLY inside an <iframe> subframe of the examination
+ * page. They are never allowed as a top-level navigation, popup, new window or
+ * webview — `isPolicyAllowedHost` deliberately does not include them, so a
+ * candidate cannot open YouTube or any other site from the Lockdown Browser.
+ */
+function isAllowedMediaFrame(url) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return false;
+    const host = parsed.host.toLowerCase();
+    const prefixes = POLICY.window.media_frame_path_prefixes || [];
+    if (!POLICY.window.media_frame_hosts?.includes(host)) return false;
+    if (host === "www.youtube-nocookie.com") {
+      if (!parsed.pathname.startsWith("/embed/")) return false;
+      if (!/^[A-Za-z0-9_-]{11}$/.test(parsed.pathname.slice("/embed/".length).split("/")[0] || "")) return false;
+      for (const key of parsed.searchParams.keys()) {
+        if (!YOUTUBE_EMBED_PARAMS.has(key)) return false;
+      }
+    } else if (host === "player.vimeo.com") {
+      if (!parsed.pathname.startsWith("/video/")) return false;
+      if (!/^\d{6,12}$/.test(parsed.pathname.slice("/video/".length).split("/")[0] || "")) return false;
+    } else {
+      return prefixes.some((prefix) => parsed.pathname.startsWith(prefix));
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const MEDIA_FRAME_HOSTS = POLICY.window.media_frame_hosts || [];
+const MEDIA_ASSET_HOSTS = POLICY.window.media_asset_hosts || [];
+const MEDIA_ASSET_SUFFIXES = POLICY.window.media_asset_host_suffixes || [];
+
+function isMediaFrameOrigin(url) {
+  try { return MEDIA_FRAME_HOSTS.includes(new URL(url).host.toLowerCase()); }
+  catch { return false; }
+}
+
+/** Hosts required to stream an allowlisted player inside its iframe. */
+function isAllowedMediaAsset(url) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return false;
+    const host = parsed.host.toLowerCase();
+    return MEDIA_ASSET_HOSTS.includes(host) || MEDIA_ASSET_SUFFIXES.some((s) => host.endsWith(s));
+  } catch {
+    return false;
+  }
+}
+
+module.exports = {
+  POLICY, loadLockdownPolicy, isPolicyAllowedHost, isAllowedMediaFrame,
+  isMediaFrameOrigin, isAllowedMediaAsset,
+};

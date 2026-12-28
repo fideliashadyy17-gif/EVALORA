@@ -58,7 +58,8 @@ const securityHeaders = [
   {
     key: "Permissions-Policy",
     value:
-      "camera=(self), microphone=(self), display-capture=(self), fullscreen=(self), " +
+      "camera=(self), microphone=(self), display-capture=(self), " +
+      "fullscreen=(self https://www.youtube-nocookie.com https://player.vimeo.com), " +
       "geolocation=(), payment=(), usb=(), bluetooth=(), serial=(), hid=(), " +
       "accelerometer=(), gyroscope=(), magnetometer=()",
   },

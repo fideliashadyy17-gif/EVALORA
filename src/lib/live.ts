@@ -3,6 +3,7 @@ import { responseWorkspaceFor } from "./responseTools";
 import { assessPartsFromConfig, assessPartSummary, publicAssessParts } from "./assessParts";
 import { publicDragDrop, type PublicDragDrop } from "./dragDrop";
 import { normaliseMathWorkspace, type MathWorkspaceDefinition } from "./mathWorkspace";
+import { publicIbInteractive } from "./ibInteractive";
 import { normaliseCriterionShares } from "./criterionShares";
 import { criterionTitle } from "./examResults";
 
@@ -459,6 +460,8 @@ export type PublicQuestionView = Record<string, unknown> & {
    * question has neither, which is why it is marked by a teacher.
    */
   math_workspace?: MathWorkspaceDefinition | null;
+  /** Candidate-safe IB interactive layer (inline blanks, tiles, zones, links). */
+  ib?: import("./ibInteractive").PublicIbInteractive | null;
 };
 
 export function publicQuestion(
@@ -584,6 +587,10 @@ export function publicQuestion(
     // sizes and tool switches. There is no field for an expected answer.
     out.math_workspace = normaliseMathWorkspace(cfg.math_workspace);
   }
+  // Additive IB interactive layer — publicIbInteractive strips every answer
+  // key before anything leaves the server.
+  const ibPublic = publicIbInteractive(cfg.ib as Parameters<typeof publicIbInteractive>[0]);
+  if (ibPublic) out.ib = ibPublic;
   if (q.type === "matching") {
     const pairs = (cfg.pairs as { left: string; right: string }[]) ?? [];
     const mode = cfg.match_mode === "sort"

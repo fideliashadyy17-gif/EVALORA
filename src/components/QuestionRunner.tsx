@@ -19,6 +19,8 @@ import { StructuredResponseEditor } from "@/components/response/StructuredRespon
 import { MathAnswerInput } from "@/components/MathAnswerInput";
 import { CalculatorLauncher } from "@/components/Calculator";
 import { DEFAULT_EXAM_EXPERIENCE, type ExamExperience } from "@/lib/examExperience";
+import { IbInteractiveSurface } from "./IbInteractiveSurface";
+import type { IbAnswer, PublicIbInteractive } from "@/lib/ibInteractive";
 
 const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
 const isPairs = (value: unknown): value is { left: string; right: string }[] => Array.isArray(value)
@@ -50,6 +52,8 @@ export interface PublicQuestion {
   matching_rows?: { label: string; criterion: string | null; left: string }[];
   /** Candidate-safe drag-and-drop view; the key never travels with it. */
   dragdrop?: PublicDragDrop | null;
+  /** Candidate-safe IB interactive layer (inline blanks, tiles, zones, links). */
+  ib?: PublicIbInteractive | null;
   /** Response sheet for a mathematical problem-solving question. */
   math_workspace?: Record<string, unknown> | null;
   reveal?: {
@@ -210,6 +214,18 @@ export function QuestionRunner({
       : { placements: [] }));
   const dragAnswerRef = useRef(dragAnswer);
   dragAnswerRef.current = dragAnswer;
+  // IB interactive layer state lives with the other answer state so undo,
+  // autosave, restore and submit all share one path. Questions without `ib`
+  // never gain an `ib` key in their answer payload.
+  const initialIb: IbAnswer = initial && typeof initial === "object" && !Array.isArray(initial) && initial.ib && typeof initial.ib === "object" && !Array.isArray(initial.ib)
+    ? (initial.ib as IbAnswer)
+    : {};
+  const [ibAnswer, setIbAnswer] = useState<IbAnswer>(initialIb);
+  const ibAnswerRef = useRef(ibAnswer);
+  ibAnswerRef.current = ibAnswer;
+  const [ibHistory, setIbHistory] = useState<IbAnswer[]>([]);
+  const ibHistoryRef = useRef(ibHistory);
+  ibHistoryRef.current = ibHistory;
   const mathWorkspaceRef = useRef<MathWorkspaceAnswer>({ sections: {} });
   const savedParts = (initial && typeof initial === "object" && (initial as { parts?: unknown }).parts && typeof (initial as { parts?: unknown }).parts === "object")
     ? ((initial as { parts: Record<string, unknown> }).parts) : {};
@@ -307,12 +323,13 @@ export function QuestionRunner({
       clearTimeout(partAutosaveTimerRef.current);
       partAutosaveTimerRef.current = null;
     }
+    const finalPayload = question.ib ? { ...payload, ib: ibAnswerRef.current } : payload;
     // Leave existing live-session callback behavior unchanged when draft
     // tracking is not requested.
-    if (!onDirtyChange) { void onAnswer(payload); return; }
+    if (!onDirtyChange) { void onAnswer(finalPayload); return; }
     const revision = editRevision.current;
     try {
-      const result = onAnswer(payload);
+      const result = onAnswer(finalPayload);
       if (result instanceof Promise) {
         void result.then((accepted) => {
           if (accepted !== false && revision === editRevision.current) {
@@ -330,6 +347,34 @@ export function QuestionRunner({
       // Keep the draft marked unsaved when the consumer rejects it.
       return false;
     }
+  }
+
+  function ibCommit(next: IbAnswer) {
+    ibAnswerRef.current = next;
+    setIbAnswer(next);
+    changed();
+    // Preserve the base type's current saved answer while committing the IB layer.
+    const base = latestInitialRef.current && typeof latestInitialRef.current === "object" && !Array.isArray(latestInitialRef.current)
+      ? ({ ...(latestInitialRef.current as Record<string, unknown>) })
+      : {};
+    delete base.ib;
+    emit({ ...base, ib: next });
+  }
+
+  function ibSet(next: IbAnswer) {
+    const nextHistory = [...ibHistoryRef.current.slice(-29), ibAnswerRef.current];
+    ibHistoryRef.current = nextHistory;
+    setIbHistory(nextHistory);
+    ibCommit(next);
+  }
+
+  function ibUndo() {
+    const prev = ibHistoryRef.current;
+    if (!prev.length) return;
+    const nextHistory = prev.slice(0, -1);
+    ibHistoryRef.current = nextHistory;
+    setIbHistory(nextHistory);
+    ibCommit(prev[prev.length - 1]);
   }
 
   function scheduleAssessPartsAutosave(nextParts: Record<string, string>) {
@@ -403,7 +448,7 @@ export function QuestionRunner({
     return () => onRegisterFlush(null);
   }, [onRegisterFlush, autosave]);
 
-  return (
+  const runner = (
     <div className="question-runner" data-question-type={t}>
       {invalidSavedAnswer && (
         <div role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">
@@ -443,6 +488,7 @@ export function QuestionRunner({
             doc={question.prompt_doc ?? null}
             text={question.prompt}
             figureCaptions={Boolean(markings)}
+            candidateSafe
           />
         </div>
         {question.premium_tools_limited ? (
@@ -1060,4 +1106,17 @@ export function QuestionRunner({
       </div>
     </div>
   );
+
+  return question.ib ? (
+    <IbInteractiveSurface
+      config={question.ib}
+      answer={ibAnswer}
+      onChange={ibSet}
+      disabled={disabled}
+      onUndo={ibHistory.length ? ibUndo : undefined}
+      onReset={() => { if (Object.keys(ibAnswer).length) ibSet({}); }}
+    >
+      {runner}
+    </IbInteractiveSurface>
+  ) : runner;
 }

@@ -227,7 +227,7 @@ try {
   await videoPage.locator('[data-harness="video-ok"] .video-embed-poster').click();
   await videoPage.waitForSelector('[data-harness="video-ok"] iframe', { timeout: 15_000 });
   const src = await videoPage.locator('[data-harness="video-ok"] iframe').getAttribute("src");
-  ok("the player URL is the canonical embed URL", src.startsWith("https://www.youtube.com/embed/dQw4w9WgXcQ"), src);
+  ok("the player URL is the canonical embed URL", src.startsWith("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"), src);
   ok("the player has no popup permission",
     !((await videoPage.locator('[data-harness="video-ok"] iframe').getAttribute("allow")) ?? "").includes("popups"));
   eq("pressing play opened no tab", popups.length, 0);

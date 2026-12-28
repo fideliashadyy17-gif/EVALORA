@@ -26,6 +26,7 @@ export class ScoringError extends Error {
 
 import { assessPartsFromConfig, canonicalExpression, parseStudentNumber, scoreAssessParts, textAnswersMatch } from "./assessParts";
 import { isDragDropConfig, scoreDragDrop } from "./dragDrop";
+import { normaliseIbInteractive, scoreIbInteractive, type IbAnswer } from "./ibInteractive";
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 const validNumber = (v: unknown): number | null => {
@@ -46,6 +47,20 @@ export function scoreAnswer(
   const max = validNumber(pointsOverride ?? question.points);
   if (max === null || max < 0) throw new ScoringError();
   const cfg = question.config ?? {};
+  // Additive IB interactive layer: when the teacher has supplied an answer key
+  // for inline blanks, drop boxes, image zones or connections, that key drives
+  // automatic marking. Unkeyed interactive questions keep the base type's
+  // auto/manual behaviour — no existing paper changes its score.
+  const ibConfig = normaliseIbInteractive(cfg.ib);
+  if (ibConfig?.autoMark) {
+    const ibAnswer: IbAnswer = answer && typeof answer === "object" && !Array.isArray(answer) && answer.ib && typeof answer.ib === "object"
+      ? (answer.ib as IbAnswer)
+      : {};
+    const ibScore = scoreIbInteractive(ibConfig, ibAnswer, max);
+    if (ibScore.components.length) {
+      return { isCorrect: ibScore.isCorrect, points: ibScore.points };
+    }
+  }
   switch (question.type) {
     case "single_choice":
     case "true_false": {
