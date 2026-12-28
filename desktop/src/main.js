@@ -1,6 +1,6 @@
-const { app, BrowserWindow, globalShortcut, screen, ipcMain, dialog, safeStorage } = require("electron");
+const { app, BrowserWindow, globalShortcut, screen, ipcMain, dialog, safeStorage, session } = require("electron");
 const { classifyWindowInterruption, createSecurityOutbox } = require("./securityMonitor");
-const { POLICY, isPolicyAllowedHost } = require("./policy");
+const { POLICY, isPolicyAllowedHost, isAllowedMediaFrame, isMediaFrameOrigin, isAllowedMediaAsset } = require("./policy");
 const { loadDeviceKeyPair: loadProfileDeviceKeyPair } = require("./deviceIdentity");
 const path = require("path");
 const fs = require("fs");
@@ -390,6 +390,44 @@ function createWindow() {
   if (typeof mainWindow.setContentProtection === "function") {
     try { mainWindow.setContentProtection(true); } catch {}
   }
+  // In-exam videos live in an iframe subframe on a narrow, player-only
+  // allowlist. Top-level navigation, popups and webviews stay strictly limited
+  // to EVALORA hosts, so no candidate can open YouTube or any other site.
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ["*://*/*"] }, (details, callback) => {
+    const url = details.url || "";
+    const fromMediaFrame = isMediaFrameOrigin(details.initiator || "") || isMediaFrameOrigin(details.frameUrl || "");
+    const isFrameLoad = details.resourceType === "sub_frame" || details.resourceType === "iframe";
+    if (isFrameLoad) {
+      if (isTrustedEVALORAPage(url) || isAllowedMediaFrame(url)) return callback({ cancel: false });
+      console.warn("Blocked subframe to untrusted origin:", url);
+      return callback({ cancel: true });
+    }
+    if (fromMediaFrame) {
+      // Contain every script, image, font and media request made by the
+      // embedded player to the explicit media asset allowlist.
+      if (isTrustedEVALORAPage(url) || isAllowedMediaFrame(url) || isAllowedMediaAsset(url)) {
+        return callback({ cancel: false });
+      }
+      console.warn("Blocked media frame subresource:", url);
+      return callback({ cancel: true });
+    }
+    return callback({ cancel: false });
+  });
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    // A third-party video player must never receive camera, microphone,
+    // clipboard, notifications or persistent storage permissions.
+    const requestingUrl = details?.requestingUrl || "";
+    const fromMediaFrame = !isTrustedEVALORAPage(requestingUrl);
+    if (fromMediaFrame && !["fullscreen", "autoplay", "mediaPlayback"].includes(permission)) {
+      return callback(false);
+    }
+    if (permission === "clipboardReadWrite" || permission === "clipboardSanitizedWrite"
+      || permission === "notifications" || permission === "backgroundSync") {
+      return callback(false);
+    }
+    return callback(["camera", "microphone"].includes(permission));
+  });
+
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   mainWindow.webContents.on("will-navigate", (event, url) => {
     if (!isTrustedEVALORAPage(url)) {

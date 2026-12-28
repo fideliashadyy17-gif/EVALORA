@@ -13,6 +13,7 @@ import { VideoEmbedPlayer } from "./VideoEmbedPlayer";
 import { MathOpGrid } from "./editor/mathOpNode";
 import { AssessDiagram } from "./AssessDiagram";
 import { QuestionFigure } from "./QuestionFigure";
+import { IbSlotField } from "./IbInteractiveContext";
 import { docHasCorruptedMath, renderMathAndFormatting } from "@/lib/mathRender";
 
 /**
@@ -26,10 +27,14 @@ export function RichContent({
   text,
   className,
   figureCaptions = true,
+  candidateSafe = false,
 }: {
   doc?: RichDoc | null;
   text?: string | null;
   className?: string;
+  /** In an examination, external hyperlinks become plain text: the candidate
+   *  cannot open YouTube, another site or a new tab from the question body. */
+  candidateSafe?: boolean;
   /**
    * Whether a figure's authored `title` is shown as a caption.
    *
@@ -43,13 +48,13 @@ export function RichContent({
   figureCaptions?: boolean;
 }) {
   if (doc && !docIsEmpty(doc) && !docHasCorruptedMath(doc)) {
-    return <div className={`rich-content ${className ?? ""}`}>{renderNodes(doc.content ?? [], "", figureCaptions)}</div>;
+    return <div className={`rich-content ${className ?? ""}`}>{renderNodes(doc.content ?? [], "", figureCaptions, candidateSafe)}</div>;
   }
   return <MathText text={text ?? ""} className={className} />;
 }
 
-function renderNodes(nodes: RichNode[], keyPrefix = "", figureCaptions = true): React.ReactNode[] {
-  return nodes.map((node, i) => renderNode(node, `${keyPrefix}${i}`, figureCaptions));
+function renderNodes(nodes: RichNode[], keyPrefix = "", figureCaptions = true, candidateSafe = false): React.ReactNode[] {
+  return nodes.map((node, i) => renderNode(node, `${keyPrefix}${i}`, figureCaptions, candidateSafe));
 }
 
 function alignStyle(node: RichNode): React.CSSProperties | undefined {
@@ -57,11 +62,14 @@ function alignStyle(node: RichNode): React.CSSProperties | undefined {
   return align ? { textAlign: align as React.CSSProperties["textAlign"] } : undefined;
 }
 
-function renderNode(node: RichNode, key: string, figureCaptions = true): React.ReactNode {
-  const children = node.content ? renderNodes(node.content, `${key}-`, figureCaptions) : null;
+function renderNode(node: RichNode, key: string, figureCaptions = true, candidateSafe = false): React.ReactNode {
+  const children = node.content ? renderNodes(node.content, `${key}-`, figureCaptions, candidateSafe) : null;
   switch (node.type) {
     case "text":
-      return renderText(node, key);
+      return renderText(node, key, candidateSafe);
+    case "ibBlank":
+    case "ibDrop":
+      return <IbSlotField key={key} attrs={node.attrs ?? {}} />;
     case "paragraph":
       return <p key={key} style={alignStyle(node)}>{children}</p>;
     case "heading": {
@@ -152,7 +160,7 @@ function renderNode(node: RichNode, key: string, figureCaptions = true): React.R
   }
 }
 
-function renderText(node: RichNode, key: string): React.ReactNode {
+function renderText(node: RichNode, key: string, candidateSafe = false): React.ReactNode {
   let html = renderMathAndFormatting(node.text ?? "");
   const marks = node.marks ?? [];
   for (const mark of marks) {
@@ -180,7 +188,7 @@ function renderText(node: RichNode, key: string): React.ReactNode {
   let element: React.ReactNode = <span key={key} dangerouslySetInnerHTML={{ __html: html }} />;
 
   for (const mark of marks) {
-    if (mark.type === "link") {
+    if (mark.type === "link" && !candidateSafe) {
       const href = String(mark.attrs?.href ?? "");
       if (/^(https?:|mailto:)/.test(href)) {
         element = (

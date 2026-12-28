@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Three labelled regions for clickable-zone demonstration">
+  <rect width="640" height="360" fill="#f7faf7"/>
+  <rect x="16" y="16" width="608" height="328" rx="16" fill="#ffffff" stroke="#0a5c36" stroke-opacity="0.25" stroke-width="2"/>
+  <text x="40" y="56" font-family="sans-serif" font-size="20" font-weight="700" fill="#062c1b">IB MYP — clickable image zones</text>
+  <text x="40" y="82" font-family="sans-serif" font-size="14" fill="#315443">Tap the region that has exactly one line of symmetry, then the region with three.</text>
+  <g transform="translate(0,30)">
+    <rect x="60" y="120" width="140" height="140" rx="10" fill="#e5f3ea" stroke="#0a5c36" stroke-width="2"/>
+    <text x="130" y="198" text-anchor="middle" font-family="sans-serif" font-size="22" font-weight="700" fill="#062c1b">A · square</text>
+    <circle cx="320" cy="190" r="70" fill="#fff3d1" stroke="#c9a227" stroke-width="2"/>
+    <text x="320" y="198" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="700" fill="#4a3800">B · circle</text>
+    <polygon points="500,115 565,235 435,235" fill="#e6effa" stroke="#1d4f91" stroke-width="2"/>
+    <text x="500" y="205" text-anchor="middle" font-family="sans-serif" font-size="18" font-weight="700" fill="#122f5a">C · triangle</text>
+  </g>
+</svg>

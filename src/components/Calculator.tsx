@@ -710,43 +710,12 @@ export function Calculator({
 
 // ─────────────────────────────────────────────────────── draggable launcher
 
-type PanelRect = { x: number; y: number; w: number; h: number };
-type ResizeEdge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
+import { useFloatingPanel, PANEL_BOUNDS, type ResizeEdge } from "./FloatingToolPanel";
+export type { PanelRect, ResizeEdge } from "./FloatingToolPanel";
 
-const MIN_W = 272;
-const MIN_H = 330;
-const MAX_W = 580;
-const MAX_H = 760;
-const EDGE = 8;
-
-function viewportSize() {
-  if (typeof window === "undefined") return { w: 1280, h: 800 };
-  return { w: window.innerWidth, h: window.innerHeight };
-}
-
-function clampRect(rect: PanelRect): PanelRect {
-  const vp = viewportSize();
-  const maxW = Math.max(MIN_W, Math.min(MAX_W, vp.w - EDGE * 2));
-  const maxH = Math.max(MIN_H, Math.min(MAX_H, vp.h - EDGE * 2));
-  const w = Math.min(maxW, Math.max(MIN_W, rect.w));
-  const h = Math.min(maxH, Math.max(MIN_H, rect.h));
-  const x = Math.min(Math.max(EDGE, rect.x), Math.max(EDGE, vp.w - w - EDGE));
-  const y = Math.min(Math.max(EDGE, rect.y), Math.max(EDGE, vp.h - h - EDGE));
-  return { x, y, w, h };
-}
-
-function defaultRect(): PanelRect {
-  const vp = viewportSize();
-  const mobile = vp.w < 640;
-  const w = mobile ? Math.max(MIN_W, vp.w - 16) : 336;
-  const h = mobile ? Math.min(MAX_H, Math.max(MIN_H, vp.h - 24)) : 520;
-  return clampRect({ x: vp.w - w - 20, y: vp.h - h - 20, w, h });
-}
+const PANEL_BOUNDS_CALC = { ...PANEL_BOUNDS, minH: 330 };
 
 interface StoredPanel {
-  rect?: Partial<PanelRect>;
-  open?: boolean;
-  minimized?: boolean;
   snapshot?: CalculatorSnapshot | null;
   graphing?: import("@/lib/graphingCalc").GraphingSnapshot | null;
 }
@@ -759,6 +728,7 @@ export function CalculatorLauncher({
   mode = "scientific",
   kind,
   angleMode = "deg",
+  onVisibilityChange,
 }: {
   className?: string;
   variant?: "inline" | "floating";
@@ -771,50 +741,32 @@ export function CalculatorLauncher({
   kind?: "basic" | "scientific" | "graphing";
   /** Examination-configured default angle mode. */
   angleMode?: AngleMode;
+  /** Reports open state so the host can reserve space and never cover the question. */
+  onVisibilityChange?: (visible: boolean) => void;
 }) {
   const effectiveKind = kind ?? (mode === "basic" ? "basic" : "scientific");
   const graphing = effectiveKind === "graphing";
-  const [open, setOpen] = useState(false);
-  const [minimized, setMinimized] = useState(false);
-  const [rect, setRect] = useState<PanelRect>(() => defaultRect());
+  const panel = useFloatingPanel({
+    storageKey,
+    enabled: draggable,
+    bounds: PANEL_BOUNDS_CALC,
+    onVisibilityChange,
+  });
+  const { rect, open, minimized, setOpen, setMinimized, close, minimize, beginInteraction } = panel;
   const [snapshot, setSnapshot] = useState<CalculatorSnapshot | null>(null);
   const [graphingState, setGraphingState] = useState<import("@/lib/graphingCalc").GraphingSnapshot>(() => ({
     // Start with one ready-to-type function row so a candidate can plot at once.
     functions: [{ id: "f1", expression: "", color: GRAPHING_COLORS[0], visible: true }],
     window: { xMin: -10, xMax: 10, yMin: -8, yMax: 8 },
   }));
-  const [interacting, setInteracting] = useState(false);
-  const interaction = useRef<{
-    mode: "drag" | "resize";
-    edge?: ResizeEdge;
-    startX: number;
-    startY: number;
-    rect: PanelRect;
-  } | null>(null);
 
-  const close = useCallback(() => setOpen(false), []);
-  const minimize = useCallback(() => {
-    setOpen(false);
-    setMinimized(true);
-  }, []);
-
-  // Restore the panel's session geometry and last calculation. SessionStorage
-  // is per-tab, so a second examination tab cannot inherit another candidate's
-  // calculator, and nothing is sent to the server.
+  // Restore only the calculator's last calculation (geometry lives in the hook).
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
       const raw = window.sessionStorage.getItem(storageKey);
       if (!raw) return;
       const stored = JSON.parse(raw) as StoredPanel;
-      if (stored.rect) {
-        setRect(clampRect({
-          x: Number(stored.rect.x ?? 0),
-          y: Number(stored.rect.y ?? 0),
-          w: Number(stored.rect.w ?? 336),
-          h: Number(stored.rect.h ?? 520),
-        }));
-      }
       if (stored.snapshot) setSnapshot(stored.snapshot);
       if (graphing && stored.graphing) {
         setGraphingState({
@@ -822,109 +774,28 @@ export function CalculatorLauncher({
           window: normalizeWindow(stored.graphing.window),
         });
       }
-      setOpen(Boolean(stored.open));
-      setMinimized(Boolean(stored.minimized));
-    } catch {
-      // A corrupt or blocked session store must never stop the calculator.
-    }
+    } catch {}
   }, [storageKey, graphing]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
       window.sessionStorage.setItem(storageKey, JSON.stringify({
-        rect, open, minimized, snapshot,
+        ...JSON.parse(window.sessionStorage.getItem(storageKey) || "{}"),
+        snapshot,
         graphing: graphing ? graphingState : null,
       } satisfies StoredPanel));
-    } catch {
-      // Storage quota/privacy mode: the calculator keeps working in memory.
-    }
-  }, [rect, open, minimized, snapshot, graphingState, graphing, storageKey]);
+    } catch {}
+  }, [snapshot, graphingState, graphing, storageKey]);
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [open, close]);
 
-  useEffect(() => {
-    if (!open || typeof window === "undefined") return;
-    const onResize = () => setRect((current) => clampRect(current));
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [open]);
-
-  useEffect(() => {
-    if (!interacting) return;
-    const move = (event: PointerEvent) => {
-      const current = interaction.current;
-      if (!current) return;
-      if (current.mode === "drag") {
-        setRect(clampRect({
-          ...current.rect,
-          x: current.rect.x + (event.clientX - current.startX),
-          y: current.rect.y + (event.clientY - current.startY),
-        }));
-        return;
-      }
-      const dx = event.clientX - current.startX;
-      const dy = event.clientY - current.startY;
-      const edge = current.edge ?? "se";
-      let { x, y, w, h } = current.rect;
-      if (edge.includes("e")) w = current.rect.w + dx;
-      if (edge.includes("s")) h = current.rect.h + dy;
-      if (edge.includes("w")) {
-        w = current.rect.w - dx;
-        x = current.rect.x + dx;
-      }
-      if (edge.includes("n")) {
-        h = current.rect.h - dy;
-        y = current.rect.y + dy;
-      }
-      const vp = viewportSize();
-      const maxW = Math.max(MIN_W, Math.min(MAX_W, vp.w - EDGE * 2));
-      const maxH = Math.max(MIN_H, Math.min(MAX_H, vp.h - EDGE * 2));
-      w = Math.min(maxW, Math.max(MIN_W, w));
-      h = Math.min(maxH, Math.max(MIN_H, h));
-      if (edge.includes("w")) x = current.rect.x + current.rect.w - w;
-      if (edge.includes("n")) y = current.rect.y + current.rect.h - h;
-      setRect(clampRect({ x, y, w, h }));
-    };
-    const up = () => {
-      interaction.current = null;
-      setInteracting(false);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-    return () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-    };
-  }, [interacting]);
-
-  const beginInteraction = useCallback((
-    mode: "drag" | "resize",
-    event: React.PointerEvent<HTMLElement>,
-    edge?: ResizeEdge,
-  ) => {
-    if (!draggable) return;
-    event.preventDefault();
-    interaction.current = {
-      mode,
-      edge,
-      startX: event.clientX,
-      startY: event.clientY,
-      rect,
-    };
-    setInteracting(true);
-  }, [draggable, rect]);
-
-  const panelVisible = open && !minimized;
+  const panelVisible = panel.panelVisible;
   const launcherLabel = open ? "Close the calculator" : "Open the calculator";
 
   return (

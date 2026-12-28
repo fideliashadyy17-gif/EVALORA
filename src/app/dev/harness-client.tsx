@@ -11,6 +11,10 @@
  */
 
 import { useEffect, useState } from "react";
+import { QuestionRunner } from "@/components/QuestionRunner";
+import { CalculatorLauncher } from "@/components/Calculator";
+import { FormulaPanel } from "@/app/take-exam/[attemptId]/FormulaPanel";
+import { publicIbInteractive, type IbInteractiveConfig } from "@/lib/ibInteractive";
 import { MathInputEditor } from "@/components/math/MathInputEditor";
 import { FormulaLibraryClient } from "@/components/formulas/FormulaLibraryClient";
 import { ExamFormulaSheetCard } from "@/components/formulas/ExamFormulaSheetCard";
@@ -240,6 +244,11 @@ export function VideoEmbedHarness() {
       </div>
       <div data-harness="video-unembeddable">
         <VideoEmbedPlayer attrs={{ provider: "dailymotion", videoId: "x7tgad0" }} />
+      </div>
+      <div data-harness="video-clip">
+        <VideoEmbedPlayer
+          attrs={{ provider: "youtube", videoId: "aqz-KE-bpKQ", start: 30, end: 90, title: "Clipped clip" }}
+        />
       </div>
     </div>
   );
@@ -639,6 +648,95 @@ export function AiPhrasingHarness() {
         </p>
       </div>
       <AiPhrasing examId="harness-exam" planKeys={["remediate:topic:Fractions"]} />
+    </div>
+  );
+}
+
+/* ── M13: Premium IB MYP interactive layer ────────────────────────────────── */
+
+export function IbPremiumHarness() {
+  const [payload, setPayload] = useState<Record<string, unknown>>({});
+  const config = publicIbInteractive(DEMO_IB_CONFIG)!;
+  return (
+    <div data-harness="ib-premium" data-harness-payload={JSON.stringify(payload)}>
+      <QuestionRunner
+        question={{
+          quiz_question_id: "ib-premium",
+          question_id: "ib-premium",
+          type: "single_choice",
+          prompt: "Solve 3x + 6 = 21 and choose the correct option.",
+          prompt_doc: {
+            type: "doc",
+            content: [
+              { type: "paragraph", content: [
+                { type: "text", text: "x = " },
+                { type: "ibBlank", attrs: { id: "b1", label: "x", width: 8, capacity: 1 } },
+              ] },
+            ],
+          },
+          points: 2,
+          media_url: null,
+          media_type: null,
+          options: [
+            { id: "o1", label: "x = 5" },
+            { id: "o2", label: "x = 7" },
+          ],
+          ib: config,
+        }}
+        onAnswer={(next) => setPayload(next)}
+      />
+    </div>
+  );
+}
+
+const DEMO_IB_CONFIG: IbInteractiveConfig = {
+  version: 1,
+  instructions: "Try the blank and the tile bank.",
+  criterion: "A",
+  autoMark: false,
+  backgroundUrl: "",
+  tokens: [
+    { id: "t1", label: "5", kind: "number" },
+    { id: "t2", label: "3", kind: "number" },
+    { id: "t3", label: "÷", kind: "symbol" },
+  ],
+  slots: [
+    { id: "b1", kind: "blank", label: "x", width: 8, capacity: 1, answer: "5" },
+    { id: "d1", kind: "drop", label: "coefficient", width: 10, capacity: 1, token: "t1" },
+    { id: "d2", kind: "drop", label: "reuse box", width: 10, capacity: 1, token: "t1" },
+  ],
+  hotspots: [],
+  connections: [],
+  settings: { allowReuse: true, distractors: true, partialCredit: true, showUndo: true, showReset: true },
+};
+
+export function FloatingToolsHarness() {
+  const [calcOpen, setCalcOpen] = useState(false);
+  const [formulasOpen, setFormulasOpen] = useState(false);
+  const sheet = {
+    version: 1 as const,
+    exam_id: "ib-premium-harness",
+    title: "IB MYP Formula Sheet",
+    groups: [{ title: "Algebra", items: [{ latex: "x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}", note: "Quadratic formula" }] }],
+  };
+  return (
+    <div className={calcOpen || formulasOpen ? "exam-tools-open" : ""}>
+      <CalculatorLauncher
+        draggable
+        storageKey="harness-calculator"
+        onVisibilityChange={setCalcOpen}
+        kind="graphing"
+      />
+      <FormulaPanel
+        sheet={sheet}
+        storageKey="harness-formulas"
+        draggable
+        onVisibilityChange={setFormulasOpen}
+      />
+      <div className="exam-question-card mx-auto mt-4 max-w-3xl rounded-xl border bg-white p-6">
+        <h2 className="font-semibold">Question workspace</h2>
+        <p>The question text and answer area stay visible while the tools are open.</p>
+      </div>
     </div>
   );
 }

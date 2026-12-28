@@ -93,6 +93,11 @@ export const VideoEmbed = Node.create({
         parseHTML: (element: HTMLElement) => Number(element.getAttribute("data-video-start") ?? 0) || 0,
         renderHTML: (attributes: Record<string, unknown>) => ({ "data-video-start": String(Number(attributes.start ?? 0) || 0) }),
       },
+      end: {
+        default: 0,
+        parseHTML: (element: HTMLElement) => Number(element.getAttribute("data-video-end") ?? 0) || 0,
+        renderHTML: (attributes: Record<string, unknown>) => ({ "data-video-end": String(Number(attributes.end ?? 0) || 0) }),
+      },
       title: {
         default: "",
         parseHTML: (element: HTMLElement) => element.getAttribute("data-video-title") ?? "",

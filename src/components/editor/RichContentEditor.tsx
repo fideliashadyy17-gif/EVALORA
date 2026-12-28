@@ -24,9 +24,11 @@ import { EditorToolbar } from "./EditorToolbar";
 import { toLatex, mathInputProblems, type MathNode } from "@/lib/mathInput";
 import { latexToNodes } from "@/lib/mathReopen";
 import { MathBlock, MathInline } from "./mathNodes";
-import { VideoEmbed } from "./videoNodes";
+import { VideoEmbed, type VideoEditRequest } from "./videoNodes";
 import { MathOp, emptyMathOp, type MathOpKind } from "./mathOpNode";
-import { parseVideoUrl, videoEmbedNode } from "@/lib/videoEmbed";
+import { formatVideoTime, parseVideoUrl, videoEmbedNode, videoThumbnailUrl, withVideoRange, type VideoEmbed as VideoEmbedData } from "@/lib/videoEmbed";
+import { IbBlank, IbDrop } from "./ibInteractiveNodes";
+import { ibSlotIdsInDoc } from "@/lib/ibInteractive";
 import { DataTableBlock, GeometryBlock, GraphBlock, StatsBlock, emptyDiagramSpec, type DiagramKind, type DiagramSpec } from "./diagramNodes";
 import { DiagramEditorDialog } from "./DiagramEditorDialog";
 
@@ -123,6 +125,8 @@ const RCE_EXTENSIONS = [
   DataTableBlock,
   VideoEmbed,
   MathOp,
+  IbBlank,
+  IbDrop,
 ];
 
 export function RichContentEditor({
@@ -141,6 +145,9 @@ export function RichContentEditor({
   questionId,
   fieldId,
   targetLabel,
+  onSlotCreated,
+  onSlotEdit,
+  onInsertSlotReady,
 }: {
   value: RichDoc | null;
   onChange: (doc: RichDoc) => void;
@@ -168,6 +175,11 @@ export function RichContentEditor({
   questionId?: string;
   fieldId?: string;
   targetLabel?: string;
+  /** Called after a new inline blank/drop node is inserted at the caret. */
+  onSlotCreated?: (id: string, kind: "blank" | "drop") => void;
+  onSlotEdit?: (id: string, kind: "blank" | "drop") => void;
+  /** Shares the caret-aware insertion command with an external visual panel. */
+  onInsertSlotReady?: (insert: (kind: "blank" | "drop") => void) => void;
 }) {
   const autoTargetId = useId();
   const resolvedTargetId =
@@ -184,7 +196,13 @@ export function RichContentEditor({
   const [showImageUrlRow, setShowImageUrlRow] = useState(false);
   const [showVideoRow, setShowVideoRow] = useState(false);
   const [videoUrl, setVideoUrl] = useState("");
+  const [videoTitle, setVideoTitle] = useState("");
+  const [videoStart, setVideoStart] = useState("0");
+  const [videoEnd, setVideoEnd] = useState("0");
+  const [videoEditPos, setVideoEditPos] = useState<number | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
+  const videoRef = useRef({ videoUrl, videoTitle, videoStart, videoEnd, videoEditPos });
+  videoRef.current = { videoUrl, videoTitle, videoStart, videoEnd, videoEditPos };
   const [imageUrl, setImageUrl] = useState("");
   const [uploadBusy, setUploadBusy] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -194,6 +212,10 @@ export function RichContentEditor({
 
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onSlotCreatedRef = useRef(onSlotCreated);
+  onSlotCreatedRef.current = onSlotCreated;
+
+
   const isInternalUpdateRef = useRef(false);
   const lastEmittedRef = useRef<string>("");
 
@@ -278,8 +300,45 @@ export function RichContentEditor({
           };
         }
       }
+      if (storage.videoEmbed) {
+        (storage.videoEmbed as { onEditRequest?: VideoEditRequest }).onEditRequest = (pos: number) => {
+          const attrs = editor.state.doc.nodeAt(pos)?.attrs ?? {};
+          setVideoUrl(attrs.videoId
+            ? (attrs.provider === "vimeo" ? `https://vimeo.com/${attrs.videoId}` : `https://www.youtube.com/watch?v=${attrs.videoId}`)
+            : "");
+          setVideoTitle(String(attrs.title ?? ""));
+          setVideoStart(String(Number(attrs.start ?? 0) || 0));
+          setVideoEnd(String(Number(attrs.end ?? 0) || 0));
+          setVideoEditPos(pos);
+          setVideoError(null);
+          setShowVideoRow(true);
+        };
+      }
+      for (const name of ["ibBlank", "ibDrop"]) {
+        if (storage[name]) {
+          (storage[name] as { onSlotEdit?: (id: string, kind: "blank" | "drop") => void }).onSlotEdit = (id, kind) => {
+            onSlotEdit?.(id, kind);
+          };
+        }
+      }
     },
   });
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || !onInsertSlotReady) return;
+    onInsertSlotReady((kind) => {
+      const taken = new Set(ibSlotIdsInDoc(editor.getJSON() as RichDoc));
+      const prefix = kind === "drop" ? "d" : "b";
+      let n = 1;
+      while (taken.has(`${prefix}${n}`)) n += 1;
+      const id = `${prefix}${n}`;
+      editor.chain().focus().insertContent({
+        type: kind === "drop" ? "ibDrop" : "ibBlank",
+        attrs: { id, label: kind === "drop" ? "Drop here" : "Answer", width: 8, capacity: 1 },
+      }).run();
+      onSlotCreatedRef.current?.(id, kind);
+    });
+  }, [editor, onInsertSlotReady]);
 
   // Plain-text insertion for the shared math keyboard: insert at the live
   // ProseMirror selection (tiptap replaces any active selection with the
@@ -481,7 +540,21 @@ export function RichContentEditor({
         onToggleImageUrl={() => setShowImageUrlRow((current) => !current)}
         onInsertVideo={() => {
           setVideoError(null);
+          setVideoEditPos(null);
           setShowVideoRow((current) => !current);
+        }}
+        onInsertSlot={(kind) => {
+          if (!ed || ed.isDestroyed) return;
+          const taken = new Set(ibSlotIdsInDoc(ed.getJSON() as RichDoc));
+          const prefix = kind === "drop" ? "d" : "b";
+          let n = 1;
+          while (taken.has(`${prefix}${n}`)) n += 1;
+          const id = `${prefix}${n}`;
+          ed.chain().focus().insertContent({
+            type: kind === "drop" ? "ibDrop" : "ibBlank",
+            attrs: { id, label: kind === "drop" ? "Drop here" : "Answer", width: 8, capacity: 1 },
+          }).run();
+          onSlotCreated?.(id, kind);
         }}
         onInsertOp={allowOperations ? (kind: MathOpKind) => {
           // Inserted at the live selection like any other block, then left
@@ -528,45 +601,36 @@ export function RichContentEditor({
         </div>
       )}
       {showVideoRow && (
-        <div className="border-t border-evergreen-900/10 px-3 py-2">
-          <div className="flex items-center gap-2">
-            <input
-              value={videoUrl}
-              onChange={(event) => { setVideoUrl(event.target.value); setVideoError(null); }}
-              placeholder="https://www.youtube.com/watch?v=… or https://vimeo.com/…"
-              className="h-8 flex-1 rounded-md border border-evergreen-900/20 px-2 text-sm"
-              aria-label="Video link"
-              aria-invalid={Boolean(videoError)}
-            />
-            <button
-              type="button"
-              className={btn}
-              onClick={() => {
-                // The link is parsed on the spot: only a provider id that the
-                // allowlist recognises can become a player, so a teacher finds
-                // out now rather than a candidate finding a broken frame.
-                const parsed = parseVideoUrl(videoUrl);
-                if (!parsed.ok || !parsed.embed) {
-                  setVideoError(parsed.error ?? "That video cannot be embedded.");
-                  return;
-                }
-                ed.chain().focus().insertContent(videoEmbedNode(parsed.embed, parsed.embed.title)).run();
-                setVideoUrl("");
-                setVideoError(null);
-                setShowVideoRow(false);
-              }}
-            >
-              Insert video
-            </button>
-          </div>
-          {videoError ? (
-            <p role="alert" className="mt-1 text-xs text-red-700">{videoError}</p>
-          ) : (
-            <p className="mt-1 text-xs text-ink-soft">
-              The player loads only when the candidate presses play. YouTube and Vimeo are supported.
-            </p>
-          )}
-        </div>
+        <VideoLinkRow
+          url={videoUrl}
+          setUrl={(v) => { setVideoUrl(v); setVideoError(null); }}
+          title={videoTitle}
+          setTitle={setVideoTitle}
+          start={videoStart}
+          setStart={setVideoStart}
+          end={videoEnd}
+          setEnd={setVideoEnd}
+          error={videoError}
+          setError={setVideoError}
+          editing={videoEditPos !== null}
+          onCancel={() => { setShowVideoRow(false); setVideoEditPos(null); setVideoError(null); }}
+          onInsert={(embed) => {
+            const node = videoEmbedNode(embed, videoTitle.trim() || embed.title);
+            const pos = videoRef.current.videoEditPos;
+            if (typeof pos === "number") {
+              ed.chain().focus().deleteRange({ from: pos, to: pos + 1 }).insertContentAt(pos, node).run();
+            } else {
+              ed.chain().focus().insertContent(node).run();
+            }
+            setVideoUrl("");
+            setVideoTitle("");
+            setVideoStart("0");
+            setVideoEnd("0");
+            setVideoEditPos(null);
+            setVideoError(null);
+            setShowVideoRow(false);
+          }}
+        />
       )}
 
       {showImageUrlRow && allowImages && (
@@ -725,6 +789,99 @@ export function RichContentEditor({
           onSave={saveDiagram}
           onClose={() => setDiagramEdit(null)}
         />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Paste a YouTube / Vimeo link: validate it, show a preview, choose the start
+ * and end of the clip, and insert a clean in-exam player (never raw HTML).
+ */
+function VideoLinkRow({
+  url, setUrl, title, setTitle, start, setStart, end, setEnd,
+  error, setError, editing, onCancel, onInsert,
+}: {
+  url: string; setUrl: (v: string) => void;
+  title: string; setTitle: (v: string) => void;
+  start: string; setStart: (v: string) => void;
+  end: string; setEnd: (v: string) => void;
+  error: string | null; setError: (v: string | null) => void;
+  editing: boolean; onCancel: () => void; onInsert: (embed: VideoEmbedData) => void;
+}) {
+  const parsed = parseVideoUrl(url);
+  const thumb = parsed.ok && parsed.embed ? videoThumbnailUrl(parsed.embed) : null;
+  const sec = (v: string) => {
+    const clean = v.trim().toLowerCase();
+    if (/^\d+$/.test(clean)) return Math.min(86_400, Number(clean));
+    const m = clean.match(/^(?:(\d+):)?(\d{1,2}):(\d{2})$/);
+    if (m) return Math.min(86_400, Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]));
+    return NaN;
+  };
+  const startSec = sec(start);
+  const endSec = end.trim() ? sec(end) : 0;
+
+  const submit = () => {
+    if (!parsed.ok || !parsed.embed) {
+      setError(parsed.error ?? "That video cannot be embedded.");
+      return;
+    }
+    if (!Number.isFinite(startSec) || startSec < 0 || (!end.trim() ? false : (!Number.isFinite(endSec) || endSec <= startSec))) {
+      setError("Start and end must be times such as 0:30 or 90 seconds, with the end after the start.");
+      return;
+    }
+    // Rebuild the player URL from the validated id + range; never from the pasted text.
+    const embed = withVideoRange({ ...parsed.embed, title: title.trim().slice(0, 200) }, startSec, endSec);
+    onInsert(embed);
+  };
+
+  return (
+    <div className="space-y-2 border-t border-evergreen-900/10 px-3 py-2" data-video-editor="true">
+      <div className="flex items-center gap-2">
+        <input
+          value={url}
+          onChange={(event) => { setUrl(event.target.value); setError(null); }}
+          placeholder="Paste a YouTube or Vimeo link…"
+          className="h-8 flex-1 rounded-md border border-evergreen-900/20 px-2 text-sm"
+          aria-label="Video link"
+          aria-invalid={Boolean(error)}
+        />
+        <button type="button" className={btn} onClick={submit}>
+          {editing ? "Update video" : "Insert video"}
+        </button>
+        <button type="button" className={btn} onClick={onCancel}>Cancel</button>
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="text-xs text-evergreen-900">Title
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Optional caption" className="ml-1 h-8 w-40 rounded-md border border-evergreen-900/20 px-2 text-sm" />
+        </label>
+        <label className="text-xs text-evergreen-900">Start
+          <input value={start} onChange={(e) => setStart(e.target.value)} placeholder="0:00" className="ml-1 h-8 w-20 rounded-md border border-evergreen-900/20 px-2 text-sm" aria-label="Video start time" />
+        </label>
+        <label className="text-xs text-evergreen-900">End (optional)
+          <input value={end} onChange={(e) => setEnd(e.target.value)} placeholder="0:00" className="ml-1 h-8 w-20 rounded-md border border-evergreen-900/20 px-2 text-sm" aria-label="Video end time" />
+        </label>
+      </div>
+      {parsed.ok && parsed.embed ? (
+        <div className="flex items-center gap-3 rounded-lg border border-evergreen-900/10 bg-evergreen-50/40 p-2">
+          {thumb ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={thumb} alt="Video preview" className="h-14 w-24 rounded object-cover" />
+          ) : (
+            <span className="grid h-14 w-24 place-items-center rounded bg-evergreen-900 text-xs text-white">Vimeo</span>
+          )}
+          <div className="min-w-0 text-xs text-evergreen-900">
+            <p className="font-semibold">{parsed.embed.provider === "youtube" ? "YouTube" : "Vimeo"} · ID {parsed.embed.videoId}</p>
+            <p className="text-ink-soft">
+              Clip {formatVideoTime(Number.isFinite(startSec) ? startSec : 0)}
+              {endSec > (Number.isFinite(startSec) ? startSec : 0) ? ` – ${formatVideoTime(endSec)}` : " – end"}
+              · plays inside the examination, no external links.
+            </p>
+          </div>
+        </div>
+      ) : null}
+      {error ? <p role="alert" className="text-xs text-red-700">{error}</p> : (
+        <p className="text-xs text-ink-soft">Link validated before insertion. YouTube uses the privacy-enhanced player; candidates cannot open YouTube or another page.</p>
       )}
     </div>
   );

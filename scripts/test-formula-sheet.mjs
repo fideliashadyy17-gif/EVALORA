@@ -89,13 +89,13 @@ const stateRoute = readFileSync("src/app/api/exam/state/route.ts", "utf8");
 assert.ok(stateRoute.includes("parseFormulaSheet(settings.formula_sheet, exam.id)"), "candidate state API parses with the exam-id gate");
 
 const takeExam = readFileSync("src/app/take-exam/[attemptId]/TakeExamClient.tsx", "utf8");
-assert.ok(takeExam.includes("formulas-button"), "candidate header offers the formula toggle");
 assert.ok(takeExam.includes("exam.formula_sheet"), "panel renders only when a sheet was delivered");
 assert.ok(takeExam.includes("FormulaPanel"), "panel is rendered inside the attempt view (no navigation away)");
 assert.ok(takeExam.includes("PlatformCredit"), "attribution stays on the candidate page");
 
 const panel = readFileSync("src/app/take-exam/[attemptId]/FormulaPanel.tsx", "utf8");
 assert.ok(panel.includes("sheet"), "panel consumes the delivered sheet");
+assert.ok(panel.includes("formulas-button"), "candidate header offers the formula toggle");
 
 const examActions = readFileSync("src/app/dashboard/exams/actions.ts", "utf8");
 assert.ok(examActions.includes("formula_sheet"), "exam settings persist the sheet snapshot");

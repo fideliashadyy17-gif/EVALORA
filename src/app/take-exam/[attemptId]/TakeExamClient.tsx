@@ -276,7 +276,8 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
   // Formula sheet: a local dialog. It never mutates an answer, the queue, the
   // deadline or the timer, and it is only offered when this examination has a
   // sheet that validates as its own.
-  const [formulasOpen, setFormulasOpen] = useState(false);
+  const [calculatorOpen, setCalculatorOpen] = useState(false);
+  const [formulasVisible, setFormulasVisible] = useState(false);
   const [mathPaletteOpen, setMathPaletteOpen] = useState(false);
   // Integrity: the browser reports what it can observe (tab hidden, focus lost,
   // full-screen exit, clipboard use); the server records it and owns the count.
@@ -1242,7 +1243,8 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
     <div
       lang={paperLanguage}
       translate={experience.languageLock ? "no" : undefined}
-      className={`exam-workspace min-h-screen bg-cream ${experience.languageLock ? "notranslate" : ""}`}
+      className={`exam-workspace min-h-screen bg-cream ${experience.languageLock ? "notranslate" : ""}${
+        calculatorOpen || formulasVisible ? " exam-tools-open" : ""}`}
     >
       <ExamLanguageShield language={paperLanguage} enabled={experience.languageLock} />
       <a href="#exam-main" className="skip-link">Skip to examination questions</a>
@@ -1424,6 +1426,7 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
               {questions.some((question) => question.calculator) && (
                 <CalculatorLauncher
                   draggable={experience.floatingCalculator}
+                  onVisibilityChange={setCalculatorOpen}
                   storageKey={`evalora-calculator-${attemptId}`}
                   mode={exam.calculator_mode ?? (exam.calculator_kind === "basic" ? "basic" : "scientific")}
                   kind={exam.calculator_kind && exam.calculator_kind !== "none"
@@ -1432,18 +1435,13 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
                   angleMode={exam.calculator_angle_mode ?? "deg"}
                 />
               )}
-              {exam.formula_sheet && (
-                <Button
-                  variant="outline"
-                  className="hidden text-xs sm:inline-flex"
-                  aria-expanded={formulasOpen}
-                  aria-controls="exam-formula-panel"
-                  data-testid="formulas-button"
-                  onClick={() => setFormulasOpen((open) => !open)}
-                >
-                  <Sigma className="mr-1 h-4 w-4" aria-hidden="true" />
-                  {t("exam.formulas")}
-                </Button>
+              {exam.formula_sheet && !submitted && (
+                <FormulaPanel
+                  sheet={exam.formula_sheet}
+                  storageKey={`evalora-formulas-${attemptId}`}
+                  draggable={experience.premiumMathInterface}
+                  onVisibilityChange={setFormulasVisible}
+                />
               )}
               <Button
                 variant="outline"
@@ -1943,9 +1941,6 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
   return (
     <>
       {examBody}
-      {!submitted && formulasOpen && exam.formula_sheet ? (
-        <FormulaPanel sheet={exam.formula_sheet} onClose={() => setFormulasOpen(false)} />
-      ) : null}
       {!submitted && mathPaletteOpen ? (
         <div
           className="fixed bottom-4 right-4 z-50 w-[min(94vw,28rem)] max-w-full rounded-2xl border border-evergreen-900/25 bg-white p-3 shadow-2xl"

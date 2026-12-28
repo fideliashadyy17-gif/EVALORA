@@ -60,9 +60,19 @@ const js = ts.transpileModule(readFileSync("src/components/Calculator.tsx", "utf
     jsx: ts.JsxEmit.ReactJSX,
   },
 }).outputText;
+const panelFile = path.resolve("scripts/__virtual_floating_panel.cjs");
+const panelJs = ts.transpileModule(readFileSync("src/components/FloatingToolPanel.ts", "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const panelModule = new Module(panelFile);
+panelModule.filename = panelFile;
+panelModule.paths = Module._nodeModulePaths(path.dirname(panelFile));
+panelModule._compile(panelJs, panelFile);
+
 const originalLoad = Module._load;
 Module._load = function (request, parent) {
   if (parent?.filename === file) {
+    if (request === "./FloatingToolPanel") return panelModule.exports;
     if (request === "@/lib/utils") return { cn: (...args) => args.filter(Boolean).join(" ") };
     // GraphingCalculator is a separate React component; its own precision
     // checks live in scripts/test-m9-calculator.mjs.

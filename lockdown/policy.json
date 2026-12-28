@@ -82,6 +82,24 @@
     "allowed_host_suffixes": [
       ".evalora-edu.online",
       ".vercel.app"
+    ],
+    "media_frame_hosts": [
+      "www.youtube-nocookie.com",
+      "player.vimeo.com"
+    ],
+    "media_frame_path_prefixes": [
+      "/embed/",
+      "/video/"
+    ],
+    "media_asset_hosts": [
+      "i.ytimg.com",
+      "www.gstatic.com",
+      "fonts.gstatic.com",
+      "i.vimeocdn.com",
+      "f.vimeocdn.com"
+    ],
+    "media_asset_host_suffixes": [
+      ".googlevideo.com"
     ]
   },
   "permissions": {

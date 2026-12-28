@@ -9,6 +9,9 @@ import { MathWorkspaceEditor, mathWorkspaceFromConfig, mathWorkspaceToConfig } f
 import { mathWorkspaceProblems, type MathWorkspaceDefinition } from "@/lib/mathWorkspace";
 import { dragDropProblems, type DragDropQuestion } from "@/lib/dragDrop";
 import { QuestionDesignPanel } from "@/components/QuestionDesignPanel";
+import { IbInteractiveEditor } from "@/components/IbInteractiveEditor";
+import { QuestionRunner, type PublicQuestion } from "@/components/QuestionRunner";
+import { emptyIbInteractive, normaliseIbInteractive, publicIbInteractive, ibSlotIdsInDoc, type IbInteractiveConfig } from "@/lib/ibInteractive";
 import {
   DEFAULT_STUDIO_CONFIG,
   SUPPORTED_DIFFICULTY_LEVELS,
@@ -33,7 +36,7 @@ import { emptyProbabilityTreeSpec, normaliseProbabilityTreeSpec } from "@/lib/pr
 import { emptyStemLeafSpec, normaliseStemLeafSpec } from "@/lib/stemLeafSpec";
 import { docIsEmpty, docToLabel, docToPlainText, emptyDoc, textToDoc, type RichDoc } from "@/lib/content";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 export interface QuestionFormOption {
   label: string;
@@ -210,6 +213,10 @@ export function QuestionForm({
    * the server, which is what makes those settings real.
    */
   const [design, setDesign] = useState<QuestionDesign>(() => effectiveDesign(cfg.design, studio.design));
+  const [ibConfig, setIbConfig] = useState<IbInteractiveConfig>(() => normaliseIbInteractive(cfg.ib) ?? emptyIbInteractive());
+  const [showInteractiveEditor, setShowInteractiveEditor] = useState(() => Boolean(cfg.ib));
+  const [previewAnswer, setPreviewAnswer] = useState<Record<string, unknown>>({});
+  const insertSlotRef = useRef<(kind: "blank" | "drop") => void>(() => {});
   const [numericAnswer, setNumericAnswer] = useState(String(cfg.numeric_answer ?? ""));
   const [tolerance, setTolerance] = useState(String(cfg.tolerance ?? "0"));
   const [mediaUrl, setMediaUrl] = useState(String(cfg.media_url ?? ""));
@@ -553,6 +560,13 @@ export function QuestionForm({
     // available on every type that can be marked, not just open answers.
     // Stored with the question: this snapshot is what renders later, on screen
     // and in print, so a later change to the studio defaults cannot alter it.
+    if (showInteractiveEditor) {
+      const docIds = new Set(ibSlotIdsInDoc(promptDoc));
+      const slots = docIds.size
+        ? ibConfig.slots.filter((s) => docIds.has(s.id)).map((s) => ({ ...s }))
+        : ibConfig.slots.filter((s) => !s.answer && !s.token && !s.tokens?.length);
+      config.ib = { ...ibConfig, slots };
+    }
     config.design = designToStorage(design);
     if (nextTimeHint.trim()) config.next_time_hint = nextTimeHint.trim();
     if (markingCriteria.trim() && config.marking_criteria === undefined) {
@@ -615,6 +629,32 @@ export function QuestionForm({
 
   const isChoice = CHOICE_TYPES.includes(type);
   const supportsResponseWorkspace = type === "open_ended" || type === "assess_parts";
+  // Candidate-safe live preview: uses the EXACT question renderer students see,
+  // with every answer key stripped from `ib` before it reaches this component.
+  const previewIb = useMemo(() => publicIbInteractive(ibConfig), [ibConfig]);
+  const previewQuestion: PublicQuestion = {
+    quiz_question_id: "preview",
+    question_id: "preview",
+    type,
+    prompt: docToPlainText(promptDoc) || "Your question will appear here…",
+    prompt_doc: docIsEmpty(promptDoc) ? null : promptDoc,
+    points: Number(points) || 1,
+    media_url: mediaUrl.trim() || null,
+    media_type: mediaType || null,
+    options: isChoice
+      ? options.filter((o) => !docIsEmpty(o.doc)).map((o, i) => ({
+          id: `preview-opt-${i}`,
+          label: docToLabel(o.doc),
+          content_doc: o.doc,
+        }))
+      : type === "short_answer"
+        ? options.filter((o) => o.label.trim()).map((o, i) => ({ id: `preview-sa-${i}`, label: o.label.trim(), is_correct: o.is_correct }))
+        : [],
+    matching_lefts: pairs.map((p) => p.left).filter(Boolean),
+    matching_rights: pairs.map((p) => p.right).filter(Boolean),
+    ib: showInteractiveEditor ? previewIb : null,
+    calculator: false,
+  };
   const letters = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
   // Question Studio configuration (Control Center → Question Studio). The
@@ -687,8 +727,44 @@ export function QuestionForm({
             onChange={setPromptDoc}
             uploadImage={upload}
             ariaLabel="Question prompt"
+            onSlotEdit={() => setShowInteractiveEditor(true)}
+            onInsertSlotReady={(fn) => { insertSlotRef.current = fn; }}
+            onSlotCreated={(id, kind) => {
+              setShowInteractiveEditor(true);
+              setIbConfig((prev) => ({
+                ...prev,
+                slots: [...prev.slots.filter((s) => s.id !== id), {
+                  id, kind,
+                  label: kind === "drop" ? "Drop here" : "Answer",
+                  width: 8,
+                  capacity: 1,
+                }],
+              }));
+            }}
           />
         </Field>
+
+        <div>
+          <label className="flex items-center gap-2 text-sm font-medium text-evergreen-900">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-evergreen-700"
+              checked={showInteractiveEditor}
+              onChange={(e) => setShowInteractiveEditor(e.target.checked)}
+            />
+            Interactive IB layers — boxes in text, draggable tiles, clickable image zones, connections, MYP criterion
+          </label>
+          {showInteractiveEditor && (
+            <div className="mt-3">
+              <IbInteractiveEditor
+                value={ibConfig}
+                onChange={setIbConfig}
+                promptDoc={promptDoc}
+                onInsertSlot={(kind) => insertSlotRef.current(kind)}
+              />
+            </div>
+          )}
+        </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Media URL (optional)" hint="External image/audio/video shown with the question — or insert images directly in the editor above.">
@@ -1214,7 +1290,11 @@ export function QuestionForm({
       </Card>
 
       <Card className="h-fit p-6 xl:sticky xl:top-6">
-        <h2 className="font-display text-lg font-semibold text-evergreen-950">Participant preview</h2>
+        <h2 className="font-display text-lg font-semibold text-evergreen-950">Participant preview — live student view</h2>
+        <p className="mt-1 text-xs text-ink-soft">
+          Try the question exactly as a student sees it. {previewAnswer && Object.keys(previewAnswer).length
+            ? "Local preview response recorded (never saved)." : "Nothing entered here is saved."}
+        </p>
         <div
           className={`qs-card mt-4 ${designClassNames(design).card}`}
           style={{ ...designCssVariables(design), textAlign: design.textAlign } as React.CSSProperties}
@@ -1229,43 +1309,13 @@ export function QuestionForm({
             <img src={mediaUrl} alt="" className={`mb-3 max-h-48 w-full rounded-lg object-cover ${designClassNames(design).media}`} />
           )}
           <div className="qs-text font-medium text-ink" style={{ textAlign: design.textAlign }}>
-            <span className="mr-1 font-semibold">{formatQuestionNumber(1, design.numberingStyle)}.</span>
-            <RichContent doc={docIsEmpty(promptDoc) ? null : promptDoc} text="Your question will appear here…" />
+            <QuestionRunner
+              key={`preview-${type}-${showInteractiveEditor}`}
+              question={previewQuestion}
+              onAnswer={(payload) => setPreviewAnswer(payload)}
+              disabled={false}
+            />
           </div>
-          {isChoice && (
-            <div className={`qs-options mt-3 ${designClassNames(design).options}`}>
-              {options.filter((o) => !docIsEmpty(o.doc)).map((o, i) => (
-                <div key={i} className="flex items-start gap-2 rounded-lg border border-evergreen-900/10 bg-white px-3 py-2 text-sm">
-                  <span className="font-bold text-evergreen-700">{letters[i]}.</span>
-                  <RichContent doc={o.doc} />
-                </div>
-              ))}
-            </div>
-          )}
-          {LABEL_TYPES.includes(type) && type === "short_answer" && (
-            <div className="mt-3 rounded-lg border border-dashed border-evergreen-900/20 bg-white px-3 py-2 text-sm text-ink-soft">Type your answer…</div>
-          )}
-          {type === "assess_parts" && (
-            <div className="mt-3 space-y-2">
-              {assessParts.map((part, index) => (
-                <div key={`${part.id}-preview-${index}`} className="rounded-lg border border-evergreen-900/15 bg-white px-3 py-2 text-sm">
-                  <div className="flex items-center justify-between gap-2"><span className="font-semibold text-evergreen-900">{part.label || `(${partIdFor(index)})`}</span><span className="text-xs text-ink-soft">{part.points || "0"} marks</span></div>
-                  {part.prompt && <p className="mt-1 text-xs text-ink-soft">{part.prompt}</p>}
-                  <div className="mt-2 rounded border border-dashed border-evergreen-900/20 px-2 py-1.5 text-xs text-ink-soft">{part.placeholder || "Type your answer…"}{part.unit ? ` ${part.unit}` : ""}</div>
-                </div>
-              ))}
-            </div>
-          )}
-          {(type === "open_ended") && (
-            <div className="mt-3 rounded-lg border border-dashed border-evergreen-900/20 bg-white px-3 py-2 text-sm text-ink-soft">
-              <p>Write your full solution with the mathematics editor…</p>
-              {toolMode === "custom" && responseTools.includes("graph") && <p className="mt-1 text-xs">📈 Graph workspace included</p>}
-              {toolMode === "custom" && responseTools.includes("geometry") && <p className="mt-1 text-xs">△ Geometry workspace included</p>}
-            </div>
-          )}
-          {type === "numeric" && (
-            <div className="mt-3 rounded-lg border border-dashed border-evergreen-900/20 bg-white px-3 py-2 text-sm text-ink-soft">Enter a number…</div>
-          )}
           {!docIsEmpty(explanationDoc) && (
             <div className="mt-4 rounded-lg border border-gold-300 bg-gold-50 px-3 py-2 text-sm">
               <p className="mb-1 font-semibold text-gold-900">Worked solution (after answering)</p>

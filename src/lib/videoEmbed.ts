@@ -13,10 +13,13 @@
  *
  * Persistence is one rich-document node:
  *
- *   { type: "videoEmbed", attrs: { provider, videoId, title, start } }
+ *   { type: "videoEmbed", attrs: { provider, videoId, title, start, end } }
  *
  * which is also projectable to plain text (`[Video: title]`) and to the PDF
  * (`[Video available in the online paper: URL]`), so print and screen agree.
+ *
+ * YouTube always uses the privacy-enhanced `youtube-nocookie.com/embed/...`
+ * player with related videos, annotations and external links switched off.
  */
 
 export const VIDEO_PROVIDERS = ["youtube", "vimeo"] as const;
@@ -32,6 +35,8 @@ export interface VideoEmbed {
   watchUrl: string;
   /** Optional in-video start offset, in whole seconds. */
   start: number;
+  /** Optional in-video end offset, in whole seconds (0 = play to the end). */
+  end: number;
   /** Provider-supplied title, when the link carries one. */
   title: string;
 }
@@ -103,6 +108,7 @@ export function parseVideoUrl(input: string): VideoParseResult {
   const host = url.hostname.toLowerCase().replace(/\.$/, "");
   const path = url.pathname.replace(/\/+$/, "");
   const start = parseStartOffset(url.searchParams.get("t") ?? url.searchParams.get("start") ?? url.searchParams.get("time_continue"));
+  const end = parseStartOffset(url.searchParams.get("end"));
 
   const youtubeHosts = new Set([
     "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
@@ -131,15 +137,17 @@ export function parseVideoUrl(input: string): VideoParseResult {
     if (!YOUTUBE_ID.test(id)) {
       return { ok: false, error: "That YouTube video id is not valid — check the link was copied whole." };
     }
-    const nocookiePlayer = host.includes("nocookie");
+    // Always use the privacy-enhanced player; never the watch page.
+    const safeEnd = end > start ? end : 0;
     return {
       ok: true,
       embed: {
         provider: "youtube",
         videoId: id,
-        embedUrl: `https://www.${nocookiePlayer ? "youtube-nocookie.com" : "youtube.com"}/embed/${id}?rel=0&modestbranding=2&playsinline=1${start ? `&start=${start}` : ""}`,
+        embedUrl: youtubeEmbedUrl(id, start, safeEnd),
         watchUrl: `https://www.youtube.com/watch?v=${id}${start ? `&t=${start}` : ""}`,
         start,
+        end: safeEnd,
         title: "",
       },
     };
@@ -164,6 +172,7 @@ export function parseVideoUrl(input: string): VideoParseResult {
         embedUrl: `https://player.vimeo.com/video/${id}${start ? `#t=${start}s` : ""}`,
         watchUrl: `https://vimeo.com/${id}`,
         start,
+        end: end > start ? end : 0,
         title: "",
       },
     };
@@ -178,37 +187,91 @@ export function parseVideoUrl(input: string): VideoParseResult {
   };
 }
 
+/** Build the locked-down, privacy-enhanced YouTube player URL. */
+export function youtubeEmbedUrl(videoId: string, start = 0, end = 0): string {
+  const params = new URLSearchParams({
+    rel: "0",
+    modestbranding: "1",
+    playsinline: "1",
+    iv_load_policy: "3",
+    disablekb: "1",
+  });
+  if (start > 0) params.set("start", String(Math.floor(start)));
+  if (end > start) params.set("end", String(Math.floor(end)));
+  return `https://www.youtube-nocookie.com/embed/${videoId}?${params.toString()}`;
+}
+
+/** Deterministic thumbnail used for the teacher's link preview. */
+export function videoThumbnailUrl(embed: VideoEmbed): string | null {
+  if (embed.provider !== "youtube") return null;
+  return `https://i.ytimg.com/vi/${embed.videoId}/hqdefault.jpg`;
+}
+
+/** Format seconds as mm:ss or hh:mm:ss for the editor's range controls. */
+export function formatVideoTime(seconds: number): string {
+  const s = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  return h > 0
+    ? `${h}:${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`
+    : `${m}:${String(rem).padStart(2, "0")}`;
+}
+
 /** Validate an already-stored embed node's attributes. */
 export function normaliseVideoEmbed(raw: unknown): VideoEmbed | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const record = raw as Record<string, unknown>;
   const provider = String(record.provider ?? "");
   const videoId = String(record.videoId ?? "");
+  const safeOffset = (value: unknown): number => {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? Math.min(86_400, Math.floor(n)) : 0;
+  };
   if (provider === "youtube" && YOUTUBE_ID.test(videoId)) {
-    const start = Number(record.start);
-    const safeStart = Number.isFinite(start) && start > 0 ? Math.min(86_400, Math.floor(start)) : 0;
+    const start = safeOffset(record.start);
+    const end = safeOffset(record.end);
     return {
       provider: "youtube",
       videoId,
-      embedUrl: `https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=2&playsinline=1${safeStart ? `&start=${safeStart}` : ""}`,
-      watchUrl: `https://www.youtube.com/watch?v=${videoId}`,
-      start: safeStart,
+      embedUrl: youtubeEmbedUrl(videoId, start, end > start ? end : 0),
+      watchUrl: `https://www.youtube.com/watch?v=${videoId}${start ? `&t=${start}` : ""}`,
+      start,
+      end: end > start ? end : 0,
       title: typeof record.title === "string" ? record.title.slice(0, 200) : "",
     };
   }
   if (provider === "vimeo" && VIMEO_ID.test(videoId)) {
-    const start = Number(record.start);
-    const safeStart = Number.isFinite(start) && start > 0 ? Math.min(86_400, Math.floor(start)) : 0;
+    const start = safeOffset(record.start);
+    const end = safeOffset(record.end);
     return {
       provider: "vimeo",
       videoId,
-      embedUrl: `https://player.vimeo.com/video/${videoId}${safeStart ? `#t=${safeStart}s` : ""}`,
+      embedUrl: `https://player.vimeo.com/video/${videoId}${start ? `#t=${start}s` : ""}`,
       watchUrl: `https://vimeo.com/${videoId}`,
-      start: safeStart,
+      start,
+      end: end > start ? end : 0,
       title: typeof record.title === "string" ? record.title.slice(0, 200) : "",
     };
   }
   return null;
+}
+
+/** Rebuild an embed with a validated start/end clip range. */
+export function withVideoRange(embed: VideoEmbed, start: number, end: number): VideoEmbed {
+  const safeStart = Number.isFinite(start) && start > 0 ? Math.min(86_400, Math.floor(start)) : 0;
+  const safeEnd = Number.isFinite(end) && end > safeStart ? Math.min(86_400, Math.floor(end)) : 0;
+  return {
+    ...embed,
+    start: safeStart,
+    end: safeEnd,
+    embedUrl: embed.provider === "youtube"
+      ? youtubeEmbedUrl(embed.videoId, safeStart, safeEnd)
+      : embed.embedUrl,
+    watchUrl: embed.provider === "youtube"
+      ? `https://www.youtube.com/watch?v=${embed.videoId}${safeStart ? `&t=${safeStart}` : ""}`
+      : embed.watchUrl,
+  };
 }
 
 /** Plain-text stand-in used where an iframe cannot exist (PDF, exports, exports of exports). */
@@ -225,6 +288,7 @@ export function videoEmbedNode(embed: VideoEmbed, title = ""): { type: "videoEmb
       provider: embed.provider,
       videoId: embed.videoId,
       start: embed.start,
+      end: embed.end,
       title: (title || embed.title || "").slice(0, 200),
     },
   };
