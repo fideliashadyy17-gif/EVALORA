@@ -29,12 +29,17 @@ class NativeBridge(
             try {
                 val args = org.json.JSONArray(if (argsJson.isBlank()) "[]" else argsJson)
                 payload = when (method) {
+                    "getIdentity" -> JSONObject()
+                        .put("platform", "android")
+                        .put("app_version", policy.currentVersion)
+                        .put("public_key_pem", identity.publicKeyPem())
                     "getAttestation" -> {
                         val examCode = args.getString(0)
                         val context = args.getJSONObject(1)
-                        Log.i("EVALORA_LAUNCH", "attestation_request=$examCode origin=${originProvider()}")
-                        val proof = identity.createAttestation(examCode, context, originProvider())
-                        Log.i("EVALORA_LAUNCH", "attestation_signed=true platform=android")
+                        val supplied = if (args.length() > 2 && !args.isNull(2)) args.getJSONObject(2) else null
+                        Log.i("EVALORA_LAUNCH", "attestation_request=$examCode transport=${if (supplied == null) "native_http" else "webview_challenge"}")
+                        val proof = identity.createAttestation(examCode, context, originProvider(), supplied)
+                        Log.i("EVALORA_LAUNCH", "attestation_signed=true platform=android app_version=${policy.currentVersion}")
                         proof
                     }
                     "armSecurity" -> {
@@ -62,8 +67,12 @@ class NativeBridge(
                 }
             } catch (error: Exception) {
                 ok = false
-                Log.w("EVALORA_LAUNCH", "bridge_error method=$method message=${error.message}")
-                payload = JSONObject().put("message", error.message ?: "EVALORA native bridge error")
+                val safeMessage = error.message ?: "EVALORA native bridge error"
+                Log.w("EVALORA_LAUNCH", "bridge_error method=$method message=$safeMessage")
+                if (method == "getAttestation" || method == "getIdentity") {
+                    Log.w("EVALORA_LAUNCH", "attestation_failed_step=$safeMessage app_version=${policy.currentVersion}")
+                }
+                payload = JSONObject().put("message", safeMessage)
             }
             val result = payload.toString()
             webViewProvider()?.post {
@@ -111,7 +120,8 @@ class NativeBridge(
     isSecureEnvironment: true,
     appVersion: ${JSONObject.quote(policy.currentVersion)},
     platform: 'android',
-    getAttestation: function(code, ctx) { return invoke('getAttestation', [code, ctx]); },
+    getIdentity: function() { return invoke('getIdentity', []); },
+    getAttestation: function(code, ctx, challenge) { return invoke('getAttestation', challenge ? [code, ctx, challenge] : [code, ctx]); },
     armSecurity: function(attemptId, token) { return invoke('armSecurity', [attemptId, token]); },
     disarmSecurity: function() { return invoke('disarmSecurity', []); },
     onSecurityEvent: function(cb) {

@@ -23,7 +23,7 @@
     "android": {
       "application_id": "ai.evalora.lockdown.android",
       "min_version": "1.0.1",
-      "current_version": "1.0.2",
+      "current_version": "1.0.3",
       "deep_link": "evalora-lockdown://",
       "download_path": "/download/secure-browser?platform=android",
       "apk_download_path": "/api/lockdown/android/download",

@@ -155,43 +155,117 @@ class DeviceIdentity(private val context: Context, private val policy: LockdownP
         return Base64.encodeToString(signer.sign(), Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
     }
 
+    /** Fail-closed step identifier, safe to display in candidate diagnostics. */
+    class AttestationStep(step: String, detail: String) : IllegalStateException("$step $detail")
+
+    private fun sanitizeDetail(raw: String): String {
+        // Diagnostics never include keys, nonces, signatures, tokens or PEM.
+        return raw
+            .replace(Regex("-----[A-Z ]+-----"), "[redacted]")
+            .replace(Regex("[A-Za-z0-9_+/=-]{32,}"), "[redacted]")
+            .replace(Regex("\\s+"), " ")
+            .take(180)
+    }
+
     /**
-     * Request a one-time server challenge and return the signed attestation
-     * consumed by /api/exam/access and /api/exam/link-access.
+     * Obtain (or accept a WebView-supplied) one-time server challenge and sign
+     * it with the Keystore-wrapped Ed25519 key.
+     *
+     * Native HTTP uses the OS network stack; some real phones (private DNS,
+     * VPN/proxy, restricted connectivity) can reach EVALORA in WebView while
+     * HttpURLConnection fails. The WebView may therefore supply the exact
+     * server-issued challenge, which is validated here against the candidate
+     * context before signing. This never introduces a new trust anchor and
+     * never weakens server verification: the private key stays in Android
+     * Keystore and the server still consumes a one-time signature.
      */
-    fun createAttestation(examCode: String, context: JSONObject, origin: String): JSONObject {
-        require(examCode.isNotBlank() && context.length() > 0) { "Candidate and exam context are required." }
+    @Synchronized
+    fun createAttestation(
+        examCode: String,
+        context: JSONObject,
+        origin: String,
+        suppliedChallenge: JSONObject? = null,
+    ): JSONObject {
+        val prefix = "[step 1/3 native identity]"
+        try {
+            keyPair()
+        } catch (error: Exception) {
+            throw AttestationStep(prefix, "Ed25519 device identity unavailable: ${sanitizeDetail(error.message ?: error.javaClass.simpleName)}")
+        }
+        val publicPem = try {
+            publicKeyPem()
+        } catch (error: Exception) {
+            throw AttestationStep(prefix, "public key unavailable: ${sanitizeDetail(error.message ?: error.javaClass.simpleName)}")
+        }
+        val normalizedExam = examCode.trim().uppercase(Locale.ROOT)
+        if (normalizedExam.isBlank() || context.length() == 0) {
+            throw AttestationStep("[step 1/3 candidate context]", "candidate and exam context are required.")
+        }
         val sessionId = (context.optString("guest_key", "") + context.optString("candidate_code", "")).trim()
-        if (sessionId.length < 4) throw IllegalArgumentException("Secure candidate session is missing. Return to the examination entry form.")
+        if (sessionId.length < 4) {
+            throw AttestationStep("[step 1/3 candidate context]", "secure candidate session is missing.")
+        }
         val binding = candidateBinding(context)
         if (context.has("candidate_binding") && context.optString("candidate_binding") != binding) {
-            throw IllegalStateException("Candidate context changed while Secure Browser verification was being prepared.")
+            throw AttestationStep("[step 1/3 candidate context]", "candidate context changed during verification.")
         }
-        val body = JSONObject().apply {
-            put("exam_code", examCode.trim().uppercase(Locale.ROOT))
-            put("candidate_binding", binding)
-            put("session_id", sessionId)
-            put("public_key_pem", publicKeyPem())
-            put("platform", "android")
-            put("app_version", policy.currentVersion)
+
+        val challenge = if (suppliedChallenge != null) {
+            val expected = listOf("challenge_id", "nonce", "expires_at", "exam_code", "candidate_binding", "session_id", "platform", "app_version")
+            if (expected.any { suppliedChallenge.optString(it).isBlank() }) {
+                throw AttestationStep("[step 2/3 challenge]", "WebView challenge is incomplete.")
+            }
+            if (suppliedChallenge.optString("exam_code").trim().uppercase(Locale.ROOT) != normalizedExam ||
+                suppliedChallenge.optString("candidate_binding") != binding ||
+                suppliedChallenge.optString("session_id") != sessionId ||
+                suppliedChallenge.optString("platform") != "android" ||
+                suppliedChallenge.optString("app_version") != policy.currentVersion
+            ) {
+                throw AttestationStep("[step 2/3 challenge]", "WebView challenge does not match this candidate, exam or app version.")
+            }
+            suppliedChallenge
+        } else {
+            val body = JSONObject().apply {
+                put("exam_code", normalizedExam)
+                put("candidate_binding", binding)
+                put("session_id", sessionId)
+                put("public_key_pem", publicPem)
+                put("platform", "android")
+                put("app_version", policy.currentVersion)
+            }
+            try {
+                val url = URL("$origin/api/exam/lockdown/challenge")
+                val conn = url.openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.connectTimeout = 15000
+                conn.readTimeout = 15000
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.setRequestProperty("Accept", "application/json")
+                conn.doOutput = true
+                conn.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
+                val status = conn.responseCode
+                val raw = (if (status < 400) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+                if (status !in 200..299) {
+                    val error = runCatching { JSONObject(raw).optString("error") }.getOrNull()
+                    throw AttestationStep("[step 2/3 challenge]", "server rejected challenge request ($status): ${sanitizeDetail(error ?: "no reason given")}")
+                }
+                val parsed = JSONObject(raw)
+                if (parsed.optString("challenge_id").isBlank()) {
+                    throw AttestationStep("[step 2/3 challenge]", "server did not return a challenge id.")
+                }
+                parsed
+            } catch (stepError: AttestationStep) {
+                throw stepError
+            } catch (error: Exception) {
+                throw AttestationStep("[step 2/3 challenge]", "network request failed (${error.javaClass.simpleName}): ${sanitizeDetail(error.message ?: "connection error")}")
+            }
         }
-        val url = URL("$origin/api/exam/lockdown/challenge")
-        val conn = url.openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"
-        conn.connectTimeout = 15000
-        conn.readTimeout = 15000
-        conn.setRequestProperty("Content-Type", "application/json")
-        conn.doOutput = true
-        conn.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
-        val status = conn.responseCode
-        val raw = (if (status < 400) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
-        if (status !in 200..299) {
-            val error = runCatching { JSONObject(raw).optString("error") }.getOrNull()
-            throw IllegalStateException(error ?: "Secure Browser challenge could not be obtained ($status).")
+
+        val signature = try {
+            sign(challengeMessage(challenge))
+        } catch (error: Exception) {
+            throw AttestationStep("[step 3/3 native signature]", "could not sign challenge: ${sanitizeDetail(error.message ?: error.javaClass.simpleName)}")
         }
-        val challenge = JSONObject(raw)
-        require(challenge.has("challenge_id")) { "Secure Browser challenge could not be obtained." }
-        val signature = sign(challengeMessage(challenge))
         return JSONObject(challenge.toString()).put("signature", signature)
     }
 }

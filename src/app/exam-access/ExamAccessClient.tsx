@@ -15,7 +15,13 @@ import {
   type ActiveCandidatePointer,
 } from "@/lib/examCandidateSession";
 import { Download, ExternalLink, ShieldAlert, ShieldCheck } from "lucide-react";
-import { createLockdownCandidateBinding, isSecureBrowserEnvironment, persistSecureBrowserState } from "@/lib/lockdownClient";
+import {
+  collectLockdownAttestation,
+  isSecureBrowserEnvironment,
+  persistSecureBrowserState,
+  sanitizeAttestationDetail,
+  secureBrowserVersion,
+} from "@/lib/lockdownClient";
 import { detectLockdownPlatform, type LockdownPlatform } from "@/lib/lockdownDevice";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -58,6 +64,9 @@ export function ExamAccessClient({
   const [activePointer, setActivePointer] = useState<ActiveCandidatePointer | null>(null);
   const [dismissedActivePointer, setDismissedActivePointer] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [attestationError, setAttestationError] = useState<string | null>(null);
+  const [hasVerifiedProof, setHasVerifiedProof] = useState(false);
+  const [appVersion, setAppVersion] = useState<string>("unknown");
   const [busy, setBusy] = useState(false);
 
   const [isLockdownClient, setIsLockdownClient] = useState(() => isSecureBrowserEnvironment());
@@ -84,6 +93,7 @@ export function ExamAccessClient({
     setGuestKey(ensureBrowserGuestKey(local, "exam-access"));
     setActivePointer(readActiveCandidatePointer(local, { entryHref: "/exam-access" }));
     if (isSecureBrowserEnvironment()) {
+      setAppVersion(secureBrowserVersion());
       setIsLockdownClient(true);
       persistSecureBrowserState();
     }
@@ -115,30 +125,31 @@ export function ExamAccessClient({
 
     setBusy(true);
     setError(null);
+    setAttestationError(null);
     setLockdownInfo(null);
 
     const activeLockdown = isLockdownClient || isSecureBrowserEnvironment();
     let lockdownAttestation: unknown = null;
     if (activeLockdown) {
-      const lockdownApi = (window as unknown as {
-        __EVALORA_SECURE_LOCKDOWN__?: {
-          getAttestation: (code: string, context: { first_name: string; last_name: string; class_id?: string; class_name?: string; guest_key: string; candidate_binding: string }) => Promise<unknown>;
-        };
-      }).__EVALORA_SECURE_LOCKDOWN__;
-      if (lockdownApi) {
-        try {
-          const candidateContext = {
-            first_name: firstName.trim(),
-            last_name: lastName.trim(),
-            class_id: classId || undefined,
-            class_name: className.trim() || undefined,
-            guest_key: guestKey,
-          };
-          const candidate_binding = await createLockdownCandidateBinding(candidateContext);
-          lockdownAttestation = await lockdownApi.getAttestation(examCode.trim().toUpperCase(), { ...candidateContext, candidate_binding });
-        } catch (err) {
-          console.warn("Failed to collect lockdown attestation:", err);
-        }
+      const candidateContext = {
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        class_id: classId || undefined,
+        class_name: className.trim() || undefined,
+        guest_key: guestKey,
+      };
+      try {
+        const collected = await collectLockdownAttestation(examCode.trim().toUpperCase(), candidateContext);
+        lockdownAttestation = collected.proof;
+        setAppVersion(collected.appVersion);
+        setHasVerifiedProof(true);
+      } catch (err) {
+        const version = secureBrowserVersion();
+        setAppVersion(version);
+        setHasVerifiedProof(false);
+        const message = err instanceof Error ? err.message : "Native attestation could not be collected.";
+        console.warn("Failed to collect lockdown attestation:", err);
+        setAttestationError(sanitizeAttestationDetail(message));
       }
 
       // Do not ask the web server to sign an assertion: that endpoint was
@@ -185,9 +196,14 @@ export function ExamAccessClient({
           launchUrl: data.launch_url,
           reason: data.lockdown_reason,
         });
+        if (activeLockdown || lockdownAttestation) {
+          const serverDiagnostic = `[step 5/5 server admission] ${sanitizeAttestationDetail(data.lockdown_reason ?? "proof rejected")} · app v${secureBrowserVersion()}`;
+          setAttestationError(attestationError ? `${attestationError} → ${serverDiagnostic}` : serverDiagnostic);
+        }
       }
       return setError(data?.error ?? "Access denied.");
     }
+    if (lockdownAttestation) setHasVerifiedProof(true);
 
     const saved = saveCandidateAttemptSession(
       typeof window !== "undefined" ? window.localStorage : null,
@@ -302,14 +318,26 @@ export function ExamAccessClient({
               <div><span>03</span><p>{t("examAccess.resumeReconnect")}</p></div>
             </div>
 
-            {isLockdownClient && (
+            {hasVerifiedProof && (
               <div
                 role="status"
                 aria-label="Secure environment active"
+                data-testid="lockdown-verified-badge"
                 className="mb-5 flex items-center gap-2 rounded-xl border border-emerald-600/25 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-900 shadow-sm"
               >
                 <ShieldCheck className="h-4 w-4 text-emerald-700 shrink-0" />
                 <span>{t("examAccess.lockdownActive")}</span>
+              </div>
+            )}
+            {isLockdownClient && !hasVerifiedProof && (
+              <div
+                role="status"
+                aria-label="Secure environment pending verification"
+                data-testid="lockdown-pending-badge"
+                className="mb-5 flex items-center gap-2 rounded-xl border border-evergreen-900/15 bg-cream/60 px-4 py-3 text-xs font-semibold text-evergreen-900"
+              >
+                <ShieldAlert className="h-4 w-4 shrink-0" />
+                <span>EVALORA Secure Exam Browser detected (app v{appVersion}) — attestation pending</span>
               </div>
             )}
 
@@ -452,6 +480,11 @@ export function ExamAccessClient({
 
             <form onSubmit={submit} className="space-y-4">
               {error && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+              {attestationError && (
+                <p role="status" data-testid="attestation-diagnostic" className="rounded-lg border border-amber-600/30 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+                  Secure Browser diagnostics: {attestationError}
+                </p>
+              )}
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="First Name">

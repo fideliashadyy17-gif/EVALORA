@@ -84,6 +84,13 @@ wait_for_log 'EVALORA_LAUNCH: bridge_ready=true' 'native attestation bridge inje
 assert_alive 'deep link'
 assert_no_crash_report
 
+# 3. Real admission E2E: drive the actual WebView form, require a native
+#    challenge signature and reach the first question. A bridge that is merely
+#    "ready" is NOT accepted as proof.
+adb shell am force-stop "$PKG"
+adb logcat -c
+python3 scripts/android_emulator_admission.py "$VERSION" "IB-MYP-PREMIUM-DEMO" "$API"
+
 echo "=== EVALORA_LAUNCH log (API $API) ==="
 adb logcat -d | grep 'EVALORA_LAUNCH' | tail -20
-echo "PASS: signed release $VERSION launches standalone and from exam link on API $API"
+echo "PASS: signed release $VERSION launches and completes real admission to the first question on API $API"

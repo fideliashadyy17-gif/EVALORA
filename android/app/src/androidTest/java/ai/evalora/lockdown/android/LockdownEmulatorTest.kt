@@ -13,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.bouncycastle.jce.provider.BouncyCastleProvider
@@ -85,6 +86,64 @@ class LockdownEmulatorTest {
         assertTrue(verifier.verify(sigBytes))
         // Re-reading the same identity must return the exact same key (fail-closed, never rotate).
         assertEquals(pem, DeviceIdentity(context, policy()).publicKeyPem())
+    }
+
+    @Test
+    fun nativeAttestationReachesProductionChallengeAndSignsForAndroid() {
+        val p = policy()
+        val identity = DeviceIdentity(context, p)
+        val candidate = JSONObject()
+            .put("first_name", "EVALORA")
+            .put("last_name", "ANDROID-E2E")
+            .put("guest_key", "evalora-android-e2e-20261228")
+        candidate.put("candidate_binding", identity.candidateBinding(candidate))
+        val proof = identity.createAttestation("IB-MYP-PREMIUM-DEMO", candidate, LockdownPolicy.DEFAULT_HOST)
+        assertEquals("android", proof.getString("platform"))
+        assertEquals(p.currentVersion, proof.getString("app_version"))
+        assertTrue(proof.getString("signature").matches(Regex("^[A-Za-z0-9_-]{40,100}$")))
+        // The returned proof is verified offline against the same public key the
+        // challenge endpoint received — a ready bridge alone is never proof.
+        val body = identity.publicKeyPem()
+            .replace("-----BEGIN PUBLIC KEY-----", "")
+            .replace("-----END PUBLIC KEY-----", "")
+            .replace(Regex("\\s"), "")
+        val publicKey = KeyFactory.getInstance("Ed25519", BouncyCastleProvider())
+            .generatePublic(X509EncodedKeySpec(Base64.getDecoder().decode(body)))
+        val verifier = Signature.getInstance("Ed25519", BouncyCastleProvider())
+        verifier.initVerify(publicKey)
+        verifier.update(identity.challengeMessage(proof).toByteArray(Charsets.UTF_8))
+        assertTrue(verifier.verify(Base64.getUrlDecoder().decode(proof.getString("signature"))))
+    }
+
+    @Test
+    fun nativeSignsWebViewSuppliedChallengeAndRefusesMismatchedContext() {
+        val p = policy()
+        val identity = DeviceIdentity(context, p)
+        val candidate = JSONObject()
+            .put("first_name", "EVALORA")
+            .put("last_name", "ANDROID-E2E")
+            .put("guest_key", "evalora-android-webview-challenge")
+        candidate.put("candidate_binding", identity.candidateBinding(candidate))
+        val challenge = JSONObject()
+            .put("challenge_id", "22222222-2222-4222-8222-222222222222")
+            .put("nonce", "offline-webview-challenge-nonce")
+            .put("expires_at", "2027-01-01T00:00:00.000Z")
+            .put("exam_code", "IB-MYP-PREMIUM-DEMO")
+            .put("candidate_binding", candidate.getString("candidate_binding"))
+            .put("session_id", "evalora-android-webview-challenge")
+            .put("platform", "android")
+            .put("app_version", p.currentVersion)
+        val proof = identity.createAttestation("IB-MYP-PREMIUM-DEMO", candidate, "https://evalora.invalid", challenge)
+        assertEquals("android", proof.getString("platform"))
+        assertTrue(proof.getString("signature").matches(Regex("^[A-Za-z0-9_-]{40,100}$")))
+        val badPlatform = JSONObject(challenge.toString()).put("platform", "win32")
+        assertThrows(DeviceIdentity.AttestationStep::class.java) {
+            identity.createAttestation("IB-MYP-PREMIUM-DEMO", candidate, "https://evalora.invalid", badPlatform)
+        }
+        val badBinding = JSONObject(challenge.toString()).put("candidate_binding", "f".repeat(64))
+        assertThrows(DeviceIdentity.AttestationStep::class.java) {
+            identity.createAttestation("IB-MYP-PREMIUM-DEMO", candidate, "https://evalora.invalid", badBinding)
+        }
     }
 
     @Test
