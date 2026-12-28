@@ -199,15 +199,7 @@ jobs:
             sleep 15
             adb shell uiautomator dump /sdcard/w.xml
             adb shell cat /sdcard/w.xml > /tmp/w.xml
-            python3 -c '
-import xml.etree.ElementTree as ET
-r=ET.parse("/tmp/w.xml").getroot()
-ns=[n for n in r.iter("node")]
-print("::warning::PROBE_COUNT", len(ns))
-for n in ns[:35]:
-    line=" ".join(f"{k}={v}" for k,v in n.attrib.items() if k in ("class","text","hint","content-desc","bounds"))
-    print(f"::warning::PROBE_NODE {line[:260]}")
-            '
+            python3 -c "import xml.etree.ElementTree as ET; r=ET.parse('/tmp/w.xml').getroot(); ns=list(r.iter('node')); print('::warning::PROBE_COUNT', len(ns)); [print('::warning::PROBE_NODE', ' '.join(f'{k}={v}' for k,v in n.attrib.items() if k in ('class','text','hint','content-desc','bounds'))[:260]) for n in ns[:35]]"
 
       - name: Verify signed release APK startup on Android 14 (API 34)
         uses: reactivecircus/android-emulator-runner@v2
