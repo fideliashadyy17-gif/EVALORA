@@ -79,6 +79,7 @@ export function ExamJoinClient({
   const [dismissedActivePointer, setDismissedActivePointer] = useState(false);
   const [switchingAccount, setSwitchingAccount] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [attestationError, setAttestationError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [isLockdownClient, setIsLockdownClient] = useState(() => isSecureBrowserEnvironment());
@@ -104,12 +105,24 @@ export function ExamJoinClient({
       : null,
   );
 
+  // The native bridge can be injected slightly after the web page hydrates
+  // (WebView onPageFinished on Android). Keep checking until it appears so the
+  // admission screen never claims a native app is an ordinary browser.
   useEffect(() => {
     if (isSecureBrowserEnvironment()) {
       setIsLockdownClient(true);
       setLockdownAlert(null);
       persistSecureBrowserState();
+      return;
     }
+    const timer = window.setInterval(() => {
+      if (!isSecureBrowserEnvironment()) return;
+      setIsLockdownClient(true);
+      setLockdownAlert(null);
+      persistSecureBrowserState();
+      window.clearInterval(timer);
+    }, 250);
+    return () => window.clearInterval(timer);
   }, []);
 
   useEffect(() => {
@@ -177,8 +190,11 @@ export function ExamJoinClient({
           const candidateContext = { first_name: firstName.trim(), last_name: lastName.trim(), class_id: classId, guest_key: guestKey, identity };
           const candidate_binding = await createLockdownCandidateBinding(candidateContext);
           lockdownAttestation = await lockdownApi.getAttestation(code.trim().toUpperCase(), { ...candidateContext, candidate_binding });
+          setAttestationError(null);
         } catch (e) {
+          const message = e instanceof Error ? e.message : "Native attestation could not be collected.";
           console.warn("Failed to collect lockdown attestation:", e);
+          setAttestationError(message);
         }
       }
 
@@ -227,6 +243,7 @@ export function ExamJoinClient({
           downloadUrl: data.download_url || "/download/secure-browser",
           reason: data.lockdown_reason,
         });
+        if (activeLockdown || lockdownAttestation) setAttestationError(data.lockdown_reason ?? null);
       }
       return setError(data?.error ?? "Access denied.");
     }
@@ -456,6 +473,11 @@ export function ExamJoinClient({
 
             <form onSubmit={submit} className="mt-5 space-y-4">
               {error && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+              {attestationError && (
+                <p role="status" className="rounded-lg border border-amber-600/30 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+                  Secure Browser diagnostics: {attestationError}
+                </p>
+              )}
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="First Name"><Input value={firstName} onChange={(e) => setFirstName(e.target.value)} required autoComplete="off" placeholder="First name *" /></Field>
                 <Field label="Last Name"><Input value={lastName} onChange={(e) => setLastName(e.target.value)} required autoComplete="off" placeholder="Last name *" /></Field>

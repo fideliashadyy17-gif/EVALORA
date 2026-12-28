@@ -70,6 +70,7 @@ adb logcat -c
 adb shell am start -n "$PKG/.MainActivity"
 wait_for_log 'EVALORA_LAUNCH: entry=https://evalora-edu.online/exam-access' 'standalone entry navigation' 30
 wait_for_log 'EVALORA_LAUNCH: page_loaded=https://evalora-edu.online/exam-access' 'standalone page loaded' 45
+wait_for_log 'EVALORA_LAUNCH: bridge_ready=true' 'native attestation bridge injected (standalone)' 45
 assert_alive 'standalone'
 assert_no_crash_report
 
@@ -79,6 +80,7 @@ adb logcat -c
 adb shell am start -a android.intent.action.VIEW -d 'evalora-lockdown://join/AbCd1234?code=M10G11EL-AP26' -p "$PKG"
 wait_for_log 'EVALORA_LAUNCH: deep_link=evalora-lockdown://join/AbCd1234' 'deep link received' 30
 wait_for_log 'EVALORA_LAUNCH: page_loaded=https://evalora-edu.online/exam/join/AbCd1234' 'deep link exam page loaded' 45
+wait_for_log 'EVALORA_LAUNCH: bridge_ready=true' 'native attestation bridge injected (deep link)' 45
 assert_alive 'deep link'
 assert_no_crash_report
 

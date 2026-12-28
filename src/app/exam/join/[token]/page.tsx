@@ -9,7 +9,7 @@ import {
 } from "@/lib/exam-access";
 import { buildLockdownLaunchUrl, parseLockdownSettings } from "@/lib/lockdown";
 import { getEntitlement } from "@/lib/entitlements";
-import { resolveProctoringConfig } from "@/lib/proctoringConfig";
+import { deviceChecksForExam, resolveProctoringConfig } from "@/lib/proctoringConfig";
 import { examExperienceFromLimits } from "@/lib/examExperience";
 import { detectExamLanguage } from "@/lib/examLanguage";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
@@ -95,11 +95,7 @@ export default async function SharedExamJoinPage({
       .eq("exam_id", exam.id),
   ]);
   const experience = examExperienceFromLimits(entitlement.limits);
-  const deviceChecks = {
-    camera: proctoring.requireCameraCheck,
-    microphone: proctoring.requireMicrophoneCheck,
-    browser: proctoring.requireBrowserCheck,
-  };
+  const deviceChecks = deviceChecksForExam(proctoring, examSettings);
   const language = detectExamLanguage(
     examSettings.language,
     [exam.title, exam.description, exam.instructions].filter(Boolean).join("\n"),

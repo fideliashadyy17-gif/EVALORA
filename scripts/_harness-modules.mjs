@@ -157,6 +157,12 @@ export async function installTypeScriptLoader() {
         const source = stripTypeScriptTypes(readFileSync(new URL(url), "utf8"), { mode: "transform" });
         return { format: "module", source, shortCircuit: true };
       }
+      // Node 22 requires `with { type: "json" }` for ESM JSON imports from
+      // TypeScript's `import raw from "*.json"`; resolve them identically to
+      // the Next.js bundler so offline suites can exercise real modules.
+      if (url.startsWith("file:") && url.endsWith(".json")) {
+        return { format: "json", source: readFileSync(new URL(url), "utf8"), shortCircuit: true };
+      }
       return nextLoad(url, context);
     },
   });

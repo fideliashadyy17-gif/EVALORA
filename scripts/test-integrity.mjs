@@ -182,7 +182,14 @@ function harness({ policyOverrides = {}, reportResult = null, reportThrows = fal
   h.window.fire("paste", spy("paste"));
   h.window.fire("cut", spy("cut"));
   h.window.fire("contextmenu", spy("contextmenu"));
-  h.document.fire("fullscreenchange");
+  h.document.fire("fullscreenchange"); // no real fullscreen entry: must not warn
+  await tick();
+  ok("a spurious fullscreenchange with no fullscreen entry is ignored", !h.sent.some((s) => s.event === "fullscreen_exit"));
+  h.document.fullscreenElement = {};
+  h.document.fire("fullscreenchange"); // real entry
+  await tick();
+  h.document.fullscreenElement = null;
+  h.document.fire("fullscreenchange"); // real exit
   await tick();
   ok("clipboard, context menu and full-screen exit are all reported", ["copy", "paste", "context_menu", "fullscreen_exit"].every((e) => h.sent.some((s) => s.event === e)));
   ok("each blocked clipboard or context-menu action is cancelled, not just logged", ["copy", "paste", "cut", "contextmenu"].every((t) => cancelled.includes(t)));

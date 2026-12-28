@@ -12,6 +12,7 @@
 
 import { useEffect, useState } from "react";
 import { QuestionRunner } from "@/components/QuestionRunner";
+import { DiagramEditorDialog } from "@/components/editor/DiagramEditorDialog";
 import { CalculatorLauncher } from "@/components/Calculator";
 import { FormulaPanel } from "@/app/take-exam/[attemptId]/FormulaPanel";
 import { publicIbInteractive, type IbInteractiveConfig } from "@/lib/ibInteractive";
@@ -737,6 +738,75 @@ export function FloatingToolsHarness() {
         <h2 className="font-semibold">Question workspace</h2>
         <p>The question text and answer area stay visible while the tools are open.</p>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Floating diagram editor + post-warning recovery harness.
+ * Drives the real DiagramEditorDialog and QuestionRunner numeric interface.
+ */
+export function FloatingEditorHarness() {
+  const [spec, setSpec] = useState<unknown>(null);
+  const [answer, setAnswer] = useState<Record<string, unknown> | null>(null);
+  const [warningOpen, setWarningOpen] = useState(false);
+  const [savedCount, setSavedCount] = useState(0);
+  const question = {
+    question_id: "harness-q5",
+    quiz_question_id: "harness-q5",
+    type: "numeric",
+    points: 2,
+    prompt: "Q5 — Enter the value of x (try 3,5, spaces or signs).",
+    config: { numeric_answer: 7, tolerance: 0.01 },
+    options: [],
+    media_url: null,
+    media_type: null,
+  };
+  return (
+    <div
+      data-harness="floating-editor"
+      data-harness-payload={JSON.stringify({ spec, answer, warningOpen, savedCount })}
+      className="min-h-screen bg-cream p-4"
+    >
+      <div className="exam-question-card mx-auto max-w-3xl rounded-xl border bg-white p-6">
+        <h2 className="font-semibold">Question 5 — visible while the graph editor is open</h2>
+        <p className="mb-4 text-xs text-ink-soft">The graph tool is a small movable window, never a full-screen blocker.</p>
+        {warningOpen && (
+          <div role="alert" data-testid="integrity-warning" className="mb-4 rounded-xl border-2 border-amber-400 bg-amber-50 p-3 text-sm">
+            <p>The assessment window lost focus.</p>
+            <p className="text-xs">Your answers are safe and saved. This notice does not lock your paper.</p>
+            <button
+              type="button"
+              data-testid="integrity-warning-continue"
+              onClick={() => setWarningOpen(false)}
+              className="mt-2 rounded-lg bg-amber-800 px-3 py-1.5 text-xs font-bold text-white"
+            >
+              Continue answering
+            </button>
+          </div>
+        )}
+        <button
+          type="button"
+          data-testid="harness-show-warning"
+          onClick={() => setWarningOpen(true)}
+          className="mb-4 rounded-lg border px-3 py-1.5 text-xs font-semibold"
+        >
+          Simulate integrity warning
+        </button>
+        <QuestionRunner
+          question={question}
+          initial={answer}
+          autosave
+          onAnswer={(payload) => { setAnswer(payload); setSavedCount((n) => n + 1); }}
+          submitLabel="Save answer"
+        />
+      </div>
+      <DiagramEditorDialog
+        kind="graph"
+        initial={spec}
+        onSave={setSpec}
+        onClose={() => { /* close keeps the draft in the floating window */ }}
+      />
     </div>
   );
 }
