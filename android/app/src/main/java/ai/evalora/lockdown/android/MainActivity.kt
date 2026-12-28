@@ -72,7 +72,20 @@ class MainActivity : Activity() {
         devicePolicyManager.isDeviceOwnerApp(packageName)
 
     private fun currentOrigin(): String {
-        val current = webView.url
+        // WebView.getUrl() is UI-thread confined; read it safely even when the
+        // native bridge calls originProvider() from its own worker thread.
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var current: String? = null
+        val read = Runnable {
+            try { current = if (this::webView.isInitialized) webView.url else null } catch (_: Exception) { /* fall back */ }
+            latch.countDown()
+        }
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            read.run()
+        } else {
+            handler.post(read)
+            latch.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
         if (!current.isNullOrBlank()) {
             try {
                 val uri = Uri.parse(current)

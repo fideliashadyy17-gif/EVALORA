@@ -15,7 +15,13 @@ import {
   type ActiveCandidatePointer,
 } from "@/lib/examCandidateSession";
 import { createClient } from "@/lib/supabase/client";
-import { createLockdownCandidateBinding, isSecureBrowserEnvironment, persistSecureBrowserState } from "@/lib/lockdownClient";
+import {
+  collectLockdownAttestation,
+  isSecureBrowserEnvironment,
+  persistSecureBrowserState,
+  sanitizeAttestationDetail,
+  secureBrowserVersion,
+} from "@/lib/lockdownClient";
 import { detectLockdownPlatform, type LockdownPlatform } from "@/lib/lockdownDevice";
 import { Download, ExternalLink, ShieldAlert, ShieldCheck } from "lucide-react";
 import Link from "next/link";
@@ -80,6 +86,8 @@ export function ExamJoinClient({
   const [switchingAccount, setSwitchingAccount] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attestationError, setAttestationError] = useState<string | null>(null);
+  const [hasVerifiedProof, setHasVerifiedProof] = useState(false);
+  const [appVersion, setAppVersion] = useState<string>("unknown");
   const [busy, setBusy] = useState(false);
 
   const [isLockdownClient, setIsLockdownClient] = useState(() => isSecureBrowserEnvironment());
@@ -109,17 +117,19 @@ export function ExamJoinClient({
   // (WebView onPageFinished on Android). Keep checking until it appears so the
   // admission screen never claims a native app is an ordinary browser.
   useEffect(() => {
-    if (isSecureBrowserEnvironment()) {
+    const detected = () => {
+      setAppVersion(secureBrowserVersion());
       setIsLockdownClient(true);
       setLockdownAlert(null);
       persistSecureBrowserState();
+    };
+    if (isSecureBrowserEnvironment()) {
+      detected();
       return;
     }
     const timer = window.setInterval(() => {
       if (!isSecureBrowserEnvironment()) return;
-      setIsLockdownClient(true);
-      setLockdownAlert(null);
-      persistSecureBrowserState();
+      detected();
       window.clearInterval(timer);
     }, 250);
     return () => window.clearInterval(timer);
@@ -167,7 +177,7 @@ export function ExamJoinClient({
     if (activeLockdown || lockdownRequired) {
       const lockdownApi = (window as unknown as {
         __EVALORA_SECURE_LOCKDOWN__?: {
-          getAttestation: (examCode: string, context: { first_name: string; last_name: string; class_id: string; guest_key: string; identity: Record<string, string>; candidate_binding: string }) => Promise<unknown>;
+          appVersion?: string;
           checkIntegrity?: () => Promise<{ secure?: boolean; display_count?: number }>;
         };
       }).__EVALORA_SECURE_LOCKDOWN__;
@@ -187,15 +197,25 @@ export function ExamJoinClient({
       }
       if (lockdownApi) {
         try {
-          const candidateContext = { first_name: firstName.trim(), last_name: lastName.trim(), class_id: classId, guest_key: guestKey, identity };
-          const candidate_binding = await createLockdownCandidateBinding(candidateContext);
-          lockdownAttestation = await lockdownApi.getAttestation(code.trim().toUpperCase(), { ...candidateContext, candidate_binding });
+          const collected = await collectLockdownAttestation(
+            code.trim().toUpperCase(),
+            { first_name: firstName.trim(), last_name: lastName.trim(), class_id: classId, guest_key: guestKey, identity },
+          );
+          lockdownAttestation = collected.proof;
+          setAppVersion(collected.appVersion);
           setAttestationError(null);
+          setHasVerifiedProof(true);
         } catch (e) {
+          const version = secureBrowserVersion();
+          setAppVersion(version);
+          setHasVerifiedProof(false);
           const message = e instanceof Error ? e.message : "Native attestation could not be collected.";
           console.warn("Failed to collect lockdown attestation:", e);
-          setAttestationError(message);
+          setAttestationError(sanitizeAttestationDetail(message));
         }
+      } else {
+        setHasVerifiedProof(false);
+        setAttestationError(`[step 1/4 native bridge] native application bridge is not available · app v${secureBrowserVersion()}`);
       }
 
       // Never mint or fetch a server-signed client assertion here. The server
@@ -243,10 +263,17 @@ export function ExamJoinClient({
           downloadUrl: data.download_url || "/download/secure-browser",
           reason: data.lockdown_reason,
         });
-        if (activeLockdown || lockdownAttestation) setAttestationError(data.lockdown_reason ?? null);
+        if (activeLockdown || lockdownAttestation) {
+          // Keep the failing native step and app version; append the server's
+          // reason without erasing the earlier diagnostic.
+          const stepDiagnostic = attestationError;
+          const serverDiagnostic = `[step 5/5 server admission] ${sanitizeAttestationDetail(data.lockdown_reason ?? "proof rejected")} · app v${secureBrowserVersion()}`;
+          setAttestationError(stepDiagnostic ? `${stepDiagnostic} → ${serverDiagnostic}` : serverDiagnostic);
+        }
       }
       return setError(data?.error ?? "Access denied.");
     }
+    if (lockdownAttestation) setHasVerifiedProof(true);
     const saved = saveCandidateAttemptSession(
       typeof window !== "undefined" ? window.localStorage : null,
       typeof window !== "undefined" ? window.sessionStorage : null,
@@ -460,21 +487,33 @@ export function ExamJoinClient({
               </div>
             )}
 
-            {isLockdownClient && (
+            {hasVerifiedProof && (
               <div
                 role="status"
                 aria-label="Secure environment active"
+                data-testid="lockdown-verified-badge"
                 className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-600/25 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-900 shadow-sm"
               >
                 <ShieldCheck className="h-4 w-4 text-emerald-700 shrink-0" />
                 <span>Verified EVALORA Secure Exam Browser Environment Active</span>
               </div>
             )}
+            {isLockdownClient && !hasVerifiedProof && (
+              <div
+                role="status"
+                aria-label="Secure environment pending verification"
+                data-testid="lockdown-pending-badge"
+                className="mt-4 flex items-center gap-2 rounded-xl border border-evergreen-900/15 bg-cream/60 px-4 py-3 text-xs font-semibold text-evergreen-900"
+              >
+                <ShieldAlert className="h-4 w-4 shrink-0" />
+                <span>EVALORA Secure Exam Browser detected (app v{appVersion}) — attestation pending</span>
+              </div>
+            )}
 
             <form onSubmit={submit} className="mt-5 space-y-4">
               {error && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
               {attestationError && (
-                <p role="status" className="rounded-lg border border-amber-600/30 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+                <p role="status" data-testid="attestation-diagnostic" className="rounded-lg border border-amber-600/30 bg-amber-50 px-4 py-3 text-xs text-amber-900">
                   Secure Browser diagnostics: {attestationError}
                 </p>
               )}

@@ -21,13 +21,13 @@ on:
         description: "Tag de la release (doit correspondre à lockdown/policy.json)"
         type: string
         required: true
-        default: "v1.0.2"
+        default: "v1.0.3"
 
 permissions:
   contents: write
 
 env:
-  POLICY_VERSION: "1.0.2"
+  POLICY_VERSION: "1.0.3"
 
 jobs:
   build:
@@ -210,7 +210,35 @@ jobs:
           disable-linux-hw-accel: auto
           emulator-boot-timeout: 900
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-metrics
-          script: cd android && gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace
+          script: |
+            mkdir -p /tmp/evalora-inst
+            adb logcat -c || true
+            RC=0
+            (cd android && gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace) > /tmp/evalora-inst/gradle-test.log 2>&1 || RC=$?
+            adb logcat -d > /tmp/evalora-inst/logcat.txt 2>&1 || true
+            exit $RC
+
+      - name: Emit instrumentation error annotations
+        if: failure()
+        shell: bash
+        run: |
+          if [ -f /tmp/evalora-inst/gradle-test.log ]; then
+            python3 -c "import glob, re, xml.etree.ElementTree as ET; xmls=glob.glob('android/app/build/outputs/androidTest-results/**/*.xml', recursive=True); fails=[(tc.attrib.get('classname',''), tc.attrib.get('name',''), re.sub(r'\s+',' ', ((tc.find('failure').attrib.get('message') or '') + ' ' + (tc.find('failure').text or '')).strip())[:700]) for p in xmls for tc in ET.parse(p).getroot().iter('testcase') if tc.find('failure') is not None]; [print(f'::error::TEST_FAIL {c}.{n}: {m}') for c,n,m in fails]; lines=open('/tmp/evalora-inst/gradle-test.log', errors='replace').read().splitlines(); errs=[l for l in lines if any(k in l for k in ('e: ','FAILURE:','AssertionError','Exception','FAILED','Caused by:','Execution failed'))]; (None if fails else [print('::error::GRADLE_ERR ' + l.replace(chr(13),' ')[:400]) for l in (errs[-10:] if errs else lines[-10:])])"
+          else
+            echo "::error::gradle-test.log not found"
+          fi
+
+      - name: Upload instrumentation logcat and test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evalora-instrumentation-diagnostics
+          path: |
+            /tmp/evalora-inst/gradle-test.log
+            /tmp/evalora-inst/logcat.txt
+            android/app/build/reports/androidTests/
+            android/app/build/outputs/androidTest-results/
+          if-no-files-found: ignore
 
   publish:
     name: Publish signed APK + SHA-256 to GitHub Release
