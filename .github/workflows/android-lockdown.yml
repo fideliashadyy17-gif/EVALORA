@@ -190,14 +190,24 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-metrics
           script: |
             adb install -r "$SIGNED_APK"
-            adb shell pm list packages | grep -i talkback || true
-            adb shell settings put secure enabled_accessibility_services 'com.google.android.marvin.talkback/com.google.android.android.TalkBackService' || true
+            echo "::warning::PROBE_PACKAGES $(adb shell pm list packages | tr '\n' ' ')"
+            adb shell settings put secure enabled_accessibility_services 'com.google.android.marvin.talkback/com.google.android.marvin.talkback.TalkBackService' || true
+            adb shell settings get secure enabled_accessibility_services || true
             adb shell am force-stop ai.evalora.lockdown.android
             adb logcat -c
             adb shell am start -a android.intent.action.VIEW -d 'evalora-lockdown://join/a1000000-0000-4000-8000-00000000f001?code=IB-MYP-PREMIUM-DEMO' -p ai.evalora.lockdown.android
             sleep 15
             adb shell uiautomator dump /sdcard/w.xml
-            adb shell cat /sdcard/w.xml | tr '>' '>\n' | grep -o '<node[^>]*>' | head -30 | while IFS= read -r line; do echo "::warning::PROBE_NODE ${line:0:240}"; done
+            adb shell cat /sdcard/w.xml > /tmp/w.xml
+            python3 -c '
+import xml.etree.ElementTree as ET
+r=ET.parse("/tmp/w.xml").getroot()
+ns=[n for n in r.iter("node")]
+print("::warning::PROBE_COUNT", len(ns))
+for n in ns[:35]:
+    line=" ".join(f"{k}={v}" for k,v in n.attrib.items() if k in ("class","text","hint","content-desc","bounds"))
+    print(f"::warning::PROBE_NODE {line[:260]}")
+            '
 
       - name: Verify signed release APK startup on Android 14 (API 34)
         uses: reactivecircus/android-emulator-runner@v2
