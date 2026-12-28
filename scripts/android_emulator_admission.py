@@ -16,10 +16,17 @@ import xml.etree.ElementTree as ET
 
 VERSION = sys.argv[1]
 EXAM_CODE = sys.argv[2]
+API = sys.argv[3] if len(sys.argv) > 3 else "?"
 PKG = "ai.evalora.lockdown.android"
 DEEP_LINK = "evalora-lockdown://join/a1000000-0000-4000-8000-00000000f001?code=" + EXAM_CODE
 FIRST_NAME = "EVALORA"
 LAST_NAME = "ANDROIDPROOF"
+
+
+def annotation(level, message):
+    """Surface sanitized E2E diagnostics as GitHub Actions annotations (no secrets)."""
+    clean = message.replace("\r", " ").replace("\n", " %n ").replace("%", "%25")
+    print(f"::{level}::{clean}", flush=True)
 
 
 def adb(*args, check=True):
@@ -60,11 +67,18 @@ def dump_nodes():
     return nodes
 
 
-def describe(nodes):
-    return "\n".join(
+def describe(nodes, annotate=False):
+    summary = "\n".join(
         f"  {n['class']} text={n['text']!r} desc={n['desc']!r} hint={n['hint']!r} at ({n['cx']},{n['cy']})"
         for n in nodes if n["text"] or n["desc"] or n["hint"] or "EditText" in n["class"] or "Button" in n["class"]
     )
+    if annotate:
+        visible = [n for n in nodes if n["text"] or n["desc"] or n["hint"] or "EditText" in n["class"] or "Button" in n["class"]]
+        annotation("warning", "E2E UI API " + API + ": " + " | ".join(
+            f"{n['class'].split('.')[-1]}:{n['text'][:40]}:{n['hint'][:40]}:{n['desc'][:40]}@{n['cx']},{n['cy']}"
+            for n in visible[:14]
+        ))
+    return summary
 
 
 def find(nodes, *needles, exclude=()):
@@ -96,6 +110,7 @@ def wait_for_log(pattern, label, tries=45):
             print(f"OK: {label}")
             return
         time.sleep(2)
+    annotation("error", f"E2E API {API}: {label} (pattern {pattern!r} missing)")
     print(f"FAIL: {label} (pattern {pattern!r} not in logcat)")
     print("Last EVALORA_LAUNCH lines:")
     print("\n".join(line for line in logcat().splitlines() if "EVALORA_LAUNCH" in line)[-30:])
@@ -117,8 +132,9 @@ for attempt in range(30):
         break
     time.sleep(1)
 if not form:
+    annotation("error", "E2E API " + API + ": join form did not appear")
     print("FAIL: join form did not appear in WebView accessibility tree")
-    print(describe(dump_nodes()))
+    print(describe(dump_nodes(), annotate=True))
     raise SystemExit(1)
 print("OK: real join form is visible")
 
@@ -128,8 +144,9 @@ type_text(FIRST_NAME)
 nodes = dump_nodes()
 last = find(nodes, "last name")
 if not last:
+    annotation("error", "E2E API " + API + ": last-name field not found")
     print("FAIL: last-name field not found")
-    print(describe(nodes))
+    print(describe(nodes, annotate=True))
     raise SystemExit(1)
 tap(last)
 type_text(LAST_NAME)
@@ -139,8 +156,9 @@ type_text(LAST_NAME)
 nodes = dump_nodes()
 select = find(nodes, "select your class", "class") or find(nodes, "class")
 if not select:
+    annotation("error", "E2E API " + API + ": class selector not found")
     print("FAIL: class selector not found")
-    print(describe(nodes))
+    print(describe(nodes, annotate=True))
     raise SystemExit(1)
 tap(select)
 time.sleep(0.4)
@@ -170,9 +188,11 @@ for attempt in range(15):
         break
     time.sleep(1)
 if not submit:
+    annotation("error", "E2E API " + API + ": admission submit button not found")
     print("FAIL: admission submit button not found")
-    print(describe(dump_nodes()))
+    print(describe(dump_nodes(), annotate=True))
     raise SystemExit(1)
+annotation("notice", f"E2E API {API}: submit button {submit['text']!r} found")
 print(f"OK: submit button {submit['text']!r} found")
 tap(submit)
 
@@ -182,6 +202,7 @@ wait_for_log(r"attestation_signed=true platform=android app_version=" + re.escap
 wait_for_log(r"page_loaded=https://evalora-edu\.online/take-exam/", "admission reached the examination paper")
 
 if re.search(r"attestation_failed_step=", logcat()):
+    annotation("error", f"E2E API {API}: attestation_failed_step in logcat")
     print("FAIL: native attestation reported a failing step")
     print("\n".join(line for line in logcat().splitlines() if "attestation_failed_step=" in line))
     raise SystemExit(1)
@@ -191,16 +212,18 @@ for attempt in range(30):
     nodes = dump_nodes()
     body = " ".join(f"{n['text']} {n['desc']}" for n in nodes).lower()
     if "missing native application challenge proof" in body:
+        annotation("error", f"E2E API {API}: admission rejected the proof (Missing native application challenge proof)")
         print("FAIL: server rejected the proof (Missing native application challenge proof)")
-        print(describe(nodes))
+        print(describe(nodes, annotate=True))
         raise SystemExit(1)
     first_question = find(nodes, "question 1") or find(nodes, "q1") or find(nodes, "question", "1")
     if first_question:
         break
     time.sleep(1)
 if not first_question:
+    annotation("error", "E2E API " + API + ": first question not visible after admission")
     print("FAIL: first question not visible after admission")
-    print(describe(dump_nodes()))
+    print(describe(dump_nodes(), annotate=True))
     raise SystemExit(1)
 
 print(f"OK: first question visible ({first_question['text']!r})")
