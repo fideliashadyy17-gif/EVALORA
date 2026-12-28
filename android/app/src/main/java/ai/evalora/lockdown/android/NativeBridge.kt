@@ -1,5 +1,7 @@
 package ai.evalora.lockdown.android
 
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -21,6 +23,8 @@ class NativeBridge(
     private val originProvider: () -> String,
     private val deviceStateProvider: () -> JSONObject,
 ) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+
     @JavascriptInterface
     fun call(method: String, argsJson: String, callbackId: String) {
         Thread {
@@ -56,7 +60,7 @@ class NativeBridge(
                         .put("platform", "android")
                         .put("policySchemaVersion", 1)
                     "flushSaves" -> {
-                        webViewProvider()?.post {
+                        mainHandler.post {
                             webViewProvider()?.evaluateJavascript(
                                 "window.dispatchEvent(new Event('evalora:native-flush'));", null,
                             )
@@ -75,7 +79,7 @@ class NativeBridge(
                 payload = JSONObject().put("message", safeMessage)
             }
             val result = payload.toString()
-            webViewProvider()?.post {
+            mainHandler.post {
                 webViewProvider()?.evaluateJavascript(
                     "window.__EVALORA_CB_RESULT__(${JSONObject.quote(callbackId)},$ok,${JSONObject.quote(result)})",
                     null,
@@ -86,7 +90,7 @@ class NativeBridge(
 
     fun dispatchSecurityEvent(event: JSONObject) {
         val payload = JSONObject.quote(event.toString())
-        webViewProvider()?.post {
+        mainHandler.post {
             webViewProvider()?.evaluateJavascript("window.__EVALORA_DISPATCH_SECURITY_EVENT__($payload);", null)
         }
     }
