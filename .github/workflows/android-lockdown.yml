@@ -179,6 +179,26 @@ jobs:
           echo "SIGNED_APK=$APK" >> "$GITHUB_ENV"
           echo "Found signed release APK: $APK"
 
+      - name: PROBE WebView accessibility
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-linux-hw-accel: auto
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-metrics
+          script: |
+            adb install -r "$SIGNED_APK"
+            adb shell pm list packages | grep -i talkback || true
+            adb shell settings put secure enabled_accessibility_services 'com.google.android.marvin.talkback/com.google.android.android.TalkBackService' || true
+            adb shell am force-stop ai.evalora.lockdown.android
+            adb logcat -c
+            adb shell am start -a android.intent.action.VIEW -d 'evalora-lockdown://join/a1000000-0000-4000-8000-00000000f001?code=IB-MYP-PREMIUM-DEMO' -p ai.evalora.lockdown.android
+            sleep 15
+            adb shell uiautomator dump /sdcard/w.xml
+            adb shell cat /sdcard/w.xml | tr '>' '>\n' | grep -o '<node[^>]*>' | head -30 | while IFS= read -r line; do echo "::warning::PROBE_NODE ${line:0:240}"; done
+
       - name: Verify signed release APK startup on Android 14 (API 34)
         uses: reactivecircus/android-emulator-runner@v2
         with:
