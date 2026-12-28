@@ -250,12 +250,12 @@ class MainActivity : Activity() {
              * the candidate can never open YouTube or another page.
              */
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                val req = request ?: return super.shouldInterceptRequest(view, null)
+                val req = request ?: return null
                 val url = req.url.toString()
                 if (policy.isAllowedUrl(url)) return super.shouldInterceptRequest(view, request)
-                val isIframe = !req.isForMainFrame && !req.isNavigationRequest &&
+                val isIframe = !req.isForMainFrame &&
                     req.requestHeaders["Sec-Fetch-Dest"] == "iframe"
-                val isPlayerAsset = !req.isForMainFrame && !req.isNavigationRequest &&
+                val isPlayerAsset = !req.isForMainFrame &&
                     (policy.isAllowedMediaFrame(url) || policy.isAllowedMediaAsset(url))
                 if (isIframe && policy.isAllowedMediaFrame(url)) {
                     return super.shouldInterceptRequest(view, request)
