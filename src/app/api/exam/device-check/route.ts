@@ -1,6 +1,6 @@
 import { loadAttemptContext } from "@/lib/exam";
 import { DEVICE_CHECK_STATUSES, failedDeviceChecks, type DeviceCheckStatus } from "@/lib/deviceCheck";
-import { resolveProctoringConfig } from "@/lib/proctoringConfig";
+import { deviceChecksForExam, resolveProctoringConfig } from "@/lib/proctoringConfig";
 import { createAdminClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -85,13 +85,7 @@ export async function GET(request: Request) {
 
   const cfg = await resolveProctoringConfig(exam.organization_id as string);
   return NextResponse.json(
-    {
-      required: {
-        camera: cfg.requireCameraCheck,
-        microphone: cfg.requireMicrophoneCheck,
-        browser: cfg.requireBrowserCheck,
-      },
-    },
+    { required: deviceChecksForExam(cfg, exam.settings) },
     { headers },
   );
 }
@@ -111,11 +105,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, recorded: false, reason: "attempt_not_active", failures: [] }, { headers });
 
   const cfg = await resolveProctoringConfig(exam.organization_id as string);
-  const requirements = {
-    camera: cfg.requireCameraCheck,
-    microphone: cfg.requireMicrophoneCheck,
-    browser: cfg.requireBrowserCheck,
-  };
+  const requirements = deviceChecksForExam(cfg, exam.settings);
 
   // A required check with no reported outcome counts as failed: silence is not
   // evidence that a device worked.

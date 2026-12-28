@@ -27,11 +27,39 @@ type TargetLike = {
 };
 
 export interface MonitorEnvironment {
-  document: TargetLike & { visibilityState?: string };
+  document: TargetLike & { visibilityState?: string; activeElement?: unknown };
   window: TargetLike;
   now: () => number;
   /** Override the platform check (Cmd vs Ctrl shortcuts). Defaults to the browser's platform. */
   isApple?: boolean;
+  /**
+   * True when a blur was caused by an in-page tool (embedded video player,
+   * math keyboard, floating calculator/formula window) rather than leaving
+   * the assessment. Supplied by the browser surface where the DOM is known.
+   */
+  isHarmlessBlur?: () => boolean;
+}
+
+/**
+ * DOM heuristic for in-page focus transfers that look like a window blur but
+ * never left the examination: an embedded player iframe, the math keyboard,
+ * a floating calculator/formula/graph window, or a virtual on-screen keyboard
+ * triggered by an in-page tool. Real tab switches and Alt+Tab are unaffected.
+ */
+export function harmlessAssessmentBlur(
+  doc: { visibilityState?: string; activeElement?: unknown } | undefined,
+): boolean {
+  if (!doc || doc.visibilityState === "hidden") return true;
+  const active = doc.activeElement as { tagName?: string; closest?: (selector: string) => unknown } | null;
+  if (!active) return false;
+  if (String(active.tagName ?? "").toUpperCase() === "IFRAME") return true;
+  try {
+    return Boolean(active.closest?.(
+      'iframe, [data-evalora-tool], [data-floating-window], [data-testid="math-keyboard-popover"], [data-testid="calculator-panel"], [data-testid="formula-panel"]',
+    ));
+  } catch {
+    return false;
+  }
 }
 
 export type IntegrityReport = (
@@ -44,6 +72,7 @@ export class IntegrityMonitor {
   private violations = 0;
   private lastSentAt = new Map<IntegrityEvent, number>();
   private lastTabHiddenAt = Number.NEGATIVE_INFINITY;
+  private wasFullscreen = false;
   private bound: { target: TargetLike; type: string; handler: (event: unknown) => void }[] = [];
   private detachLockdown: (() => void) | null = null;
 
@@ -84,7 +113,11 @@ export class IntegrityMonitor {
     // Browsers fire blur just after the tab is hidden; collapsing the pair
     // avoids double-counting one gesture as two incidents.
     this.on(window, "blur", () => {
-      if (this.env.now() - this.lastTabHiddenAt < 1000) return;
+      if (this.env.now() - this.lastTabHiddenAt < 1500) return;
+      // A video iframe or an in-page tool taking focus is not a departure:
+      // reporting it produced false "exit" warnings that made candidates
+      // believe their paper was locked.
+      if (this.env.isHarmlessBlur?.()) return;
       void this.emit("focus_lost", {});
     });
     this.on(window, "focus", () => {
@@ -93,7 +126,16 @@ export class IntegrityMonitor {
 
     this.on(document, "fullscreenchange", () => {
       const active = Boolean((document as { fullscreenElement?: unknown }).fullscreenElement);
-      if (!active) void this.emit("fullscreen_exit", {});
+      if (active) {
+        this.wasFullscreen = true;
+        return;
+      }
+      // Only flag a real exit from full screen. Browsers can fire
+      // fullscreenchange with no fullscreenElement (e.g. an embedded player
+      // leaving full screen); that is not the candidate leaving the paper.
+      if (!this.wasFullscreen) return;
+      this.wasFullscreen = false;
+      void this.emit("fullscreen_exit", {});
     });
 
     this.on(window, "beforeunload", () => void this.emit("page_leave", {}));

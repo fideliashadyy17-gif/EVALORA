@@ -7,7 +7,7 @@ import { LanguageSwitcher } from "@/components/i18n/LanguageSwitcher";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { ExamLanguageShield } from "@/components/ExamLanguageShield";
 import { ExamCorrige } from "@/components/ExamCorrige";
-import { IntegrityMonitor } from "@/lib/integrityMonitor";
+import { harmlessAssessmentBlur, IntegrityMonitor } from "@/lib/integrityMonitor";
 import { useProtectedSurface } from "@/lib/useAssessmentLockdown";
 import { parseIntegrityPolicy, type IntegrityPolicy, type IntegrityWarning } from "@/lib/integrity";
 import { QuestionRunner, type PublicQuestion } from "@/components/QuestionRunner";
@@ -417,7 +417,7 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
     // the monitor be the reason a candidate cannot sit the examination.
     if (typeof document === "undefined" || typeof window === "undefined") return;
     const monitor = new IntegrityMonitor(
-      { document, window, now: () => Date.now() },
+      { document, window, now: () => Date.now(), isHarmlessBlur: () => harmlessAssessmentBlur(document) },
       activePolicy,
       async (event, detail) => {
         try {
@@ -1608,6 +1608,7 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
           {warning && (
             <div
               role="alert"
+              data-testid="integrity-warning"
               className="mb-5 rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-sm text-amber-950 print:hidden"
             >
               <div className="flex items-start gap-2">
@@ -1615,6 +1616,17 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">{warning.title}</p>
                   <p className="mt-1">{warning.body}</p>
+                  <p className="mt-1 text-xs text-amber-800">
+                    Your answers are safe and saved. This notice does not lock your paper: close it and continue answering.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setWarning(null)}
+                    data-testid="integrity-warning-continue"
+                    className="mt-2 inline-flex min-h-8 items-center rounded-lg bg-amber-800 px-3 text-xs font-bold text-white transition hover:bg-amber-900"
+                  >
+                    Continue answering
+                  </button>
                 </div>
                 <button
                   type="button"
@@ -1625,6 +1637,23 @@ export function TakeExamClient({ attemptId }: { attemptId: string }) {
                   <X className="h-4 w-4" />
                 </button>
               </div>
+            </div>
+          )}
+
+          {manualPause.paused && !submitted && (
+            <div
+              role="status"
+              data-testid="teacher-pause-notice"
+              className="mb-5 rounded-xl border-2 border-evergreen-800/30 bg-evergreen-50 p-4 text-sm text-evergreen-950 print:hidden"
+            >
+              <p className="font-semibold">
+                {manualPause.notice === "student" ? "Your invigilator has paused this attempt" : "This examination is paused by the organizer"}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed">
+                The timer is frozen and your saved answers are preserved. Answer fields stay blocked only while this
+                explicit organizer pause is active. When the organizer resumes the exam, this notice disappears and you
+                can continue immediately; contact your invigilator if you believe this is a mistake.
+              </p>
             </div>
           )}
 

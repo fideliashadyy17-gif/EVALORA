@@ -14,7 +14,7 @@ import { LIVE_OPTION_BADGE_CLASS, LIVE_OPTION_TEXT_CLASS, liveOptionColorClass }
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { bankChips, moveItem, normaliseMatchMode, placeChip, removeChip, toPairs } from "@/lib/matchDnd";
 import { responseWorkspaceFor, type ResponseWorkspace } from "@/lib/responseTools";
-import type { PublicAssessPart } from "@/lib/assessParts";
+import { parseStudentNumber, type PublicAssessPart } from "@/lib/assessParts";
 import { StructuredResponseEditor } from "@/components/response/StructuredResponseEditor";
 import { MathAnswerInput } from "@/components/MathAnswerInput";
 import { CalculatorLauncher } from "@/components/Calculator";
@@ -190,7 +190,8 @@ export function QuestionRunner({
         && ((initial as { placements: unknown[] }).placements).every((p) => p && typeof p === "object"
           && typeof (p as { target?: unknown }).target === "string"
           && typeof (p as { item?: unknown }).item === "string"))) ||
-    (t === "numeric" && present(initial?.value) && (typeof initial?.value !== "string" && typeof initial?.value !== "number" || String(initial.value).trim() === "" || !Number.isFinite(Number(initial.value))))
+    (t === "numeric" && present(initial?.value) &&
+      ((typeof initial?.value !== "string" && typeof initial?.value !== "number") || parseStudentNumber(initial.value) === null))
   );
   // A saved answer that cannot be read must never leave the candidate with a
   // question whose options silently do nothing — which is exactly what a
@@ -408,9 +409,12 @@ export function QuestionRunner({
       return emit({ text: textRef.current }) !== false;
     }
     if (t === "numeric") {
-      const trimmed = numRef.current.trim();
-      if (!trimmed || !Number.isFinite(Number(trimmed))) return false;
-      return emit({ value: Number(trimmed) }) !== false;
+      // Same tolerant parser the server scorer uses: "3,5", "+3", " 7 cm ",
+      // "1/2" and Unicode minus signs all become the finite number the paper
+      // expects, instead of being dropped by Number().
+      const parsed = parseStudentNumber(numRef.current);
+      if (parsed === null) return false;
+      return emit({ value: parsed }) !== false;
     }
     if (t === "matching") {
       const built = Object.entries(pairsRef.current)
@@ -671,19 +675,9 @@ export function QuestionRunner({
         )}
 
         {t === "numeric" && (() => {
-          const parseNumeric = (raw: string): number | null => {
-            const s = raw.trim().replace(/[\u2212\u2013\u2014]/g, "-");
-            if (s.includes("/")) {
-              const parts = s.split("/").map((p) => p.trim());
-              if (parts.length === 2) {
-                const [n, d] = parts.map(Number);
-                if (Number.isFinite(n) && Number.isFinite(d) && d !== 0) return n / d;
-              }
-            }
-            const f = parseFloat(s);
-            return Number.isFinite(f) ? f : null;
-          };
-          const numericVal = parseNumeric(num);
+          // Shared with the server scorer and autosave flush so the number the
+          // candidate sees is exactly the number that gets saved and marked.
+          const numericVal = parseStudentNumber(num);
           return (
             <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-start">
               <div className="min-w-0 flex-1">

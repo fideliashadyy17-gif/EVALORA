@@ -1,5 +1,6 @@
 package ai.evalora.lockdown.android
 
+import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import org.json.JSONObject
@@ -31,7 +32,10 @@ class NativeBridge(
                     "getAttestation" -> {
                         val examCode = args.getString(0)
                         val context = args.getJSONObject(1)
-                        identity.createAttestation(examCode, context, originProvider())
+                        Log.i("EVALORA_LAUNCH", "attestation_request=$examCode origin=${originProvider()}")
+                        val proof = identity.createAttestation(examCode, context, originProvider())
+                        Log.i("EVALORA_LAUNCH", "attestation_signed=true platform=android")
+                        proof
                     }
                     "armSecurity" -> {
                         outbox.arm(args.getString(0), args.getString(1), originProvider())
@@ -58,6 +62,7 @@ class NativeBridge(
                 }
             } catch (error: Exception) {
                 ok = false
+                Log.w("EVALORA_LAUNCH", "bridge_error method=$method message=${error.message}")
                 payload = JSONObject().put("message", error.message ?: "EVALORA native bridge error")
             }
             val result = payload.toString()

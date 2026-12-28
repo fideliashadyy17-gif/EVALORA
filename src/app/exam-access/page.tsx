@@ -1,5 +1,5 @@
 import { validUuid } from "@/lib/exam-access";
-import { resolveProctoringConfig } from "@/lib/proctoringConfig";
+import { deviceChecksForExam, resolveProctoringConfig } from "@/lib/proctoringConfig";
 import { createAdminClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { ExamAccessClient } from "./ExamAccessClient";
@@ -137,11 +137,7 @@ export default async function ExamAccessPage({
         defaultClassId={(matchedExam?.class_id as string | null | undefined) ?? null}
         deviceChecks={
           proctoring
-            ? {
-                camera: proctoring.requireCameraCheck,
-                microphone: proctoring.requireMicrophoneCheck,
-                browser: proctoring.requireBrowserCheck,
-              }
+            ? deviceChecksForExam(proctoring, matchedExam?.settings ?? null)
             : null
         }
       />

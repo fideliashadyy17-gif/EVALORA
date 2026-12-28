@@ -250,12 +250,12 @@ class MainActivity : Activity() {
              * the candidate can never open YouTube or another page.
              */
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                val req = request ?: return super.shouldInterceptRequest(view, null)
+                val req = request ?: return null
                 val url = req.url.toString()
                 if (policy.isAllowedUrl(url)) return super.shouldInterceptRequest(view, request)
-                val isIframe = !req.isForMainFrame && !req.isNavigationRequest &&
+                val isIframe = !req.isForMainFrame &&
                     req.requestHeaders["Sec-Fetch-Dest"] == "iframe"
-                val isPlayerAsset = !req.isForMainFrame && !req.isNavigationRequest &&
+                val isPlayerAsset = !req.isForMainFrame &&
                     (policy.isAllowedMediaFrame(url) || policy.isAllowedMediaAsset(url))
                 if (isIframe && policy.isAllowedMediaFrame(url)) {
                     return super.shouldInterceptRequest(view, request)
@@ -278,11 +278,19 @@ class MainActivity : Activity() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 if (!url.isNullOrBlank()) rememberUrl(url)
-                view?.evaluateJavascript(bridge.injectionScript(), null)
+                // Early injection: harmless when the WebView keeps the script on
+                // document commit, and never sufficient on its own.
+                injectBridge(view)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                // A WebView may discard evaluateJavascript() called from
+                // onPageStarted when the new document commits. Re-injecting
+                // after load (idempotent: injectionScript() guards itself)
+                // guarantees window.__EVALORA_SECURE_LOCKDOWN__ exists before
+                // the candidate submits any admission form.
+                injectBridge(view)
                 Log.i("EVALORA_LAUNCH", "page_loaded=$url")
             }
 
@@ -341,6 +349,22 @@ class MainActivity : Activity() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 enterImmersive()
             }
+        }
+    }
+
+    private fun injectBridge(view: WebView?) {
+        val target = view ?: return
+        try {
+            target.evaluateJavascript(
+                bridge.injectionScript() + ";String(Boolean(window.__EVALORA_SECURE_LOCKDOWN__))",
+                ValueCallback { result ->
+                    val ready = result == "\"true\""
+                    Log.i("EVALORA_LAUNCH", "bridge_ready=$ready")
+                    if (!ready) Log.w("EVALORA_LAUNCH", "bridge_injection_retry_needed")
+                },
+            )
+        } catch (error: Exception) {
+            Log.w("EVALORA_LAUNCH", "bridge_injection_failed=${error.message}")
         }
     }
 

@@ -227,15 +227,47 @@ export interface DeviceCheckRequirements {
   summary: string[];
 }
 
-export function deviceCheckRequirements(cfg: ResolvedProctoringConfig): DeviceCheckRequirements {
+/**
+ * Resolve which device checks actually apply to ONE examination.
+ *
+ * Organization configuration supplies the switches, but an examination that
+ * turned proctoring off (for example a Lockdown-only paper) must not ask its
+ * candidates for a camera or microphone the paper never enabled. Only controls
+ * whose flag is true are rendered by `DeviceCheckPanel`; this is the single
+ * resolver used by both admission screens and the device-check API so UI and
+ * incident telemetry can never disagree.
+ */
+export function deviceChecksForExam(
+  cfg: ResolvedProctoringConfig,
+  examSettings?: unknown,
+): { camera: boolean; microphone: boolean; browser: boolean } {
+  const settings = examSettings && typeof examSettings === "object" && !Array.isArray(examSettings)
+    ? (examSettings as Record<string, unknown>)
+    : {};
+  const proctoring = settings.proctoring;
+  const proctoringOff = proctoring === false;
+  const examProctoring = proctoring && typeof proctoring === "object" && !Array.isArray(proctoring)
+    ? (proctoring as Record<string, unknown>)
+    : {};
+
+  const camera = !proctoringOff && cfg.requireCameraCheck &&
+    examProctoring.require_camera_check !== false && examProctoring.camera !== false;
+  const microphone = !proctoringOff && cfg.requireMicrophoneCheck &&
+    examProctoring.require_microphone_check !== false && examProctoring.microphone !== false;
+  const browser = cfg.requireBrowserCheck && settings.require_browser_check !== false;
+  return { camera, microphone, browser };
+}
+
+export function deviceCheckRequirements(
+  cfg: ResolvedProctoringConfig,
+  examSettings?: unknown,
+): DeviceCheckRequirements {
+  const checks = examSettings === undefined
+    ? { camera: cfg.requireCameraCheck, microphone: cfg.requireMicrophoneCheck, browser: cfg.requireBrowserCheck }
+    : deviceChecksForExam(cfg, examSettings);
   const summary: string[] = [];
-  if (cfg.requireBrowserCheck) summary.push("Browser, screen and device details");
-  if (cfg.requireCameraCheck) summary.push("Camera permission");
-  if (cfg.requireMicrophoneCheck) summary.push("Microphone permission");
-  return {
-    camera: cfg.requireCameraCheck,
-    microphone: cfg.requireMicrophoneCheck,
-    browser: cfg.requireBrowserCheck,
-    summary,
-  };
+  if (checks.browser) summary.push("Browser, screen and device details");
+  if (checks.camera) summary.push("Camera permission");
+  if (checks.microphone) summary.push("Microphone permission");
+  return { ...checks, summary };
 }

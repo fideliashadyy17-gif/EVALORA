@@ -59,19 +59,28 @@ export function useFloatingPanel({
   enabled = true,
   bounds = PANEL_BOUNDS,
   initialOpen = false,
+  defaultRect,
   onVisibilityChange,
 }: {
   storageKey: string;
   enabled?: boolean;
   bounds?: PanelBounds;
   initialOpen?: boolean;
+  defaultRect?: (viewport: { w: number; h: number }, bounds: PanelBounds) => PanelRect;
   onVisibilityChange?: (visible: boolean) => void;
 }) {
   const boundsRef = useRef(bounds);
   boundsRef.current = bounds;
+  const defaultRectRef = useRef(defaultRect);
+  defaultRectRef.current = defaultRect;
   const [open, setOpen] = useState(initialOpen);
   const [minimized, setMinimized] = useState(false);
-  const [rect, setRect] = useState<PanelRect>(() => defaultPanelRect(bounds));
+  // Initial state must be deterministic across server and client hydration;
+  // the real viewport geometry is applied immediately after mount below.
+  const [rect, setRect] = useState<PanelRect>(() => {
+    const make = defaultRectRef.current;
+    return make ? make({ w: 1280, h: 800 }, bounds) : defaultPanelRect(bounds);
+  });
   const [interacting, setInteracting] = useState(false);
   const interaction = useRef<{
     mode: "drag" | "resize";
@@ -89,36 +98,58 @@ export function useFloatingPanel({
   useEffect(() => { onVisibilityChange?.(panelVisible); }, [panelVisible, onVisibilityChange]);
 
   // Session storage only: a second tab or candidate never inherits geometry.
+  // SSR renders with the 1280×800 fallback; on hydration, replace that with
+  // the real viewport geometry whenever the candidate has no stored rect.
+  const hasStoredRect = useRef(false);
+  const hydrated = useRef(false);
   useEffect(() => {
     if (typeof window === "undefined") return;
+    hydrated.current = true;
     try {
       const raw = window.sessionStorage.getItem(storageKey);
-      if (!raw) return;
+      if (!raw) {
+        const make = defaultRectRef.current;
+        setRect(make ? make(viewportSize(), boundsRef.current) : defaultPanelRect(boundsRef.current));
+        return;
+      }
       const stored = JSON.parse(raw) as { rect?: Partial<PanelRect>; open?: boolean; minimized?: boolean };
-      if (stored.rect) setRect(clampPanelRect({
-        x: Number(stored.rect.x ?? 0), y: Number(stored.rect.y ?? 0),
-        w: Number(stored.rect.w ?? 336), h: Number(stored.rect.h ?? 520),
-      }, boundsRef.current));
+      if (stored.rect) {
+        hasStoredRect.current = true;
+        setRect(clampPanelRect({
+          x: Number(stored.rect.x ?? 0), y: Number(stored.rect.y ?? 0),
+          w: Number(stored.rect.w ?? 336), h: Number(stored.rect.h ?? 520),
+        }, boundsRef.current));
+      } else {
+        const make = defaultRectRef.current;
+        setRect(make ? make(viewportSize(), boundsRef.current) : defaultPanelRect(boundsRef.current));
+      }
       setOpen(Boolean(stored.open));
       setMinimized(Boolean(stored.minimized));
     } catch {
-      // Corrupt or blocked storage must never stop a panel.
+      const make = defaultRectRef.current;
+      setRect(make ? make(viewportSize(), boundsRef.current) : defaultPanelRect(boundsRef.current));
     }
   }, [storageKey]);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || !hydrated.current) return;
     try {
       window.sessionStorage.setItem(storageKey, JSON.stringify({ rect, open, minimized }));
     } catch {}
   }, [rect, open, minimized, storageKey]);
 
   useEffect(() => {
-    if (!panelVisible) return;
-    const onResize = () => setRect((current) => clampPanelRect(current, bounds));
+    const onResize = () => {
+      if (!hasStoredRect.current && !interacting) {
+        const make = defaultRectRef.current;
+        setRect(make ? make(viewportSize(), boundsRef.current) : defaultPanelRect(boundsRef.current));
+        return;
+      }
+      setRect((current) => clampPanelRect(current, bounds));
+    };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
-  }, [panelVisible, bounds]);
+  }, [interacting, bounds]);
 
   useEffect(() => {
     if (!interacting || !enabled) return;
