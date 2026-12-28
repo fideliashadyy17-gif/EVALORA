@@ -179,28 +179,6 @@ jobs:
           echo "SIGNED_APK=$APK" >> "$GITHUB_ENV"
           echo "Found signed release APK: $APK"
 
-      - name: PROBE WebView accessibility
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          arch: x86_64
-          target: google_apis
-          disable-linux-hw-accel: auto
-          emulator-boot-timeout: 900
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-metrics
-          script: |
-            adb install -r "$SIGNED_APK"
-            echo "::warning::PROBE_PACKAGES $(adb shell pm list packages | tr '\n' ' ')"
-            adb shell settings put secure enabled_accessibility_services 'com.google.android.marvin.talkback/com.google.android.marvin.talkback.TalkBackService' || true
-            adb shell settings get secure enabled_accessibility_services || true
-            adb shell am force-stop ai.evalora.lockdown.android
-            adb logcat -c
-            adb shell am start -a android.intent.action.VIEW -d 'evalora-lockdown://join/a1000000-0000-4000-8000-00000000f001?code=IB-MYP-PREMIUM-DEMO' -p ai.evalora.lockdown.android
-            sleep 15
-            adb shell uiautomator dump /sdcard/w.xml
-            adb shell cat /sdcard/w.xml > /tmp/w.xml
-            python3 -c "import xml.etree.ElementTree as ET; r=ET.parse('/tmp/w.xml').getroot(); ns=list(r.iter('node')); print('::warning::PROBE_COUNT', len(ns)); [print('::warning::PROBE_NODE', ' '.join(f'{k}={v}' for k,v in n.attrib.items() if k in ('class','text','hint','content-desc','bounds'))[:260]) for n in ns[:35]]"
-
       - name: Verify signed release APK startup on Android 14 (API 34)
         uses: reactivecircus/android-emulator-runner@v2
         with:

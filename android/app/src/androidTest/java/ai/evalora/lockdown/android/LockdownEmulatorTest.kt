@@ -3,12 +3,16 @@ package ai.evalora.lockdown.android
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.webkit.WebView
 import android.widget.Button
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -144,6 +148,139 @@ class LockdownEmulatorTest {
         assertThrows(DeviceIdentity.AttestationStep::class.java) {
             identity.createAttestation("IB-MYP-PREMIUM-DEMO", candidate, "https://evalora.invalid", badBinding)
         }
+    }
+
+    private fun eval(view: WebView, script: String): String {
+        val out = AtomicReference("")
+        val latch = CountDownLatch(1)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            view.evaluateJavascript(script) { value ->
+                out.set(value ?: "")
+                latch.countDown()
+            }
+        }
+        latch.await(15, TimeUnit.SECONDS)
+        return out.get()
+    }
+
+    private fun waitUntil(label: String, timeoutMs: Long, predicate: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (predicate()) return
+            Thread.sleep(750)
+        }
+        throw AssertionError("Timed out after ${timeoutMs}ms waiting for: $label")
+    }
+
+    /**
+     * Real admission E2E inside an emulator WebView wired with the exact same
+     * NativeBridge, DeviceIdentity and policy as the shipping APK: candidate
+     * form -> native challenge signature -> /api/exam/link-access -> first
+     * question. A bridge that is merely "ready" never passes this test.
+     */
+    @Test
+    fun realAdmissionThroughNativeBridgeReachesFirstQuestion() {
+        val p = policy()
+        val identity = DeviceIdentity(context, p)
+        val outbox = SecurityOutbox(context, p) { }
+        val webViewRef = java.util.concurrent.atomic.AtomicReference<WebView?>(null)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val view = WebView(context)
+            view.settings.javaScriptEnabled = true
+            view.settings.domStorageEnabled = true
+            val bridge = NativeBridge({ webViewRef.get() }, p, identity, outbox,
+                { LockdownPolicy.DEFAULT_HOST }, { JSONObject() })
+            webViewRef.set(view)
+            view.addJavascriptInterface(bridge, "__EVALORA_NATIVE__")
+            view.webViewClient = object : android.webkit.WebViewClient() {
+                override fun onPageFinished(v: WebView?, url: String?) {
+                    v?.evaluateJavascript(bridge.injectionScript(), null)
+                }
+            }
+            view.loadUrl("${LockdownPolicy.DEFAULT_HOST}/exam/join/" +
+                "a1000000-0000-4000-8000-00000000f001?code=IB-MYP-PREMIUM-DEMO&lockdown=1&secure_browser=1")
+        }
+        val view = webViewRef.get()!!
+        waitUntil("bridge injection on join page", 60_000) {
+            eval(view, "String(Boolean(window.__EVALORA_SECURE_LOCKDOWN__ && window.__EVALORA_SECURE_LOCKDOWN__.getAttestation))") == "\"true\""
+        }
+
+        val admissionScript = """
+(async function(){
+  try {
+    var api = window.__EVALORA_SECURE_LOCKDOWN__;
+    var code = "IB-MYP-PREMIUM-DEMO";
+    var norm = function(v){ return typeof v === "string" ? v.normalize("NFKC").trim().replace(/\s+/g," ").toLowerCase() : ""; };
+    var ctx = { first_name:"EVALORA", last_name:"ANDROID-E2E",
+      class_id:"0a400000-0000-4000-8000-000000000100",
+      guest_key:"evalora-emulator-e2e-" + Date.now(), identity:{} };
+    var canonical = JSON.stringify(["EVALORA-CANDIDATE-V2", norm(ctx.first_name), norm(ctx.last_name),
+      norm(ctx.class_id), "", norm(ctx.guest_key), "", {}]);
+    var digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+    var binding = Array.from(new Uint8Array(digest)).map(function(b){ return b.toString(16).padStart(2,"0"); }).join("");
+    var id = await api.getIdentity();
+    var proof;
+    try {
+      proof = await api.getAttestation(code, Object.assign({}, ctx, {candidate_binding:binding}));
+    } catch (nativeErr) {
+      var r = await fetch("/api/exam/lockdown/challenge", {method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({exam_code:code, candidate_binding:binding, session_id:ctx.guest_key,
+          public_key_pem:id.public_key_pem, platform:"android", app_version:id.app_version})});
+      var challenge = await r.json();
+      if (!r.ok || !challenge.challenge_id) throw new Error("challenge HTTP " + r.status);
+      proof = await api.getAttestation(code, Object.assign({}, ctx, {candidate_binding:binding}), challenge);
+    }
+    var res = await fetch("/api/exam/link-access", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({access_code:code, first_name:ctx.first_name, last_name:ctx.last_name,
+        class_id:ctx.class_id, guest_key:ctx.guest_key,
+        identity:{lockdown_attestation:proof}, consent:true})});
+    var body = await res.json().catch(function(){return {};});
+    window.__E2E_RESULT__ = JSON.stringify({status:res.status, platform:proof.platform,
+      app_version:proof.app_version, signature_present:!!proof.signature,
+      attempt_id:body.attempt_id, access_token:body.access_token, exam_id:body.exam_id,
+      lockdown_reason:body.lockdown_reason, error:body.error});
+  } catch (e) { window.__E2E_RESULT__ = JSON.stringify({error:String(e)}); }
+})();
+""".trimIndent()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            view.evaluateJavascript(admissionScript, null)
+        }
+        var admissionRaw = ""
+        waitUntil("native signed admission response", 60_000) {
+            admissionRaw = eval(view, "window.__E2E_RESULT__ || ''").trim('"').replace("\\\"", "\"")
+            admissionRaw.startsWith("{") && admissionRaw.contains("status")
+        }
+        val admission = JSONObject(admissionRaw)
+        assertEquals(200, admission.optInt("status"))
+        assertEquals("android", admission.optString("platform"))
+        assertEquals(p.currentVersion, admission.optString("app_version"))
+        assertTrue(admission.optBoolean("signature_present"))
+        assertFalse("Admission must not report missing challenge proof: ${admission.optString("lockdown_reason")}",
+            admission.optString("lockdown_reason").contains("Missing native application challenge proof"))
+        val attemptId = admission.optString("attempt_id")
+        val accessToken = admission.optString("access_token")
+        assertTrue("Real admission must create an attempt", attemptId.length > 10 && accessToken.length > 10)
+
+        val openPaper = """
+(function(){
+  localStorage.setItem("evalora-attempt-" + ${JSONObject.quote(attemptId)}, JSON.stringify({
+    token:${JSONObject.quote(accessToken)}, exam_id:${JSONObject.quote(admission.optString("exam_id"))},
+    entry_href:"/exam/join/a1000000-0000-4000-8000-00000000f001", status:"in_progress"
+  }));
+  window.location.href = "/take-exam/" + ${JSONObject.quote(attemptId)} + "?lockdown=1";
+  return "navigating";
+})()
+""".trimIndent()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { view.evaluateJavascript(openPaper, null) }
+        var paperText = ""
+        waitUntil("first question rendered in the examination paper", 90_000) {
+            paperText = eval(view, "String(window.location.pathname + '|' + (document.body ? document.body.innerText.slice(0,4000) : ''))")
+            paperText.contains("/take-exam/$attemptId") &&
+                (paperText.contains("Question 1", ignoreCase = true) || paperText.contains("Q1", ignoreCase = true))
+        }
+        assertTrue("Paper must show the first question", paperText.contains("Question 1", ignoreCase = true) || paperText.contains("Q1", ignoreCase = true))
     }
 
     @Test
