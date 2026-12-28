@@ -62,6 +62,21 @@ function isProofShape(value: unknown): value is Record<string, unknown> {
       ((value as Record<string, unknown>)[field] as string).length > 0));
 }
 
+const BRIDGE_IDENTITY_TIMEOUT_MS = 15_000;
+const BRIDGE_ATTESTATION_TIMEOUT_MS = 25_000;
+
+function withBridgeTimeout<T>(promise: Promise<T>, ms: number, label: string, appVersion: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${ms}ms (app v${appVersion})`));
+    }, ms);
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      (error) => { clearTimeout(timer); reject(error); },
+    );
+  });
+}
+
 /**
  * Full client-side attestation trace with exact step diagnostics (no secrets):
  *  1/4 bridge presence, 2/4 native identity, 3/4 server challenge (native
@@ -86,7 +101,7 @@ export async function collectLockdownAttestation(
   let identity: { platform?: string; app_version?: string; public_key_pem?: string } | null = null;
   if (typeof api.getIdentity === "function") {
     try {
-      identity = await api.getIdentity();
+      identity = await withBridgeTimeout(api.getIdentity(), BRIDGE_IDENTITY_TIMEOUT_MS, "getIdentity", appVersion);
     } catch (error) {
       throw new AttestationStepError("step 2/4 native identity",
         error instanceof Error ? error.message : "device identity unavailable", appVersion);
@@ -100,7 +115,7 @@ export async function collectLockdownAttestation(
   const nativeContext = { ...candidateContext, candidate_binding: binding };
   let proof: unknown;
   try {
-    proof = await api.getAttestation(normalizedExam, nativeContext);
+    proof = await withBridgeTimeout(api.getAttestation(normalizedExam, nativeContext), BRIDGE_ATTESTATION_TIMEOUT_MS, "getAttestation", appVersion);
   } catch (error) {
     const nativeReason = error instanceof Error ? error.message : "native challenge request failed";
     if (/\[step 3\/3 native signature\]/.test(nativeReason)) {
@@ -143,7 +158,7 @@ export async function collectLockdownAttestation(
       throw new AttestationStepError("step 3/4 WebView challenge", "challenge does not match this candidate, exam or app version", appVersion);
     }
     try {
-      proof = await api.getAttestation(normalizedExam, nativeContext, challenge);
+      proof = await withBridgeTimeout(api.getAttestation(normalizedExam, nativeContext, challenge), BRIDGE_ATTESTATION_TIMEOUT_MS, "getAttestation(challenge)", appVersion);
     } catch (error) {
       throw new AttestationStepError("step 4/4 native signature",
         error instanceof Error ? error.message : "native signature failed", appVersion);

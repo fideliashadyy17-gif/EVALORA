@@ -207,7 +207,16 @@ class LockdownEmulatorTest {
 
         val admissionScript = """
 (async function(){
+  var stage = "init";
+  var setStage = function(s){ stage = s; window.__E2E_STAGE__ = s; };
+  var withTimeout = function(p, ms, label){
+    return new Promise(function(resolve, reject){
+      var t = setTimeout(function(){ reject(new Error("timeout on " + label + " after " + ms + "ms")); }, ms);
+      p.then(function(v){ clearTimeout(t); resolve(v); }, function(e){ clearTimeout(t); reject(e); });
+    });
+  };
   try {
+    setStage("bridge_lookup");
     var api = window.__EVALORA_SECURE_LOCKDOWN__;
     var code = "IB-MYP-PREMIUM-DEMO";
     var norm = function(v){ return typeof v === "string" ? v.normalize("NFKC").trim().replace(/\s+/g," ").toLowerCase() : ""; };
@@ -216,32 +225,39 @@ class LockdownEmulatorTest {
       guest_key:"evalora-emulator-e2e-" + Date.now(), identity:{} };
     var canonical = JSON.stringify(["EVALORA-CANDIDATE-V2", norm(ctx.first_name), norm(ctx.last_name),
       norm(ctx.class_id), "", norm(ctx.guest_key), "", {}]);
+    setStage("sha256_binding");
     var digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
     var binding = Array.from(new Uint8Array(digest)).map(function(b){ return b.toString(16).padStart(2,"0"); }).join("");
-    var id = await api.getIdentity();
+    setStage("getIdentity");
+    var id = await withTimeout(api.getIdentity(), 15000, "getIdentity");
     var proof;
     try {
-      proof = await api.getAttestation(code, Object.assign({}, ctx, {candidate_binding:binding}));
+      setStage("getAttestation_native");
+      proof = await withTimeout(api.getAttestation(code, Object.assign({}, ctx, {candidate_binding:binding})), 25000, "getAttestation(native)");
     } catch (nativeErr) {
+      setStage("webview_challenge_fetch");
       var r = await fetch("/api/exam/lockdown/challenge", {method:"POST",
         headers:{"Content-Type":"application/json"},
         body:JSON.stringify({exam_code:code, candidate_binding:binding, session_id:ctx.guest_key,
           public_key_pem:id.public_key_pem, platform:"android", app_version:id.app_version})});
       var challenge = await r.json();
-      if (!r.ok || !challenge.challenge_id) throw new Error("challenge HTTP " + r.status);
-      proof = await api.getAttestation(code, Object.assign({}, ctx, {candidate_binding:binding}), challenge);
+      if (!r.ok || !challenge.challenge_id) throw new Error("challenge HTTP " + r.status + " after nativeErr=" + String(nativeErr));
+      setStage("getAttestation_webview_challenge");
+      proof = await withTimeout(api.getAttestation(code, Object.assign({}, ctx, {candidate_binding:binding}), challenge), 25000, "getAttestation(challenge)");
     }
+    setStage("link_access_post");
     var res = await fetch("/api/exam/link-access", {method:"POST",
       headers:{"Content-Type":"application/json"},
       body:JSON.stringify({access_code:code, first_name:ctx.first_name, last_name:ctx.last_name,
         class_id:ctx.class_id, guest_key:ctx.guest_key,
         identity:{lockdown_attestation:proof}, consent:true})});
     var body = await res.json().catch(function(){return {};});
-    window.__E2E_RESULT__ = JSON.stringify({status:res.status, platform:proof.platform,
+    setStage("done");
+    window.__E2E_RESULT__ = JSON.stringify({stage:stage, status:res.status, platform:proof.platform,
       app_version:proof.app_version, signature_present:!!proof.signature,
       attempt_id:body.attempt_id, access_token:body.access_token, exam_id:body.exam_id,
       lockdown_reason:body.lockdown_reason, error:body.error});
-  } catch (e) { window.__E2E_RESULT__ = JSON.stringify({error:String(e)}); }
+  } catch (e) { window.__E2E_RESULT__ = JSON.stringify({stage:stage, error:String(e)}); }
 })();
 """.trimIndent()
         InstrumentationRegistry.getInstrumentation().runOnMainSync {

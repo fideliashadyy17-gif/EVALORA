@@ -135,7 +135,7 @@ function installBridge(behavior) {
     wf.includes(`POLICY_VERSION: "${APP_VERSION}"`) && policy.platforms.android.current_version === APP_VERSION);
   const clientSrc = readFileSync("src/lib/lockdownClient.ts", "utf8");
   ok("Web client awaits the native promise before posting the proof",
-    /await api\.getAttestation\(/.test(clientSrc) && /isProofShape\(proof\)/.test(clientSrc));
+    /await (withBridgeTimeout\()?api\.getAttestation\(/.test(clientSrc) && /isProofShape\(proof\)/.test(clientSrc));
 }
 
 // 2. Native HTTP path (as on the Android emulator): no WebView fetch needed.

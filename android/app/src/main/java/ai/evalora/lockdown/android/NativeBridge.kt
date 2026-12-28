@@ -65,9 +65,9 @@ class NativeBridge(
                     }
                     else -> throw IllegalArgumentException("Unknown lockdown bridge method: $method")
                 }
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
                 ok = false
-                val safeMessage = error.message ?: "EVALORA native bridge error"
+                val safeMessage = error.message ?: error.javaClass.simpleName ?: "EVALORA native bridge error"
                 Log.w("EVALORA_LAUNCH", "bridge_error method=$method message=$safeMessage")
                 if (method == "getAttestation" || method == "getIdentity") {
                     Log.w("EVALORA_LAUNCH", "attestation_failed_step=$safeMessage app_version=${policy.currentVersion}")
@@ -98,17 +98,24 @@ class NativeBridge(
   window.__EVALORA_CB_RESULT__ = function(id, ok, raw) {
     var p = pending[id]; delete pending[id];
     if (!p) return;
+    if (p.timer) clearTimeout(p.timer);
     var value;
     try { value = JSON.parse(raw); } catch (e) { value = raw; }
     if (ok) p.resolve(value);
     else p.reject(new Error((value && value.message) || 'EVALORA native bridge error'));
   };
-  function invoke(method, args) {
+  function invoke(method, args, timeoutMs) {
     return new Promise(function(resolve, reject) {
       var id = 'evalora_cb_' + (seq++);
-      pending[id] = { resolve: resolve, reject: reject };
+      var limit = timeoutMs || (method === 'getAttestation' ? 25000 : method === 'getIdentity' ? 15000 : 10000);
+      var timer = setTimeout(function() {
+        if (!pending[id]) return;
+        delete pending[id];
+        reject(new Error('Native bridge timeout on ' + method + ' after ' + limit + 'ms (app v' + ${JSONObject.quote(policy.currentVersion)} + ')'));
+      }, limit);
+      pending[id] = { resolve: resolve, reject: reject, timer: timer };
       try { window.__EVALORA_NATIVE__.call(method, JSON.stringify(args || []), id); }
-      catch (e) { delete pending[id]; reject(e); }
+      catch (e) { clearTimeout(timer); delete pending[id]; reject(e); }
     });
   }
   window.__EVALORA_DISPATCH_SECURITY_EVENT__ = function(raw) {
