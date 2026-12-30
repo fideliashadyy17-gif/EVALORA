@@ -10,6 +10,10 @@ on:
         description: Branch, tag or commit to build
         required: false
         default: main
+      app_url:
+        description: Public address of this deployment (NEXT_PUBLIC_APP_URL). Provisional workers.dev address now; https://evalora-edu.online after the domain switch.
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -26,13 +30,15 @@ jobs:
     env:
       # The Next.js build of this app needs more than the default Node heap.
       NODE_OPTIONS: --max-old-space-size=6144
-      # Build-time public values are inlined into the browser bundle. They are
-      # repository VARIABLES (not secrets): see docs/cloudflare-migration.md.
-      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-      NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
-      NEXT_PUBLIC_ROOT_DOMAIN: ${{ vars.NEXT_PUBLIC_ROOT_DOMAIN }}
-      NEXT_PUBLIC_LIVEKIT_URL: ${{ vars.NEXT_PUBLIC_LIVEKIT_URL }}
+      # Build-time public values are inlined into the browser bundle, so they are
+      # not secrets. A repository variable of the same name overrides the default.
+      # The Supabase anon key is public by design (RLS protects the data), the same
+      # value Vercel production uses. Service-role keys are never set here.
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL || 'https://nqxqisjtbfsratgztmch.supabase.co' }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5xeHFpc2p0YmZzcmF0Z3p0bWNoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM3NTg1MzAsImV4cCI6MjEwOTMzNDUzMH0.rh2iS_RCJgT4OHtkIP4a1tRR-FXCpvC0eM1AS1-rGdk' }}
+      NEXT_PUBLIC_APP_URL: ${{ inputs.app_url || vars.NEXT_PUBLIC_APP_URL }}
+      NEXT_PUBLIC_ROOT_DOMAIN: ${{ vars.NEXT_PUBLIC_ROOT_DOMAIN || 'evalora-edu.online' }}
+      NEXT_PUBLIC_LIVEKIT_URL: ${{ vars.NEXT_PUBLIC_LIVEKIT_URL || 'wss://evalora-6jsvpp9k.livekit.cloud' }}
       # Same production security policy (CSP, HSTS) as the Vercel production build.
       EVALORA_DEPLOY_ENV: production
       EVALORA_BUILD_COMMIT: ${{ github.sha }}
@@ -61,9 +67,11 @@ jobs:
           for name in CF_TOKEN CF_ACCOUNT; do
             if [ -n "${!name}" ]; then echo "$name: set"; else echo "$name: MISSING"; status=1; fi
           done
-          for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY NEXT_PUBLIC_APP_URL NEXT_PUBLIC_ROOT_DOMAIN; do
-            if [ -n "${!name}" ]; then echo "$name: set"; else echo "$name: MISSING (repository variable)"; status=1; fi
+          for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY NEXT_PUBLIC_ROOT_DOMAIN NEXT_PUBLIC_LIVEKIT_URL; do
+            if [ -n "${!name}" ]; then echo "$name: set"; else echo "$name: MISSING"; status=1; fi
           done
+          # Warning only: the first provisional deploy learns its workers.dev address from its own output.
+          if [ -n "$NEXT_PUBLIC_APP_URL" ]; then echo "NEXT_PUBLIC_APP_URL: set"; else echo "::warning::NEXT_PUBLIC_APP_URL not set; links and QR codes will be relative until the app_url input is given"; fi
           exit $status
 
       - name: Build with OpenNext for Cloudflare
