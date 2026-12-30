@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { readPublicAsset } from "./runtimeAssets";
 import fontkit from "@pdf-lib/fontkit";
 import type { PDFDocument, PDFFont } from "pdf-lib";
 
@@ -34,7 +35,7 @@ const FONT_DIR = "pdf-fonts";
 function fontDirCandidates(): string[] {
   return [
     join(process.cwd(), "src", "lib", FONT_DIR),
-    join(__dirname ?? "", FONT_DIR),
+    join(typeof __dirname === "string" ? __dirname : "", FONT_DIR),
     join(process.cwd(), FONT_DIR),
   ];
 }
@@ -52,7 +53,9 @@ function readFontFile(name: string): Promise<Buffer | null> {
         /* try the next location */
       }
     }
-    return null;
+    // Cloudflare Workers has no disk: the same vendored file is served as a static asset.
+    const asset = await readPublicAsset(`${FONT_DIR}/${name}`);
+    return asset ? Buffer.from(asset) : null;
   })();
   fileCache.set(name, promise);
   return promise;

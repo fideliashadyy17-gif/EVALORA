@@ -138,6 +138,26 @@ export const RecordingInput = z.object({
 
 const fail = <T>(status: number, error: string): ActionResult<T> => ({ ok: false, status, error });
 
+// Host that LiveKit calls back for egress events. Vercel exposes its production host;
+// Cloudflare Workers exposes none, so it must come from NEXT_PUBLIC_APP_URL. On Cloudflare the
+// production domain is never used as a fallback: a test deploy must not send events to production.
+function liveKitWebhookHost(): string {
+  const vercelHost = (process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "").trim();
+  if (vercelHost) return vercelHost;
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "").trim();
+  if (appUrl) {
+    try {
+      return new URL(appUrl).host;
+    } catch {
+      throw new Error("NEXT_PUBLIC_APP_URL is not a valid URL; the LiveKit webhook cannot be set.");
+    }
+  }
+  if (process.env.EVALORA_HOSTING === "cloudflare") {
+    throw new Error("NEXT_PUBLIC_APP_URL must be set on Cloudflare; the LiveKit webhook cannot be set.");
+  }
+  return "evalora-edu.online";
+}
+
 export async function loadClass(admin: Admin, classId: string): Promise<LiveClassRow | null> {
   const { data, error } = await admin
     .from("live_classes")
@@ -977,7 +997,7 @@ export async function startClassRecording(
     // are delivered to this request's own webhook — signed with this
     // project's API key — so recording state advances even when no
     // project-level webhook is configured in LiveKit Cloud.
-    const webhookUrl = `https://${(process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "").trim() || "evalora-edu.online"}/api/livekit/webhook`;
+    const webhookUrl = `https://${liveKitWebhookHost()}/api/livekit/webhook`;
     const info = await egress.startRoomCompositeEgress(row.room_name, output, {
       webhooks: [new WebhookConfig({ url: webhookUrl, signingKey: (process.env.LIVEKIT_API_KEY ?? "").trim() })],
     });

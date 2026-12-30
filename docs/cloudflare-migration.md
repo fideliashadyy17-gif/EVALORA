@@ -1,0 +1,72 @@
+# Hébergement sur Cloudflare Workers (OpenNext) — guide opérateur
+
+Statut : **adaptation de code prête, déploiement provisoire non effectué**. Vercel reste le
+déploiement de production et le secours. Ce document ne contient aucune valeur de secret.
+
+## 1. Build et déploiement
+
+| Étape | Commande / lieu |
+|---|---|
+| Build Vercel (inchangé) | `node scripts/verify-arena-build.mjs && next build --turbopack` |
+| Build Cloudflare | `npm run cf:build` (OpenNext → `.open-next/worker.js`) |
+| Aperçu local | `npm run cf:preview` |
+| Déploiement provisoire | workflow **Cloudflare Workers deploy** (déclenchement manuel) |
+
+Le workflow exige les secrets de dépôt `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID`.
+Il ne fonctionne qu'une fois le fichier `.github/workflows/cloudflare-deploy.yml` présent sur
+la branche par défaut (`main`).
+
+Taille du Worker (mesurée) : 47,5 MiB non compressés, limite 64 MiB.
+
+## 2. Variables à ressaisir
+
+### 2a. Variables de dépôt GitHub (Settings → Secrets and variables → Actions → **Variables**)
+Utilisées au build, donc **intégrées au JavaScript public** : ne mettre que des valeurs publiques.
+
+| Nom | Valeur attendue |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | URL du projet Supabase |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | clé anonyme Supabase (publique par conception) |
+| `NEXT_PUBLIC_APP_URL` | adresse du site (ex. `https://evalora-edu.online` ; provisoire : `https://<nom>.<compte>.workers.dev`) |
+| `NEXT_PUBLIC_ROOT_DOMAIN` | domaine racine (ex. `evalora-edu.online`) |
+| `NEXT_PUBLIC_LIVEKIT_URL` | URL WebSocket LiveKit |
+
+### 2b. Secrets Worker Cloudflare (Workers & Pages → evalora → Settings → Variables and Secrets, type **Secret**)
+Jamais dans Git, jamais dans `wrangler.jsonc`.
+
+`SUPABASE_SERVICE_ROLE_KEY`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVE_DISPLAY_TOKEN_SECRET`,
+`CRON_SECRET`, `LIVEKIT_EGRESS_S3_SECRET_ACCESS_KEY`, `LIVEKIT_EGRESS_S3_ACCESS_KEY_ID`,
+`AI_TRANSCRIPTION_API_KEY`.
+
+### 2c. Variables Worker non secrètes (même écran, type **Text**)
+`LIVEKIT_EGRESS_S3_REGION`, `LIVEKIT_EGRESS_S3_ENDPOINT`, `LIVEKIT_EGRESS_S3_BUCKET`,
+`AI_TRANSCRIPTION_MODEL`, `AI_TRANSCRIPTION_BASE_URL`, `AI_TRANSCRIPTION_STUDENT_DATA`.
+
+Déjà fixées dans `wrangler.jsonc` : `EVALORA_HOSTING=cloudflare`, `EVALORA_QC_RENDERER=off`
+(le rendu PDF par LibreOffice/PyMuPDF ne tourne pas sur Workers ; les contrôles de mise en page restent actifs).
+
+Non nécessaires sur Cloudflare : toutes les variables `VERCEL_*`.
+
+## 3. Planification (cron)
+
+Une seule planification doit exister. Aujourd'hui : **Vercel cron** `vercel.json` (03:00 UTC,
+`/api/cron/close-expired-attempts`). Le Worker n'a **pas** de `triggers` (voir le test de garde-fou).
+Ne pas activer de cron Cloudflare tant que la bascule n'est pas décidée ; à la bascule, supprimer
+le cron Vercel ou le remplacer, jamais les deux.
+
+## 4. Retour arrière
+
+- Le domaine pointe toujours vers Vercel tant que la bascule n'est pas faite (section 5).
+- Pour revenir après une bascule : remettre les enregistrements DNS d'origine (Vercel) et les serveurs de noms d'origine.
+- Supprimer ou désactiver le Worker `evalora` (Cloudflare → Workers) si nécessaire ; cela n'affecte pas Vercel.
+
+## 5. Bascule du domaine (non faite — attend l'accord explicite)
+
+À fournir après la fin des tests : enregistrements DNS à recopier (y compris e-mails), serveurs de noms
+à changer, procédure de retour arrière, et liste des tests non réalisés.
+
+## 6. Limites connues
+
+- Pas de cache incrémental OpenNext configuré (`open-next.config.ts`) : le cache Next est local à chaque instance.
+- L'offre gratuite (10 ms de CPU par requête) est probablement insuffisante pour le rendu SSR : à mesurer.
+- Démarrage du Worker : limite de 1 s pour le code global ; à mesurer.

@@ -25,7 +25,7 @@ export const RESERVED_SUBDOMAINS = new Set([
 ]);
 
 /** Host suffixes that are never tenant root domains (preview platforms). */
-const EXCLUDED_HOST_SUFFIXES = [".vercel.app", ".e2b.app", ".netlify.app", ".github.io", ".onrender.com"];
+const EXCLUDED_HOST_SUFFIXES = [".vercel.app", ".workers.dev", ".e2b.app", ".netlify.app", ".github.io", ".onrender.com"];
 
 export function normalizeSubdomain(input: string): string {
   return slugify(String(input ?? "")).slice(0, 63).replace(/^-+|-+$/g, "");

@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "evalora",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2025-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "evalora"
+    }
+  ],
+  "workers_dev": true,
+  "minify": true,
+  "observability": {
+    "enabled": true
+  },
+  // Non-secret runtime settings. Secrets are NOT stored here (see docs/cloudflare-migration.md).
+  "vars": {
+    "EVALORA_HOSTING": "cloudflare",
+    // Rendered-page PDF QC needs LibreOffice/PyMuPDF, which cannot run on Workers. The pipeline then
+    // reports that renderer as unavailable (it never pretends the check passed). Layout checks still run.
+    "EVALORA_QC_RENDERER": "off"
+  }
+}

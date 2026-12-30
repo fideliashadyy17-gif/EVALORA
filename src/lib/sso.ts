@@ -82,7 +82,7 @@ export function ssoProviderStatus(env: SsoEnv = process.env): (SsoProvider & { e
 }
 
 /** Hostnames that are never a tenant root domain (preview platforms). */
-const PLATFORM_SUFFIXES = [".vercel.app", ".e2b.app", ".netlify.app", ".github.io", ".onrender.com"];
+const PLATFORM_SUFFIXES = [".vercel.app", ".workers.dev", ".e2b.app", ".netlify.app", ".github.io", ".onrender.com"];
 const HOST_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$/;
 
 /**
