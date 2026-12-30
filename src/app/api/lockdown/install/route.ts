@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
-import fs from "node:fs";
-import path from "node:path";
+import { readPublicAsset } from "@/lib/runtimeAssets";
 
 export async function GET() {
   try {
-    const ps1Path = path.join(process.cwd(), "public", "downloads", "EVALORA-Lockdown-Launcher.ps1");
-    if (fs.existsSync(ps1Path)) {
-      const content = fs.readFileSync(ps1Path, "utf-8");
-      return new NextResponse(content, {
+    // Served from public/downloads on Vercel (disk) and from the static assets binding on Workers.
+    const launcher = await readPublicAsset("downloads/EVALORA-Lockdown-Launcher.ps1");
+    if (launcher) {
+      return new NextResponse(Buffer.from(launcher).toString("utf-8"), {
         status: 200,
         headers: {
           "Content-Type": "text/plain; charset=utf-8",

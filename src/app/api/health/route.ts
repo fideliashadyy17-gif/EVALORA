@@ -12,10 +12,14 @@ let cachedLiveKitProbe: { at: number; report: LiveKitVerificationReport } | null
 // outside can tell you it is healthy and nothing about what it is running.
 // Vercel injects these at build time; locally they are absent and we say so
 // rather than inventing a value.
+// Cloudflare Workers builds set EVALORA_BUILD_COMMIT / EVALORA_BUILD_REF / EVALORA_DEPLOY_ENV
+// and EVALORA_HOSTING=cloudflare in wrangler.jsonc, so the answer says which host served it.
+const BUILD_COMMIT = process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.EVALORA_BUILD_COMMIT ?? null;
 const BUILD = {
-  commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ?? null,
-  ref: process.env.VERCEL_GIT_COMMIT_REF ?? null,
-  env: process.env.VERCEL_ENV ?? null,
+  commit: BUILD_COMMIT?.slice(0, 12) ?? null,
+  ref: process.env.VERCEL_GIT_COMMIT_REF ?? process.env.EVALORA_BUILD_REF ?? null,
+  env: process.env.VERCEL_ENV ?? process.env.EVALORA_DEPLOY_ENV ?? null,
+  host: process.env.EVALORA_HOSTING ?? null,
 };
 
 export async function GET(request: Request) {

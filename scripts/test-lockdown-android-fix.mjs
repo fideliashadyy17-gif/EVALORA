@@ -46,7 +46,7 @@ const lockdownPolicy = compile("src/lib/lockdownPolicy.ts", "scripts/__lockdown_
 test("single policy declares the Android platform and signed APK version", () => {
   assert.equal(policy.schema_version, 1);
   assert.ok(policy.attestation.platforms.includes("android"));
-  assert.equal(policy.platforms.android.current_version, "1.0.2");
+  assert.equal(policy.platforms.android.current_version, "1.0.3");  // released v1.0.3 (production /version)
   assert.equal(policy.platforms.android.min_version, "1.0.1");
   assert.equal(policy.platforms.android.application_id, "ai.evalora.lockdown.android");
   assert.equal(lockdownPolicy.compareLockdownVersions("1.0.2", "1.0.1"), 1);

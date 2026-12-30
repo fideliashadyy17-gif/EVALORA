@@ -15,6 +15,7 @@ import { docIsEmpty } from "./content.ts";
 import { latexToUnicode } from "./latexToUnicode.ts";
 import { renderMathProse } from "./mathProse.ts";
 import { embedPaperFonts } from "./pdfFonts.ts";
+import { readPublicAsset as readSharedPublicAsset } from "./runtimeAssets.ts";
 import { type RichDoc, type RichNode } from "./content.ts";
 import { normaliseDataTableSpec, type DataTableSpec } from "./dataTableSpec.ts";
 import { normaliseGeometrySpec, type GeometrySpec } from "./geometrySpec.ts";
@@ -490,14 +491,11 @@ async function readPublicAsset(relativePath: string): Promise<Uint8Array | null>
   if (!path.startsWith("/") || path.startsWith("//")) return null;
   if (path.includes("\0") || path.split("/").includes("..")) return null;
   if (!/\.(png|jpe?g|webp)$/i.test(path)) return null;
-  const absolute = join(process.cwd(), "public", path.replace(/^\/+/, ""));
+  // Disk under public/ on Vercel; the static assets binding on Cloudflare Workers.
   try {
-    const resolved = resolve(absolute);
-    const publicRoot = resolve(process.cwd(), "public");
-    if (resolved !== publicRoot && !resolved.startsWith(publicRoot + sep)) return null;
-    const bytes = await readFile(resolved);
-    if (!bytes.byteLength || bytes.byteLength > MAX_IMAGE_BYTES) return null;
-    return new Uint8Array(bytes);
+    const bytes = await readSharedPublicAsset(path);
+    if (!bytes || !bytes.byteLength || bytes.byteLength > MAX_IMAGE_BYTES) return null;
+    return bytes;
   } catch {
     return null;
   }

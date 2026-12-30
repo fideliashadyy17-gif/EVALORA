@@ -22,7 +22,8 @@ const source = readFileSync(new URL(`../${ROUTE}`, import.meta.url), "utf8");
 
 test("health reports the commit Vercel built from", () => {
   assert.match(source, /VERCEL_GIT_COMMIT_SHA/);
-  assert.match(source, /commit:\s*process\.env\.VERCEL_GIT_COMMIT_SHA\?\.slice\(0,\s*12\)\s*\?\?\s*null/);
+  assert.match(source, /BUILD_COMMIT = process\.env\.VERCEL_GIT_COMMIT_SHA \?\? process\.env\.EVALORA_BUILD_COMMIT/);
+  assert.match(source, /commit: BUILD_COMMIT\?\.slice\(0, 12\) \?\? null/);
 });
 
 test("health reports null rather than a placeholder when nothing is injected", () => {

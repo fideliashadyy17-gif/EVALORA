@@ -23,7 +23,9 @@ import type { NextConfig } from "next";
  * XSS is remediated at the output-encoding sink (src/lib/mathRender.ts); this
  * CSP is defence in depth, not the primary XSS control.
  */
-const isProduction = process.env.VERCEL_ENV === "production";
+// Vercel production, or any host whose build sets EVALORA_DEPLOY_ENV=production (Cloudflare Workers).
+// A host that is not recognised as production gets the permissive preview policy, so this must be set.
+const isProduction = process.env.VERCEL_ENV === "production" || process.env.EVALORA_DEPLOY_ENV === "production";
 
 const contentSecurityPolicy = [
   "default-src 'self'",

@@ -1,0 +1,50 @@
+PASS  m8-owner-desktop-bank: subjects listed first with question counts — all requested subjects + counts visible
+PASS  m8-owner-desktop-bank: clicking Mathematics shows only Mathematics questions — 3584 Mathematics questions, paged
+PASS  m8-owner-desktop-bank: clicking Calculus shows only Calculus questions — 50 Calculus questions
+PASS  m8-owner-desktop-bank: unclassified questions flagged — 60 unclassified, clearly flagged
+PASS  m8-owner-desktop-bank: filters (class, chapter, type, difficulty, language, search) — type=2894, difficulty=1042, language=2251, chapter=199, search=245, class=243
+PASS  m8-owner-desktop-bank: fast paged loading — page1/page2 distinct, 20 rows each of 3814
+PASS  m8-owner-phone-bank: subjects listed first with question counts — all requested subjects + counts visible
+PASS  m8-owner-phone-bank: clicking Mathematics shows only Mathematics questions — 3584 Mathematics questions, paged
+PASS  m8-owner-phone-bank: clicking Calculus shows only Calculus questions — 50 Calculus questions
+PASS  m8-owner-phone-bank: unclassified questions flagged — 60 unclassified, clearly flagged
+PASS  m8-owner-phone-bank: filters (class, chapter, type, difficulty, language, search) — type=2894, difficulty=1042, language=2251, chapter=199, search=245, class=243
+PASS  m8-owner-phone-bank: fast paged loading — page1/page2 distinct, 20 rows each of 3814
+PASS  m8-admin-desktop-bank: subjects listed first with question counts — all requested subjects + counts visible
+PASS  m8-admin-desktop-bank: clicking Mathematics shows only Mathematics questions — 3584 Mathematics questions, paged
+PASS  m8-admin-desktop-bank: clicking Calculus shows only Calculus questions — 50 Calculus questions
+PASS  m8-admin-desktop-bank: unclassified questions flagged — 73 unclassified, clearly flagged
+PASS  m8-admin-desktop-bank: filters (class, chapter, type, difficulty, language, search) — type=2894, difficulty=1042, language=2251, chapter=199, search=245, class=243
+PASS  m8-admin-desktop-bank: fast paged loading — page1/page2 distinct, 20 rows each of 3827
+PASS  m8-admin-desktop: admin paper builder lists View paper links — admin QPB reachable
+PAGEERROR admin/phone: Minified React error #418; visit https://react.dev/errors/418?args[]=HTML&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings.
+PAGEERROR admin/phone: Cannot read properties of null (reading 'parentNode')
+PAGEERROR admin/phone: Cannot read properties of null (reading 'parentNode')
+PAGEERROR admin/phone: Cannot read properties of null (reading 'parentNode')
+PAGEERROR admin/phone: Cannot read properties of null (reading 'parentNode')
+PAGEERROR admin/phone: Cannot read properties of null (reading 'parentNode')
+PAGEERROR admin/phone: Cannot read properties of null (reading 'parentNode')
+PAGEERROR admin/phone: Cannot read properties of null (reading 'parentNode')
+PAGEERROR admin/phone: Cannot read properties of null (reading 'parentNode')
+PAGEERROR admin/phone: Cannot read properties of null (reading 'parentNode')
+PAGEERROR admin/phone: Cannot read properties of null (reading 'parentNode')
+PAGEERROR admin/phone: Cannot read properties of null (reading 'parentNode')
+PAGEERROR admin/phone: Cannot read properties of null (reading 'parentNode')
+PASS  m8-admin-phone-bank: subjects listed first with question counts — all requested subjects + counts visible
+PASS  m8-admin-phone-bank: clicking Mathematics shows only Mathematics questions — 3584 Mathematics questions, paged
+PASS  m8-admin-phone-bank: clicking Calculus shows only Calculus questions — 50 Calculus questions
+PASS  m8-admin-phone-bank: unclassified questions flagged — 73 unclassified, clearly flagged
+PASS  m8-admin-phone-bank: filters (class, chapter, type, difficulty, language, search) — type=2894, difficulty=1042, language=2251, chapter=199, search=245, class=243
+PASS  m8-admin-phone-bank: fast paged loading — page1/page2 distinct, 20 rows each of 3827
+PASS  m8-isolation: owner only sees own organization questions — 3814 own-org questions, 0 from other org
+PASS  m8-isolation: owner cannot use platform scope — 403 for scope=platform
+PASS  m8-owner-desktop-qpb: paper subject preselected in right panel — Mathematics preselected + Create a question visible
+PASS  m8-owner-desktop-qpb: right-panel subject click and paging — subject switch + paging worked without leaving the paper
+PASS  m8-owner-desktop-qpb: Create a question preview + permission buttons — preview rendered; publish + draft offered
+PASS  m8-owner-desktop-qpb: publish and add to paper (double click idempotency) — created, published, added once
+PASS  m8-owner-desktop-qpb: reload after saving paper keeps created question — persisted in bank and paper after reload
+PASS  m8-owner-desktop-qpb: Save as draft creates a draft without adding to paper — draft saved, paper edits kept
+PASS  m8-teacher-no-publish-desktop-qpb: paper subject preselected in right panel — Mathematics preselected + Create a question visible
+PASS  m8-teacher-no-publish-desktop-qpb: right-panel subject click and paging — subject switch + paging worked without leaving the paper
+PASS  m8-teacher-no-publish-desktop-qpb: Create a question preview + permission buttons — preview rendered; draft only (no publish permission)
+M8 acceptance: 0 failure(s) out of 36 checks
