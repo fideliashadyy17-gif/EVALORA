@@ -30,10 +30,59 @@ test("the Cloudflare side defines no cron trigger (single scheduler: Vercel cron
     "the Vercel cron that owns the sweep is kept unchanged");
 });
 
-test("Vercel build path is unchanged", () => {
+test("Vercel build path is unchanged", async () => {
   const pkg = JSON.parse(read("package.json"));
-  assert.match(pkg.scripts.build, /next build/);
+  assert.equal(pkg.scripts.build, "node scripts/build.mjs", "npm run build is the single entry point");
+  const { plan } = await import("./build.mjs");
+  assert.deepEqual(plan({}), {
+    target: "vercel",
+    steps: [
+      ["node", ["scripts/verify-arena-build.mjs"]],
+      ["next", ["build", "--turbopack"]],
+    ],
+  }, "without WORKERS_CI the two original steps run, in the same order");
   assert.equal(JSON.parse(read("vercel.json")).regions[0], "cdg1");
+});
+
+test("Cloudflare Workers Builds is detected by WORKERS_CI only, never by CI", async () => {
+  const { plan } = await import("./build.mjs");
+  assert.equal(plan({ WORKERS_CI: "1" }).target, "cloudflare");
+  assert.equal(plan({ CI: "true" }).target, "vercel", "CI=true is also set by Vercel and GitHub Actions");
+  assert.equal(plan({ VERCEL: "1", CI: "1" }).target, "vercel");
+});
+
+test("the Cloudflare build never calls npm run build (no recursion)", async () => {
+  const { plan } = await import("./build.mjs");
+  const steps = plan({ WORKERS_CI: "1" }).steps.flat(2).join(" ");
+  assert.match(steps, /opennextjs-cloudflare build/);
+  assert.doesNotMatch(steps, /npm|build\.mjs|verify-arena/);
+  const cfg = read("open-next.config.ts");
+  assert.match(cfg, /buildCommand: "npx next build --turbopack"/, "OpenNext builds Next directly");
+  assert.doesNotMatch(cfg, /buildCommand:\s*"[^"]*npm/);
+});
+
+test("the Cloudflare public defaults are public values only (anon key, no secret)", async () => {
+  const { CLOUDFLARE_PUBLIC_DEFAULTS } = await import("./build.mjs");
+  assert.deepEqual(Object.keys(CLOUDFLARE_PUBLIC_DEFAULTS).sort(), [
+    "NEXT_PUBLIC_LIVEKIT_URL",
+    "NEXT_PUBLIC_ROOT_DOMAIN",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+    "NEXT_PUBLIC_SUPABASE_URL",
+  ]);
+  const payload = JSON.parse(Buffer.from(CLOUDFLARE_PUBLIC_DEFAULTS.NEXT_PUBLIC_SUPABASE_ANON_KEY.split(".")[1], "base64url").toString());
+  assert.equal(payload.role, "anon", "the embedded key must be the anon role, never service_role");
+  assert.doesNotMatch(JSON.stringify(CLOUDFLARE_PUBLIC_DEFAULTS), /service_role|SECRET|PRIVATE/i);
+});
+
+test("the Cloudflare environment fills only missing values and keeps the heap limit", async () => {
+  const { cloudflareEnv, CLOUDFLARE_PUBLIC_DEFAULTS } = await import("./build.mjs");
+  const env = cloudflareEnv({ WORKERS_CI: "1", WORKERS_CI_BRANCH: "main", WORKERS_CI_COMMIT_SHA: "abc", NEXT_PUBLIC_ROOT_DOMAIN: "example.test", NODE_OPTIONS: "--use-openssl-ca" });
+  assert.equal(env.NEXT_PUBLIC_ROOT_DOMAIN, "example.test", "a value defined in the Workers Builds project wins");
+  assert.equal(env.NEXT_PUBLIC_SUPABASE_URL, CLOUDFLARE_PUBLIC_DEFAULTS.NEXT_PUBLIC_SUPABASE_URL);
+  assert.equal(env.EVALORA_DEPLOY_ENV, "production");
+  assert.equal(env.EVALORA_BUILD_COMMIT, "abc");
+  assert.match(env.NODE_OPTIONS, /--use-openssl-ca .*--max-old-space-size=/);
+  assert.equal(cloudflareEnv({ WORKERS_CI: "1", WORKERS_CI_BRANCH: "feature" }).EVALORA_DEPLOY_ENV, "preview");
 });
 
 test("Cloudflare-only tooling is pinned as dev dependencies", () => {

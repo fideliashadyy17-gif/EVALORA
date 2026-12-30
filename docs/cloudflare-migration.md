@@ -7,10 +7,20 @@ déploiement de production et le secours. Ce document ne contient aucune valeur 
 
 | Étape | Commande / lieu |
 |---|---|
-| Build Vercel (inchangé) | `node scripts/verify-arena-build.mjs && next build --turbopack` |
-| Build Cloudflare | `npm run cf:build` (OpenNext → `.open-next/worker.js`) |
+| Point d'entrée unique | `npm run build` → `node scripts/build.mjs` |
+| Build Vercel (inchangé) | sans `WORKERS_CI` : `node scripts/verify-arena-build.mjs`, puis `next build --turbopack` |
+| Build Cloudflare | avec `WORKERS_CI=1` (posé par Workers Builds) : OpenNext → `.open-next/worker.js` |
+| Build Cloudflare à la main | `npm run cf:build` (même résultat) |
 | Aperçu local | `npm run cf:preview` |
-| Déploiement provisoire | workflow **Cloudflare Workers deploy** (déclenchement manuel) |
+| Déploiement (Workers Builds) | `npx wrangler deploy` (charge `.open-next/worker.js`) |
+| Déploiement provisoire (GitHub) | workflow **Cloudflare Workers deploy** (déclenchement manuel) |
+
+**Réglages Workers Builds retenus** (projet `evalora`, branche `main`) : build `npm run build`,
+déploiement `npx wrangler deploy`, aucune variable de build. Les valeurs publiques
+`NEXT_PUBLIC_*` par défaut sont dans `scripts/build.mjs` (`CLOUDFLARE_PUBLIC_DEFAULTS`) ; une
+variable définie dans le projet Workers Builds prend le pas sur elles. OpenNext appelle
+`next build --turbopack` (`buildCommand` dans `open-next.config.ts`), jamais `npm run build`,
+donc pas de boucle.
 
 Le workflow exige les secrets de dépôt `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID`.
 Il ne fonctionne qu'une fois le fichier `.github/workflows/cloudflare-deploy.yml` présent sur
