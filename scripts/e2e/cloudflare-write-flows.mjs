@@ -78,7 +78,7 @@ async function step(name, fn) {
 }
 
 /** Loads a page; every attempt is recorded (status and Cloudflare error code, never cookies). */
-async function go(path, attempts = 1) {
+async function go(path, attempts = 3, readySelector = null) {
   const log = [];
   for (let i = 1; i <= attempts; i += 1) {
     const response = await page.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -86,14 +86,17 @@ async function go(path, attempts = 1) {
     const status = response?.status() ?? 0;
     const text = (await page.locator("body").innerText().catch(() => "")) ?? "";
     const code = (text.match(/Error (\d{4})/) || [])[1] ?? "";
-    log.push(`${status}${code ? `/E${code}` : ""}`);
-    if (status < 400 && !/application error|something went wrong|unhandled runtime error/i.test(text)) {
-      if (attempts > 1) notes.push(`${path}: attempts ${log.join(" → ")}`);
+    // A page can answer 200 yet render only its shell: require the element the next step needs.
+    const ready = readySelector ? await page.locator(readySelector).first().waitFor({ timeout: 20_000 }).then(() => true, () => false) : true;
+    log.push(`${status}${code ? `/E${code}` : ""}${ready ? "" : "/no-form"}`);
+    if (status < 400 && ready && !/application error|something went wrong|unhandled runtime error/i.test(text)) {
+      if (log.length > 1) notes.push(`${path}: attempts ${log.join(" → ")}`);
       return;
     }
     if (i === attempts) {
       notes.push(`${path}: attempts ${log.join(" → ")}`);
-      throw new Error(`HTTP ${status}${code ? ` (Cloudflare error ${code})` : ""} on ${path} after ${attempts} attempt(s)`);
+      const snippet = text.replace(/\s+/g, " ").trim().slice(0, 120);
+      throw new Error(`HTTP ${status}${code ? ` (Cloudflare error ${code})` : ""}${ready ? "" : ", form not rendered"} on ${path} after ${attempts} attempt(s) — page starts: "${snippet}"`);
     }
     await page.waitForTimeout(3000);
   }
@@ -213,7 +216,7 @@ if (signedIn) {
     // ── Examination built on the quiz ─────────────────────────────────────
     if (quiz) {
       const exam = await step("examination: create an exam on the quiz", async () => {
-        await go("/dashboard/exams/new");
+        await go("/dashboard/exams/new", 3, 'input[name="title"]');
         await page.locator('input[name="title"]').fill(`${RUN} examen`);
         await selectByLabel('select[name="quiz_id"]', `${RUN} quiz`);
         await page.getByRole("button", { name: /^create examination$/i }).click();
