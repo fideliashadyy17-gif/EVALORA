@@ -157,8 +157,13 @@ if (signedIn) {
       await page.getByRole("button", { name: /^create quiz$/i }).click();
       await page.waitForURL((url) => url.pathname === "/dashboard/quizzes", { timeout: 60_000 });
       await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
-      const text = await page.locator("body").innerText();
-      if (!text.includes(`${RUN} quiz`)) throw new Error("the new quiz is not listed");
+      // The list hydrates on the client: wait for the title, then retry through the list's own search.
+      const seen = await page.waitForFunction((t) => document.body.innerText.includes(t), `${RUN} quiz`, { timeout: 30_000 }).then(() => true, () => false);
+      if (!seen) {
+        await go(`/dashboard/quizzes?q=${encodeURIComponent(RUN)}`, 2);
+        await page.waitForFunction((t) => document.body.innerText.includes(t), `${RUN} quiz`, { timeout: 30_000 });
+        return "quiz listed (found through the list search)";
+      }
       return "quiz listed";
     });
 
