@@ -67,9 +67,21 @@ async function shot(page, label) {
   }
 }
 
+const attemptLog = [];
 async function login(context, email) {
   const page = await context.newPage();
-  await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  // Each attempt is recorded (HTTP status and Cloudflare error code only).
+  for (let i = 1; i <= 3; i += 1) {
+    const response = await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
+    const status = response?.status() ?? 0;
+    const text = (await page.locator("body").innerText().catch(() => "")) ?? "";
+    const code = (text.match(/Error (\d{4})/) || [])[1] ?? "";
+    attemptLog.push(`login ${status}${code ? `/E${code}` : ""}`);
+    if (status < 400 && (await page.locator('input[name="email"]').count()) > 0) break;
+    if (i === 3) throw new Error(`login page unavailable after 3 attempts (${attemptLog.slice(-3).join(", ")})`);
+    await page.waitForTimeout(3000);
+  }
   await page.locator('input[name="email"]').fill(email);
   await page.locator('input[name="password"]').fill(PASSWORD);
   await page.locator('form button[type="submit"]').first().click();
@@ -77,17 +89,28 @@ async function login(context, email) {
   return page;
 }
 
+const pageAttempts = [];
 async function openPage(page, path, expectText) {
-  const response = await page.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-  const status = response?.status() ?? 0;
-  await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
-  const text = (await page.locator("body").innerText().catch(() => "")) ?? "";
-  if (status >= 400) throw new Error(`HTTP ${status} on ${path}`);
-  if (BROKEN.test(text)) throw new Error(`error screen on ${path}`);
-  if (expectText && !new RegExp(expectText, "i").test(text)) {
-    throw new Error(`expected "${expectText}" on ${path}`);
+  const log = [];
+  for (let i = 1; i <= 3; i += 1) {
+    const response = await page.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    const status = response?.status() ?? 0;
+    await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
+    const text = (await page.locator("body").innerText().catch(() => "")) ?? "";
+    const code = (text.match(/Error (\d{4})/) || [])[1] ?? "";
+    log.push(`${status}${code ? `/E${code}` : ""}`);
+    const broken = status >= 400 || BROKEN.test(text);
+    if (!broken) {
+      if (expectText && !new RegExp(expectText, "i").test(text)) throw new Error(`expected "${expectText}" on ${path}`);
+      if (log.length > 1) pageAttempts.push(`${path}: ${log.join(" → ")}`);
+      return { status, page: pathOf(page.url()) };
+    }
+    if (i === 3) {
+      pageAttempts.push(`${path}: ${log.join(" → ")}`);
+      throw new Error(`HTTP ${status}${code ? ` (Cloudflare ${code})` : ""} on ${path}, 3 attempts`);
+    }
+    await page.waitForTimeout(3000);
   }
-  return { status, page: pathOf(page.url()) };
 }
 
 // ── 1. Public entry points ────────────────────────────────────────────────
@@ -232,7 +255,7 @@ const failed = results.filter((r) => !r.ok);
 const summary = { base: BASE, total: results.length, passed: results.length - failed.length, failed: failed.length, results };
 writeFileSync(`${OUT}/report.json`, JSON.stringify(summary, null, 2));
 console.log(`\n${summary.passed}/${summary.total} checks passed`);
-const lines = results.map((r) => `${r.ok ? "OK " : "KO "} ${r.name}${r.detail ? " | " + r.detail : ""}`);
+const lines = [`attempts: ${attemptLog.join(" → ") || "none"}`, ...pageAttempts.map((a) => `retry ${a}`)].concat(results.map((r) => `${r.ok ? "OK " : "KO "} ${r.name}${r.detail ? " | " + r.detail : ""}`));
 const report = `${summary.passed}/${summary.total} passed\n` + lines.join("\n");
 const encoded = report.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A").slice(0, 9000);
 console.log(`::notice title=E2E report::${encoded}`);
