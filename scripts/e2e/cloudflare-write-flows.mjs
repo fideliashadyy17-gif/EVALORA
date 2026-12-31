@@ -217,6 +217,10 @@ if (signedIn) {
         const opened = await step("examination: open it to candidates", async () => {
           await go(examPath);
           await page.getByRole("button", { name: /^open examination$/i }).first().click();
+          // The status form always returns to the list: ?ok=status on success, ?e=status on failure.
+          await page.waitForURL((url) => /[?&](ok|e)=status/.test(url.search), { timeout: 60_000 });
+          if (/[?&]e=status/.test(new URL(page.url()).search)) throw new Error("status change refused (?e=status)");
+          await go(examPath);
           await page.waitForFunction(() => /Live\s*·\s*Open/.test(document.body.innerText), null, { timeout: 60_000 });
           const body = await page.locator("body").innerText();
           accessCode = (body.match(/\b[0-9A-F]{10}\b/) || [""])[0];
