@@ -1,5 +1,6 @@
 {
   "regions": ["cdg1"],
+  "ignoreCommand": "sh scripts/vercel-ignore-build.sh",
   "crons": [
     {
       "path": "/api/cron/close-expired-attempts",
