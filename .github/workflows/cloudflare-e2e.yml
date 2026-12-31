@@ -1,0 +1,50 @@
+name: Cloudflare end-to-end (TEST-AGENT)
+
+# Browser checks against the live Cloudflare deployment, signed in with the two
+# TEST-AGENT accounts (synthetic data only). Manual trigger only.
+#
+# Privacy on this public repository: the password comes from the secret and is
+# never printed; the report and screenshots contain no token and no real data.
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Base URL to test"
+        required: false
+        default: "https://evalora.schoolos-prod.workers.dev"
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BASE: ${{ inputs.base_url }}
+      EVALORA_TEST_PASSWORD: ${{ secrets.EVALORA_TEST_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Chromium (test-only)
+        run: node scripts/setup-browser.mjs
+
+      - name: Run checks against the live site
+        run: node scripts/e2e/cloudflare-e2e.mjs
+
+      - name: Upload report and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudflare-e2e-report
+          path: artifacts/e2e-cloudflare
+          retention-days: 7
+          if-no-files-found: ignore
