@@ -163,6 +163,8 @@ if (signedIn) {
       // Search the bank for this run's question, then add it.
       await page.locator('input[placeholder="Filter questions…"]').fill(RUN);
       await page.locator("button", { hasText: `${RUN} Q1` }).first().click();
+      // An examination can only be built on a PUBLISHED quiz (product rule).
+      await page.locator("select").filter({ has: page.locator('option[value="published"]') }).first().selectOption("published");
       await page.getByRole("button", { name: /^create quiz$/i }).click();
       await page.waitForURL((url) => url.pathname === "/dashboard/quizzes", { timeout: 60_000 });
       await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
