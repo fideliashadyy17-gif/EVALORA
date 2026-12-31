@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -80,8 +80,8 @@ function fixture() {
 }
 
 /** Runs the real rule on HEAD, as Vercel does, with the given previous deployment id. */
-function runRule(cwd, previous) {
-  const env = { ...process.env };
+function runRule(cwd, previous, envOverrides = {}) {
+  const env = { ...process.env, ...envOverrides };
   delete env.VERCEL_GIT_PREVIOUS_SHA;
   if (previous !== undefined) env.VERCEL_GIT_PREVIOUS_SHA = previous;
   const r = spawnSync("sh", [SCRIPT], { cwd, env, encoding: "utf8" });
@@ -287,6 +287,85 @@ scenario("a change reverted inside the range builds (empty range = rebuild reque
 
 scenario("an empty commit builds (rebuild request, e.g. after an env change)", "build", (repo) => {
   commitAll(repo, "empty rebuild");
+});
+
+// A = base, B = documentation-only commit, C = empty commit. Since B was
+// skipped, A remains the last successful deployment; C must still rebuild.
+scenario("an empty HEAD after an ignored documentation commit builds", "build", (repo, base) => {
+  edit(repo, { "docs/guide.md": "# guide\n\nignored documentation\n" }, "docs B");
+  commitAll(repo, "empty C");
+  return { previous: base };
+});
+
+// ---------------------------------------------------------------- HEAD parent safety
+
+test("a HEAD without a parent builds", () => {
+  const { repo, base } = fixture();
+  try {
+    // Keep the base tree and change only documentation, so the old range rule
+    // would skip this root commit. The missing parent must force a build.
+    git(repo, "checkout", "-q", "--orphan", "isolated");
+    write(repo, "docs/guide.md", "# isolated root\n");
+    commitAll(repo, "root without parent");
+    const r = runRule(repo, base);
+    assert.equal(r.code, 1, r.out);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("an inaccessible HEAD parent builds", () => {
+  const { repo, base } = fixture();
+  const shallow = mkdtempSync(path.join(tmpdir(), "ignore-shallow-parent-"));
+  rmSync(shallow, { recursive: true, force: true });
+  try {
+    edit(repo, { "docs/guide.md": "# guide\n\nB\n" }, "docs B");
+    const parent = git(repo, "rev-parse", "HEAD");
+    commitAll(repo, "empty C");
+    // Keep A reachable through another branch while cloning only the tips.
+    // B, the parent of C, is absent from the shallow clone.
+    git(repo, "branch", "other", base);
+    execFileSync("git", ["clone", "-q", "--depth=1", "--no-single-branch", `file://${repo}`, shallow]);
+    assert.notEqual(
+      spawnSync("git", ["-C", shallow, "cat-file", "-e", `${parent}^{commit}`]).status,
+      0,
+      "the fixture must make the HEAD parent inaccessible",
+    );
+    const r = runRule(shallow, base);
+    assert.equal(r.code, 1, r.out);
+  } finally {
+    rmSync(shallow, { recursive: true, force: true });
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("a git error while checking the HEAD parent builds", () => {
+  const { repo, base } = fixture();
+  const bin = mkdtempSync(path.join(tmpdir(), "ignore-build-git-"));
+  try {
+    edit(repo, { "docs/guide.md": "# guide\n\nB\n" }, "docs B");
+    edit(repo, { "docs/other.md": "# other\n" }, "docs C");
+    const parent = git(repo, "rev-parse", "HEAD^");
+    const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    write(bin, "git", `#!/bin/sh
+if [ "$1" = "diff" ] && [ "$4" = "$FAIL_GIT_DIFF_SHA" ]; then
+  echo "injected git diff failure" >&2
+  exit 128
+fi
+exec "$REAL_GIT" "$@"
+`);
+    chmodSync(path.join(bin, "git"), 0o755);
+    const r = runRule(repo, base, {
+      PATH: `${bin}:${process.env.PATH ?? ""}`,
+      REAL_GIT: realGit,
+      FAIL_GIT_DIFF_SHA: parent,
+    });
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /injected git diff failure/);
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+    rmSync(repo, { recursive: true, force: true });
+  }
 });
 
 // ---------------------------------------------------------------- pushes, merges, clones

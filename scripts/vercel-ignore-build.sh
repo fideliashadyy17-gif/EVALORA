@@ -7,8 +7,9 @@
 #   - VERCEL_GIT_PREVIOUS_SHA is a full commit id: the last SUCCESSFUL deployment
 #     of this branch, present in the clone, and not HEAD itself;
 #   - the build runs from the repository root;
-#   - some file differs between that deployment and HEAD (an empty commit is a
-#     rebuild request, e.g. after an environment change, so it builds);
+#   - HEAD differs from its first parent (an empty commit is always a rebuild
+#     request, even if earlier commits were skipped);
+#   - some file differs between that deployment and HEAD;
 #   - no build input (list below) differs between that deployment and HEAD.
 #
 # The range is compared as trees, not as HEAD^..HEAD. Vercel builds only the last
@@ -18,7 +19,12 @@
 # delete plus an add, so a file moved out of an input folder is still seen.
 #
 # Every uncertain case builds: missing or malformed id, shallow clone (Vercel
-# clones with --depth=10), git error, sub-directory build, empty change set.
+# clones with --depth=10), missing or inaccessible HEAD parent, git error,
+# sub-directory build, empty change set.
+#
+# Environment variables and other dashboard settings are not visible to Git.
+# After changing them, force a redeploy with "Use project's Ignore Build Step"
+# disabled when a reconstruction is required; this rule cannot detect that change.
 #
 # Keep the list below in step with what `next build` and
 # scripts/verify-arena-build.mjs read. Everything else (docs/, evidence/,
@@ -49,6 +55,21 @@ prefix=$(git rev-parse --show-prefix 2>/dev/null) || build "git cannot report th
 git cat-file -e "$base^{commit}" 2>/dev/null || build "$base is not in the clone (shallow clone or unknown commit)"
 head=$(git rev-parse --verify -q "HEAD^{commit}") || build "cannot resolve HEAD"
 [ "$head" != "$base" ] || build "HEAD is the commit already deployed (rebuild requested)"
+
+# A skipped deployment is not a successful deployment. Check HEAD against its
+# first parent independently of VERCEL_GIT_PREVIOUS_SHA so an empty commit always
+# builds, even when the preceding commits were documentation-only and skipped.
+# A missing parent, a shallow clone, or any failed verification builds too.
+parent=$(git rev-parse --verify -q "HEAD^" 2>/dev/null) || build "HEAD has no accessible parent"
+[ -n "$parent" ] || build "HEAD has no parent"
+git cat-file -e "$parent^{commit}" 2>/dev/null || build "HEAD parent '$parent' is not in the clone"
+git diff --quiet --no-renames "$parent" HEAD
+rc=$?
+case "$rc" in
+  0) build "HEAD is empty relative to its parent (rebuild requested)" ;;
+  1) ;;
+  *) build "cannot compare HEAD with its parent (git diff exited $rc)" ;;
+esac
 
 # Exit 0 = nothing changed at all, 1 = something changed, other = git error.
 git diff --quiet --no-renames "$base" HEAD
