@@ -137,7 +137,18 @@ async function typeInto(locator, text) {
 
 // ── Guard: sign in and check that this is TEST-AGENT ─────────────────────
 const signedIn = await step("sign-in (TEST-AGENT teacher)", async () => {
-  await go("/login");
+  // Up to 3 attempts for the login page: a Cloudflare 1102 on /login is transient, each try is logged.
+  const loginLog = [];
+  for (let i = 1; i <= 3; i += 1) {
+    const r = await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
+    const code = ((await page.locator("body").innerText().catch(() => "")).match(/Error (\d{4})/) || [])[1] ?? "";
+    loginLog.push(`${r?.status() ?? 0}${code ? `/E${code}` : ""}`);
+    if ((r?.status() ?? 0) < 400 && (await page.locator('input[name="email"]').count()) > 0) break;
+    if (i === 3) throw new Error(`login page unavailable after 3 attempts (${loginLog.join(" → ")})`);
+    await page.waitForTimeout(3000);
+  }
+  if (loginLog.length > 1) notes.push(`/login: attempts ${loginLog.join(" → ")}`);
   await page.locator('input[name="email"]').fill(TEACHER);
   await page.locator('input[name="password"]').fill(PASSWORD);
   await page.locator('form button[type="submit"]').first().click();
