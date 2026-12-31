@@ -35,7 +35,8 @@ function compileTs(filePath, stubs = {}) {
   }
 }
 
-const LK = compileTs("src/lib/livekit.ts");
+const RUNTIME_ENV = compileTs("src/lib/runtimeEnv.ts");
+const LK = compileTs("src/lib/livekit.ts", { "@/lib/runtimeEnv": RUNTIME_ENV });
 
 // 1. Env var parsing, whitespace trimming, URL normalization, and ZERO secret leakage.
 {

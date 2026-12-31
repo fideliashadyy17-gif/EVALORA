@@ -216,12 +216,14 @@ const sdkStub = {
 
 let livekitEnv = { configured: true, wsUrl: "wss://livekit.test", httpUrl: "https://livekit.test" };
 
+const runtimeEnvModule = compile("src/lib/runtimeEnv.ts", "scripts/__lc_runtimeEnv.cjs", {});
 const core = compile("src/lib/liveClass.ts", "scripts/__lc_core.cjs", {
   "server-only": {},
   "livekit-server-sdk": sdkStub,
   "@/lib/ids": ids,
   "@/lib/livekit": { getLiveKitEnvStatus: () => livekitEnv },
   "@/lib/liveClassShared": shared,
+  "@/lib/runtimeEnv": runtimeEnvModule,
 });
 
 const nextStub = {

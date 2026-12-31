@@ -7,6 +7,7 @@ import {
   TokenVerifier,
   TrackSource,
 } from "livekit-server-sdk";
+import { runtimeEnv } from "@/lib/runtimeEnv";
 
 export type LiveKitEnvVarName =
   | "LIVEKIT_API_KEY"
@@ -80,7 +81,7 @@ export function parseLiveKitServerUrl(raw: string | undefined | null): {
  * API keys, secrets, or tokens.
  */
 export function getLiveKitEnvStatus(
-  env: Record<string, string | undefined> = process.env,
+  env: Record<string, string | undefined> = runtimeEnv(),
 ): LiveKitEnvStatus {
   const key = (env.LIVEKIT_API_KEY ?? "").trim();
   const secret = (env.LIVEKIT_API_SECRET ?? "").trim();
@@ -108,7 +109,7 @@ export function getLiveKitEnvStatus(
 }
 
 export function isLiveKitConfigured(
-  env: Record<string, string | undefined> = process.env,
+  env: Record<string, string | undefined> = runtimeEnv(),
 ): boolean {
   return getLiveKitEnvStatus(env).configured;
 }
@@ -118,7 +119,7 @@ export function isLiveKitConfigured(
  * Never return the output of this function to any client or log it.
  */
 export function readLiveKitCredentials(
-  env: Record<string, string | undefined> = process.env,
+  env: Record<string, string | undefined> = runtimeEnv(),
 ): { apiKey: string; apiSecret: string; wsUrl: string; httpUrl: string; host: string } | null {
   const apiKey = (env.LIVEKIT_API_KEY ?? "").trim();
   const apiSecret = (env.LIVEKIT_API_SECRET ?? "").trim();
