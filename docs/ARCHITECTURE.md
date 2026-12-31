@@ -97,3 +97,5 @@ supervisor grid paginates at 12 feeds/page to protect browser CPU/bandwidth.
   activation logic.
 - Plans, trial length, payment instructions and the Super Admin identity are
   data (`plans`, `platform_settings`), not code.
+
+<!-- Test Ignored Build Step (Phase 1, branche arena/54cd6e69-evalora) : modification documentaire seule. -->
