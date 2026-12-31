@@ -139,7 +139,16 @@ if (signedIn) {
     await typeInto(page.locator('[aria-label="Option C"]').first(), "5");
     await typeInto(page.locator('[aria-label="Option D"]').first(), "6");
     await page.locator('input[name="correct"]').nth(1).check();
+    const saveCall = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/dashboard/questions"), { timeout: 90_000 }).catch(() => null);
     await page.getByRole("button", { name: /^save question$/i }).click();
+    const response = await saveCall;
+    if (response) {
+      const body = await response.text().catch(() => "");
+      const code = (body.match(/Error (\d{4})/) || [])[1] ?? "";
+      notes.push(`save question: POST ${response.status()}${code ? ` (Cloudflare ${code})` : ""}`);
+    } else {
+      notes.push("save question: no POST to /dashboard/questions within 90 s");
+    }
     await page.waitForURL((url) => !url.pathname.endsWith("/questions/new"), { timeout: 60_000 });
     await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
     if (/e=/.test(page.url())) throw new Error(`save redirected with an error: ${pathOf(page.url())}`);
