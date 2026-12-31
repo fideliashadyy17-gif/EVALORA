@@ -182,7 +182,7 @@ export async function verifyLiveKitIntegration(options?: {
   roomService?: Pick<RoomServiceClient, "listRooms" | "createRoom" | "deleteRoom">;
 }): Promise<LiveKitVerificationReport> {
   const started = Date.now();
-  const envMap = options?.env ?? process.env;
+  const envMap = options?.env ?? runtimeEnv();
   const fetchImpl = options?.fetchImpl ?? fetch;
   const envStatus = getLiveKitEnvStatus(envMap);
   const creds = readLiveKitCredentials(envMap);

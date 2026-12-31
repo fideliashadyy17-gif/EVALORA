@@ -174,7 +174,7 @@ test("non-secret Worker variables are in wrangler.jsonc and no secret name is", 
 
 test("LiveKit env checks never read NEXT_PUBLIC_* dynamically (inlining would miss them)", () => {
   const lk = read("src/lib/livekit.ts");
-  assert.doesNotMatch(lk, /= process\.env,/, "no default env = process.env in livekit.ts");
+  assert.doesNotMatch(lk, /process\.env\s*[,;)]/, "livekit.ts never passes the whole process.env (dynamic reads miss inlined NEXT_PUBLIC_*)");
   const snap = read("src/lib/runtimeEnv.ts");
   assert.match(snap, /NEXT_PUBLIC_LIVEKIT_URL: process\.env\.NEXT_PUBLIC_LIVEKIT_URL/, "public value read literally");
 });
