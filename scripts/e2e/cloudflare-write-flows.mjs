@@ -16,6 +16,7 @@ import chromium from "@sparticuz/chromium";
 const BASE = (process.env.BASE ?? "https://evalora.schoolos-prod.workers.dev").replace(/\/$/, "");
 const PASSWORD = process.env.EVALORA_TEST_PASSWORD ?? "";
 const TEACHER = "enseignant.test-agent@evalora.test";
+const STUDENT = "candidat.test-agent@evalora.test";
 const OUT = "artifacts/e2e-cloudflare";
 const RUN = `E2E-${Date.now().toString(36).toUpperCase()}`;
 mkdirSync(OUT, { recursive: true });
