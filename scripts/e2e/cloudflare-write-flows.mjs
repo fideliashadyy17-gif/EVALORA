@@ -253,12 +253,23 @@ if (signedIn) {
           const sp = await studentCtx.newPage();
           sp.setDefaultTimeout(30_000);
           await step("candidate: sign in as the TEST-AGENT student", async () => {
-            await sp.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-            await sp.locator('input[name="email"]').fill(STUDENT);
-            await sp.locator('input[name="password"]').fill(PASSWORD);
-            await sp.locator('form button[type="submit"]').first().click();
-            await sp.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 60_000 });
-            return `landed on ${pathOf(sp.url())}`;
+            // Two submissions: a sign-in that never answers is retried once, each try is logged.
+            const tries = [];
+            for (let i = 1; i <= 2; i += 1) {
+              await sp.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+              await sp.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
+              await sp.locator('input[name="email"]').fill(STUDENT);
+              await sp.locator('input[name="password"]').fill(PASSWORD);
+              await sp.locator('form button[type="submit"]').first().click();
+              const moved = await sp.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 45_000 }).then(() => true, () => false);
+              tries.push(moved ? `ok` : "no redirect after 45 s");
+              if (moved) {
+                if (tries.length > 1) notes.push(`candidate sign-in: ${tries.join(" → ")}`);
+                return `landed on ${pathOf(sp.url())}`;
+              }
+            }
+            const text = ((await sp.locator("body").innerText().catch(() => "")) ?? "").replace(/\s+/g, " ").slice(0, 160);
+            throw new Error(`candidate still on ${pathOf(sp.url())} (${tries.join(" / ")}) — page says: "${text}"`);
           });
 
           const taken = await step("candidate: enter the examination with the code", async () => {
