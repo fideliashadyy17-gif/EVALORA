@@ -76,13 +76,26 @@ async function step(name, fn) {
   }
 }
 
-async function go(path) {
-  const response = await page.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-  await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
-  const status = response?.status() ?? 0;
-  if (status >= 400) throw new Error(`HTTP ${status} on ${path}`);
-  const text = (await page.locator("body").innerText().catch(() => "")) ?? "";
-  if (/application error|something went wrong|unhandled runtime error/i.test(text)) throw new Error(`error screen on ${path}`);
+/** Loads a page; every attempt is recorded (status and Cloudflare error code, never cookies). */
+async function go(path, attempts = 1) {
+  const log = [];
+  for (let i = 1; i <= attempts; i += 1) {
+    const response = await page.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
+    const status = response?.status() ?? 0;
+    const text = (await page.locator("body").innerText().catch(() => "")) ?? "";
+    const code = (text.match(/Error (\d{4})/) || [])[1] ?? "";
+    log.push(`${status}${code ? `/E${code}` : ""}`);
+    if (status < 400 && !/application error|something went wrong|unhandled runtime error/i.test(text)) {
+      if (attempts > 1) notes.push(`${path}: attempts ${log.join(" → ")}`);
+      return;
+    }
+    if (i === attempts) {
+      notes.push(`${path}: attempts ${log.join(" → ")}`);
+      throw new Error(`HTTP ${status}${code ? ` (Cloudflare error ${code})` : ""} on ${path} after ${attempts} attempt(s)`);
+    }
+    await page.waitForTimeout(3000);
+  }
 }
 
 /** Choose an option of a native select by the visible label that contains `needle`. */
@@ -136,7 +149,7 @@ if (signedIn) {
   // ── Quiz built from the question bank ───────────────────────────────────
   if (q1) {
     const quiz = await step("quiz: create a quiz with the question from the bank", async () => {
-      await go("/dashboard/quizzes/new");
+      await go("/dashboard/quizzes/new", 3);
       await typeInto(page.getByPlaceholder("Grade 7 Mathematics").first(), `${RUN} quiz`);
       // Search the bank for this run's question, then add it.
       await page.locator('input[placeholder="Filter questions…"]').fill(RUN);
@@ -165,6 +178,7 @@ if (signedIn) {
 
 const failed = results.filter((r) => !r.ok);
 const summary = `${results.length - failed.length}/${results.length} passed (run ${RUN})\n` +
+  notes.map((n) => `NOTE ${n}`).join("\n") + (notes.length ? "\n" : "") +
   results.map((r) => `${r.ok ? "OK " : "KO "} ${r.name}${r.detail ? " | " + r.detail : ""}`).join("\n");
 writeFileSync(`${OUT}/write-report.txt`, summary);
 const encoded = summary.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A").slice(0, 9000);
