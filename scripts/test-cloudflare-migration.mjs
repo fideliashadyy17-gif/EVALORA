@@ -153,3 +153,9 @@ test("the health endpoint reports which host answered", () => {
   assert.match(src, /host: process\.env\.EVALORA_HOSTING \?\? null/);
   assert.equal(existsSync(new URL("../src/app/api/health/route.ts", import.meta.url)), true);
 });
+
+test("source maps are not uploaded to Cloudflare (60 MiB limit, error 10021)", () => {
+  const cfg = JSON.parse(stripJsonComments(read("wrangler.jsonc")));
+  assert.equal(cfg.upload_source_maps, false, "explicit false: observability would otherwise upload ~96 MiB of maps");
+  assert.equal(cfg.workers_dev, true, "the workers.dev address stays enabled by the deploy");
+});

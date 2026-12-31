@@ -15,6 +15,9 @@
     }
   ],
   "workers_dev": true,
+  // Source maps (~96 MiB) exceed Cloudflare's 60 MiB upload limit (code 10021), so they are
+  // not uploaded. Stack traces stay readable in Vercel; the Worker itself is unchanged.
+  "upload_source_maps": false,
   "minify": true,
   "observability": {
     "enabled": true
