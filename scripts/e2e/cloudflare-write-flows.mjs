@@ -98,6 +98,26 @@ async function go(path, attempts = 1) {
   }
 }
 
+/** Fetches a PDF route with the signed-in session; records each attempt. */
+async function pdf(path) {
+  const log = [];
+  for (let i = 1; i <= 3; i += 1) {
+    const response = await page.request.get(`${BASE}${path}`, { timeout: 90_000 });
+    const body = await response.body().catch(() => Buffer.alloc(0));
+    const type = response.headers()["content-type"] ?? "";
+    log.push(`${response.status()}`);
+    if (response.status() === 200 && body.subarray(0, 4).toString() === "%PDF") {
+      if (i > 1) notes.push(`${path.split("/").slice(-2).join("/")}: attempts ${log.join(" → ")}`);
+      return { status: 200, type, head: `%PDF ${body.length} bytes` };
+    }
+    if (i === 3) {
+      notes.push(`${path.split("/").slice(-2).join("/")}: attempts ${log.join(" → ")}`);
+      throw new Error(`PDF not produced: HTTP ${response.status()} ${type} after 3 attempts`);
+    }
+    await page.waitForTimeout(3000);
+  }
+}
+
 /** Choose an option of a native select by the visible label that contains `needle`. */
 async function selectByLabel(selector, needle) {
   const select = page.locator(selector).first();
@@ -180,7 +200,7 @@ if (signedIn) {
 
     // ── Examination built on the quiz ─────────────────────────────────────
     if (quiz) {
-      await step("examination: create an exam on the quiz", async () => {
+      const exam = await step("examination: create an exam on the quiz", async () => {
         await go("/dashboard/exams/new");
         await page.locator('input[name="title"]').fill(`${RUN} examen`);
         await selectByLabel('select[name="quiz_id"]', `${RUN} quiz`);
@@ -188,6 +208,75 @@ if (signedIn) {
         await page.waitForURL((url) => /^\/dashboard\/exams\/[0-9a-f-]{36}/i.test(url.pathname), { timeout: 60_000 });
         return `created, now on ${pathOf(page.url())}`;
       });
+
+      if (exam) {
+        const examPath = pathOf(page.url()).replace(/\/$/, "");
+        const examId = examPath.split("/")[3];
+        let accessCode = "";
+
+        const opened = await step("examination: open it to candidates", async () => {
+          await go(examPath);
+          await page.getByRole("button", { name: /^open examination$/i }).first().click();
+          await page.waitForFunction(() => /Live\s*·\s*Open/.test(document.body.innerText), null, { timeout: 60_000 });
+          const body = await page.locator("body").innerText();
+          accessCode = (body.match(/\b[0-9A-F]{10}\b/) || [""])[0];
+          return accessCode ? "status Live · Open, access code read" : "status Live · Open (access code not found on page)";
+        });
+
+        if (opened && accessCode) {
+          await step("paper: teacher PDF of the examination", async () => {
+            const url = `/api/dashboard/exams/${examId}/paper-pdf`;
+            const r = await pdf(url);
+            return `HTTP ${r.status} ${r.type} ${r.head}`;
+          });
+
+          const studentCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+          const sp = await studentCtx.newPage();
+          sp.setDefaultTimeout(30_000);
+          await step("candidate: sign in as the TEST-AGENT student", async () => {
+            await sp.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+            await sp.locator('input[name="email"]').fill(STUDENT);
+            await sp.locator('input[name="password"]').fill(PASSWORD);
+            await sp.locator('form button[type="submit"]').first().click();
+            await sp.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 60_000 });
+            return `landed on ${pathOf(sp.url())}`;
+          });
+
+          const taken = await step("candidate: enter the examination with the code", async () => {
+            await sp.goto(`${BASE}/exam-access`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+            await sp.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
+            await sp.locator('input[name="first_name"], input[name="firstName"]').first().fill("Candidat").catch(async () => {
+              await sp.getByLabel("First Name").fill("Candidat");
+            });
+            await sp.getByLabel("Last Name").fill("TEST-AGENT");
+            await sp.getByLabel("Examination Code").fill(accessCode);
+            const classSelect = sp.getByLabel("Class");
+            if ((await classSelect.evaluate((el) => el.tagName)) === "SELECT") {
+              await classSelect.selectOption({ label: "TEST-AGENT Classe 1" });
+            } else {
+              await classSelect.fill("TEST-AGENT Classe 1");
+            }
+            await sp.locator('form button[type="submit"]').first().click();
+            await sp.waitForURL((url) => url.pathname.startsWith("/take-exam/") || url.pathname.startsWith("/exam/"), { timeout: 60_000 });
+            return `entered, now on ${pathOf(sp.url())}`;
+          });
+
+          if (taken) {
+            await step("candidate: answer the multiple-choice question and submit", async () => {
+              await sp.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
+              await sp.getByLabel("4", { exact: true }).first().check({ force: true }).catch(async () => {
+                await sp.getByText("4", { exact: true }).first().click();
+              });
+              await sp.getByRole("button", { name: /submit/i }).first().click();
+              const confirm = sp.getByRole("button", { name: /confirm|yes|submit/i }).last();
+              if (await confirm.count()) await confirm.click().catch(() => {});
+              await sp.waitForFunction(() => /submitted|soumis|thank|merci/i.test(document.body.innerText), null, { timeout: 60_000 });
+              return "submitted";
+            });
+          }
+          await studentCtx.close();
+        }
+      }
     }
   }
 }
