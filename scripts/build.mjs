@@ -31,6 +31,9 @@ export const CLOUDFLARE_PUBLIC_DEFAULTS = Object.freeze({
   NEXT_PUBLIC_SUPABASE_URL: "https://nqxqisjtbfsratgztmch.supabase.co",
   NEXT_PUBLIC_SUPABASE_ANON_KEY:
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5xeHFpc2p0YmZzcmF0Z3p0bWNoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM3NTg1MzAsImV4cCI6MjEwOTMzNDUzMH0.rh2iS_RCJgT4OHtkIP4a1tRR-FXCpvC0eM1AS1-rGdk",
+  // Provisional address for tests. At the domain switch, change this to
+  // https://evalora-edu.online (see docs/cloudflare-migration.md).
+  NEXT_PUBLIC_APP_URL: "https://evalora.schoolos-prod.workers.dev",
   NEXT_PUBLIC_ROOT_DOMAIN: "evalora-edu.online",
   NEXT_PUBLIC_LIVEKIT_URL: "wss://evalora-6jsvpp9k.livekit.cloud",
 });

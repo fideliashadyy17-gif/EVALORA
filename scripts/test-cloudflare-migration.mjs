@@ -64,6 +64,7 @@ test("the Cloudflare build never calls npm run build (no recursion)", async () =
 test("the Cloudflare public defaults are public values only (anon key, no secret)", async () => {
   const { CLOUDFLARE_PUBLIC_DEFAULTS } = await import("./build.mjs");
   assert.deepEqual(Object.keys(CLOUDFLARE_PUBLIC_DEFAULTS).sort(), [
+    "NEXT_PUBLIC_APP_URL",
     "NEXT_PUBLIC_LIVEKIT_URL",
     "NEXT_PUBLIC_ROOT_DOMAIN",
     "NEXT_PUBLIC_SUPABASE_ANON_KEY",
