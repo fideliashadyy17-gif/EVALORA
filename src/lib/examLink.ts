@@ -330,3 +330,5 @@ export function linkTimeRemaining(expiresAt: string | null, now: Date = new Date
   if (!Number.isFinite(ms)) return null;
   return Math.round((ms - now.getTime()) / 1000);
 }
+
+// Test règle de build (Phase 1) : commentaire seul, modification applicative.
