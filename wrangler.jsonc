@@ -27,6 +27,15 @@
     "EVALORA_HOSTING": "cloudflare",
     // Rendered-page PDF QC needs LibreOffice/PyMuPDF, which cannot run on Workers. The pipeline then
     // reports that renderer as unavailable (it never pretends the check passed). Layout checks still run.
-    "EVALORA_QC_RENDERER": "off"
+    "EVALORA_QC_RENDERER": "off",
+    // Recording storage: Supabase Storage S3 endpoint of project nqxqisjtbfsratgztmch (region eu-west-3).
+    // The bucket and endpoint are not secret; the S3 key pair stays a Worker secret.
+    "LIVEKIT_EGRESS_S3_REGION": "eu-west-3",
+    "LIVEKIT_EGRESS_S3_ENDPOINT": "https://nqxqisjtbfsratgztmch.supabase.co/storage/v1/s3",
+    "LIVEKIT_EGRESS_S3_BUCKET": "live-class-recordings",
+    // Transcription defaults (same values as the code defaults). Speech transcription stays OFF on
+    // Workers until AI_TRANSCRIPTION_STUDENT_DATA=1 is set by the operator (an attestation, not a default).
+    "AI_TRANSCRIPTION_BASE_URL": "https://api.groq.com/openai/v1",
+    "AI_TRANSCRIPTION_MODEL": "whisper-large-v3-turbo"
   }
 }

@@ -48,9 +48,16 @@ Jamais dans Git, jamais dans `wrangler.jsonc`.
 `CRON_SECRET`, `LIVEKIT_EGRESS_S3_SECRET_ACCESS_KEY`, `LIVEKIT_EGRESS_S3_ACCESS_KEY_ID`,
 `AI_TRANSCRIPTION_API_KEY`.
 
-### 2c. Variables Worker non secrètes (même écran, type **Text**)
+### 2c. Variables Worker non secrètes
+Dans `wrangler.jsonc` (`vars`, rien à saisir) : `EVALORA_HOSTING`, `EVALORA_QC_RENDERER`,
 `LIVEKIT_EGRESS_S3_REGION`, `LIVEKIT_EGRESS_S3_ENDPOINT`, `LIVEKIT_EGRESS_S3_BUCKET`,
-`AI_TRANSCRIPTION_MODEL`, `AI_TRANSCRIPTION_BASE_URL`, `AI_TRANSCRIPTION_STUDENT_DATA`.
+`AI_TRANSCRIPTION_BASE_URL`, `AI_TRANSCRIPTION_MODEL`.
+
+À saisir seulement si l'exploitant l'atteste (type **Text**) : `AI_TRANSCRIPTION_STUDENT_DATA=1`.
+Sans elle, la transcription reste désactivée sur Workers (refus avant tout envoi).
+
+Contrôle des secrets : le workflow manuel « Cloudflare Worker secret names (audit) » liste les
+noms et types, jamais les valeurs.
 
 Déjà fixées dans `wrangler.jsonc` : `EVALORA_HOSTING=cloudflare`, `EVALORA_QC_RENDERER=off`
 (le rendu PDF par LibreOffice/PyMuPDF ne tourne pas sur Workers ; les contrôles de mise en page restent actifs).
@@ -74,6 +81,18 @@ le cron Vercel ou le remplacer, jamais les deux.
 
 À fournir après la fin des tests : enregistrements DNS à recopier (y compris e-mails), serveurs de noms
 à changer, procédure de retour arrière, et liste des tests non réalisés.
+
+Liste à exécuter à la bascule, dans cet ordre :
+1. `LIVE_DISPLAY_TOKEN_SECRET` : la valeur Cloudflare diffère de celle de Vercel (illisible).
+   Conséquence : les liens projecteur déjà émis par Vercel ne seront plus acceptés.
+   Après bascule, **régénérer les liens projecteur** des salons en cours.
+2. Clé du webhook LiveKit : console LiveKit → Settings → Webhooks → `evalora-live-class` →
+   Signing API key = `LIVEKIT_API_KEY` du Worker Cloudflare. Au moment du changement DNS seulement
+   (avant, Vercel reçoit des 401). Tester avec « Send a test event » (200 attendu).
+3. `NEXT_PUBLIC_APP_URL` = `https://evalora-edu.online` (`scripts/build.mjs`), fusion, redéploiement.
+4. Supabase : retirer `workers.dev` des redirections autorisées.
+5. Retour arrière : remettre l'ancienne clé LiveKit sur le webhook, puis les enregistrements DNS Vercel.
+   Ne retirer aucune clé de Vercel tant que Vercel n'est pas arrêté.
 
 ## 6. Limites connues
 

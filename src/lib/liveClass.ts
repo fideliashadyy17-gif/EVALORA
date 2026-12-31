@@ -27,6 +27,7 @@ import { AccessToken, EgressClient, EncodedFileOutput, EncodedFileType, S3Upload
 import { z } from "zod";
 import { uuidSchema } from "@/lib/ids";
 import { getLiveKitEnvStatus } from "@/lib/livekit";
+import { runtimeEnv } from "@/lib/runtimeEnv";
 import {
   CHAT_MAX_LENGTH,
   WB_MAX_PAGES,
@@ -877,7 +878,8 @@ export function egressEnvStatus(): EgressEnvReport {
     LIVEKIT_EGRESS_S3_ACCESS_KEY_ID: "S3 access key id",
     LIVEKIT_EGRESS_S3_SECRET_ACCESS_KEY: "S3 secret access key",
   };
-  const legacyMissing = Object.keys(required).filter((k) => !(process.env[k] ?? "").trim());
+  const env = runtimeEnv();
+  const legacyMissing = Object.keys(required).filter((k) => !(env[k] ?? "").trim());
   if (legacyMissing.length === 0) {
     return {
       configured: true,
@@ -897,7 +899,7 @@ export function egressEnvStatus(): EgressEnvReport {
     };
   }
   const sessionMissing = ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"].filter(
-    (k) => !(process.env[k] ?? "").trim(),
+    (k) => !(env[k] ?? "").trim(),
   );
   const setup = Object.entries(required)
     .map(([k, why]) => `${k} — ${why}`)

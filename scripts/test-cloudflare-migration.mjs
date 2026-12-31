@@ -160,3 +160,21 @@ test("source maps are not uploaded to Cloudflare (60 MiB limit, error 10021)", (
   assert.equal(cfg.upload_source_maps, false, "explicit false: observability would otherwise upload ~96 MiB of maps");
   assert.equal(cfg.workers_dev, true, "the workers.dev address stays enabled by the deploy");
 });
+
+test("non-secret Worker variables are in wrangler.jsonc and no secret name is", () => {
+  const cfg = JSON.parse(stripJsonComments(read("wrangler.jsonc")));
+  const names = Object.keys(cfg.vars ?? {});
+  for (const n of ["LIVEKIT_EGRESS_S3_ENDPOINT", "LIVEKIT_EGRESS_S3_BUCKET", "LIVEKIT_EGRESS_S3_REGION"]) {
+    assert.ok(names.includes(n), `${n} is a non-secret variable in wrangler.jsonc`);
+  }
+  for (const n of names) {
+    assert.doesNotMatch(n, /SECRET|KEY|TOKEN|PASSWORD/, `${n} must be a Worker secret, not a vars entry`);
+  }
+});
+
+test("LiveKit env checks never read NEXT_PUBLIC_* dynamically (inlining would miss them)", () => {
+  const lk = read("src/lib/livekit.ts");
+  assert.doesNotMatch(lk, /= process\.env,/, "no default env = process.env in livekit.ts");
+  const snap = read("src/lib/runtimeEnv.ts");
+  assert.match(snap, /NEXT_PUBLIC_LIVEKIT_URL: process\.env\.NEXT_PUBLIC_LIVEKIT_URL/, "public value read literally");
+});

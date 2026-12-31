@@ -1,5 +1,6 @@
 import { describeAiMarking } from "@/lib/ai-marking";
 import { enabledSsoProviders } from "@/lib/sso";
+import { runtimeEnv } from "@/lib/runtimeEnv";
 
 /**
  * What this deployment has, stated once, in one place.
@@ -21,7 +22,7 @@ export interface Integration {
   detail: string;
 }
 
-export function integrationStatus(env: NodeJS.ProcessEnv = process.env): Integration[] {
+export function integrationStatus(env: NodeJS.ProcessEnv = runtimeEnv()): Integration[] {
   const ai = describeAiMarking(env);
   const sso = enabledSsoProviders(env);
   const livekit =
