@@ -118,12 +118,14 @@ if (signedIn) {
   // ── Question 1: single-answer multiple choice, published ────────────────
   const q1 = await step("question: create a multiple-choice question (published)", async () => {
     await go("/dashboard/questions/new");
-    await selectByLabel("select", "Multiple choice (single answer)");
+    await page.locator("select").filter({ has: page.locator('option[value="single_choice"]') }).first().selectOption("single_choice");
     await page.locator("select").filter({ has: page.locator('option[value="published"]') }).first().selectOption("published");
     await typeInto(page.locator('[aria-label="Question prompt"]').first(), `${RUN} Q1 : combien font 2 + 2 ?`);
     await typeInto(page.locator('[aria-label="Option A"]').first(), "3");
     await typeInto(page.locator('[aria-label="Option B"]').first(), "4");
-    await page.getByLabel("Correct answer").nth(1).check();
+    await typeInto(page.locator('[aria-label="Option C"]').first(), "5");
+    await typeInto(page.locator('[aria-label="Option D"]').first(), "6");
+    await page.locator('input[name="correct"]').nth(1).check();
     await page.getByRole("button", { name: /^save question$/i }).click();
     await page.waitForURL((url) => !url.pathname.endsWith("/questions/new"), { timeout: 60_000 });
     await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
