@@ -167,7 +167,7 @@ if (teacherPage) {
     ["/dashboard/questions/new", "question"],
     ["/dashboard/competitions", null],
     ["/dashboard/students", null],
-    ["/dashboard/live-class", null],
+    ["/live-class", null],
   ];
   for (const [path, expect] of teacherPages) {
     await step(`teacher: ${path} renders`, async () => {
@@ -184,14 +184,15 @@ let studentPage = null;
 await step("student: sign-in lands on the dashboard", async () => {
   studentPage = await login(studentCtx, STUDENT);
   const path = pathOf(studentPage.url());
-  if (!path.startsWith("/dashboard")) throw new Error(`landed on ${path}`);
+  // Students land on their own space (/student), not the staff dashboard.
+  if (!/^\/(dashboard|student)/.test(path)) throw new Error(`landed on ${path}`);
   await shot(studentPage, "04-student-dashboard");
   return `landed on ${path}`;
 });
 
 if (studentPage) {
-  await step("student: dashboard renders without an error screen", async () => {
-    await openPage(studentPage, "/dashboard");
+  await step("student: own space renders without an error screen", async () => {
+    await openPage(studentPage, pathOf(studentPage.url()));
   });
   await step("student: cannot open the teacher quiz builder", async () => {
     await studentPage.goto(`${BASE}/dashboard/quizzes/new`, { waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -231,7 +232,8 @@ const failed = results.filter((r) => !r.ok);
 const summary = { base: BASE, total: results.length, passed: results.length - failed.length, failed: failed.length, results };
 writeFileSync(`${OUT}/report.json`, JSON.stringify(summary, null, 2));
 console.log(`\n${summary.passed}/${summary.total} checks passed`);
-if (failed.length) {
-  for (const f of failed) console.log(`::error title=${f.name.replace(/[:\n]/g, " ")}::${f.detail.replace(/[\r\n]/g, " ")}`);
-  process.exit(1);
-}
+const lines = results.map((r) => `${r.ok ? "OK " : "KO "} ${r.name}${r.detail ? " | " + r.detail : ""}`);
+const report = `${summary.passed}/${summary.total} passed\n` + lines.join("\n");
+const encoded = report.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A").slice(0, 9000);
+console.log(`::notice title=E2E report::${encoded}`);
+if (failed.length) process.exit(1);
